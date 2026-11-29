@@ -2,8 +2,11 @@ import { Paper } from "@t3tools/research-agents/papers";
 import {
   Finding,
   FindingId,
+  BranchId,
   Gate,
+  ProjectId,
   ResearchRunId,
+  ResearchProjectId,
   RunMetric,
   ResearchSnapshot,
   OrchestratorMcpFailure,
@@ -13,8 +16,11 @@ import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import * as Access from "../mcp/McpToolAccess.ts";
 import * as Invocation from "../mcp/McpInvocationContext.ts";
+import { assertBroadestAccess, readCaller } from "../mcp/threadAccess.ts";
+import { assertNotLinked } from "../mcp/linkOrigin.ts";
 import * as ThreadManagementService from "../orchestration-v2/ThreadManagementService.ts";
 import * as Agent from "./ResearchAgentService.ts";
+import { ResearchWorkflowService } from "./ResearchWorkflowService.ts";
 const base = {
   failure: OrchestratorMcpFailure,
   failureMode: "return" as const,
@@ -25,6 +31,20 @@ const base = {
   ],
 };
 export const toolkit = Toolkit.make(
+  Tool.make("research_activate_project", {
+    ...base,
+    description:
+      "Begin research in the calling thread's project with a question the user has asked you to investigate. The project's question is fixed once research starts.",
+    parameters: Schema.Struct({ goal: Schema.NonEmptyString }),
+    success: Schema.Struct({ researchProjectId: ResearchProjectId, projectId: ProjectId }),
+  }).annotate(McpSchema.EnabledWhen, Invocation.hiddenFromOutsideClients),
+  Tool.make("research_set_loop_paused", {
+    ...base,
+    description:
+      "Pause or resume new experiments for a running hillclimb branch in the calling thread's project. Submitted jobs continue.",
+    parameters: Schema.Struct({ branchId: BranchId, paused: Schema.Boolean }),
+    success: Schema.Struct({ branchId: BranchId, paused: Schema.Boolean }),
+  }).annotate(McpSchema.EnabledWhen, Invocation.hiddenFromOutsideClients),
   Tool.make("research_snapshot", {
     ...base,
     description: "Read the ledger for the current research thread.",
@@ -83,11 +103,42 @@ const failure = () =>
     code: "invalid_request",
     message: "Research operation unavailable for this thread or run.",
   });
+const callerProject = readCaller().pipe(
+  Effect.tap((caller) => assertNotLinked(caller, "control research for this project")),
+  Effect.tap((caller) => assertBroadestAccess(caller, "control research for this project")),
+  Effect.flatMap(({ caller }) =>
+    caller?.projectId ? Effect.succeed(caller.projectId) : Effect.fail(failure()),
+  ),
+);
 export const handlers = Access.toLayer(
   toolkit,
   Effect.gen(function* () {
     const agent = yield* Agent.ResearchAgentService;
+    const workflow = yield* ResearchWorkflowService;
     return {
+      research_activate_project: Access.actsAsCaller(({ goal }) =>
+        callerProject.pipe(
+          Effect.flatMap((projectId) =>
+            workflow.activateCallerProject(projectId, goal).pipe(
+              Effect.map((project) => ({
+                researchProjectId: project.id,
+                projectId: project.projectId,
+              })),
+              Effect.mapError(failure),
+            ),
+          ),
+        ),
+      ),
+      research_set_loop_paused: Access.actsAsCaller(({ branchId, paused }) =>
+        callerProject.pipe(
+          Effect.flatMap((projectId) =>
+            workflow.setLoopPaused(branchId, paused, projectId).pipe(
+              Effect.map((branch) => ({ branchId: branch.id, paused: Boolean(branch.paused) })),
+              Effect.mapError(failure),
+            ),
+          ),
+        ),
+      ),
       research_snapshot: Access.readsAsCaller(() =>
         caller.pipe(Effect.flatMap(agent.snapshot), Effect.mapError(failure)),
       ),

@@ -1,5 +1,5 @@
 import { useCanOperateResearch } from "./rpcClient";
-import type { BranchId, ResearchProjectId } from "@t3tools/contracts";
+import type { BranchId, EnvironmentId, ProjectId, ResearchProjectId } from "@t3tools/contracts";
 import { Link } from "@tanstack/react-router";
 import { T, useGT, useMessages, Var } from "gt-react";
 import {
@@ -39,10 +39,19 @@ import {
   RUN_VERDICT_LABELS,
   runVerdictBadgeVariant,
 } from "./researchPresentation";
-import { reportMutationError, getResearchClient, useResearchSnapshot } from "./researchStore";
+import { ResearchStaleBanner, ResearchStatePanel } from "./ResearchResourceState";
+import {
+  getResearchClient,
+  reportMutationError,
+  useResearchProjects,
+  useResearchSnapshot,
+  useResolvedResearchEnvironmentId,
+} from "./researchStore";
 
 interface BranchWorkspaceViewProps {
-  readonly researchProjectId: ResearchProjectId;
+  readonly environmentId?: EnvironmentId;
+  readonly projectId?: ProjectId;
+  readonly researchProjectId?: ResearchProjectId;
   readonly branchId: BranchId;
 }
 
@@ -63,15 +72,17 @@ function defaultWorkspaceExtras(branchTitle: string): BranchWorkspaceExtras {
 }
 
 function BranchWorkspaceBody({
+  environmentId,
   snapshot,
   branchId,
 }: {
+  readonly environmentId: EnvironmentId;
   readonly snapshot: ResearchWorkspaceSnapshot;
   readonly branchId: BranchId;
 }) {
   const gt = useGT();
   const m = useMessages();
-  const canOperate = useCanOperateResearch();
+  const canOperate = useCanOperateResearch(environmentId);
   const client = getResearchClient();
 
   const branch =
@@ -106,16 +117,13 @@ function BranchWorkspaceBody({
     folders.set(key, existing);
   }
 
-  const handleSendConstraint = async (event: FormEvent) => {
+  const handleSendConstraint = (event: FormEvent) => {
     event.preventDefault();
     const trimmed = constraintText.trim();
     if (!canOperate || !trimmed) return;
-    try {
-      await client.postMessage(snapshot.project.id, trimmed, resolvedBranchId);
-      setConstraintText("");
-    } catch (error) {
-      reportMutationError(error);
-    }
+    void client
+      .postMessage(snapshot.project.id, trimmed, resolvedBranchId, environmentId)
+      .then(() => setConstraintText(""), reportMutationError);
   };
 
   if (!branch) {
@@ -590,7 +598,12 @@ function BranchWorkspaceBody({
                   disabled={!canOperate}
                   onClick={() =>
                     void client
-                      .resolvePendingEdit(snapshot.project.id, resolvedBranchId, "undo")
+                      .resolvePendingEdit(
+                        snapshot.project.id,
+                        resolvedBranchId,
+                        "undo",
+                        environmentId,
+                      )
                       .catch(reportMutationError)
                   }
                 >
@@ -602,7 +615,12 @@ function BranchWorkspaceBody({
                   disabled={!canOperate}
                   onClick={() =>
                     void client
-                      .resolvePendingEdit(snapshot.project.id, resolvedBranchId, "keep")
+                      .resolvePendingEdit(
+                        snapshot.project.id,
+                        resolvedBranchId,
+                        "keep",
+                        environmentId,
+                      )
                       .catch(reportMutationError)
                   }
                 >
@@ -655,32 +673,53 @@ function BranchWorkspaceBody({
   );
 }
 
-export function BranchWorkspaceView({ researchProjectId, branchId }: BranchWorkspaceViewProps) {
-  const resource = useResearchSnapshot(researchProjectId);
+export function BranchWorkspaceView({
+  environmentId: explicitEnvId,
+  projectId,
+  researchProjectId,
+  branchId,
+}: BranchWorkspaceViewProps) {
+  const environmentId = useResolvedResearchEnvironmentId(explicitEnvId);
+  const projectsResource = useResearchProjects(environmentId);
+  const resolvedResearchId =
+    researchProjectId ??
+    (projectId ? projectsResource.byT3ProjectId.get(projectId)?.id : null) ??
+    null;
+  const resource = useResearchSnapshot(environmentId, resolvedResearchId);
 
-  if (resource.status === "loading") {
+  if (!environmentId) {
+    return <ResearchStatePanel status="disconnected" subject="branch workspace" />;
+  }
+
+  if (!resolvedResearchId && projectsResource.status !== "ready") {
     return (
-      <div className="flex flex-1 items-center justify-center p-8 text-sm text-muted-foreground">
-        <T>Loading branch workspace…</T>
-      </div>
+      <ResearchStatePanel
+        status={projectsResource.status}
+        error={projectsResource.error}
+        subject="branch workspace"
+      />
     );
   }
 
-  if (resource.status === "error" || !resource.data) {
+  if (!resource.data) {
     return (
-      <div className="flex flex-1 items-center justify-center p-8 text-sm text-destructive-foreground">
-        <T>
-          Could not load branch workspace: <Var>{resource.error ?? branchId}</Var>
-        </T>
-      </div>
+      <ResearchStatePanel
+        status={resource.status === "ready" ? "missing" : resource.status}
+        error={resource.error}
+        subject="branch workspace"
+      />
     );
   }
 
   return (
-    <BranchWorkspaceBody
-      key={`${resource.data.project.id}:${branchId}`}
-      snapshot={resource.data}
-      branchId={branchId}
-    />
+    <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
+      {resource.stale ? <ResearchStaleBanner status={resource.status} /> : null}
+      <BranchWorkspaceBody
+        key={`${resource.data.project.id}:${branchId}`}
+        environmentId={environmentId}
+        snapshot={resource.data}
+        branchId={branchId}
+      />
+    </div>
   );
 }

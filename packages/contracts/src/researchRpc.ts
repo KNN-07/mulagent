@@ -1,5 +1,6 @@
 import * as S from "effect/Schema";
 import * as Rpc from "effect/rpc/Rpc";
+import { TrimmedNonEmptyString } from "./baseSchemas.ts";
 import * as R from "./research.ts";
 import { EnvironmentAuthorizationError } from "./auth.ts";
 export class ResearchOperationError extends S.TaggedError<ResearchOperationError>()(
@@ -19,6 +20,9 @@ export const RESEARCH_METHODS = {
   researchSubscribeSnapshot: "research.subscribeSnapshot",
   researchSubscribeProjects: "research.subscribeProjects",
   researchGetReportHtml: "research.getReportHtml",
+  researchSetLoopPaused: "research.setLoopPaused",
+  researchActivateProject: "research.activateProject",
+  researchSubscribeActivity: "research.subscribeActivity",
   researchStartProject: "research.startProject",
   researchAnswerGate: "research.answerGate",
   researchSkipGate: "research.skipGate",
@@ -62,6 +66,22 @@ export const researchRpcs = [
     payload: S.Struct({ researchProjectId: R.ResearchProjectId }),
     success: S.String,
     error,
+  }),
+  Rpc.make(RESEARCH_METHODS.researchSetLoopPaused, {
+    payload: S.Struct({ branchId: R.BranchId, paused: S.Boolean }),
+    success: R.ResearchBranch,
+    error,
+  }),
+  Rpc.make(RESEARCH_METHODS.researchActivateProject, {
+    payload: S.Struct({ researchProjectId: R.ResearchProjectId, goal: TrimmedNonEmptyString }),
+    success: R.ResearchProject,
+    error,
+  }),
+  Rpc.make(RESEARCH_METHODS.researchSubscribeActivity, {
+    payload: R.ResearchActivityQuery,
+    success: R.ResearchActivity,
+    error,
+    stream: true,
   }),
   Rpc.make(RESEARCH_METHODS.researchStartProject, {
     payload: S.Struct({

@@ -915,6 +915,13 @@ const layerMakeRoutes = Layer.mergeAll(
       Effect.gen(function* () {
         const compute = yield* ResearchComputeService.ResearchComputeService;
         const workflow = yield* ResearchWorkflowService.ResearchWorkflowService;
+        yield* workflow
+          .reconcileProjects()
+          .pipe(
+            Effect.tapError(Effect.logWarning),
+            Effect.retry({ schedule: Schedule.spaced("5 seconds") }),
+            Effect.forkScoped,
+          );
         yield* workflow.follow.pipe(
           Effect.retry({ schedule: Schedule.spaced("5 seconds") }),
           Effect.forkScoped,

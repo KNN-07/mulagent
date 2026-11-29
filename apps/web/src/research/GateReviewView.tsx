@@ -1,5 +1,12 @@
 import { useCanOperateResearch } from "./rpcClient";
-import type { Finding, FindingId, ResearchProjectId, RunMetric } from "@t3tools/contracts";
+import type {
+  EnvironmentId,
+  Finding,
+  FindingId,
+  ProjectId,
+  ResearchProjectId,
+  RunMetric,
+} from "@t3tools/contracts";
 import { Link } from "@tanstack/react-router";
 import { T, useGT, useMessages, Var } from "gt-react";
 import { ArrowUpIcon } from "lucide-react";
@@ -20,10 +27,19 @@ import {
   INTEGRITY_VERDICT_LABELS,
   LEAN_STATUS_LABELS,
 } from "./researchPresentation";
-import { reportMutationError, getResearchClient, useResearchSnapshot } from "./researchStore";
+import { ResearchStaleBanner, ResearchStatePanel } from "./ResearchResourceState";
+import {
+  getResearchClient,
+  reportMutationError,
+  useResearchProjects,
+  useResearchSnapshot,
+  useResolvedResearchEnvironmentId,
+} from "./researchStore";
 
 interface GateReviewViewProps {
-  readonly researchProjectId: ResearchProjectId;
+  readonly environmentId?: EnvironmentId;
+  readonly projectId?: ProjectId;
+  readonly researchProjectId?: ResearchProjectId;
   readonly findingId: FindingId;
 }
 
@@ -33,15 +49,19 @@ function primaryMetricForRun(metrics: ReadonlyArray<RunMetric>, runId: string): 
 }
 
 function GateReviewBody({
+  environmentId,
+  projectId,
   snapshot,
   finding,
 }: {
+  readonly environmentId: EnvironmentId;
+  readonly projectId?: ProjectId | undefined;
   readonly snapshot: ResearchWorkspaceSnapshot;
   readonly finding: Finding;
 }) {
   const gt = useGT();
   const m = useMessages();
-  const canOperate = useCanOperateResearch();
+  const canOperate = useCanOperateResearch(environmentId);
   const client = getResearchClient();
 
   const defaultNote =
@@ -64,28 +84,28 @@ function GateReviewBody({
       ? "trusted"
       : "preliminary";
 
-  const handleAction = async (action: "approve" | "send-back" | "reject") => {
+  const handleAction = (action: "approve" | "send-back" | "reject") => {
     if (!canOperate || submitting) return;
     setSubmitting(true);
-    try {
-      const trimmed = note.trim() || undefined;
-      if (action === "approve") {
-        await client.approveFinding(finding.id, trimmed);
-      } else if (action === "send-back") {
-        await client.sendBack(finding.id, trimmed);
-      } else {
-        await client.reject(finding.id, trimmed);
-      }
-    } catch (error) {
-      reportMutationError(error);
-    } finally {
-      setSubmitting(false);
-    }
+    const trimmed = note.trim() || undefined;
+    const op =
+      action === "approve"
+        ? client.approveFinding(finding.id, trimmed, environmentId)
+        : action === "send-back"
+          ? client.sendBack(finding.id, trimmed, environmentId)
+          : client.reject(finding.id, trimmed, environmentId);
+    void op.then(
+      () => setSubmitting(false),
+      (error) => {
+        reportMutationError(error);
+        setSubmitting(false);
+      },
+    );
   };
 
-  const handleComposerSubmit = async (event: FormEvent) => {
+  const handleComposerSubmit = (event: FormEvent) => {
     event.preventDefault();
-    await handleAction("approve");
+    handleAction("approve");
   };
 
   return (
@@ -100,13 +120,24 @@ function GateReviewBody({
                   size="xs"
                   variant={candidate.id === finding.id ? "secondary" : "ghost-muted"}
                   render={
-                    <Link
-                      to="/research/$researchProjectId/gates/$findingId"
-                      params={{
-                        researchProjectId: snapshot.project.id,
-                        findingId: candidate.id,
-                      }}
-                    />
+                    projectId ? (
+                      <Link
+                        to="/research/env/$environmentId/projects/$projectId/gates/$findingId"
+                        params={{
+                          environmentId,
+                          projectId,
+                          findingId: candidate.id,
+                        }}
+                      />
+                    ) : (
+                      <Link
+                        to="/research/$researchProjectId/gates/$findingId"
+                        params={{
+                          researchProjectId: snapshot.project.id,
+                          findingId: candidate.id,
+                        }}
+                      />
+                    )
                   }
                 >
                   <T>
@@ -319,7 +350,26 @@ function GateReviewBody({
             <div className="flex flex-col gap-0.5">
               {visibleEvidence.map((run) => {
                 const value = primaryMetricForRun(snapshot.metrics, run.id);
-                return (
+                return projectId ? (
+                  <Link
+                    key={run.id}
+                    to="/research/env/$environmentId/projects/$projectId/branches/$branchId"
+                    params={{
+                      environmentId,
+                      projectId,
+                      branchId: run.branchId,
+                    }}
+                    className="flex items-center gap-2.5 rounded-lg px-2.5 py-1.5 text-xs hover:bg-accent/50"
+                  >
+                    <code className="font-mono text-muted-foreground">{run.id}</code>
+                    <span className="min-w-0 flex-1 truncate text-foreground">
+                      {run.scope ?? run.change}
+                    </span>
+                    <span className="font-mono text-muted-foreground tabular-nums">
+                      {formatMetricValue(value)}
+                    </span>
+                  </Link>
+                ) : (
                   <Link
                     key={run.id}
                     to="/research/$researchProjectId/branches/$branchId"
@@ -401,24 +451,41 @@ function GateReviewBody({
   );
 }
 
-export function GateReviewView({ researchProjectId, findingId }: GateReviewViewProps) {
-  const resource = useResearchSnapshot(researchProjectId);
+export function GateReviewView({
+  environmentId: explicitEnvId,
+  projectId,
+  researchProjectId,
+  findingId,
+}: GateReviewViewProps) {
+  const environmentId = useResolvedResearchEnvironmentId(explicitEnvId);
+  const projectsResource = useResearchProjects(environmentId);
+  const resolvedResearchId =
+    researchProjectId ??
+    (projectId ? projectsResource.byT3ProjectId.get(projectId)?.id : null) ??
+    null;
+  const resource = useResearchSnapshot(environmentId, resolvedResearchId);
 
-  if (resource.status === "loading") {
+  if (!environmentId) {
+    return <ResearchStatePanel status="disconnected" subject="claim review" />;
+  }
+
+  if (!resolvedResearchId && projectsResource.status !== "ready") {
     return (
-      <div className="flex flex-1 items-center justify-center p-8 text-sm text-muted-foreground">
-        <T>Loading claim review…</T>
-      </div>
+      <ResearchStatePanel
+        status={projectsResource.status}
+        error={projectsResource.error}
+        subject="claim review"
+      />
     );
   }
 
-  if (resource.status === "error" || !resource.data) {
+  if (!resource.data) {
     return (
-      <div className="flex flex-1 items-center justify-center p-8 text-sm text-destructive-foreground">
-        <T>
-          Could not load claim review: <Var>{resource.error ?? findingId}</Var>
-        </T>
-      </div>
+      <ResearchStatePanel
+        status={resource.status === "ready" ? "missing" : resource.status}
+        error={resource.error}
+        subject="claim review"
+      />
     );
   }
 
@@ -436,17 +503,35 @@ export function GateReviewView({ researchProjectId, findingId }: GateReviewViewP
           size="sm"
           variant="outline"
           render={
-            <Link
-              to="/research/$researchProjectId"
-              params={{ researchProjectId: resource.data.project.id }}
-            />
+            projectId ? (
+              <Link
+                to="/research/env/$environmentId/projects/$projectId"
+                params={{ environmentId, projectId }}
+              />
+            ) : (
+              <Link
+                to="/research/$researchProjectId"
+                params={{ researchProjectId: resource.data.project.id }}
+              />
+            )
           }
         >
-          <T>Return to research thread</T>
+          <T>Return to project overview</T>
         </Button>
       </div>
     );
   }
 
-  return <GateReviewBody key={finding.id} snapshot={resource.data} finding={finding} />;
+  return (
+    <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
+      {resource.stale ? <ResearchStaleBanner status={resource.status} /> : null}
+      <GateReviewBody
+        key={finding.id}
+        environmentId={environmentId}
+        projectId={projectId}
+        snapshot={resource.data}
+        finding={finding}
+      />
+    </div>
+  );
 }

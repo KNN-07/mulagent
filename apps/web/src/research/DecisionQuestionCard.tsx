@@ -1,6 +1,4 @@
-import { reportMutationError } from "./researchStore";
-import { useCanOperateResearch } from "./rpcClient";
-import type { Gate } from "@t3tools/contracts";
+import type { EnvironmentId, Gate } from "@t3tools/contracts";
 import { T, useGT, Var } from "gt-react";
 import { useState } from "react";
 
@@ -11,10 +9,15 @@ import { Input } from "~/components/ui/input";
 import { Label } from "~/components/ui/label";
 import { Radio, RadioGroup } from "~/components/ui/radio-group";
 
+import { reportMutationError } from "./researchStore";
+import { useCanOperateResearch } from "./rpcClient";
+
 interface DecisionQuestionCardProps {
   readonly gate: Gate;
+  readonly environmentId?: EnvironmentId | null;
   readonly onAnswer: (optionIds: ReadonlyArray<string>, note?: string) => Promise<void>;
   readonly onSkip: () => Promise<void>;
+  readonly compact?: boolean;
 }
 
 function initialSelectedIds(gate: Gate): ReadonlyArray<string> {
@@ -25,9 +28,15 @@ function initialSelectedIds(gate: Gate): ReadonlyArray<string> {
   return first ? [first.id] : [];
 }
 
-export function DecisionQuestionCard({ gate, onAnswer, onSkip }: DecisionQuestionCardProps) {
+export function DecisionQuestionCard({
+  gate,
+  environmentId,
+  onAnswer,
+  onSkip,
+  compact = false,
+}: DecisionQuestionCardProps) {
   const gt = useGT();
-  const canOperate = useCanOperateResearch();
+  const canOperate = useCanOperateResearch(environmentId);
   const [selectedIds, setSelectedIds] = useState<ReadonlyArray<string>>(() =>
     initialSelectedIds(gate),
   );
@@ -46,28 +55,28 @@ export function DecisionQuestionCard({ gate, onAnswer, onSkip }: DecisionQuestio
     });
   };
 
-  const handleContinue = async () => {
+  const handleContinue = () => {
     if (!canOperate || selectedIds.length === 0 || submitting) return;
     setSubmitting(true);
-    try {
-      await onAnswer(selectedIds, note.trim() || undefined);
-    } catch (error) {
-      reportMutationError(error);
-    } finally {
-      setSubmitting(false);
-    }
+    void onAnswer(selectedIds, note.trim() || undefined).then(
+      () => setSubmitting(false),
+      (error) => {
+        reportMutationError(error);
+        setSubmitting(false);
+      },
+    );
   };
 
-  const handleSkip = async () => {
+  const handleSkip = () => {
     if (!canOperate || submitting) return;
     setSubmitting(true);
-    try {
-      await onSkip();
-    } catch (error) {
-      reportMutationError(error);
-    } finally {
-      setSubmitting(false);
-    }
+    void onSkip().then(
+      () => setSubmitting(false),
+      (error) => {
+        reportMutationError(error);
+        setSubmitting(false);
+      },
+    );
   };
 
   if (gate.status !== "open") {
@@ -79,7 +88,7 @@ export function DecisionQuestionCard({ gate, onAnswer, onSkip }: DecisionQuestio
     return (
       <section
         aria-labelledby={headingId}
-        className="rounded-xl border border-border bg-card p-4 text-sm"
+        className="rounded-xl border border-border bg-card p-3.5 text-sm"
       >
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="min-w-0">
@@ -115,11 +124,16 @@ export function DecisionQuestionCard({ gate, onAnswer, onSkip }: DecisionQuestio
   return (
     <section
       aria-labelledby={headingId}
-      className="rounded-xl border border-border bg-card p-4 text-sm"
+      className={
+        compact
+          ? "rounded-xl border border-warning/30 bg-warning-surface/60 p-3.5 text-sm"
+          : "rounded-xl border border-warning/30 bg-card p-4 text-sm"
+      }
     >
       <div className="flex items-center justify-between gap-2">
-        <span className="text-xs text-muted-foreground">
-          <T>Question</T>
+        <span className="inline-flex items-center gap-1.5 text-xs font-medium text-warning-foreground">
+          <span aria-hidden="true" className="size-1.5 rounded-full bg-warning" />
+          <T>Agent asks</T>
         </span>
         {gate.multiSelect ? (
           <Badge size="sm" variant="outline">
@@ -127,7 +141,7 @@ export function DecisionQuestionCard({ gate, onAnswer, onSkip }: DecisionQuestio
           </Badge>
         ) : null}
       </div>
-      <h2 id={headingId} className="mt-1 font-medium text-foreground">
+      <h2 id={headingId} className="mt-1.5 font-medium text-foreground">
         {gate.title}
       </h2>
       {gate.body ? <p className="mt-1 text-xs text-muted-foreground">{gate.body}</p> : null}
@@ -189,18 +203,20 @@ export function DecisionQuestionCard({ gate, onAnswer, onSkip }: DecisionQuestio
         )}
       </fieldset>
 
-      <div className="mt-3 flex flex-col gap-1.5">
-        <Label htmlFor={noteInputId} className="sr-only">
-          <T>Optional note for the agent</T>
-        </Label>
-        <Input
-          id={noteInputId}
-          size="sm"
-          value={note}
-          onChange={(event) => setNote(event.target.value)}
-          placeholder={gt("Optional note or constraint")}
-        />
-      </div>
+      {!compact ? (
+        <div className="mt-3 flex flex-col gap-1.5">
+          <Label htmlFor={noteInputId} className="sr-only">
+            <T>Optional note for the agent</T>
+          </Label>
+          <Input
+            id={noteInputId}
+            size="sm"
+            value={note}
+            onChange={(event) => setNote(event.target.value)}
+            placeholder={gt("Optional note or constraint")}
+          />
+        </div>
+      ) : null}
 
       <div className="mt-3 flex items-center justify-end gap-2">
         <Button

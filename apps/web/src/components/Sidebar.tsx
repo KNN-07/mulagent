@@ -87,7 +87,7 @@ import {
   type MouseEvent as ReactMouseEvent,
   type ReactNode,
 } from "react";
-import { type AnyRouter, useRouter } from "@tanstack/react-router";
+import { type AnyRouter, useLocation, useRouter } from "@tanstack/react-router";
 
 import {
   isAtomCommandInterrupted,
@@ -292,6 +292,11 @@ import {
   SidebarSectionHeader,
   SidebarSectionPlaceholder,
 } from "./sidebar/SidebarListMarkers";
+import { SidebarResearchNav, useActiveResearchEnvironmentId } from "./sidebar/SidebarResearchNav";
+import {
+  collectVisibleThreadIdsForEnvironment,
+  useResearchActivity,
+} from "../research/researchStore";
 
 function sameSidebarProviderEntries(
   left: ReadonlyMap<string, SidebarProviderEntry>,
@@ -1410,8 +1415,60 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
           [...scopeGroups, ...projectGroups.filter((project) => project.archived)]
         : scopedProjectGroups
       : null,
-    keepEmptyFolders: (group) =>
-      scopedProjectGroups.length > 0 || (group.pinned && !group.archived),
+    // Every project is a research project, so its folder stays listed before its first thread.
+    keepEmptyFolders: (group) => scopedProjectGroups.length > 0 || !group.archived,
+  });
+
+  const researchEnvironmentId = useActiveResearchEnvironmentId();
+  const visibleResearchThreadIds = collectVisibleThreadIdsForEnvironment(
+    [...threadByKey.values()],
+    researchEnvironmentId,
+  );
+  const researchActivityResource = useResearchActivity(researchEnvironmentId, {
+    threadIds: visibleResearchThreadIds,
+  });
+  const researchActivityByThreadKey = new Map(
+    (researchActivityResource.data?.threads ?? []).map((entry) => [
+      scopedThreadKey(scopeThreadRef(researchEnvironmentId!, entry.threadId)),
+      entry,
+    ]),
+  );
+  const currentPathname = useLocation({ select: (location) => location.pathname });
+  const openProjectResearchOverview = useStableCallback((group: SidebarProjectSnapshot) => {
+    const primaryMember = group.memberProjects[0];
+    const targetEnvironmentId = primaryMember?.environmentId ?? group.environmentId;
+    const targetProjectId = primaryMember?.id ?? group.id;
+    if (isMobile) setOpenMobile(false);
+    void router.navigate({
+      to: "/research/env/$environmentId/projects/$projectId",
+      params: {
+        environmentId: targetEnvironmentId,
+        projectId: targetProjectId,
+      },
+    });
+  });
+  const shareProjectLink = useStableCallback((group: SidebarProjectSnapshot) => {
+    const primaryMember = group.memberProjects[0];
+    const targetEnvironmentId = primaryMember?.environmentId ?? group.environmentId;
+    const targetProjectId = primaryMember?.id ?? group.id;
+    const path = `/research/env/${encodeURIComponent(targetEnvironmentId)}/projects/${encodeURIComponent(targetProjectId)}`;
+    const url = typeof window !== "undefined" ? `${window.location.origin}${path}` : path;
+    if (typeof navigator !== "undefined" && navigator.clipboard?.writeText) {
+      void navigator.clipboard.writeText(url).then(
+        () => {
+          toastManager.add({
+            type: "success",
+            title: gt("Copied link for {project}", { project: group.displayName }),
+          });
+        },
+        () => {
+          toastManager.add({
+            type: "error",
+            title: gt("Could not copy project link"),
+          });
+        },
+      );
+    }
   });
 
   // Ranked across environments as the palette ranks them, so one
@@ -3403,6 +3460,12 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
         }
       >
         <SidebarGroup className="flex-1" role="presentation">
+          {!isSearchingThreads ? (
+            <SidebarResearchNav
+              environmentId={researchEnvironmentId}
+              activity={researchActivityResource.data}
+            />
+          ) : null}
           {isSearchingThreads ? (
             threadSearchResults.length > 0 ? (
               <DndContext
@@ -3632,6 +3695,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                           readOpensPullRequestsInRightPanel={readOpensPullRequestsInRightPanel}
                           jumpLabel={showJumpHints ? (jumpLabelByKey.get(threadKey) ?? null) : null}
                           environmentLabel={environmentLabelById.get(thread.environmentId) ?? null}
+                          researchActivity={researchActivityByThreadKey.get(threadKey) ?? null}
                           environmentMachine={
                             environmentMachineById.get(thread.environmentId) ?? "server"
                           }
@@ -3695,13 +3759,24 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                         for (const folder of projectFolders) {
                           const folderRow = sidebarFolderRowId(folder.group.projectKey);
                           const showMore = !folder.collapsed && folder.hiddenThreads.length > 0;
+                          const primaryMember = folder.group.memberProjects[0];
+                          const folderEnvId =
+                            primaryMember?.environmentId ?? folder.group.environmentId;
+                          const folderProjectId = primaryMember?.id ?? folder.group.id;
+                          const folderResearchPrefix = `/research/env/${folderEnvId}/projects/${folderProjectId}`;
                           items.push(
                             <SidebarProjectFolderHeader
                               key={`project-folder:${folder.group.projectKey}`}
                               group={folder.group}
                               collapsed={folder.collapsed}
+                              isActiveProject={
+                                currentPathname === folderResearchPrefix ||
+                                currentPathname.startsWith(`${folderResearchPrefix}/`)
+                              }
                               hiddenThreads={folder.hiddenThreads}
                               onToggle={toggleProjectFolder}
+                              onOpenProject={openProjectResearchOverview}
+                              onShareProject={shareProjectLink}
                               onNewThread={startThreadInProjectFolder}
                               onContextMenu={handleProjectFolderContextMenu}
                             />,

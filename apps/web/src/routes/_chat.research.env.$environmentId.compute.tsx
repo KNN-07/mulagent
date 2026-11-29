@@ -1,0 +1,13 @@
+import { EnvironmentId } from "@t3tools/contracts";
+import { createFileRoute } from "@tanstack/react-router";
+
+import { ComputeView } from "../research/ComputeView";
+
+function ResearchEnvComputeRoute() {
+  const { environmentId } = Route.useParams();
+  return <ComputeView environmentId={EnvironmentId.make(environmentId)} />;
+}
+
+export const Route = createFileRoute("/_chat/research/env/$environmentId/compute")({
+  component: ResearchEnvComputeRoute,
+});

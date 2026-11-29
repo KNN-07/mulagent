@@ -49,7 +49,7 @@ const make = Effect.gen(function* () {
   const context = Effect.fn("ResearchAgentService.context")(function* (thread: ThreadId) {
     const row = store.db
       .prepare(
-        "SELECT node,project,workspace,model,family FROM research_sessions JOIN research_routes USING(thread) WHERE thread=?",
+        "SELECT node,project,workspace,model,family FROM research_sessions JOIN research_routes USING(thread) WHERE thread=? AND launched=1",
       )
       .get(thread);
     if (!row) return yield* new ResearchOperationError({ operation: "identify research thread" });

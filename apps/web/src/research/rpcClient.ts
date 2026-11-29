@@ -19,8 +19,10 @@ import type { BranchLiveTelemetry, ResearchClient, ResearchWorkspaceSnapshot } f
 
 function command<Tag extends EnvironmentUnaryRpcTag>(tag: Tag) {
   const cmd = createEnvironmentRpcCommand(connectionAtomRuntime, { label: tag, tag });
-  const run = async (input: EnvironmentRpcInput<Tag>) => {
-    const environmentId = appAtomRegistry.get(primaryEnvironmentIdAtom);
+  const run = async (
+    input: EnvironmentRpcInput<Tag>,
+    environmentId = appAtomRegistry.get(primaryEnvironmentIdAtom),
+  ) => {
     if (!environmentId) throw Error("Research environment unavailable.");
     const result = await runAtomCommand(appAtomRegistry, cmd, { environmentId, input });
     if (result._tag === "Failure") throw squashAtomCommandFailure(result);
@@ -28,16 +30,29 @@ function command<Tag extends EnvironmentUnaryRpcTag>(tag: Tag) {
   };
   return Object.assign(run, { permissionAtom: cmd.permissionAtom });
 }
-function subscription<Tag extends EnvironmentSubscriptionRpcTag>(tag: Tag) {
-  const family = createEnvironmentRpcSubscriptionAtomFamily(connectionAtomRuntime, {
+
+function subscription<Tag extends EnvironmentSubscriptionRpcTag>(
+  tag: Tag,
+  family = createEnvironmentRpcSubscriptionAtomFamily(connectionAtomRuntime, {
     label: tag,
     tag,
     idleTtlMs: 0,
-  });
+  }),
+) {
   return (
     input: EnvironmentRpcInput<Tag>,
     onValue: (v: EnvironmentRpcStreamValue<Tag>) => void,
+    explicitEnvironmentId?: EnvironmentId,
   ) => {
+    if (explicitEnvironmentId) {
+      return appAtomRegistry.subscribe(
+        family({ environmentId: explicitEnvironmentId, input }),
+        (state) => {
+          if (state._tag === "Success") onValue(state.value);
+        },
+        { immediate: true },
+      );
+    }
     let detach: (() => void) | undefined;
     const stop = appAtomRegistry.subscribe(
       primaryEnvironmentIdAtom,
@@ -60,7 +75,8 @@ function subscription<Tag extends EnvironmentSubscriptionRpcTag>(tag: Tag) {
     };
   };
 }
-function workspace(s: ResearchSnapshot): ResearchWorkspaceSnapshot {
+
+export function normalizeResearchSnapshot(s: ResearchSnapshot): ResearchWorkspaceSnapshot {
   const branchLiveTelemetry: Record<string, BranchLiveTelemetry> = {};
   for (const job of s.jobs) {
     if (
@@ -68,8 +84,9 @@ function workspace(s: ResearchSnapshot): ResearchWorkspaceSnapshot {
       job.step === undefined ||
       job.totalSteps === undefined ||
       job.etaMinutes === undefined
-    )
+    ) {
       continue;
+    }
     const run = s.runs.find((r) => r.id === job.runId);
     const spec = s.branches.find((b) => b.id === run?.branchId)?.spec;
     if (!run || !spec || run.seed === undefined) continue;
@@ -89,12 +106,13 @@ function workspace(s: ResearchSnapshot): ResearchWorkspaceSnapshot {
   );
   for (const node of s.nodes) {
     const createdAt = node.endedAt ?? node.startedAt;
-    if (node.summary && createdAt)
+    if (node.summary && createdAt) {
       threadEvents.push({ id: node.id, kind: "agent-message", text: node.summary, createdAt });
+    }
   }
   for (const run of s.runs) {
     const branch = s.branches.find((b) => b.id === run.branchId);
-    if (branch?.spec)
+    if (branch?.spec) {
       threadEvents.push({
         id: run.id,
         kind: "command-run",
@@ -103,6 +121,7 @@ function workspace(s: ResearchSnapshot): ResearchWorkspaceSnapshot {
         runId: run.id,
         durationLabel: "",
       });
+    }
   }
   threadEvents.sort((a, b) => a.createdAt.localeCompare(b.createdAt));
   return {
@@ -116,45 +135,81 @@ function workspace(s: ResearchSnapshot): ResearchWorkspaceSnapshot {
     workflowYaml: s.workflowYaml ?? "",
   };
 }
-const methods = WS_METHODS;
-const listProjects = command(methods.researchListProjects),
-  listBackends = command(methods.researchListBackends);
-const snapshot = command(methods.researchGetSnapshot),
-  streamSnapshot = subscription(methods.researchSubscribeSnapshot),
-  projects = subscription(methods.researchSubscribeProjects);
-const report = command(methods.researchGetReportHtml),
-  start = command(methods.researchStartProject),
-  answer = command(methods.researchAnswerGate),
-  skip = command(methods.researchSkipGate);
-const approve = command(methods.researchApproveFinding),
-  sendBack = command(methods.researchSendBackFinding),
-  reject = command(methods.researchRejectFinding);
-const prune = command(methods.researchPruneBranch),
-  fork = command(methods.researchForkBranch),
-  message = command(methods.researchPostMessage),
-  edit = command(methods.researchResolvePendingEdit);
 
-export function useCanOperateResearch() {
-  const environmentId = useAtomValue(primaryEnvironmentIdAtom);
-  return useAtomValue(start.permissionAtom(environmentId));
+export const researchActivityAtomFamily = createEnvironmentRpcSubscriptionAtomFamily(
+  connectionAtomRuntime,
+  {
+    label: WS_METHODS.researchSubscribeActivity,
+    tag: WS_METHODS.researchSubscribeActivity,
+    idleTtlMs: 0,
+  },
+);
+
+export const researchProjectsAtomFamily = createEnvironmentRpcSubscriptionAtomFamily(
+  connectionAtomRuntime,
+  {
+    label: WS_METHODS.researchSubscribeProjects,
+    tag: WS_METHODS.researchSubscribeProjects,
+    idleTtlMs: 0,
+  },
+);
+
+export const researchSnapshotAtomFamily = createEnvironmentRpcSubscriptionAtomFamily(
+  connectionAtomRuntime,
+  {
+    label: WS_METHODS.researchSubscribeSnapshot,
+    tag: WS_METHODS.researchSubscribeSnapshot,
+    idleTtlMs: 0,
+  },
+);
+
+const methods = WS_METHODS;
+const setLoopPaused = command(methods.researchSetLoopPaused);
+const activate = command(methods.researchActivateProject);
+const listProjects = command(methods.researchListProjects);
+const listBackends = command(methods.researchListBackends);
+const snapshot = command(methods.researchGetSnapshot);
+const streamSnapshot = subscription(methods.researchSubscribeSnapshot, researchSnapshotAtomFamily);
+const projects = subscription(methods.researchSubscribeProjects, researchProjectsAtomFamily);
+const report = command(methods.researchGetReportHtml);
+const start = command(methods.researchStartProject);
+const answer = command(methods.researchAnswerGate);
+const skip = command(methods.researchSkipGate);
+const approve = command(methods.researchApproveFinding);
+const sendBack = command(methods.researchSendBackFinding);
+const reject = command(methods.researchRejectFinding);
+const prune = command(methods.researchPruneBranch);
+const fork = command(methods.researchForkBranch);
+const message = command(methods.researchPostMessage);
+const edit = command(methods.researchResolvePendingEdit);
+
+export function useCanOperateResearch(targetEnvironmentId?: EnvironmentId | null) {
+  const primaryEnvironmentId = useAtomValue(primaryEnvironmentIdAtom);
+  return useAtomValue(start.permissionAtom(targetEnvironmentId ?? primaryEnvironmentId));
 }
 
 export class RpcResearchClient implements ResearchClient {
-  listProjects = () => listProjects({});
-  listBackends = () => listBackends({});
-  getSnapshot: ResearchClient["getSnapshot"] = async (researchProjectId) =>
-    workspace(await snapshot({ researchProjectId }));
-  subscribe: ResearchClient["subscribe"] = (researchProjectId, fn) =>
-    streamSnapshot({ researchProjectId }, (s) => fn(workspace(s)));
-  subscribeProjects: ResearchClient["subscribeProjects"] = (fn) => projects({}, fn);
-  getReportHtml: ResearchClient["getReportHtml"] = (researchProjectId) =>
-    report({ researchProjectId });
+  setLoopPaused: ResearchClient["setLoopPaused"] = (environmentId, branchId, paused) =>
+    setLoopPaused({ branchId, paused }, environmentId);
+  activateProject: ResearchClient["activateProject"] = (environmentId, researchProjectId, goal) =>
+    activate({ researchProjectId, goal }, environmentId);
+  listProjects: ResearchClient["listProjects"] = (environmentId) => listProjects({}, environmentId);
+  listBackends: ResearchClient["listBackends"] = (environmentId) => listBackends({}, environmentId);
+  getSnapshot: ResearchClient["getSnapshot"] = async (researchProjectId, environmentId) =>
+    normalizeResearchSnapshot(await snapshot({ researchProjectId }, environmentId));
+  subscribe: ResearchClient["subscribe"] = (researchProjectId, fn, environmentId) =>
+    streamSnapshot({ researchProjectId }, (s) => fn(normalizeResearchSnapshot(s)), environmentId);
+  subscribeProjects: ResearchClient["subscribeProjects"] = (fn, environmentId) =>
+    projects({}, fn, environmentId);
+  getReportHtml: ResearchClient["getReportHtml"] = (researchProjectId, environmentId) =>
+    report({ researchProjectId }, environmentId);
   startProject: ResearchClient["startProject"] = async (
     goal,
     name,
     approvalMode,
     budget,
     title,
+    environmentId,
   ) => {
     const workflow = name.replace(/\.yaml$/, "");
     if (
@@ -163,24 +218,30 @@ export class RpcResearchClient implements ResearchClient {
       workflow !== "survey" &&
       workflow !== "prove" &&
       workflow !== "reproduce"
-    )
+    ) {
       throw Error("Unknown research workflow");
-    return start({ goal, workflow, approvalMode, budget, title });
+    }
+    return start({ goal, workflow, approvalMode, budget, title }, environmentId);
   };
-  answerGate: ResearchClient["answerGate"] = (gateId, optionIds, note) =>
-    answer({ gateId, optionIds, note });
-  skipGate: ResearchClient["skipGate"] = (gateId) => skip({ gateId });
-  approveFinding: ResearchClient["approveFinding"] = (findingId, note) =>
-    approve({ findingId, note });
-  sendBack: ResearchClient["sendBack"] = (findingId, note) => sendBack({ findingId, note });
-  reject: ResearchClient["reject"] = (findingId, note) => reject({ findingId, note });
-  pruneBranch: ResearchClient["pruneBranch"] = (branchId, reason) => prune({ branchId, reason });
-  forkBranch: ResearchClient["forkBranch"] = (branchId, title) => fork({ branchId, title });
-  postMessage: ResearchClient["postMessage"] = (researchProjectId, body, branchId) =>
-    message({ researchProjectId, body, branchId });
+  answerGate: ResearchClient["answerGate"] = (gateId, optionIds, note, environmentId) =>
+    answer({ gateId, optionIds, note }, environmentId);
+  skipGate: ResearchClient["skipGate"] = (gateId, environmentId) => skip({ gateId }, environmentId);
+  approveFinding: ResearchClient["approveFinding"] = (findingId, note, environmentId) =>
+    approve({ findingId, note }, environmentId);
+  sendBack: ResearchClient["sendBack"] = (findingId, note, environmentId) =>
+    sendBack({ findingId, note }, environmentId);
+  reject: ResearchClient["reject"] = (findingId, note, environmentId) =>
+    reject({ findingId, note }, environmentId);
+  pruneBranch: ResearchClient["pruneBranch"] = (branchId, reason, environmentId) =>
+    prune({ branchId, reason }, environmentId);
+  forkBranch: ResearchClient["forkBranch"] = (branchId, title, environmentId) =>
+    fork({ branchId, title }, environmentId);
+  postMessage: ResearchClient["postMessage"] = (researchProjectId, body, branchId, environmentId) =>
+    message({ researchProjectId, body, branchId }, environmentId);
   resolvePendingEdit: ResearchClient["resolvePendingEdit"] = (
     researchProjectId,
     branchId,
     action,
-  ) => edit({ researchProjectId, branchId, action });
+    environmentId,
+  ) => edit({ researchProjectId, branchId, action }, environmentId);
 }

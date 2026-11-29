@@ -105,8 +105,14 @@ export function computeBestSoFarChart(
   spec: Pick<ExperimentSpec, "metric" | "higherIsBetter" | "baseline">,
   geometry: ChartGeometry = DEFAULT_CHART_GEOMETRY,
 ): BestSoFarChartModel {
-  const ordered = [...runs].sort((a, b) => a.number - b.number);
   const metricValues = latestMetricValueByRun(metrics, spec.metric);
+  // A finished run that never logged this metric measured something else; it is not a discard here.
+  const ordered = [...runs]
+    .filter((run) => {
+      const kind = classifyPoint(run, metricValues.get(run.id) ?? null);
+      return kind === "crash" || kind === "running" || metricValues.has(run.id);
+    })
+    .sort((a, b) => a.number - b.number);
   const plotLeft = geometry.padLeft;
   const plotRight = geometry.width - geometry.padRight;
   const plotTop = geometry.padTop;

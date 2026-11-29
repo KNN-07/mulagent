@@ -403,10 +403,10 @@ function EventRouter({
         return;
       }
       await navigate({
-        to: "/$environmentId/$threadId",
+        to: "/research/env/$environmentId/projects/$projectId",
         params: {
           environmentId: payload.environment.environmentId,
-          threadId: payload.bootstrapThreadId,
+          projectId: payload.bootstrapProjectId,
         },
         replace: true,
       });

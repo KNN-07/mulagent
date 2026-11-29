@@ -2,15 +2,20 @@ import {
   type ApprovalMode,
   type BackendDescription,
   type BranchId,
+  type EnvironmentId,
   type Finding,
   type FindingId,
   type Gate,
   type GateId,
+  type ResearchActivity,
+  type ResearchActivityQuery,
   type ResearchBranch,
   type ResearchProject,
   ResearchProjectId,
+  ThreadId,
 } from "@t3tools/contracts";
 
+import { latestMetricValueByRun } from "./chart.logic";
 import type { ResearchClient, ResearchProjectBudget, ResearchWorkspaceSnapshot } from "./client";
 import {
   createForkedBranchRecord,
@@ -18,6 +23,7 @@ import {
   createPrunedNodeRecord,
   createSeedBackends,
   createStartedProjectSnapshot,
+  MOCK_NOW_ISO,
 } from "./fixtures/mockSeedData";
 
 type SnapshotListener = (snapshot: ResearchWorkspaceSnapshot) => void;
@@ -82,15 +88,18 @@ export class MockResearchClient implements ResearchClient {
     return undefined;
   }
 
-  async listProjects(): Promise<ReadonlyArray<ResearchProject>> {
+  async listProjects(_environmentId?: EnvironmentId): Promise<ReadonlyArray<ResearchProject>> {
     return [...this.snapshots.values()].map((snapshot) => snapshot.project);
   }
 
-  async listBackends(): Promise<ReadonlyArray<BackendDescription>> {
+  async listBackends(_environmentId?: EnvironmentId): Promise<ReadonlyArray<BackendDescription>> {
     return this.backends;
   }
 
-  async getSnapshot(researchProjectId: ResearchProjectId): Promise<ResearchWorkspaceSnapshot> {
+  async getSnapshot(
+    researchProjectId: ResearchProjectId,
+    _environmentId?: EnvironmentId,
+  ): Promise<ResearchWorkspaceSnapshot> {
     const snapshot = this.snapshots.get(researchProjectId);
     if (!snapshot) {
       throw new Error(`Unknown research project: ${researchProjectId}`);
@@ -98,7 +107,178 @@ export class MockResearchClient implements ResearchClient {
     return snapshot;
   }
 
-  subscribe(researchProjectId: ResearchProjectId, onSnapshot: SnapshotListener): () => void {
+  async getActivity(
+    query: ResearchActivityQuery,
+    _environmentId?: EnvironmentId,
+  ): Promise<ResearchActivity> {
+    const requestedThreads = new Set(query.threadIds);
+    const allSnapshots = [...this.snapshots.values()];
+
+    const threads: ResearchActivity["threads"][number][] = [];
+    const agents: NonNullable<ResearchActivity["agents"]>[number][] = [];
+    const loops: NonNullable<ResearchActivity["loops"]>[number][] = [];
+    const jobs: NonNullable<ResearchActivity["jobs"]>[number][] = [];
+    const recentRuns: NonNullable<ResearchActivity["recentRuns"]>[number][] = [];
+
+    let runningAgents = 0;
+    let runningLoops = 0;
+    let runningJobs = 0;
+    let queuedJobs = 0;
+    let openGate: ResearchActivity["openGate"];
+
+    const nowMs = Date.parse(MOCK_NOW_ISO);
+    const bucketStartBaseMs = Math.floor(nowMs / 3_600_000) * 3_600_000 - 23 * 3_600_000;
+    const hourlyCounts = Array.from({ length: 24 }, (_, idx) => ({
+      hourStart: new Date(bucketStartBaseMs + idx * 3_600_000).toISOString(),
+      count: 0,
+    }));
+
+    for (const snapshot of allSnapshots) {
+      const gateByNode = new Map(
+        snapshot.gates
+          .filter((gate) => gate.status === "open" && gate.nodeId !== undefined)
+          .map((gate) => [gate.nodeId!, gate] as const),
+      );
+      if (!openGate) {
+        const firstOpen = snapshot.gates.find((gate) => gate.status === "open");
+        if (firstOpen) {
+          openGate = { researchProjectId: snapshot.project.id, gateId: firstOpen.id };
+        }
+      }
+
+      for (const branch of snapshot.branches) {
+        if (branch.kind === "hillclimb") {
+          if (branch.status === "running" && !branch.paused) runningLoops += 1;
+          loops.push({
+            researchProjectId: snapshot.project.id,
+            branchId: branch.id,
+            title: branch.title.slice(0, 160),
+            status: branch.status,
+            ...(branch.paused !== undefined ? { paused: branch.paused } : {}),
+          });
+        }
+
+        const branchThreadId = branch.threadId ?? snapshot.project.threadId;
+        if (
+          branchThreadId &&
+          (requestedThreads.size === 0 || requestedThreads.has(branchThreadId))
+        ) {
+          const branchRuns = snapshot.runs
+            .filter((run) => run.branchId === branch.id)
+            .sort((a, b) => b.number - a.number);
+          const latestRun = branchRuns[0];
+          const metricVal =
+            latestRun && branch.spec
+              ? latestMetricValueByRun(snapshot.metrics, branch.spec.metric).get(latestRun.id)
+              : undefined;
+          const branchNode = snapshot.nodes.find((node) => node.branchId === branch.id);
+          const gate = branchNode ? gateByNode.get(branchNode.id) : undefined;
+          threads.push({
+            researchProjectId: snapshot.project.id,
+            threadId: branchThreadId,
+            ...(branchNode ? { nodeId: branchNode.id } : {}),
+            branchId: branch.id,
+            status: branchNode?.status ?? (branch.status === "running" ? "running" : "done"),
+            ...(gate ? { gateId: gate.id, gateKind: gate.kind } : {}),
+            ...(latestRun ? { runNumber: latestRun.number } : {}),
+            ...(latestRun && branch.spec && metricVal !== undefined
+              ? {
+                  metric: {
+                    runId: latestRun.id,
+                    name: branch.spec.metric,
+                    value: metricVal,
+                  },
+                }
+              : {}),
+          });
+        }
+      }
+
+      for (const node of snapshot.nodes) {
+        if (node.status === "running") runningAgents += 1;
+        if (node.agent || node.status === "running") {
+          const branch = node.branchId
+            ? snapshot.branches.find((candidate) => candidate.id === node.branchId)
+            : undefined;
+          const threadId =
+            branch?.threadId ??
+            snapshot.project.threadId ??
+            ThreadId.make(`thread-${snapshot.project.id}`);
+          const gate = gateByNode.get(node.id);
+          agents.push({
+            researchProjectId: snapshot.project.id,
+            threadId,
+            nodeId: node.id,
+            ...(node.branchId ? { branchId: node.branchId } : {}),
+            status: node.status,
+            ...(gate ? { gateId: gate.id, gateKind: gate.kind } : {}),
+            role: (node.agent ?? node.kind).slice(0, 160),
+            task: node.title.slice(0, 160),
+            ...(node.startedAt ? { startedAt: node.startedAt } : {}),
+          });
+        }
+      }
+
+      for (const job of snapshot.jobs) {
+        if (job.state === "running") runningJobs += 1;
+        if (job.state === "queued") queuedJobs += 1;
+        jobs.push({
+          researchProjectId: snapshot.project.id,
+          jobId: job.id,
+          backendId: job.backendId,
+          ...(job.runId ? { runId: job.runId } : {}),
+          state: job.state,
+          ...(job.gpus !== undefined ? { gpus: job.gpus } : {}),
+          ...(job.startedAt ? { startedAt: job.startedAt } : {}),
+        });
+      }
+
+      for (const run of snapshot.runs) {
+        const createdMs = Date.parse(run.createdAt);
+        if (!Number.isNaN(createdMs)) {
+          const bucketIndex = Math.floor((createdMs - bucketStartBaseMs) / 3_600_000);
+          if (bucketIndex >= 0 && bucketIndex < 24) {
+            hourlyCounts[bucketIndex]!.count += 1;
+          }
+        }
+        recentRuns.push({
+          researchProjectId: snapshot.project.id,
+          branchId: run.branchId,
+          runId: run.id,
+          number: run.number,
+          change: run.change.slice(0, 160),
+          verdict: run.verdict,
+          createdAt: run.createdAt,
+        });
+      }
+    }
+
+    recentRuns.sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt));
+
+    return {
+      runningAgents,
+      runningLoops,
+      runningJobs,
+      queuedJobs,
+      threads: threads.slice(0, 100),
+      ...(query.view === "agents"
+        ? {
+            hourlyRuns: hourlyCounts,
+            ...(openGate ? { openGate } : {}),
+            agents: agents.slice(0, 50),
+          }
+        : {}),
+      ...(query.view === "loops" ? { loops: loops.slice(0, 50) } : {}),
+      ...(query.view === "compute" ? { jobs: jobs.slice(0, 50) } : {}),
+      ...(query.view === "log" ? { recentRuns: recentRuns.slice(0, 50) } : {}),
+    };
+  }
+
+  subscribe(
+    researchProjectId: ResearchProjectId,
+    onSnapshot: SnapshotListener,
+    _environmentId?: EnvironmentId,
+  ): () => void {
     let listeners = this.snapshotListeners.get(researchProjectId);
     if (!listeners) {
       listeners = new Set();
@@ -113,14 +293,19 @@ export class MockResearchClient implements ResearchClient {
     };
   }
 
-  subscribeProjects(onProjects: ProjectsListener): () => void {
+  subscribeProjects(onProjects: ProjectsListener, _environmentId?: EnvironmentId): () => void {
     this.projectListeners.add(onProjects);
     return () => {
       this.projectListeners.delete(onProjects);
     };
   }
 
-  async answerGate(gateId: GateId, optionIds: ReadonlyArray<string>, note?: string): Promise<Gate> {
+  async answerGate(
+    gateId: GateId,
+    optionIds: ReadonlyArray<string>,
+    note?: string,
+    _environmentId?: EnvironmentId,
+  ): Promise<Gate> {
     const snapshot = this.findSnapshotByGate(gateId);
     if (!snapshot) {
       throw new Error(`Unknown gate: ${gateId}`);
@@ -165,7 +350,7 @@ export class MockResearchClient implements ResearchClient {
     return updatedGate;
   }
 
-  async skipGate(gateId: GateId): Promise<Gate> {
+  async skipGate(gateId: GateId, _environmentId?: EnvironmentId): Promise<Gate> {
     const snapshot = this.findSnapshotByGate(gateId);
     if (!snapshot) {
       throw new Error(`Unknown gate: ${gateId}`);
@@ -263,19 +448,35 @@ export class MockResearchClient implements ResearchClient {
     return updatedFinding;
   }
 
-  async approveFinding(findingId: FindingId, note?: string): Promise<Finding> {
+  async approveFinding(
+    findingId: FindingId,
+    note?: string,
+    _environmentId?: EnvironmentId,
+  ): Promise<Finding> {
     return this.updateFindingStatus(findingId, "approved", note);
   }
 
-  async sendBack(findingId: FindingId, note?: string): Promise<Finding> {
+  async sendBack(
+    findingId: FindingId,
+    note?: string,
+    _environmentId?: EnvironmentId,
+  ): Promise<Finding> {
     return this.updateFindingStatus(findingId, "sent-back", note);
   }
 
-  async reject(findingId: FindingId, note?: string): Promise<Finding> {
+  async reject(
+    findingId: FindingId,
+    note?: string,
+    _environmentId?: EnvironmentId,
+  ): Promise<Finding> {
     return this.updateFindingStatus(findingId, "rejected", note);
   }
 
-  async pruneBranch(branchId: BranchId, reason?: string): Promise<ResearchBranch> {
+  async pruneBranch(
+    branchId: BranchId,
+    reason?: string,
+    _environmentId?: EnvironmentId,
+  ): Promise<ResearchBranch> {
     const snapshot = this.findSnapshotByBranch(branchId);
     if (!snapshot) {
       throw new Error(`Unknown branch: ${branchId}`);
@@ -311,7 +512,11 @@ export class MockResearchClient implements ResearchClient {
     return prunedBranch;
   }
 
-  async forkBranch(branchId: BranchId, title?: string): Promise<ResearchBranch> {
+  async forkBranch(
+    branchId: BranchId,
+    title?: string,
+    _environmentId?: EnvironmentId,
+  ): Promise<ResearchBranch> {
     const snapshot = this.findSnapshotByBranch(branchId);
     if (!snapshot) {
       throw new Error(`Unknown branch: ${branchId}`);
@@ -331,12 +536,44 @@ export class MockResearchClient implements ResearchClient {
     return branch;
   }
 
+  async setLoopPaused(_environmentId: EnvironmentId, branchId: BranchId, paused: boolean) {
+    const snapshot = this.findSnapshotByBranch(branchId);
+    const branch = snapshot?.branches.find((b) => b.id === branchId);
+    if (!snapshot || branch?.kind !== "hillclimb" || branch.status !== "running") {
+      throw new Error("Loop is unavailable.");
+    }
+    if ((branch.paused ?? false) === paused) return branch;
+    const updated = { ...branch, paused };
+    this.emitSnapshot({
+      ...snapshot,
+      branches: snapshot.branches.map((b) => (b.id === branchId ? updated : b)),
+    });
+    return updated;
+  }
+
+  async activateProject(_environmentId: EnvironmentId, id: ResearchProjectId, goal: string) {
+    const snapshot = this.snapshots.get(id);
+    if (!snapshot) throw new Error("Unknown research project.");
+    const question = goal.trim();
+    if (!question) throw new Error("Enter a research question.");
+    if (snapshot.project.goal === question) return snapshot.project;
+    if (snapshot.project.goal) throw new Error("Research workflow already started.");
+    const started = createStartedProjectSnapshot(
+      { ...snapshot.project, goal: question },
+      this.backends,
+    );
+    const project = { ...snapshot.project, goal: question, updatedAt: started.project.updatedAt };
+    this.emitSnapshot({ ...snapshot, nodes: started.nodes, branches: started.branches, project });
+    return project;
+  }
+
   async startProject(
     goal: string,
     workflow: string,
     approvalMode: ApprovalMode,
     budget: ResearchProjectBudget,
     title?: string,
+    _environmentId?: EnvironmentId,
   ): Promise<ResearchProject> {
     const trimmedGoal = goal.trim();
     const derivedTitle =
@@ -372,7 +609,10 @@ export class MockResearchClient implements ResearchClient {
     return snapshot.project;
   }
 
-  async getReportHtml(researchProjectId: ResearchProjectId): Promise<string> {
+  async getReportHtml(
+    researchProjectId: ResearchProjectId,
+    _environmentId?: EnvironmentId,
+  ): Promise<string> {
     const snapshot = await this.getSnapshot(researchProjectId);
     const { renderReport } = await import("@t3tools/research-report");
     return renderReport(snapshot, snapshot.metrics, {
@@ -387,6 +627,7 @@ export class MockResearchClient implements ResearchClient {
     researchProjectId: ResearchProjectId,
     body: string,
     branchId?: BranchId,
+    _environmentId?: EnvironmentId,
   ): Promise<void> {
     const snapshot = this.snapshots.get(researchProjectId);
     const trimmed = body.trim();
@@ -428,6 +669,7 @@ export class MockResearchClient implements ResearchClient {
     researchProjectId: ResearchProjectId,
     branchId: BranchId,
     _action: "keep" | "undo",
+    _environmentId?: EnvironmentId,
   ): Promise<void> {
     const snapshot = this.snapshots.get(researchProjectId);
     if (!snapshot) return;

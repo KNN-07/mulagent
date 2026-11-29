@@ -2,28 +2,41 @@ import { ModelRouter } from "@t3tools/research-agents/modelRouter";
 import { ComputeBackend, parseConfig, execute } from "@t3tools/research-backends";
 import { it, expect } from "@effect/vitest";
 import {
+  BranchId,
   EventId,
+  GateId,
+  JobId,
+  BackendId,
   ProjectId,
+  ResearchRunId,
   ThreadId,
+  WorkflowNodeId,
   ResearchOperationError,
+  type ApplicationProjectEvent,
   type ExperimentSpec,
-  type ResearchRunId,
+  type ResearchActivity,
 } from "@t3tools/contracts";
 import * as DateTime from "effect/DateTime";
+import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
+import * as Fiber from "effect/Fiber";
 import * as Context from "effect/Context";
 import * as FileSystem from "effect/FileSystem";
 import * as Path from "effect/Path";
 import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
+import * as Queue from "effect/Queue";
 import * as Stream from "effect/Stream";
+import * as TestClock from "effect/testing/TestClock";
 import { HttpRouter, HttpServer } from "effect/http";
 import * as NodeHttpServer from "@effect/platform-node/NodeHttpServer";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { ServerConfig } from "../config.ts";
 import { emptyProjection } from "../orchestration-v2/ProjectionStore.ts";
-import { ThreadLaunchService } from "../orchestration-v2/ThreadLaunchService.ts";
+import { ThreadLaunchError, ThreadLaunchService } from "../orchestration-v2/ThreadLaunchService.ts";
 import { ThreadManagementService } from "../orchestration-v2/ThreadManagementService.ts";
 import { ManagedProjectFolders } from "../project/ManagedProjectFolders.ts";
+import { ProjectStoreV2, type ProjectRow } from "../orchestration-v2/ProjectStore.ts";
 import { OrchestrationEventStore } from "../persistence/OrchestrationEventStore.ts";
 import * as Compute from "./ResearchComputeService.ts";
 import * as Ledger from "./ResearchLedgerService.ts";
@@ -31,6 +44,480 @@ import * as Workflow from "./ResearchWorkflowService.ts";
 import * as Report from "./ResearchReportService.ts";
 import * as Agent from "./ResearchAgentService.ts";
 import * as Http from "./http.ts";
+
+const projectRow = (id: string, workspaceRoot: string, title = "Research"): ProjectRow => ({
+  projectId: ProjectId.make(id),
+  workspaceRoot,
+  title,
+  hasCustomTitle: true,
+  defaultModelSelection: null,
+  defaultThreadEnvMode: null,
+  autoPull: false,
+  faviconPath: null,
+  projectIcon: null,
+  scripts: [],
+  trackedFolders: [],
+  pinnedAt: null,
+  archivedAt: null,
+  createdAt: "2026-01-01T00:00:00.000Z",
+  updatedAt: "2026-01-01T00:00:00.000Z",
+  deletedAt: null,
+});
+
+const testConfig = ServerConfig.layerTest(".", { prefix: "research-state-" }).pipe(
+  Layer.provideMerge(NodeServices.layer),
+);
+
+it.effect("backfills and follows T3 projects, then activates each draft once", () =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+    const path = yield* Path.Path;
+    const root = yield* fs.makeTempDirectoryScoped({ prefix: "research-lifecycle-" });
+    const original = projectRow("existing", root);
+    const archived = { ...projectRow("archived", root), archivedAt: original.createdAt };
+    const added = projectRow("new", root);
+    const named = projectRow("named", root, "Legacy start");
+    const projects = new Map([original, archived].map((row) => [row.projectId, row]));
+    const committed = yield* Queue.unbounded<ApplicationProjectEvent>();
+    const followed = yield* Deferred.make<number | undefined>();
+    const ledgerContext = yield* Layer.build(Ledger.layer);
+    const store = Context.get(ledgerContext, Ledger.ResearchLedgerService);
+    const nextRevision = () =>
+      store.projectChanges.pipe(Stream.drop(1), Stream.take(1), Stream.runDrain);
+    const eventFor = (row: ProjectRow, sequence: number, payload: { title: string } = row) =>
+      ({
+        type: "project.meta-updated",
+        aggregateKind: "project",
+        aggregateId: row.projectId,
+        payload: { projectId: row.projectId, ...payload, updatedAt: row.updatedAt },
+        sequence,
+        eventId: EventId.make(String(sequence)),
+        occurredAt: row.updatedAt,
+        commandId: null,
+        causationEventId: null,
+        correlationId: null,
+        metadata: {},
+      }) satisfies ApplicationProjectEvent;
+    let failLaunch = true;
+    const launches: ThreadId[] = [];
+    const launch = (input: Parameters<ThreadLaunchService["Service"]["launch"]>[0]) =>
+      Effect.gen(function* () {
+        const threadId = input.threadId!;
+        launches.push(threadId);
+        if (failLaunch)
+          return yield* new ThreadLaunchError({
+            operation: "create-thread",
+            projectId: input.projectId,
+            commandId: input.commandId,
+            cause: "fixture",
+          });
+        const at = yield* DateTime.now;
+        return {
+          threadId,
+          resumed: false,
+          projection: emptyProjection({
+            id: EventId.make(threadId),
+            threadId,
+            type: "thread.created",
+            occurredAt: at,
+            payload: {
+              id: threadId,
+              title: input.title,
+              projectId: input.projectId,
+              createdBy: input.createdBy,
+              creationSource: input.creationSource,
+              providerInstanceId: input.modelSelection.instanceId,
+              modelSelection: input.modelSelection,
+              runtimeMode: input.runtimeMode,
+              interactionMode: input.interactionMode,
+              branch: "research",
+              worktreePath: root,
+              activeProviderThreadId: null,
+              lineage: { parentThreadId: null, relationshipToParent: null, rootThreadId: threadId },
+              forkedFrom: null,
+              createdAt: at,
+              updatedAt: at,
+              archivedAt: null,
+              settledOverride: null,
+              settledAt: null,
+              lastVisitedAt: null,
+              deletedAt: null,
+            },
+          }),
+        };
+      });
+    const services = Workflow.layer.pipe(
+      Layer.provideMerge(Compute.layer),
+      Layer.provide(Layer.succeedContext(ledgerContext)),
+      Layer.provide(
+        Layer.mergeAll(
+          Layer.mock(ThreadManagementService)({
+            interruptThread: () => Effect.succeed({ type: "no_active_run" }),
+          }),
+          Layer.mock(ThreadLaunchService)({ launch }),
+          Layer.mock(ProjectStoreV2)({
+            get: (id) =>
+              Effect.sync(() => Option.fromUndefinedOr(projects.get(id))).pipe(
+                Effect.map(Option.filter((row) => row.deletedAt === null)),
+              ),
+            list: () =>
+              Effect.sync(() => {
+                const initial = [...projects.values()];
+                projects.set(added.projectId, added);
+                return initial;
+              }),
+          }),
+          Layer.mock(OrchestrationEventStore)({
+            latestApplicationSequence: Effect.succeed(40),
+            streamProjectedApplicationEvents: ({ afterSequence, project }) =>
+              Stream.fromEffect(Deferred.succeed(followed, afterSequence)).pipe(
+                Stream.flatMap(() => Stream.fromQueue(committed)),
+                Stream.map(project),
+              ),
+          }),
+          Layer.mock(ManagedProjectFolders)({
+            namedProjectsRoot: root,
+            createNamedProject: () =>
+              Effect.gen(function* () {
+                projects.set(named.projectId, named);
+                const attached = yield* nextRevision().pipe(
+                  Effect.forkChild({ startImmediately: true }),
+                );
+                yield* Queue.offer(committed, eventFor(named, 44));
+                yield* Fiber.join(attached);
+                return { projectId: named.projectId, workspaceRoot: root };
+              }),
+          }),
+        ),
+      ),
+    );
+    const ctx = yield* Layer.build(services);
+    const flow = Context.get(ctx, Workflow.ResearchWorkflowService);
+    yield* flow.reconcileProjects().pipe(Effect.forkScoped);
+    expect(yield* Deferred.await(followed)).toBe(40);
+    const draft = store.ledger.projectByT3Id(original.projectId)!;
+    expect(store.snapshot(draft.id)).toMatchObject({
+      project: { goal: "" },
+      nodes: [],
+      branches: [],
+    });
+    expect(yield* store.listProjects).toHaveLength(2);
+    expect(launches).toEqual([]);
+    const archivedDraft = store.ledger.projectByT3Id(archived.projectId)!;
+    expect(
+      yield* flow.activateProject(archivedDraft.id, "Archived question").pipe(Effect.flip),
+    ).toMatchObject({ operation: "research project is unavailable" });
+
+    const updated = { ...original, title: "Renamed" };
+    projects.set(updated.projectId, updated);
+    const change = yield* nextRevision().pipe(Effect.forkChild({ startImmediately: true }));
+    yield* Queue.offer(committed, eventFor(added, 41));
+    yield* Fiber.join(change);
+    expect(store.ledger.projectByT3Id(added.projectId)?.goal).toBe("");
+    const rename = yield* nextRevision().pipe(Effect.forkChild({ startImmediately: true }));
+    yield* Queue.offer(committed, eventFor(updated, 42, { title: "Stale event title" }));
+    yield* Fiber.join(rename);
+    expect(store.ledger.project(draft.id)?.title).toBe("Renamed");
+
+    yield* fs.makeDirectory(path.join(root, "workflows"));
+    const override = path.join(root, "workflows", "research.yaml");
+    yield* fs.writeFileString(override, "nodes: [broken");
+    expect(yield* flow.activateProject(draft.id, "Question").pipe(Effect.flip)).toMatchObject({
+      operation: "parse research workflow",
+    });
+    expect(store.snapshot(draft.id).branches).toEqual([]);
+    yield* fs.writeFileString(override, "name: research\nnodes:\n  plan: { agent: planner }\n");
+    const [first, second] = yield* Effect.all(
+      [flow.activateProject(draft.id, " Question "), flow.activateProject(draft.id, "Question")],
+      { concurrency: "unbounded" },
+    );
+    expect(first.id).toBe(second.id);
+    expect(first.goal).toBe("Question");
+    expect(store.snapshot(draft.id).branches).toHaveLength(1);
+    expect(new Set(launches).size).toBe(1);
+    failLaunch = false;
+    yield* flow.retryPending();
+    const active = store.ledger.project(draft.id)!;
+    expect(active.threadId).toBe(launches[0]);
+    expect(
+      yield* flow.activateProject(draft.id, "Another question").pipe(Effect.flip),
+    ).toMatchObject({ operation: "research goal is already set" });
+    const count = launches.length;
+    yield* flow.activateProject(draft.id, "Question");
+    expect(launches).toHaveLength(count);
+
+    const removed = yield* nextRevision().pipe(Effect.forkChild({ startImmediately: true }));
+    projects.set(updated.projectId, { ...updated, deletedAt: updated.updatedAt });
+    yield* Queue.offer(committed, eventFor(updated, 43));
+    yield* Fiber.join(removed);
+    expect((yield* store.listProjects).map((row) => row.id)).not.toContain(draft.id);
+    expect(store.snapshot(draft.id).project.threadId).toBe(active.threadId);
+
+    const legacy = yield* flow.startProject({
+      goal: " Legacy question ",
+      title: named.title,
+      approvalMode: "ask-always",
+      workflow: "hillclimb",
+      budget: { gpuHours: 2, usd: 1, llmUsdPerWeek: 5 },
+    });
+    yield* store.reconcileProjects([named]);
+    expect(store.ledger.projectByT3Id(named.projectId)).toMatchObject({
+      id: legacy.id,
+      goal: "Legacy question",
+      workflow: "hillclimb",
+      approvalMode: "ask-always",
+    });
+    const loop = store.snapshot(legacy.id).branches[0]!;
+    const launchCount = launches.length;
+    yield* flow.setLoopPaused(loop.id, true);
+    yield* flow.setLoopPaused(loop.id, true);
+    yield* flow.finishTurn(legacy.threadId!, false);
+    expect(launches).toHaveLength(launchCount);
+    expect(store.snapshot(legacy.id).nodes.find((node) => node.key === "preflight")?.status).toBe(
+      "pending",
+    );
+    const restarted = Context.get(yield* Layer.build(services), Workflow.ResearchWorkflowService);
+    expect(store.snapshot(legacy.id).branches[0]?.paused).toBe(true);
+    yield* restarted.retryPending();
+    expect(launches).toHaveLength(launchCount);
+    yield* restarted.setLoopPaused(loop.id, false);
+    yield* restarted.setLoopPaused(loop.id, false);
+    expect(launches).toHaveLength(launchCount + 1);
+    const preflight = store.snapshot(legacy.id).nodes.find((node) => node.key === "preflight")!;
+    const preflightThread = launches.at(-1)!;
+    yield* flow.setLoopPaused(loop.id, true);
+    const compute = Context.get(ctx, Compute.ResearchComputeService);
+    expect(
+      yield* compute
+        .submit(
+          legacy.id,
+          loop.id,
+          root,
+          {
+            hypothesis: "test",
+            metric: "score",
+            higherIsBetter: true,
+            seeds: [1],
+            command: "exit 0",
+            resources: { gpus: 0, hours: 0.01 },
+            editable: [],
+          },
+          1,
+          "blocked",
+          preflight.id,
+        )
+        .pipe(Effect.flip),
+    ).toMatchObject({ operation: "research loop is paused" });
+    yield* flow.finishTurn(preflightThread, false);
+    expect(
+      store.db.prepare("SELECT failed FROM research_finished_turns WHERE node=?").get(preflight.id)
+        ?.failed,
+    ).toBe(0);
+    expect(store.snapshot(legacy.id).runs).toEqual([]);
+    yield* flow.setLoopPaused(loop.id, false, original.projectId).pipe(Effect.flip);
+    yield* flow.branch(loop.id, "prune");
+    expect(store.snapshot(legacy.id).branches[0]?.status).toBe("pruned");
+    expect(
+      store.db.prepare("SELECT node FROM research_finished_turns WHERE node=?").get(preflight.id),
+    ).toBeUndefined();
+    expect(
+      store.db.prepare("SELECT node FROM research_blocked_turns WHERE node=?").get(preflight.id),
+    ).toBeUndefined();
+  }).pipe(Effect.scoped, Effect.provide(testConfig)),
+);
+
+it.effect("streams bounded fleet details, removes deleted work, and expires hourly counts", () =>
+  Effect.gen(function* () {
+    const store = yield* Ledger.ResearchLedgerService;
+    for (const [sql, index] of [
+      ["SELECT project,node FROM research_sessions WHERE launched=1", "activity_sessions_launched"],
+      [
+        "SELECT count(*) FROM jobs WHERE json_extract(payload,'$.state')='queued'",
+        "activity_job_state",
+      ],
+      [
+        "SELECT id FROM runs ORDER BY json_extract(payload,'$.createdAt') DESC,id DESC LIMIT 50",
+        "activity_runs_recent",
+      ],
+    ]) {
+      const plan = store.db.prepare("EXPLAIN QUERY PLAN " + sql).all();
+      expect(plan.map((row) => row.detail).join(" ")).toContain(index);
+    }
+    const time = "2026-01-01T00:00:00.000Z";
+    const branchId = BranchId.make("branch-a");
+    const threadIds = Array.from({ length: 100 }, (_, i) =>
+      ThreadId.make(`thread-${String(i).padStart(3, "0")}`),
+    );
+    const primary = projectRow("fleet", ".");
+    const other = projectRow("other", ".");
+    yield* TestClock.setTime(
+      DateTime.toEpochMillis(DateTime.makeUnsafe("2026-01-01T23:59:00.000Z")),
+    );
+    yield* store.reconcileProjects([primary, other]);
+    const p = store.ledger.projectByT3Id(primary.projectId)!;
+    const q = store.ledger.projectByT3Id(other.projectId)!;
+    const gateId = GateId.make("waiting");
+    yield* store.write(
+      "seed activity",
+      () => [p.id, q.id],
+      () => {
+        const spec: ExperimentSpec = {
+          hypothesis: "secret experiment description",
+          metric: "score",
+          higherIsBetter: true,
+          seeds: [1],
+          command: "exit 0",
+          editable: [],
+          resources: { gpus: 0, hours: 1 },
+        };
+        for (const project of [p, q]) {
+          const branch = {
+            id: branchId,
+            researchProjectId: project.id,
+            label: "A",
+            title: "Same title",
+            kind: "hillclimb",
+            status: "running",
+            rung: "toy",
+            spentGpuHours: 0,
+            budgetGpuHours: 40,
+          } as const;
+          store.ledger.putBranch(branch);
+          store.ledger.putBranch({
+            ...branch,
+            spec: store.ledger.putSpec(project.id, branch.id, spec, time),
+            paused: project.id === q.id,
+          });
+        }
+        for (let i = 0; i < 56; i++) {
+          const threadId = threadIds[i]!;
+          const nodeId = WorkflowNodeId.make(threadId);
+          const project = i === 55 ? q : p;
+          store.ledger.putNode({
+            id: nodeId,
+            researchProjectId: project.id,
+            branchId,
+            kind: "custom",
+            key: "trial",
+            title: "A".repeat(200),
+            summary: "private summary",
+            agent: "experimenter",
+            parentIds: [],
+            status: i === 54 ? "waiting-question" : "running",
+            startedAt: time,
+          });
+          store.db
+            .prepare("INSERT INTO research_sessions(node,project,thread,launched) VALUES(?,?,?,1)")
+            .run(nodeId, project.id, threadId);
+          const runId = ResearchRunId.make(threadId);
+          const frozen = store.ledger.branchSpecs(project.id, branchId)[0]!;
+          store.ledger.putRun(
+            {
+              id: runId,
+              researchProjectId: project.id,
+              branchId,
+              nodeId,
+              number: i + 1,
+              change: "B".repeat(200),
+              status: "finished",
+              verdict: i === 54 ? "crash" : "keep",
+              integrity: "trusted",
+              checks: [],
+              trackerUrls: [],
+              createdAt: time,
+              gpuHours: 0,
+              llmUsd: 0,
+            },
+            frozen.specHash,
+          );
+          store.ledger.addMetric({ runId, name: "score", value: i + 1, split: "holdout" });
+          store.ledger.addMetric({ runId, name: "score", value: 1000, split: "train" });
+          store.ledger.addMetric({ runId, name: "unrelated", value: 2000, split: "holdout" });
+          store.ledger.putJob(project.id, {
+            id: JobId.make(threadId),
+            backendId: BackendId.make("worker"),
+            runId,
+            state: i % 2 === 0 ? "running" : "queued",
+            nodes: ["private hostname"],
+            startedAt: time,
+          });
+        }
+        store.ledger.openGate({
+          id: gateId,
+          researchProjectId: p.id,
+          nodeId: WorkflowNodeId.make(threadIds[54]!),
+          kind: "question",
+          title: "Question",
+          body: "private gate text",
+          options: [],
+          multiSelect: false,
+          createdAt: time,
+        });
+      },
+    );
+    const firstFrame = yield* Deferred.make<ResearchActivity>();
+    const frames = yield* store.subscribeActivity({ threadIds, view: "agents" }).pipe(
+      Stream.tap((value) => Deferred.succeed(firstFrame, value)),
+      Stream.take(3),
+      Stream.runCollect,
+      Effect.forkScoped,
+    );
+    const first = yield* Deferred.await(firstFrame);
+    expect(first).toMatchObject({
+      runningAgents: 55,
+      runningLoops: 1,
+      runningJobs: 28,
+      queuedJobs: 28,
+      openGate: { gateId },
+    });
+    expect(first.agents).toHaveLength(50);
+    expect(first.agents?.[0]).toMatchObject({ threadId: threadIds[54], gateId, startedAt: time });
+    expect(first.agents?.[1]).toMatchObject({ threadId: threadIds[0], task: "A".repeat(160) });
+    expect(first.threads).toHaveLength(56);
+    expect(first.threads[0]?.metric).toMatchObject({
+      runId: threadIds[53],
+      value: 54,
+      split: "holdout",
+    });
+    expect(first.threads.at(-1)?.metric).toMatchObject({ runId: threadIds[55], value: 56 });
+    expect(first.hourlyRuns?.[0]).toEqual({ hourStart: time, count: 56 });
+    expect(first.hourlyRuns?.at(-1)?.count).toBe(0);
+    const sidebarBytes = new TextEncoder().encode(JSON.stringify(first)).byteLength;
+    expect(sidebarBytes).toBeLessThan(40_000);
+    expect(JSON.stringify(first)).not.toMatch(/private|trackerUrls|workflowYaml/);
+
+    const compute = yield* store
+      .subscribeActivity({ threadIds: [], view: "compute" })
+      .pipe(Stream.runHead);
+    expect(Option.getOrThrow(compute).jobs).toHaveLength(50);
+    expect(Option.getOrThrow(compute).agents).toBeUndefined();
+    const log = yield* store.subscribeActivity({ threadIds: [], view: "log" }).pipe(Stream.runHead);
+    expect(Option.getOrThrow(log).recentRuns).toHaveLength(50);
+    expect(Option.getOrThrow(log).recentRuns?.[1]).toMatchObject({
+      runId: threadIds[54],
+      verdict: "crash",
+    });
+    const loops = yield* store
+      .subscribeActivity({ threadIds: [], view: "loops" })
+      .pipe(Stream.runHead);
+    expect(Option.getOrThrow(loops).loops).toEqual(
+      expect.arrayContaining([expect.objectContaining({ researchProjectId: q.id, paused: true })]),
+    );
+
+    yield* store.write("unrelated metric", p.id, () =>
+      store.ledger.addMetric({ runId: ResearchRunId.make(threadIds[0]!), name: "train", value: 5 }),
+    );
+    yield* TestClock.adjust("200 millis");
+    yield* store.reconcileProjects([{ ...other, deletedAt: time }]);
+    yield* TestClock.adjust("200 millis");
+    yield* TestClock.adjust("1 minute");
+    const [, afterDelete, afterHour] = yield* Fiber.join(frames);
+    expect(afterDelete?.runningAgents).toBe(54);
+    expect(afterDelete?.threads).toHaveLength(55);
+    expect(afterHour?.hourlyRuns?.[0]?.count).toBe(0);
+    expect(afterHour?.hourlyRuns?.[0]?.hourStart).toBe("2026-01-01T01:00:00.000Z");
+  }).pipe(Effect.provide(Ledger.layer.pipe(Layer.provide(testConfig))), Effect.scoped),
+);
 
 it.each([
   ["autonomous", "full-access"],
@@ -140,6 +627,10 @@ with mulagent.init(sinks=[]) as run:
               getThreadRecords: (id) => Effect.succeed(projections.get(id)!),
             }),
             Layer.mock(OrchestrationEventStore)({}),
+            Layer.mock(ProjectStoreV2)({
+              get: () =>
+                Effect.succeedSome(projectRow("t3-project", workspace, "Test local hillclimb")),
+            }),
             Layer.mock(ManagedProjectFolders)({
               namedProjectsRoot: root,
               createNamedProject: () =>

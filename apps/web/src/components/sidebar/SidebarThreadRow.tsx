@@ -30,8 +30,10 @@ import {
   type ContextMenuSource,
   type EnvironmentId,
   type EnvironmentMachineKind,
+  type ResearchActivity,
   type ScopedThreadRef,
 } from "@t3tools/contracts";
+import { resolveResearchThreadSubtitle } from "~/research/researchPresentation";
 
 import type { TimestampFormat } from "@t3tools/contracts/settings";
 import {
@@ -628,6 +630,7 @@ type SidebarThreadRowProps = {
   readOpensPullRequestsInRightPanel: () => boolean;
   jumpLabel: string | null;
   environmentLabel: string | null;
+  researchActivity?: ResearchActivity["threads"][number] | null | undefined;
   environmentMachine: EnvironmentMachineKind;
   project: EnvironmentProject | null;
   projectDisplayName: string | null;
@@ -1662,6 +1665,39 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
     </div>
   );
   const titleLineItems = renderLine("middle", tokensFor("middle"));
+  const researchSubtitle = resolveResearchThreadSubtitle(
+    props.researchActivity ?? undefined,
+    messages,
+  );
+  const researchSubtitleToneClass =
+    researchSubtitle?.tone === "warning"
+      ? "text-warning-foreground"
+      : researchSubtitle?.tone === "info"
+        ? "text-info-foreground"
+        : researchSubtitle?.tone === "success"
+          ? "text-success-foreground"
+          : researchSubtitle?.tone === "error"
+            ? "text-destructive-foreground"
+            : "text-sidebar-muted-foreground";
+  const researchSubtitleLine = researchSubtitle ? (
+    <div
+      data-testid="sidebar-research-subtitle"
+      className={cn("mt-0.5 truncate text-xs leading-tight", researchSubtitleToneClass)}
+    >
+      {researchSubtitle.text}
+    </div>
+  ) : null;
+  const researchLeadingIcon =
+    researchSubtitle === null ? null : researchSubtitle.iconKind === "gate-question" ? (
+      <span aria-hidden="true" className="size-2 shrink-0 rounded-full bg-warning" />
+    ) : researchSubtitle.iconKind === "gate-review" || researchSubtitle.iconKind === "done" ? (
+      <CircleCheckIcon aria-hidden="true" className="size-3.5 shrink-0 text-success" />
+    ) : researchSubtitle.iconKind === "running" ? (
+      <CircleDashedIcon aria-hidden="true" className="size-3.5 shrink-0 text-info" />
+    ) : researchSubtitle.iconKind === "error" ? (
+      <CircleAlertIcon aria-hidden="true" className="size-3.5 shrink-0 text-destructive" />
+    ) : null;
+
   // Matches the rendered height so content-visibility reserves the right space before a row paints.
   // A growing title is hinted at one line: a card that has not painted yet can be one line short.
   const cardHeight =
@@ -1669,11 +1705,13 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
     20 +
     (middleFolds ? 0 : 24) +
     (bottomFolds ? 0 : titleLine === "bottom" ? 22 : 18) +
-    (titleWraps && !titleGrows ? 20 : 0);
+    (titleWraps && !titleGrows ? 20 : 0) +
+    (researchSubtitle !== null ? 18 : 0);
   const shows = (id: SidebarRowItemId) => !props.layout.hidden.some((token) => token.id === id);
 
   if (variant !== "card") {
     const multiline = variant === "folder-multiline";
+    const hasSecondLine = (multiline && metaLine !== null) || researchSubtitle !== null;
     const inFolder = variant === "folder" || multiline;
     return (
       <li
@@ -1682,7 +1720,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
         {...(fileDropHandlers ?? {})}
         className={cn(
           "list-none [content-visibility:auto] [contain-intrinsic-size:auto_--spacing(9)]",
-          metaLine !== null && multiline && "[contain-intrinsic-size:auto_--spacing(13.5)]",
+          hasSecondLine && "[contain-intrinsic-size:auto_--spacing(13.5)]",
           sortable?.isDragging && "relative z-20",
         )}
       >
@@ -1702,11 +1740,11 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
               aria-busy={isRegeneratingTitle || undefined}
               className={cn(
                 rowSurfaceClassName,
-                multiline
-                  ? "flex flex-col justify-center px-2.5 py-1.5"
+                hasSecondLine
+                  ? "flex min-h-13 flex-col justify-center px-2.5 py-1.5"
                   : "flex h-9 items-center gap-2.5 px-2.5",
                 // Lines titles up with the folder name, past its chevron and icon.
-                inFolder && "ps-9",
+                inFolder && "ps-7",
               )}
               onClick={handleClick}
               onPointerEnter={intentPrefetch.onPointerEnter}
@@ -1719,8 +1757,10 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
           }
         >
           {/* `contents` keeps one-line rows a single flex row. */}
-          <div className={multiline ? "flex h-6 min-w-0 items-center gap-2.5" : "contents"}>
-            {inFolder ? null : (
+          <div className={hasSecondLine ? "flex h-5 min-w-0 items-center gap-2" : "contents"}>
+            {inFolder ? (
+              researchLeadingIcon
+            ) : (
               <span
                 className={cn(
                   "flex shrink-0 items-center transition-opacity",
@@ -1883,6 +1923,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
             )}
             {props.sweepAction !== null ? dragDestination : null}
           </div>
+          {researchSubtitleLine}
           {multiline ? metaLine : null}
         </ThreadHoverCardTrigger>
       </li>
@@ -2062,6 +2103,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
             </div>
           )}
           {metaLine}
+          {researchSubtitleLine}
         </div>
       </ThreadHoverCardTrigger>
     </li>

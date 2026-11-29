@@ -1,13 +1,16 @@
 import * as NodeSqlite from "node:sqlite";
+// @effect-diagnostics-next-line nodeBuiltinImport:off -- Draft identities are allocated inside synchronous ledger operations.
+import * as NodeCrypto from "node:crypto";
+import { ResearchProjectId } from "@t3tools/contracts";
 import type {
   BranchId,
   Finding,
   Gate,
   JobStatus,
   LeanClaim,
+  ProjectId,
   ResearchBranch,
   ResearchProject,
-  ResearchProjectId,
   ResearchRunId,
   ResearchSnapshot,
   Run,
@@ -102,6 +105,40 @@ export class ResearchLedger {
       .prepare("SELECT payload FROM projects ORDER BY rowid")
       .all()
       .map((row) => JSON.parse(String(row.payload)));
+  }
+  project(id: Project): ResearchProject | undefined {
+    const row = this.#db.prepare("SELECT payload FROM projects WHERE id=?").get(id);
+    return row && JSON.parse(String(row.payload));
+  }
+  projectByT3Id(id: ProjectId): ResearchProject | undefined {
+    const row = this.#db
+      .prepare("SELECT payload FROM projects WHERE json_extract(payload,'$.projectId')=?")
+      .get(id);
+    return row && JSON.parse(String(row.payload));
+  }
+  ensureProject(projectId: ProjectId, title: string, now: string) {
+    const draft: ResearchProject = {
+      id: ResearchProjectId.make(NodeCrypto.randomUUID()),
+      projectId,
+      title,
+      goal: "",
+      workflow: "research",
+      approvalMode: "ask-risky",
+      budget: { gpuHours: 40, usd: 150, llmUsdPerWeek: 45 },
+      spent: { gpuHours: 0, usd: 0, llmUsd: 0 },
+      createdAt: now,
+      updatedAt: now,
+    };
+    return this.transaction(() => {
+      // Insert first so independent SQLite connections acquire the write lock before reading.
+      const inserted =
+        this.#db
+          .prepare(
+            "INSERT INTO projects VALUES(?,?) ON CONFLICT(json_extract(payload,'$.projectId')) DO NOTHING",
+          )
+          .run(draft.id, canonicalJson(draft)).changes > 0;
+      return { project: inserted ? draft : this.projectByT3Id(projectId)!, inserted };
+    });
   }
   putProject(p: ResearchProject) {
     this.#db

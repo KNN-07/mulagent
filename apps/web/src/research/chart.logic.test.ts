@@ -40,6 +40,20 @@ function makeRun(
 }
 
 describe("chart.logic", () => {
+  it("leaves out finished runs that never logged the charted metric", () => {
+    const runs = [makeRun(1, "keep"), makeRun(2, "keep"), makeRun(3, "crash")];
+    const metrics: ReadonlyArray<RunMetric> = [
+      { runId: ResearchRunId.make("r-1"), name: "success_h8", value: 0.71 },
+      { runId: ResearchRunId.make("r-2"), name: "success_h32", value: 0.78 },
+    ];
+    const chart = computeBestSoFarChart(runs, metrics, {
+      metric: "success_h32",
+      higherIsBetter: true,
+    });
+    expect(chart.points.map((point) => point.runNumber)).toEqual([2, 3]);
+    expect(chart.counts).toMatchObject({ total: 2, kept: 1, discarded: 0, crashed: 1 });
+  });
+
   it("picks the highest-step RunMetric value per run for the target metric", () => {
     const r1 = ResearchRunId.make("r-1");
     const r2 = ResearchRunId.make("r-2");

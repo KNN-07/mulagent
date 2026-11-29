@@ -1,0 +1,962 @@
+import type {
+  BranchId,
+  EnvironmentId,
+  Gate,
+  ProjectId,
+  ResearchProjectId,
+} from "@t3tools/contracts";
+import { Link } from "@tanstack/react-router";
+import { msg, T, useGT, useMessages, Var } from "gt-react";
+import { ArrowRightIcon, ArrowUpIcon, FlaskConicalIcon, PlayIcon } from "lucide-react";
+import { useState, type FormEvent } from "react";
+
+import { ProjectFavicon } from "~/components/ProjectFavicon";
+import { Badge } from "~/components/ui/badge";
+import { Button } from "~/components/ui/button";
+import { Label } from "~/components/ui/label";
+import { Textarea } from "~/components/ui/textarea";
+import { useNowMinute } from "~/hooks/useNowMinute";
+import { cn } from "~/lib/utils";
+import { useProjects } from "~/state/entities";
+
+import { BestSoFarChart } from "./BestSoFarChart";
+import type { ResearchWorkspaceSnapshot } from "./client";
+import { DecisionQuestionCard } from "./DecisionQuestionCard";
+import {
+  deriveBranchBestResult,
+  deriveNeedsYouItems,
+  deriveProjectAgentNodes,
+  deriveProjectComputeBreakdown,
+  deriveProjectOverviewStats,
+  deriveRecentActivityFeed,
+  isDormantResearchProject,
+  listSpecBranches,
+  resolveProjectStatus,
+  type ProjectStatusKind,
+} from "./overview.logic";
+import {
+  APPROVAL_MODE_LABELS,
+  BRANCH_STATUS_LABELS,
+  branchStatusBadgeVariant,
+  formatMetricCompact,
+  formatShortRelativeAge,
+  LEAN_STATUS_LABELS,
+  LINEAGE_LANE_BG,
+  NODE_STATUS_LABELS,
+  nodeStatusBadgeVariant,
+  type ResearchBadgeVariant,
+} from "./researchPresentation";
+import { ResearchStaleBanner, ResearchStatePanel } from "./ResearchResourceState";
+import {
+  getResearchClient,
+  reportMutationError,
+  useResearchBackends,
+  useResearchProjects,
+  useResearchSnapshot,
+} from "./researchStore";
+import { useCanOperateResearch } from "./rpcClient";
+
+interface ProjectOverviewViewProps {
+  readonly environmentId: EnvironmentId;
+  readonly projectId: ProjectId;
+  readonly explicitResearchProjectId?: ResearchProjectId;
+}
+
+const PROJECT_STATUS_META: Record<
+  ProjectStatusKind,
+  { readonly label: string; readonly variant: ResearchBadgeVariant }
+> = {
+  dormant: {
+    label: msg("Ready to start", { $context: "research project status" }),
+    variant: "outline",
+  },
+  "review-gate": {
+    label: msg("At review gate", { $context: "research project status" }),
+    variant: "warning",
+  },
+  "waiting-question": {
+    label: msg("Waiting on you", { $context: "research project status" }),
+    variant: "warning",
+  },
+  running: {
+    label: msg("Running", { $context: "research project status" }),
+    variant: "info",
+  },
+  done: {
+    label: msg("Done", { $context: "research project status" }),
+    variant: "success",
+  },
+};
+
+function ProjectSwitcherStrip({
+  environmentId,
+  activeProjectId,
+}: {
+  readonly environmentId: EnvironmentId;
+  readonly activeProjectId: ProjectId;
+}) {
+  const gt = useGT();
+  const allProjects = useProjects();
+  const envProjects = allProjects.filter(
+    (project) => project.environmentId === environmentId && project.archivedAt == null,
+  );
+  if (envProjects.length <= 1) return null;
+
+  return (
+    <div
+      aria-label={gt("Switch project")}
+      className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground"
+    >
+      <span className="font-medium">
+        <T>Project</T>
+      </span>
+      <div className="flex flex-wrap items-center gap-1.5">
+        {envProjects.map((project) => {
+          const isActive = project.id === activeProjectId;
+          return (
+            <Link
+              key={project.id}
+              to="/research/env/$environmentId/projects/$projectId"
+              params={{ environmentId, projectId: project.id }}
+              aria-current={isActive ? "page" : undefined}
+              className={cn(
+                "inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs font-medium transition-colors outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
+                isActive
+                  ? "border-border bg-accent text-foreground"
+                  : "border-transparent bg-card/60 text-muted-foreground hover:border-border hover:text-foreground",
+              )}
+            >
+              <ProjectFavicon project={project} className="size-3.5 shrink-0" />
+              <span className="max-w-36 truncate">{project.title}</span>
+            </Link>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
+function DormantActivationCard({
+  environmentId,
+  snapshot,
+}: {
+  readonly environmentId: EnvironmentId;
+  readonly snapshot: ResearchWorkspaceSnapshot;
+}) {
+  const gt = useGT();
+  const m = useMessages();
+  const canOperate = useCanOperateResearch(environmentId);
+  const client = getResearchClient();
+
+  const [question, setQuestion] = useState("");
+  const [submitting, setSubmitting] = useState(false);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+
+  const handleSubmit = (event: FormEvent) => {
+    event.preventDefault();
+    const trimmed = question.trim();
+    if (!canOperate || !trimmed || submitting) return;
+    setSubmitting(true);
+    setErrorMessage(null);
+    void client.activateProject(environmentId, snapshot.project.id, trimmed).then(
+      () => {
+        setSubmitting(false);
+      },
+      (error) => {
+        const msgText = error instanceof Error ? error.message : String(error);
+        setErrorMessage(msgText);
+        reportMutationError(error);
+        setSubmitting(false);
+      },
+    );
+  };
+
+  return (
+    <section
+      aria-labelledby="dormant-research-heading"
+      className="mx-auto flex w-full max-w-2xl flex-col gap-5 rounded-2xl border border-border bg-card p-6"
+    >
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex items-center gap-2">
+          <FlaskConicalIcon aria-hidden="true" className="size-4 text-info-foreground" />
+          <span className="text-xs font-medium text-muted-foreground">
+            <T>Research project</T>
+          </span>
+          <Badge size="sm" variant="outline">
+            {m(APPROVAL_MODE_LABELS[snapshot.project.approvalMode])}
+          </Badge>
+        </div>
+        <span className="font-mono text-xs text-muted-foreground tabular-nums">
+          <T>
+            Cap: <Var>{snapshot.project.budget.gpuHours}</Var> GPU-h · $
+            <Var>{snapshot.project.budget.usd}</Var>
+          </T>
+        </span>
+      </div>
+
+      <div>
+        <h1 id="dormant-research-heading" className="text-xl font-semibold text-foreground">
+          <T>Set your research question</T>
+        </h1>
+        <p className="mt-1 text-sm text-muted-foreground">
+          <T>
+            Define what you want to investigate in <Var>{snapshot.project.title}</Var>. MulAgent
+            will plan hypotheses, lock evaluation specs, and log every experiment run to the ledger.
+          </T>
+        </p>
+      </div>
+
+      <form onSubmit={handleSubmit} className="flex flex-col gap-3">
+        <Label htmlFor="research-question-input" className="sr-only">
+          <T>Research question</T>
+        </Label>
+        <div className="rounded-xl border border-border bg-background p-3 focus-within:ring-2 focus-within:ring-inset focus-within:ring-ring">
+          <Textarea
+            id="research-question-input"
+            unstyled
+            rows={3}
+            value={question}
+            onChange={(event) => setQuestion(event.target.value)}
+            placeholder={gt("e.g. Does latent planning hold beyond the training horizon?")}
+            disabled={!canOperate || submitting}
+          />
+        </div>
+
+        {errorMessage ? (
+          <p role="alert" className="text-xs text-destructive-foreground">
+            {errorMessage}
+          </p>
+        ) : null}
+
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <span className="text-xs text-muted-foreground">
+            {!canOperate ? (
+              <T>Read-only session. Operator permission is required to start research.</T>
+            ) : (
+              <T>
+                Workflow: <Var>{snapshot.project.workflow}</Var>
+              </T>
+            )}
+          </span>
+          <Button
+            type="submit"
+            size="sm"
+            variant="default"
+            disabled={!canOperate || submitting || question.trim().length === 0}
+          >
+            <PlayIcon aria-hidden="true" />
+            {submitting ? <T>Starting research…</T> : <T>Start research</T>}
+          </Button>
+        </div>
+      </form>
+    </section>
+  );
+}
+
+function ActiveProjectOverviewBody({
+  environmentId,
+  projectId,
+  snapshot,
+}: {
+  readonly environmentId: EnvironmentId;
+  readonly projectId: ProjectId;
+  readonly snapshot: ResearchWorkspaceSnapshot;
+}) {
+  const gt = useGT();
+  const m = useMessages();
+  const canOperate = useCanOperateResearch(environmentId);
+  const client = getResearchClient();
+  const backendsResource = useResearchBackends(environmentId);
+
+  const specBranches = listSpecBranches(snapshot);
+  const [selectedBranchId, setSelectedBranchId] = useState<BranchId | null>(
+    specBranches[0]?.id ?? null,
+  );
+  const [activeGateId, setActiveGateId] = useState<Gate["id"] | null>(null);
+  const [guidance, setGuidance] = useState("");
+  const [sendingGuidance, setSendingGuidance] = useState(false);
+
+  const statusKind = resolveProjectStatus(snapshot);
+  const statusMeta = PROJECT_STATUS_META[statusKind];
+  const needsYouItems = deriveNeedsYouItems(snapshot);
+  const stats = deriveProjectOverviewStats(snapshot);
+  const bestSummary = deriveBranchBestResult(snapshot, selectedBranchId);
+  const computeRows = deriveProjectComputeBreakdown(snapshot, backendsResource.data ?? []);
+  const agentNodes = deriveProjectAgentNodes(snapshot).slice(0, 4);
+  const activityFeed = deriveRecentActivityFeed(snapshot, 6);
+
+  const nowMinute = useNowMinute();
+  const referenceMs = Date.parse(snapshot.project.updatedAt) || Date.parse(`${nowMinute}:00.000Z`);
+  const activeGate = activeGateId
+    ? (snapshot.gates.find((gate) => gate.id === activeGateId && gate.status === "open") ?? null)
+    : null;
+
+  const budgetPct =
+    stats.budgetGpuHours > 0
+      ? Math.min(100, Math.round((stats.spentGpuHours / stats.budgetGpuHours) * 100))
+      : 0;
+  const maxBackendGpuHours = Math.max(stats.budgetGpuHours, computeRows[0]?.gpuHours ?? 1);
+
+  const handleSendGuidance = (event: FormEvent) => {
+    event.preventDefault();
+    const trimmed = guidance.trim();
+    if (!canOperate || !trimmed || sendingGuidance) return;
+    setSendingGuidance(true);
+    void client.postMessage(snapshot.project.id, trimmed, undefined, environmentId).then(
+      () => {
+        setGuidance("");
+        setSendingGuidance(false);
+      },
+      (error) => {
+        reportMutationError(error);
+        setSendingGuidance(false);
+      },
+    );
+  };
+
+  const selectedBranchRuns = bestSummary
+    ? snapshot.runs.filter((run) => run.branchId === bestSummary.branch.id)
+    : [];
+
+  return (
+    <div className="flex flex-col gap-4">
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-[1.65fr_1fr]">
+        <section
+          aria-labelledby="overview-question-heading"
+          className="flex flex-col justify-between gap-4 rounded-xl border border-border bg-card p-5"
+        >
+          <div className="flex flex-col gap-2.5">
+            <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
+              <div className="flex items-center gap-2">
+                <span>
+                  <T>Research question</T>
+                </span>
+                <Badge size="sm" variant={statusMeta.variant}>
+                  {m(statusMeta.label)}
+                </Badge>
+              </div>
+              {snapshot.project.createdAt ? (
+                <span className="tabular-nums">
+                  <T>
+                    started{" "}
+                    <Var>{formatShortRelativeAge(snapshot.project.createdAt, referenceMs)}</Var> ago
+                  </T>
+                </span>
+              ) : null}
+            </div>
+
+            <h1
+              id="overview-question-heading"
+              className="text-lg leading-snug font-semibold text-foreground"
+            >
+              {snapshot.project.goal}
+            </h1>
+
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
+              <span>{m(APPROVAL_MODE_LABELS[snapshot.project.approvalMode])}</span>
+              <span>·</span>
+              <span>{snapshot.project.workflow}</span>
+              <span>·</span>
+              <span className="tabular-nums">
+                <T>
+                  Cap <Var>{snapshot.project.budget.gpuHours}</Var> GPU-h
+                </T>
+              </span>
+            </div>
+          </div>
+
+          <form onSubmit={handleSendGuidance} className="flex items-center gap-2 pt-1">
+            <Label htmlFor="overview-guidance-input" className="sr-only">
+              <T>Send follow-up guidance</T>
+            </Label>
+            <div className="flex min-w-0 flex-1 items-center gap-2 rounded-lg border border-border bg-background px-3 py-1.5 focus-within:ring-1 focus-within:ring-inset focus-within:ring-ring">
+              <input
+                id="overview-guidance-input"
+                type="text"
+                value={guidance}
+                onChange={(event) => setGuidance(event.target.value)}
+                disabled={!canOperate || sendingGuidance}
+                placeholder={gt("Send follow-up guidance or constraint to this project…")}
+                className="min-w-0 flex-1 bg-transparent text-xs text-foreground outline-none placeholder:text-muted-foreground"
+              />
+              <Button
+                type="submit"
+                size="icon-micro"
+                variant="secondary"
+                aria-label={gt("Send guidance")}
+                disabled={!canOperate || sendingGuidance || guidance.trim().length === 0}
+              >
+                <ArrowUpIcon aria-hidden="true" />
+              </Button>
+            </div>
+          </form>
+        </section>
+
+        <section
+          aria-labelledby="overview-needs-you-heading"
+          className="flex flex-col gap-3 rounded-xl border border-border bg-card p-4"
+        >
+          <div className="flex items-center justify-between gap-2 text-xs">
+            <h2
+              id="overview-needs-you-heading"
+              className="inline-flex items-center gap-2 font-medium text-foreground"
+            >
+              <span
+                aria-hidden="true"
+                className={cn(
+                  "size-2 rounded-full",
+                  needsYouItems.length > 0 ? "bg-warning" : "bg-muted-foreground/40",
+                )}
+              />
+              <T>Needs you</T>
+            </h2>
+            <span className="text-muted-foreground tabular-nums">
+              {gt("{count, plural, one {{count} item} other {{count} items}}", {
+                count: needsYouItems.length,
+              })}
+            </span>
+          </div>
+
+          {needsYouItems.length === 0 ? (
+            <p className="rounded-lg border border-border/60 bg-background/50 px-3 py-4 text-xs text-muted-foreground">
+              <T>Nothing waiting for approval or input right now.</T>
+            </p>
+          ) : (
+            <div className="flex flex-col gap-2">
+              {needsYouItems.map((item) =>
+                item.kind === "finding-review" ? (
+                  <div
+                    key={item.id}
+                    className="flex items-center justify-between gap-3 rounded-lg border border-warning/30 bg-warning-surface/40 px-3 py-2.5"
+                  >
+                    <div className="min-w-0 flex-1">
+                      <div className="truncate text-xs font-medium text-foreground">
+                        <T>
+                          Review gate · claim <Var>{item.finding.label}</Var>
+                        </T>
+                      </div>
+                      <div className="mt-0.5 truncate text-xs text-muted-foreground">
+                        {item.finding.claim}
+                      </div>
+                    </div>
+                    <Button
+                      size="xs"
+                      variant="default"
+                      render={
+                        <Link
+                          to="/research/env/$environmentId/projects/$projectId/gates/$findingId"
+                          params={{ environmentId, projectId, findingId: item.finding.id }}
+                        />
+                      }
+                    >
+                      <T>Review</T>
+                    </Button>
+                  </div>
+                ) : (
+                  <div
+                    key={item.id}
+                    className="flex items-center justify-between gap-3 rounded-lg border border-warning/30 bg-warning-surface/40 px-3 py-2.5"
+                  >
+                    <div className="min-w-0 flex-1">
+                      <div className="truncate text-xs font-medium text-foreground">
+                        {item.gate.title}
+                      </div>
+                      {item.gate.body ? (
+                        <div className="mt-0.5 truncate text-xs text-muted-foreground">
+                          {item.gate.body}
+                        </div>
+                      ) : null}
+                    </div>
+                    <Button
+                      size="xs"
+                      variant="default"
+                      onClick={() =>
+                        setActiveGateId((current) =>
+                          current === item.gate.id ? null : item.gate.id,
+                        )
+                      }
+                    >
+                      <T>Answer</T>
+                    </Button>
+                  </div>
+                ),
+              )}
+            </div>
+          )}
+
+          {activeGate ? (
+            <DecisionQuestionCard
+              key={activeGate.id}
+              gate={activeGate}
+              environmentId={environmentId}
+              compact
+              onAnswer={async (optionIds, note) => {
+                await client.answerGate(activeGate.id, optionIds, note, environmentId);
+                setActiveGateId(null);
+              }}
+              onSkip={async () => {
+                await client.skipGate(activeGate.id, environmentId);
+                setActiveGateId(null);
+              }}
+            />
+          ) : null}
+        </section>
+      </div>
+
+      <section
+        aria-label={gt("Project metrics summary")}
+        className="grid grid-cols-2 gap-3 lg:grid-cols-4"
+      >
+        <div className="flex flex-col justify-between gap-1.5 rounded-xl border border-border bg-card p-4">
+          <div className="flex items-center justify-between gap-2 text-xs text-muted-foreground">
+            <span>
+              <T>Best result</T>
+            </span>
+            {bestSummary?.bestRun ? (
+              <Link
+                to="/research/env/$environmentId/projects/$projectId/experiments"
+                params={{ environmentId, projectId }}
+                className="font-mono text-2xs text-muted-foreground hover:text-foreground"
+              >
+                {bestSummary.bestRun.id}
+              </Link>
+            ) : null}
+          </div>
+          <div className="font-mono text-2xl font-semibold text-foreground tabular-nums">
+            {bestSummary && bestSummary.bestValue !== null
+              ? formatMetricCompact(bestSummary.bestValue, bestSummary.spec.metric)
+              : "-"}
+          </div>
+          <div className="truncate text-xs text-muted-foreground tabular-nums">
+            {bestSummary ? (
+              bestSummary.deltaVsBaseline !== null ? (
+                <span
+                  className={
+                    (
+                      bestSummary.spec.higherIsBetter
+                        ? bestSummary.deltaVsBaseline >= 0
+                        : bestSummary.deltaVsBaseline <= 0
+                    )
+                      ? "text-success-foreground"
+                      : "text-destructive-foreground"
+                  }
+                >
+                  {bestSummary.spec.metric} · {bestSummary.deltaVsBaseline >= 0 ? "+" : ""}
+                  {bestSummary.deltaVsBaseline.toFixed(3)}
+                </span>
+              ) : (
+                <span>
+                  {bestSummary.spec.metric} ·{" "}
+                  {gt("{count} runs", { count: bestSummary.measuredRunsCount })}
+                </span>
+              )
+            ) : (
+              <T>No measured runs yet</T>
+            )}
+          </div>
+        </div>
+
+        <div className="flex flex-col justify-between gap-1.5 rounded-xl border border-border bg-card p-4">
+          <span className="text-xs text-muted-foreground">
+            <T>Claims</T>
+          </span>
+          <div className="text-2xl font-semibold text-foreground tabular-nums">
+            <T>
+              <Var>{stats.claimsApproved}</Var> holds
+            </T>
+          </div>
+          <div className="truncate text-xs text-muted-foreground tabular-nums">
+            <T>
+              <Var>{stats.claimsRejected}</Var> rejected · <Var>{stats.claimsAtGate}</Var> at the
+              gate
+            </T>
+          </div>
+        </div>
+
+        <div className="flex flex-col justify-between gap-1.5 rounded-xl border border-border bg-card p-4">
+          <span className="text-xs text-muted-foreground">
+            <T>Branches</T>
+          </span>
+          <div className="text-2xl font-semibold text-foreground tabular-nums">
+            {stats.branchesTotal}
+          </div>
+          <div className="truncate text-xs text-muted-foreground tabular-nums">
+            <T>
+              <Var>{stats.branchesWaiting}</Var> waiting · <Var>{stats.branchesPruned}</Var> pruned
+            </T>
+          </div>
+        </div>
+
+        <div className="flex flex-col justify-between gap-1.5 rounded-xl border border-border bg-card p-4">
+          <span className="text-xs text-muted-foreground">
+            <T>Budget</T>
+          </span>
+          <div className="font-mono text-2xl font-semibold text-foreground tabular-nums">
+            <T>
+              <Var>{stats.spentGpuHours.toFixed(1)}</Var> GPU-h
+            </T>
+          </div>
+          <div className="flex flex-col gap-1.5">
+            <span className="text-xs text-muted-foreground tabular-nums">
+              <T>
+                of <Var>{stats.budgetGpuHours}</Var> GPU-h
+              </T>
+            </span>
+            <div
+              role="progressbar"
+              aria-label={gt("GPU-hour budget spent")}
+              aria-valuenow={budgetPct}
+              aria-valuemin={0}
+              aria-valuemax={100}
+              className="h-1 w-full overflow-hidden rounded-full bg-secondary"
+            >
+              <div
+                className={cn("h-full rounded-full", budgetPct >= 90 ? "bg-warning" : "bg-info")}
+                style={{ width: `${budgetPct}%` }}
+              />
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-[1.45fr_1fr]">
+        <section
+          aria-labelledby="overview-chart-heading"
+          className="flex flex-col gap-3 rounded-xl border border-border bg-card p-4"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="min-w-0">
+              <h2 id="overview-chart-heading" className="text-sm font-semibold text-foreground">
+                {bestSummary ? (
+                  <T>
+                    Best <Var>{bestSummary.spec.metric}</Var>
+                  </T>
+                ) : (
+                  <T>Experiment progress</T>
+                )}
+              </h2>
+              {bestSummary ? (
+                <p className="text-xs text-muted-foreground">
+                  {bestSummary.branch.label} · {bestSummary.branch.title}
+                  {bestSummary.spec.lockedEval
+                    ? ` · ${bestSummary.spec.lockedEval.path} @ ${bestSummary.spec.lockedEval.commit.slice(0, 7)}`
+                    : ""}
+                </p>
+              ) : null}
+            </div>
+
+            {specBranches.length > 1 ? (
+              <div className="flex flex-wrap items-center gap-1">
+                {specBranches.map((candidate) => (
+                  <Button
+                    key={candidate.id}
+                    size="xs"
+                    variant={bestSummary?.branch.id === candidate.id ? "secondary" : "ghost-muted"}
+                    onClick={() => setSelectedBranchId(candidate.id)}
+                  >
+                    {candidate.label}
+                  </Button>
+                ))}
+              </div>
+            ) : null}
+          </div>
+
+          {bestSummary ? (
+            <BestSoFarChart
+              runs={selectedBranchRuns}
+              metrics={snapshot.metrics}
+              spec={bestSummary.spec}
+              scopeLabel={bestSummary.spec.splitId}
+            />
+          ) : (
+            <div className="flex flex-1 items-center justify-center rounded-lg border border-dashed border-border p-8 text-xs text-muted-foreground">
+              <T>Charts appear once a branch freezes an evaluation spec and logs runs.</T>
+            </div>
+          )}
+        </section>
+
+        <section
+          aria-labelledby="overview-compute-heading"
+          className="flex flex-col gap-4 rounded-xl border border-border bg-card p-4"
+        >
+          <div className="flex items-center justify-between gap-2">
+            <h2 id="overview-compute-heading" className="text-sm font-semibold text-foreground">
+              <T>Compute</T>
+            </h2>
+            <Link
+              to="/research/env/$environmentId/compute"
+              params={{ environmentId }}
+              className="text-xs text-muted-foreground hover:text-foreground"
+            >
+              <T>Manage</T>
+            </Link>
+          </div>
+
+          <div className="flex items-baseline gap-2">
+            <span className="font-mono text-xl font-semibold text-foreground tabular-nums">
+              {stats.spentGpuHours.toFixed(1)}
+            </span>
+            <span className="text-xs text-muted-foreground tabular-nums">
+              <T>
+                of <Var>{stats.budgetGpuHours}</Var> GPU-h
+              </T>
+            </span>
+          </div>
+
+          {computeRows.length === 0 ? (
+            <p className="text-xs text-muted-foreground">
+              <T>No compute usage recorded for runs yet.</T>
+            </p>
+          ) : (
+            <div className="flex flex-col gap-2.5">
+              {computeRows.map((row) => {
+                const pct =
+                  maxBackendGpuHours > 0
+                    ? Math.min(100, Math.round((row.gpuHours / maxBackendGpuHours) * 100))
+                    : 0;
+                return (
+                  <div key={row.backendId} className="flex flex-col gap-1 text-xs">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="truncate font-mono text-foreground">{row.label}</span>
+                      <span className="shrink-0 font-mono text-muted-foreground tabular-nums">
+                        <T>
+                          <Var>{row.gpuHours.toFixed(1)}</Var> GPU-h
+                        </T>
+                      </span>
+                    </div>
+                    <div className="h-1.5 w-full overflow-hidden rounded-full bg-secondary">
+                      <div className="h-full rounded-full bg-info" style={{ width: `${pct}%` }} />
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+
+          <div className="flex flex-col gap-2 border-t border-border pt-3">
+            <h3 className="text-xs font-medium text-muted-foreground">
+              <T>Workflow nodes on this project</T>
+            </h3>
+            {agentNodes.length === 0 ? (
+              <p className="text-xs text-muted-foreground">
+                <T>No active workflow nodes.</T>
+              </p>
+            ) : (
+              <div className="flex flex-col gap-1.5">
+                {agentNodes.map((node) => (
+                  <div key={node.id} className="flex items-center justify-between gap-2 text-xs">
+                    <span className="min-w-0 truncate text-foreground">
+                      {node.agent ? `${node.agent} · ${node.title}` : node.title}
+                    </span>
+                    <Badge size="sm" variant={nodeStatusBadgeVariant(node.status)}>
+                      {m(NODE_STATUS_LABELS[node.status])}
+                    </Badge>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        </section>
+      </div>
+
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+        <section
+          aria-labelledby="overview-branches-heading"
+          className="flex flex-col gap-2 rounded-xl border border-border bg-card p-4"
+        >
+          <div className="flex items-center justify-between gap-2 pb-1">
+            <h2 id="overview-branches-heading" className="text-sm font-semibold text-foreground">
+              <T>Hypotheses and branches</T>
+            </h2>
+            <Link
+              to="/research/env/$environmentId/projects/$projectId/lineage"
+              params={{ environmentId, projectId }}
+              className="text-xs text-muted-foreground hover:text-foreground"
+            >
+              <T>Lineage</T>
+            </Link>
+          </div>
+
+          {snapshot.branches.length === 0 && snapshot.leanClaims.length === 0 ? (
+            <p className="py-4 text-xs text-muted-foreground">
+              <T>No branches created yet.</T>
+            </p>
+          ) : (
+            <div className="flex flex-col divide-y divide-border/60">
+              {snapshot.branches.map((branch, idx) => {
+                const tone =
+                  branch.kind === "lean"
+                    ? "success"
+                    : branch.status === "pruned"
+                      ? "muted"
+                      : idx % 2 === 0
+                        ? "info"
+                        : "guest";
+                return (
+                  <Link
+                    key={branch.id}
+                    to="/research/env/$environmentId/projects/$projectId/branches/$branchId"
+                    params={{ environmentId, projectId, branchId: branch.id }}
+                    className="flex items-center justify-between gap-3 py-2.5 text-xs transition-colors hover:bg-accent/30"
+                  >
+                    <div className="flex min-w-0 items-center gap-2.5">
+                      <span
+                        aria-hidden="true"
+                        className={cn("h-0.5 w-3 shrink-0 rounded-full", LINEAGE_LANE_BG[tone])}
+                      />
+                      <div className="min-w-0">
+                        <div className="truncate font-medium text-foreground">
+                          {branch.label} · {branch.title}
+                        </div>
+                        <div className="mt-0.5 truncate text-muted-foreground">
+                          {branch.spec?.hypothesis || branch.killRule || branch.rung}
+                        </div>
+                      </div>
+                    </div>
+                    <Badge size="sm" variant={branchStatusBadgeVariant(branch.status)}>
+                      {m(BRANCH_STATUS_LABELS[branch.status])}
+                    </Badge>
+                  </Link>
+                );
+              })}
+
+              {snapshot.leanClaims.map((claim) => (
+                <div
+                  key={claim.name}
+                  className="flex items-center justify-between gap-3 py-2.5 text-xs"
+                >
+                  <div className="flex min-w-0 items-center gap-2.5">
+                    <span
+                      aria-hidden="true"
+                      className="h-0.5 w-3 shrink-0 rounded-full bg-success"
+                    />
+                    <div className="min-w-0">
+                      <div className="truncate font-medium text-foreground">{claim.name}</div>
+                      <div className="mt-0.5 truncate text-muted-foreground">{claim.informal}</div>
+                    </div>
+                  </div>
+                  <Badge size="sm" variant={claim.status === "proven" ? "success" : "secondary"}>
+                    {m(LEAN_STATUS_LABELS[claim.status])}
+                  </Badge>
+                </div>
+              ))}
+            </div>
+          )}
+        </section>
+
+        <section
+          aria-labelledby="overview-activity-heading"
+          className="flex flex-col gap-2 rounded-xl border border-border bg-card p-4"
+        >
+          <div className="flex items-center justify-between gap-2 pb-1">
+            <h2 id="overview-activity-heading" className="text-sm font-semibold text-foreground">
+              <T>Recent activity</T>
+            </h2>
+            <Link
+              to="/research/env/$environmentId/projects/$projectId/experiments"
+              params={{ environmentId, projectId }}
+              className="inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground"
+            >
+              <T>Experiment log</T>
+              <ArrowRightIcon aria-hidden="true" className="size-3" />
+            </Link>
+          </div>
+
+          {activityFeed.length === 0 ? (
+            <p className="py-4 text-xs text-muted-foreground">
+              <T>No timestamped events recorded yet.</T>
+            </p>
+          ) : (
+            <div className="flex flex-col divide-y divide-border/60">
+              {activityFeed.map((item) => (
+                <div
+                  key={item.id}
+                  className="flex items-start justify-between gap-3 py-2.5 text-xs"
+                >
+                  <div className="flex min-w-0 items-start gap-2.5">
+                    <span
+                      aria-hidden="true"
+                      className={cn(
+                        "mt-1.5 size-2 shrink-0 rounded-full",
+                        item.tone === "success"
+                          ? "bg-success"
+                          : item.tone === "warning"
+                            ? "bg-warning"
+                            : item.tone === "error"
+                              ? "bg-destructive"
+                              : item.tone === "info"
+                                ? "bg-info"
+                                : "bg-muted-foreground",
+                      )}
+                    />
+                    <div className="min-w-0">
+                      <div className="truncate font-medium text-foreground">{item.title}</div>
+                      <div className="mt-0.5 truncate text-muted-foreground">{item.subtitle}</div>
+                    </div>
+                  </div>
+                  <span className="shrink-0 font-mono text-2xs text-muted-foreground tabular-nums">
+                    {formatShortRelativeAge(item.timestamp, referenceMs)}
+                  </span>
+                </div>
+              ))}
+            </div>
+          )}
+        </section>
+      </div>
+    </div>
+  );
+}
+
+export function ProjectOverviewView({
+  environmentId,
+  projectId,
+  explicitResearchProjectId,
+}: ProjectOverviewViewProps) {
+  const projectsResource = useResearchProjects(environmentId);
+  const resolvedResearchId =
+    explicitResearchProjectId ?? projectsResource.byT3ProjectId.get(projectId)?.id ?? null;
+  const snapshotResource = useResearchSnapshot(environmentId, resolvedResearchId);
+
+  if (!resolvedResearchId && projectsResource.status !== "ready") {
+    return (
+      <ResearchStatePanel
+        status={projectsResource.status}
+        error={projectsResource.error}
+        subject="research project"
+      />
+    );
+  }
+
+  if (!snapshotResource.data) {
+    return (
+      <ResearchStatePanel
+        status={snapshotResource.status === "ready" ? "missing" : snapshotResource.status}
+        error={snapshotResource.error}
+        subject="project overview"
+      />
+    );
+  }
+
+  const snapshot = snapshotResource.data;
+  const dormant = isDormantResearchProject(snapshot.project);
+
+  return (
+    <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
+      {snapshotResource.stale ? <ResearchStaleBanner status={snapshotResource.status} /> : null}
+      <div className="topbar-scroll-fade scrollbar-gutter-both min-h-0 flex-1 overflow-y-auto">
+        <div className="mx-auto flex w-full max-w-6xl flex-col gap-4 px-4 pt-4 pb-10 sm:px-6">
+          <ProjectSwitcherStrip environmentId={environmentId} activeProjectId={projectId} />
+          {dormant ? (
+            <DormantActivationCard environmentId={environmentId} snapshot={snapshot} />
+          ) : (
+            <ActiveProjectOverviewBody
+              environmentId={environmentId}
+              projectId={projectId}
+              snapshot={snapshot}
+            />
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}

@@ -59,9 +59,22 @@ import { Route as ChatEnvironmentIdThreadIdRouteImport } from './routes/_chat.$e
 import { Route as ChatResearchResearchProjectIdIndexRouteImport } from './routes/_chat.research.$researchProjectId.index'
 import { Route as ChatResearchResearchProjectIdReportRouteImport } from './routes/_chat.research.$researchProjectId.report'
 import { Route as ChatResearchResearchProjectIdLineageRouteImport } from './routes/_chat.research.$researchProjectId.lineage'
+import { Route as ChatResearchEnvEnvironmentIdExperimentsRouteImport } from './routes/_chat.research.env.$environmentId.experiments'
+import { Route as ChatResearchEnvEnvironmentIdComputeRouteImport } from './routes/_chat.research.env.$environmentId.compute'
+import { Route as ChatResearchEnvEnvironmentIdAutoresearchRouteImport } from './routes/_chat.research.env.$environmentId.autoresearch'
+import { Route as ChatResearchEnvEnvironmentIdAgentsRouteImport } from './routes/_chat.research.env.$environmentId.agents'
 import { Route as ChatResearchResearchProjectIdGatesFindingIdRouteImport } from './routes/_chat.research.$researchProjectId.gates.$findingId'
 import { Route as ChatResearchResearchProjectIdBranchesBranchIdRouteImport } from './routes/_chat.research.$researchProjectId.branches.$branchId'
 import { Route as ChatLinkedViaEnvironmentIdLinkedEnvironmentIdLinkedThreadIdRouteImport } from './routes/_chat.linked.$viaEnvironmentId.$linkedEnvironmentId.$linkedThreadId'
+import { Route as ChatResearchEnvEnvironmentIdProjectsProjectIdIndexRouteImport } from './routes/_chat.research.env.$environmentId.projects.$projectId.index'
+import { Route as ChatResearchEnvEnvironmentIdProjectsProjectIdThreadsRouteImport } from './routes/_chat.research.env.$environmentId.projects.$projectId.threads'
+import { Route as ChatResearchEnvEnvironmentIdProjectsProjectIdReportRouteImport } from './routes/_chat.research.env.$environmentId.projects.$projectId.report'
+import { Route as ChatResearchEnvEnvironmentIdProjectsProjectIdMapRouteImport } from './routes/_chat.research.env.$environmentId.projects.$projectId.map'
+import { Route as ChatResearchEnvEnvironmentIdProjectsProjectIdLineageRouteImport } from './routes/_chat.research.env.$environmentId.projects.$projectId.lineage'
+import { Route as ChatResearchEnvEnvironmentIdProjectsProjectIdFilesRouteImport } from './routes/_chat.research.env.$environmentId.projects.$projectId.files'
+import { Route as ChatResearchEnvEnvironmentIdProjectsProjectIdExperimentsRouteImport } from './routes/_chat.research.env.$environmentId.projects.$projectId.experiments'
+import { Route as ChatResearchEnvEnvironmentIdProjectsProjectIdGatesFindingIdRouteImport } from './routes/_chat.research.env.$environmentId.projects.$projectId.gates.$findingId'
+import { Route as ChatResearchEnvEnvironmentIdProjectsProjectIdBranchesBranchIdRouteImport } from './routes/_chat.research.env.$environmentId.projects.$projectId.branches.$branchId'
 
 const WelcomeRoute = WelcomeRouteImport.update({
   id: '/welcome',
@@ -321,6 +334,30 @@ const ChatResearchResearchProjectIdLineageRoute =
     path: '/$researchProjectId/lineage',
     getParentRoute: () => ChatResearchRoute,
   } as any)
+const ChatResearchEnvEnvironmentIdExperimentsRoute =
+  ChatResearchEnvEnvironmentIdExperimentsRouteImport.update({
+    id: '/env/$environmentId/experiments',
+    path: '/env/$environmentId/experiments',
+    getParentRoute: () => ChatResearchRoute,
+  } as any)
+const ChatResearchEnvEnvironmentIdComputeRoute =
+  ChatResearchEnvEnvironmentIdComputeRouteImport.update({
+    id: '/env/$environmentId/compute',
+    path: '/env/$environmentId/compute',
+    getParentRoute: () => ChatResearchRoute,
+  } as any)
+const ChatResearchEnvEnvironmentIdAutoresearchRoute =
+  ChatResearchEnvEnvironmentIdAutoresearchRouteImport.update({
+    id: '/env/$environmentId/autoresearch',
+    path: '/env/$environmentId/autoresearch',
+    getParentRoute: () => ChatResearchRoute,
+  } as any)
+const ChatResearchEnvEnvironmentIdAgentsRoute =
+  ChatResearchEnvEnvironmentIdAgentsRouteImport.update({
+    id: '/env/$environmentId/agents',
+    path: '/env/$environmentId/agents',
+    getParentRoute: () => ChatResearchRoute,
+  } as any)
 const ChatResearchResearchProjectIdGatesFindingIdRoute =
   ChatResearchResearchProjectIdGatesFindingIdRouteImport.update({
     id: '/$researchProjectId/gates/$findingId',
@@ -339,6 +376,64 @@ const ChatLinkedViaEnvironmentIdLinkedEnvironmentIdLinkedThreadIdRoute =
       id: '/linked/$viaEnvironmentId/$linkedEnvironmentId/$linkedThreadId',
       path: '/linked/$viaEnvironmentId/$linkedEnvironmentId/$linkedThreadId',
       getParentRoute: () => ChatRoute,
+    } as any,
+  )
+const ChatResearchEnvEnvironmentIdProjectsProjectIdIndexRoute =
+  ChatResearchEnvEnvironmentIdProjectsProjectIdIndexRouteImport.update({
+    id: '/env/$environmentId/projects/$projectId/',
+    path: '/env/$environmentId/projects/$projectId/',
+    getParentRoute: () => ChatResearchRoute,
+  } as any)
+const ChatResearchEnvEnvironmentIdProjectsProjectIdThreadsRoute =
+  ChatResearchEnvEnvironmentIdProjectsProjectIdThreadsRouteImport.update({
+    id: '/env/$environmentId/projects/$projectId/threads',
+    path: '/env/$environmentId/projects/$projectId/threads',
+    getParentRoute: () => ChatResearchRoute,
+  } as any)
+const ChatResearchEnvEnvironmentIdProjectsProjectIdReportRoute =
+  ChatResearchEnvEnvironmentIdProjectsProjectIdReportRouteImport.update({
+    id: '/env/$environmentId/projects/$projectId/report',
+    path: '/env/$environmentId/projects/$projectId/report',
+    getParentRoute: () => ChatResearchRoute,
+  } as any)
+const ChatResearchEnvEnvironmentIdProjectsProjectIdMapRoute =
+  ChatResearchEnvEnvironmentIdProjectsProjectIdMapRouteImport.update({
+    id: '/env/$environmentId/projects/$projectId/map',
+    path: '/env/$environmentId/projects/$projectId/map',
+    getParentRoute: () => ChatResearchRoute,
+  } as any)
+const ChatResearchEnvEnvironmentIdProjectsProjectIdLineageRoute =
+  ChatResearchEnvEnvironmentIdProjectsProjectIdLineageRouteImport.update({
+    id: '/env/$environmentId/projects/$projectId/lineage',
+    path: '/env/$environmentId/projects/$projectId/lineage',
+    getParentRoute: () => ChatResearchRoute,
+  } as any)
+const ChatResearchEnvEnvironmentIdProjectsProjectIdFilesRoute =
+  ChatResearchEnvEnvironmentIdProjectsProjectIdFilesRouteImport.update({
+    id: '/env/$environmentId/projects/$projectId/files',
+    path: '/env/$environmentId/projects/$projectId/files',
+    getParentRoute: () => ChatResearchRoute,
+  } as any)
+const ChatResearchEnvEnvironmentIdProjectsProjectIdExperimentsRoute =
+  ChatResearchEnvEnvironmentIdProjectsProjectIdExperimentsRouteImport.update({
+    id: '/env/$environmentId/projects/$projectId/experiments',
+    path: '/env/$environmentId/projects/$projectId/experiments',
+    getParentRoute: () => ChatResearchRoute,
+  } as any)
+const ChatResearchEnvEnvironmentIdProjectsProjectIdGatesFindingIdRoute =
+  ChatResearchEnvEnvironmentIdProjectsProjectIdGatesFindingIdRouteImport.update(
+    {
+      id: '/env/$environmentId/projects/$projectId/gates/$findingId',
+      path: '/env/$environmentId/projects/$projectId/gates/$findingId',
+      getParentRoute: () => ChatResearchRoute,
+    } as any,
+  )
+const ChatResearchEnvEnvironmentIdProjectsProjectIdBranchesBranchIdRoute =
+  ChatResearchEnvEnvironmentIdProjectsProjectIdBranchesBranchIdRouteImport.update(
+    {
+      id: '/env/$environmentId/projects/$projectId/branches/$branchId',
+      path: '/env/$environmentId/projects/$projectId/branches/$branchId',
+      getParentRoute: () => ChatResearchRoute,
     } as any,
   )
 
@@ -395,6 +490,19 @@ export interface FileRoutesByFullPath {
   '/linked/$viaEnvironmentId/$linkedEnvironmentId/$linkedThreadId': typeof ChatLinkedViaEnvironmentIdLinkedEnvironmentIdLinkedThreadIdRoute
   '/research/$researchProjectId/branches/$branchId': typeof ChatResearchResearchProjectIdBranchesBranchIdRoute
   '/research/$researchProjectId/gates/$findingId': typeof ChatResearchResearchProjectIdGatesFindingIdRoute
+  '/research/env/$environmentId/agents': typeof ChatResearchEnvEnvironmentIdAgentsRoute
+  '/research/env/$environmentId/autoresearch': typeof ChatResearchEnvEnvironmentIdAutoresearchRoute
+  '/research/env/$environmentId/compute': typeof ChatResearchEnvEnvironmentIdComputeRoute
+  '/research/env/$environmentId/experiments': typeof ChatResearchEnvEnvironmentIdExperimentsRoute
+  '/research/env/$environmentId/projects/$projectId/experiments': typeof ChatResearchEnvEnvironmentIdProjectsProjectIdExperimentsRoute
+  '/research/env/$environmentId/projects/$projectId/files': typeof ChatResearchEnvEnvironmentIdProjectsProjectIdFilesRoute
+  '/research/env/$environmentId/projects/$projectId/lineage': typeof ChatResearchEnvEnvironmentIdProjectsProjectIdLineageRoute
+  '/research/env/$environmentId/projects/$projectId/map': typeof ChatResearchEnvEnvironmentIdProjectsProjectIdMapRoute
+  '/research/env/$environmentId/projects/$projectId/report': typeof ChatResearchEnvEnvironmentIdProjectsProjectIdReportRoute
+  '/research/env/$environmentId/projects/$projectId/threads': typeof ChatResearchEnvEnvironmentIdProjectsProjectIdThreadsRoute
+  '/research/env/$environmentId/projects/$projectId/': typeof ChatResearchEnvEnvironmentIdProjectsProjectIdIndexRoute
+  '/research/env/$environmentId/projects/$projectId/branches/$branchId': typeof ChatResearchEnvEnvironmentIdProjectsProjectIdBranchesBranchIdRoute
+  '/research/env/$environmentId/projects/$projectId/gates/$findingId': typeof ChatResearchEnvEnvironmentIdProjectsProjectIdGatesFindingIdRoute
 }
 export interface FileRoutesByTo {
   '/approve-agent': typeof ApproveAgentRoute
@@ -448,6 +556,19 @@ export interface FileRoutesByTo {
   '/linked/$viaEnvironmentId/$linkedEnvironmentId/$linkedThreadId': typeof ChatLinkedViaEnvironmentIdLinkedEnvironmentIdLinkedThreadIdRoute
   '/research/$researchProjectId/branches/$branchId': typeof ChatResearchResearchProjectIdBranchesBranchIdRoute
   '/research/$researchProjectId/gates/$findingId': typeof ChatResearchResearchProjectIdGatesFindingIdRoute
+  '/research/env/$environmentId/agents': typeof ChatResearchEnvEnvironmentIdAgentsRoute
+  '/research/env/$environmentId/autoresearch': typeof ChatResearchEnvEnvironmentIdAutoresearchRoute
+  '/research/env/$environmentId/compute': typeof ChatResearchEnvEnvironmentIdComputeRoute
+  '/research/env/$environmentId/experiments': typeof ChatResearchEnvEnvironmentIdExperimentsRoute
+  '/research/env/$environmentId/projects/$projectId/experiments': typeof ChatResearchEnvEnvironmentIdProjectsProjectIdExperimentsRoute
+  '/research/env/$environmentId/projects/$projectId/files': typeof ChatResearchEnvEnvironmentIdProjectsProjectIdFilesRoute
+  '/research/env/$environmentId/projects/$projectId/lineage': typeof ChatResearchEnvEnvironmentIdProjectsProjectIdLineageRoute
+  '/research/env/$environmentId/projects/$projectId/map': typeof ChatResearchEnvEnvironmentIdProjectsProjectIdMapRoute
+  '/research/env/$environmentId/projects/$projectId/report': typeof ChatResearchEnvEnvironmentIdProjectsProjectIdReportRoute
+  '/research/env/$environmentId/projects/$projectId/threads': typeof ChatResearchEnvEnvironmentIdProjectsProjectIdThreadsRoute
+  '/research/env/$environmentId/projects/$projectId': typeof ChatResearchEnvEnvironmentIdProjectsProjectIdIndexRoute
+  '/research/env/$environmentId/projects/$projectId/branches/$branchId': typeof ChatResearchEnvEnvironmentIdProjectsProjectIdBranchesBranchIdRoute
+  '/research/env/$environmentId/projects/$projectId/gates/$findingId': typeof ChatResearchEnvEnvironmentIdProjectsProjectIdGatesFindingIdRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -504,6 +625,19 @@ export interface FileRoutesById {
   '/_chat/linked/$viaEnvironmentId/$linkedEnvironmentId/$linkedThreadId': typeof ChatLinkedViaEnvironmentIdLinkedEnvironmentIdLinkedThreadIdRoute
   '/_chat/research/$researchProjectId/branches/$branchId': typeof ChatResearchResearchProjectIdBranchesBranchIdRoute
   '/_chat/research/$researchProjectId/gates/$findingId': typeof ChatResearchResearchProjectIdGatesFindingIdRoute
+  '/_chat/research/env/$environmentId/agents': typeof ChatResearchEnvEnvironmentIdAgentsRoute
+  '/_chat/research/env/$environmentId/autoresearch': typeof ChatResearchEnvEnvironmentIdAutoresearchRoute
+  '/_chat/research/env/$environmentId/compute': typeof ChatResearchEnvEnvironmentIdComputeRoute
+  '/_chat/research/env/$environmentId/experiments': typeof ChatResearchEnvEnvironmentIdExperimentsRoute
+  '/_chat/research/env/$environmentId/projects/$projectId/experiments': typeof ChatResearchEnvEnvironmentIdProjectsProjectIdExperimentsRoute
+  '/_chat/research/env/$environmentId/projects/$projectId/files': typeof ChatResearchEnvEnvironmentIdProjectsProjectIdFilesRoute
+  '/_chat/research/env/$environmentId/projects/$projectId/lineage': typeof ChatResearchEnvEnvironmentIdProjectsProjectIdLineageRoute
+  '/_chat/research/env/$environmentId/projects/$projectId/map': typeof ChatResearchEnvEnvironmentIdProjectsProjectIdMapRoute
+  '/_chat/research/env/$environmentId/projects/$projectId/report': typeof ChatResearchEnvEnvironmentIdProjectsProjectIdReportRoute
+  '/_chat/research/env/$environmentId/projects/$projectId/threads': typeof ChatResearchEnvEnvironmentIdProjectsProjectIdThreadsRoute
+  '/_chat/research/env/$environmentId/projects/$projectId/': typeof ChatResearchEnvEnvironmentIdProjectsProjectIdIndexRoute
+  '/_chat/research/env/$environmentId/projects/$projectId/branches/$branchId': typeof ChatResearchEnvEnvironmentIdProjectsProjectIdBranchesBranchIdRoute
+  '/_chat/research/env/$environmentId/projects/$projectId/gates/$findingId': typeof ChatResearchEnvEnvironmentIdProjectsProjectIdGatesFindingIdRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -560,6 +694,19 @@ export interface FileRouteTypes {
     | '/linked/$viaEnvironmentId/$linkedEnvironmentId/$linkedThreadId'
     | '/research/$researchProjectId/branches/$branchId'
     | '/research/$researchProjectId/gates/$findingId'
+    | '/research/env/$environmentId/agents'
+    | '/research/env/$environmentId/autoresearch'
+    | '/research/env/$environmentId/compute'
+    | '/research/env/$environmentId/experiments'
+    | '/research/env/$environmentId/projects/$projectId/experiments'
+    | '/research/env/$environmentId/projects/$projectId/files'
+    | '/research/env/$environmentId/projects/$projectId/lineage'
+    | '/research/env/$environmentId/projects/$projectId/map'
+    | '/research/env/$environmentId/projects/$projectId/report'
+    | '/research/env/$environmentId/projects/$projectId/threads'
+    | '/research/env/$environmentId/projects/$projectId/'
+    | '/research/env/$environmentId/projects/$projectId/branches/$branchId'
+    | '/research/env/$environmentId/projects/$projectId/gates/$findingId'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/approve-agent'
@@ -613,6 +760,19 @@ export interface FileRouteTypes {
     | '/linked/$viaEnvironmentId/$linkedEnvironmentId/$linkedThreadId'
     | '/research/$researchProjectId/branches/$branchId'
     | '/research/$researchProjectId/gates/$findingId'
+    | '/research/env/$environmentId/agents'
+    | '/research/env/$environmentId/autoresearch'
+    | '/research/env/$environmentId/compute'
+    | '/research/env/$environmentId/experiments'
+    | '/research/env/$environmentId/projects/$projectId/experiments'
+    | '/research/env/$environmentId/projects/$projectId/files'
+    | '/research/env/$environmentId/projects/$projectId/lineage'
+    | '/research/env/$environmentId/projects/$projectId/map'
+    | '/research/env/$environmentId/projects/$projectId/report'
+    | '/research/env/$environmentId/projects/$projectId/threads'
+    | '/research/env/$environmentId/projects/$projectId'
+    | '/research/env/$environmentId/projects/$projectId/branches/$branchId'
+    | '/research/env/$environmentId/projects/$projectId/gates/$findingId'
   id:
     | '__root__'
     | '/_chat'
@@ -668,6 +828,19 @@ export interface FileRouteTypes {
     | '/_chat/linked/$viaEnvironmentId/$linkedEnvironmentId/$linkedThreadId'
     | '/_chat/research/$researchProjectId/branches/$branchId'
     | '/_chat/research/$researchProjectId/gates/$findingId'
+    | '/_chat/research/env/$environmentId/agents'
+    | '/_chat/research/env/$environmentId/autoresearch'
+    | '/_chat/research/env/$environmentId/compute'
+    | '/_chat/research/env/$environmentId/experiments'
+    | '/_chat/research/env/$environmentId/projects/$projectId/experiments'
+    | '/_chat/research/env/$environmentId/projects/$projectId/files'
+    | '/_chat/research/env/$environmentId/projects/$projectId/lineage'
+    | '/_chat/research/env/$environmentId/projects/$projectId/map'
+    | '/_chat/research/env/$environmentId/projects/$projectId/report'
+    | '/_chat/research/env/$environmentId/projects/$projectId/threads'
+    | '/_chat/research/env/$environmentId/projects/$projectId/'
+    | '/_chat/research/env/$environmentId/projects/$projectId/branches/$branchId'
+    | '/_chat/research/env/$environmentId/projects/$projectId/gates/$findingId'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -1034,6 +1207,34 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ChatResearchResearchProjectIdLineageRouteImport
       parentRoute: typeof ChatResearchRoute
     }
+    '/_chat/research/env/$environmentId/experiments': {
+      id: '/_chat/research/env/$environmentId/experiments'
+      path: '/env/$environmentId/experiments'
+      fullPath: '/research/env/$environmentId/experiments'
+      preLoaderRoute: typeof ChatResearchEnvEnvironmentIdExperimentsRouteImport
+      parentRoute: typeof ChatResearchRoute
+    }
+    '/_chat/research/env/$environmentId/compute': {
+      id: '/_chat/research/env/$environmentId/compute'
+      path: '/env/$environmentId/compute'
+      fullPath: '/research/env/$environmentId/compute'
+      preLoaderRoute: typeof ChatResearchEnvEnvironmentIdComputeRouteImport
+      parentRoute: typeof ChatResearchRoute
+    }
+    '/_chat/research/env/$environmentId/autoresearch': {
+      id: '/_chat/research/env/$environmentId/autoresearch'
+      path: '/env/$environmentId/autoresearch'
+      fullPath: '/research/env/$environmentId/autoresearch'
+      preLoaderRoute: typeof ChatResearchEnvEnvironmentIdAutoresearchRouteImport
+      parentRoute: typeof ChatResearchRoute
+    }
+    '/_chat/research/env/$environmentId/agents': {
+      id: '/_chat/research/env/$environmentId/agents'
+      path: '/env/$environmentId/agents'
+      fullPath: '/research/env/$environmentId/agents'
+      preLoaderRoute: typeof ChatResearchEnvEnvironmentIdAgentsRouteImport
+      parentRoute: typeof ChatResearchRoute
+    }
     '/_chat/research/$researchProjectId/gates/$findingId': {
       id: '/_chat/research/$researchProjectId/gates/$findingId'
       path: '/$researchProjectId/gates/$findingId'
@@ -1055,6 +1256,69 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ChatLinkedViaEnvironmentIdLinkedEnvironmentIdLinkedThreadIdRouteImport
       parentRoute: typeof ChatRoute
     }
+    '/_chat/research/env/$environmentId/projects/$projectId/': {
+      id: '/_chat/research/env/$environmentId/projects/$projectId/'
+      path: '/env/$environmentId/projects/$projectId'
+      fullPath: '/research/env/$environmentId/projects/$projectId/'
+      preLoaderRoute: typeof ChatResearchEnvEnvironmentIdProjectsProjectIdIndexRouteImport
+      parentRoute: typeof ChatResearchRoute
+    }
+    '/_chat/research/env/$environmentId/projects/$projectId/threads': {
+      id: '/_chat/research/env/$environmentId/projects/$projectId/threads'
+      path: '/env/$environmentId/projects/$projectId/threads'
+      fullPath: '/research/env/$environmentId/projects/$projectId/threads'
+      preLoaderRoute: typeof ChatResearchEnvEnvironmentIdProjectsProjectIdThreadsRouteImport
+      parentRoute: typeof ChatResearchRoute
+    }
+    '/_chat/research/env/$environmentId/projects/$projectId/report': {
+      id: '/_chat/research/env/$environmentId/projects/$projectId/report'
+      path: '/env/$environmentId/projects/$projectId/report'
+      fullPath: '/research/env/$environmentId/projects/$projectId/report'
+      preLoaderRoute: typeof ChatResearchEnvEnvironmentIdProjectsProjectIdReportRouteImport
+      parentRoute: typeof ChatResearchRoute
+    }
+    '/_chat/research/env/$environmentId/projects/$projectId/map': {
+      id: '/_chat/research/env/$environmentId/projects/$projectId/map'
+      path: '/env/$environmentId/projects/$projectId/map'
+      fullPath: '/research/env/$environmentId/projects/$projectId/map'
+      preLoaderRoute: typeof ChatResearchEnvEnvironmentIdProjectsProjectIdMapRouteImport
+      parentRoute: typeof ChatResearchRoute
+    }
+    '/_chat/research/env/$environmentId/projects/$projectId/lineage': {
+      id: '/_chat/research/env/$environmentId/projects/$projectId/lineage'
+      path: '/env/$environmentId/projects/$projectId/lineage'
+      fullPath: '/research/env/$environmentId/projects/$projectId/lineage'
+      preLoaderRoute: typeof ChatResearchEnvEnvironmentIdProjectsProjectIdLineageRouteImport
+      parentRoute: typeof ChatResearchRoute
+    }
+    '/_chat/research/env/$environmentId/projects/$projectId/files': {
+      id: '/_chat/research/env/$environmentId/projects/$projectId/files'
+      path: '/env/$environmentId/projects/$projectId/files'
+      fullPath: '/research/env/$environmentId/projects/$projectId/files'
+      preLoaderRoute: typeof ChatResearchEnvEnvironmentIdProjectsProjectIdFilesRouteImport
+      parentRoute: typeof ChatResearchRoute
+    }
+    '/_chat/research/env/$environmentId/projects/$projectId/experiments': {
+      id: '/_chat/research/env/$environmentId/projects/$projectId/experiments'
+      path: '/env/$environmentId/projects/$projectId/experiments'
+      fullPath: '/research/env/$environmentId/projects/$projectId/experiments'
+      preLoaderRoute: typeof ChatResearchEnvEnvironmentIdProjectsProjectIdExperimentsRouteImport
+      parentRoute: typeof ChatResearchRoute
+    }
+    '/_chat/research/env/$environmentId/projects/$projectId/gates/$findingId': {
+      id: '/_chat/research/env/$environmentId/projects/$projectId/gates/$findingId'
+      path: '/env/$environmentId/projects/$projectId/gates/$findingId'
+      fullPath: '/research/env/$environmentId/projects/$projectId/gates/$findingId'
+      preLoaderRoute: typeof ChatResearchEnvEnvironmentIdProjectsProjectIdGatesFindingIdRouteImport
+      parentRoute: typeof ChatResearchRoute
+    }
+    '/_chat/research/env/$environmentId/projects/$projectId/branches/$branchId': {
+      id: '/_chat/research/env/$environmentId/projects/$projectId/branches/$branchId'
+      path: '/env/$environmentId/projects/$projectId/branches/$branchId'
+      fullPath: '/research/env/$environmentId/projects/$projectId/branches/$branchId'
+      preLoaderRoute: typeof ChatResearchEnvEnvironmentIdProjectsProjectIdBranchesBranchIdRouteImport
+      parentRoute: typeof ChatResearchRoute
+    }
   }
 }
 
@@ -1065,6 +1329,19 @@ interface ChatResearchRouteChildren {
   ChatResearchResearchProjectIdIndexRoute: typeof ChatResearchResearchProjectIdIndexRoute
   ChatResearchResearchProjectIdBranchesBranchIdRoute: typeof ChatResearchResearchProjectIdBranchesBranchIdRoute
   ChatResearchResearchProjectIdGatesFindingIdRoute: typeof ChatResearchResearchProjectIdGatesFindingIdRoute
+  ChatResearchEnvEnvironmentIdAgentsRoute: typeof ChatResearchEnvEnvironmentIdAgentsRoute
+  ChatResearchEnvEnvironmentIdAutoresearchRoute: typeof ChatResearchEnvEnvironmentIdAutoresearchRoute
+  ChatResearchEnvEnvironmentIdComputeRoute: typeof ChatResearchEnvEnvironmentIdComputeRoute
+  ChatResearchEnvEnvironmentIdExperimentsRoute: typeof ChatResearchEnvEnvironmentIdExperimentsRoute
+  ChatResearchEnvEnvironmentIdProjectsProjectIdExperimentsRoute: typeof ChatResearchEnvEnvironmentIdProjectsProjectIdExperimentsRoute
+  ChatResearchEnvEnvironmentIdProjectsProjectIdFilesRoute: typeof ChatResearchEnvEnvironmentIdProjectsProjectIdFilesRoute
+  ChatResearchEnvEnvironmentIdProjectsProjectIdLineageRoute: typeof ChatResearchEnvEnvironmentIdProjectsProjectIdLineageRoute
+  ChatResearchEnvEnvironmentIdProjectsProjectIdMapRoute: typeof ChatResearchEnvEnvironmentIdProjectsProjectIdMapRoute
+  ChatResearchEnvEnvironmentIdProjectsProjectIdReportRoute: typeof ChatResearchEnvEnvironmentIdProjectsProjectIdReportRoute
+  ChatResearchEnvEnvironmentIdProjectsProjectIdThreadsRoute: typeof ChatResearchEnvEnvironmentIdProjectsProjectIdThreadsRoute
+  ChatResearchEnvEnvironmentIdProjectsProjectIdIndexRoute: typeof ChatResearchEnvEnvironmentIdProjectsProjectIdIndexRoute
+  ChatResearchEnvEnvironmentIdProjectsProjectIdBranchesBranchIdRoute: typeof ChatResearchEnvEnvironmentIdProjectsProjectIdBranchesBranchIdRoute
+  ChatResearchEnvEnvironmentIdProjectsProjectIdGatesFindingIdRoute: typeof ChatResearchEnvEnvironmentIdProjectsProjectIdGatesFindingIdRoute
 }
 
 const ChatResearchRouteChildren: ChatResearchRouteChildren = {
@@ -1079,6 +1356,32 @@ const ChatResearchRouteChildren: ChatResearchRouteChildren = {
     ChatResearchResearchProjectIdBranchesBranchIdRoute,
   ChatResearchResearchProjectIdGatesFindingIdRoute:
     ChatResearchResearchProjectIdGatesFindingIdRoute,
+  ChatResearchEnvEnvironmentIdAgentsRoute:
+    ChatResearchEnvEnvironmentIdAgentsRoute,
+  ChatResearchEnvEnvironmentIdAutoresearchRoute:
+    ChatResearchEnvEnvironmentIdAutoresearchRoute,
+  ChatResearchEnvEnvironmentIdComputeRoute:
+    ChatResearchEnvEnvironmentIdComputeRoute,
+  ChatResearchEnvEnvironmentIdExperimentsRoute:
+    ChatResearchEnvEnvironmentIdExperimentsRoute,
+  ChatResearchEnvEnvironmentIdProjectsProjectIdExperimentsRoute:
+    ChatResearchEnvEnvironmentIdProjectsProjectIdExperimentsRoute,
+  ChatResearchEnvEnvironmentIdProjectsProjectIdFilesRoute:
+    ChatResearchEnvEnvironmentIdProjectsProjectIdFilesRoute,
+  ChatResearchEnvEnvironmentIdProjectsProjectIdLineageRoute:
+    ChatResearchEnvEnvironmentIdProjectsProjectIdLineageRoute,
+  ChatResearchEnvEnvironmentIdProjectsProjectIdMapRoute:
+    ChatResearchEnvEnvironmentIdProjectsProjectIdMapRoute,
+  ChatResearchEnvEnvironmentIdProjectsProjectIdReportRoute:
+    ChatResearchEnvEnvironmentIdProjectsProjectIdReportRoute,
+  ChatResearchEnvEnvironmentIdProjectsProjectIdThreadsRoute:
+    ChatResearchEnvEnvironmentIdProjectsProjectIdThreadsRoute,
+  ChatResearchEnvEnvironmentIdProjectsProjectIdIndexRoute:
+    ChatResearchEnvEnvironmentIdProjectsProjectIdIndexRoute,
+  ChatResearchEnvEnvironmentIdProjectsProjectIdBranchesBranchIdRoute:
+    ChatResearchEnvEnvironmentIdProjectsProjectIdBranchesBranchIdRoute,
+  ChatResearchEnvEnvironmentIdProjectsProjectIdGatesFindingIdRoute:
+    ChatResearchEnvEnvironmentIdProjectsProjectIdGatesFindingIdRoute,
 }
 
 const ChatResearchRouteWithChildren = ChatResearchRoute._addFileChildren(

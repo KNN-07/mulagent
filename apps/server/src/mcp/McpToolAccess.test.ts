@@ -5,6 +5,7 @@ import {
   OrchestratorMcpFailure,
   ProviderInstanceId,
   ProviderInteractionMode,
+  ResearchProjectId,
   RuntimeMode,
   ThreadId,
 } from "@t3tools/contracts";
@@ -20,6 +21,9 @@ import { McpSchema, McpServer, Tool, Toolkit } from "effect/ai";
 import { OrchestratorProjectionError } from "../orchestration-v2/Orchestrator.ts";
 import * as PeerForwarding from "../peer/PeerForwarding.ts";
 import * as ThreadManagement from "../orchestration-v2/ThreadManagementService.ts";
+import * as ResearchMcp from "../research/mcp.ts";
+import { ResearchAgentService } from "../research/ResearchAgentService.ts";
+import { ResearchWorkflowService } from "../research/ResearchWorkflowService.ts";
 import * as McpHttpServer from "./McpHttpServer.ts";
 import * as McpInvocationContext from "./McpInvocationContext.ts";
 import * as McpToolAccess from "./McpToolAccess.ts";
@@ -243,6 +247,64 @@ const mismatchedProvider = {
 const supervisedClient = clientCaller("approval-required");
 const fullAccessClient = clientCaller("full-access");
 const readOnlyClient = clientCaller("read-only");
+
+it.effect(
+  "allows activation from an operating chat thread and derives its project from the caller",
+  () => {
+    const researchServer = McpHttpServer.toolkitRegistration(
+      ResearchMcp.toolkit,
+      ResearchMcp.handlers,
+    ).pipe(
+      Layer.provideMerge(McpHttpServer.layerInProcessMcpServer),
+      Layer.provideMerge(
+        Layer.mock(ThreadManagement.ThreadManagementService)({
+          getThreadShell: (id) => Effect.succeed(shells.get(id) ?? null),
+        }),
+      ),
+      Layer.provide(
+        Layer.merge(
+          Layer.mock(ResearchAgentService)({}),
+          Layer.mock(ResearchWorkflowService)({
+            activateCallerProject: (projectId, goal) =>
+              Effect.succeed({
+                id: ResearchProjectId.make("research"),
+                projectId,
+                goal,
+                title: "Project",
+                workflow: "research",
+                approvalMode: "ask-risky",
+                budget: { gpuHours: 40, usd: 150, llmUsdPerWeek: 45 },
+                spent: { gpuHours: 0, usd: 0, llmUsd: 0 },
+                createdAt: "2026-01-01T00:00:00.000Z",
+                updatedAt: "2026-01-01T00:00:00.000Z",
+              }),
+          }),
+        ),
+      ),
+    );
+    return Effect.gen(function* () {
+      const server = yield* McpServer.McpServer;
+      const activate = (scope: McpInvocationContext.McpInvocationScope) =>
+        server
+          .callTool({ name: "research_activate_project", arguments: { goal: "Question" } })
+          .pipe(
+            Effect.provideService(McpInvocationContext.McpInvocationContext, scope),
+            Effect.provideService(McpSchema.McpServerClient, mcpClient),
+          );
+      const result = yield* activate(fullAccess);
+      expect(result.isError).not.toBe(true);
+      expect(result.content[0]).toMatchObject({
+        text: expect.stringContaining('"projectId":"project:mcp-test"'),
+      });
+      expect(yield* call("research_activate_project", supervised, { goal: "Question" })).toBe(
+        "capability_denied",
+      );
+      const outside = yield* activate(readOnlyClient).pipe(Effect.result);
+      expect(outside._tag === "Failure" || outside.success.isError).toBeTruthy();
+    }).pipe(Effect.provide(researchServer));
+  },
+);
+
 const linkedClient: McpInvocationContext.McpInvocationScope = {
   ...supervisedClient,
   client: { ...supervisedClient.client!, linked: true },

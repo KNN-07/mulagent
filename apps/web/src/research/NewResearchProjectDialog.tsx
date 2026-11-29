@@ -101,14 +101,14 @@ export function NewResearchProjectDialog({
   const selectedWorkflow =
     WORKFLOW_PRESETS.find((preset) => preset.value === workflow) ?? WORKFLOW_PRESETS[0];
 
-  const handleSubmit = async (event: FormEvent) => {
+  const handleSubmit = (event: FormEvent) => {
     event.preventDefault();
     const trimmedGoal = goal.trim();
     if (!canOperate || !trimmedGoal || submitting) return;
     setSubmitting(true);
-    try {
-      const client = getResearchClient();
-      const created = await client.startProject(
+    const client = getResearchClient();
+    void client
+      .startProject(
         trimmedGoal,
         workflow,
         approvalMode,
@@ -118,17 +118,20 @@ export function NewResearchProjectDialog({
           llmUsdPerWeek: Number(llmUsdPerWeek),
         },
         title.trim() || undefined,
+      )
+      .then(
+        (created) => {
+          setTitle("");
+          setGoal("");
+          onOpenChange(false);
+          onCreated(created.id);
+          setSubmitting(false);
+        },
+        (error) => {
+          reportMutationError(error);
+          setSubmitting(false);
+        },
       );
-
-      setTitle("");
-      setGoal("");
-      onOpenChange(false);
-      onCreated(created.id);
-    } catch (error) {
-      reportMutationError(error);
-    } finally {
-      setSubmitting(false);
-    }
   };
 
   return (

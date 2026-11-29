@@ -1,0 +1,194 @@
+import {
+  BackendId,
+  BranchId,
+  ResearchRunId,
+  type BackendDescription,
+  type ResearchActivity,
+  ResearchProjectId,
+  ThreadId,
+  GateId,
+} from "@t3tools/contracts";
+import { describe, expect, it } from "vite-plus/test";
+
+import { createInitialSeedSnapshots, WORLD_MODEL_PROJECT_ID } from "./fixtures/mockSeedData";
+import {
+  deriveBranchBestResult,
+  deriveNeedsYouItems,
+  deriveProjectComputeBreakdown,
+  deriveProjectOverviewStats,
+  deriveRecentActivityFeed,
+  isDormantResearchProject,
+  resolveProjectStatus,
+} from "./overview.logic";
+import { computeGpuCapacitySummary, resolveResearchThreadSubtitle } from "./researchPresentation";
+
+describe("overview.logic", () => {
+  const snapshot = createInitialSeedSnapshots().find(
+    (s) => s.project.id === WORLD_MODEL_PROJECT_ID,
+  )!;
+
+  it("detects dormant vs active projects and resolves review-gate status", () => {
+    expect(isDormantResearchProject(snapshot.project)).toBe(false);
+    expect(isDormantResearchProject({ goal: "   " })).toBe(true);
+    expect(resolveProjectStatus(snapshot)).toBe("review-gate");
+    expect(
+      resolveProjectStatus({
+        ...snapshot,
+        project: { ...snapshot.project, goal: "" },
+      }),
+    ).toBe("dormant");
+  });
+
+  it("derives Needs You items, stats, and branch best result with lower-is-better and missing metrics", () => {
+    const needsYou = deriveNeedsYouItems(snapshot);
+    expect(needsYou.some((item) => item.kind === "finding-review")).toBe(true);
+
+    const stats = deriveProjectOverviewStats(snapshot);
+    expect(stats.branchesTotal).toBe(snapshot.branches.length);
+    expect(stats.spentGpuHours).toBe(snapshot.project.spent.gpuHours);
+
+    const branchA = snapshot.branches.find((b) => b.label === "A")!;
+    const bestA = deriveBranchBestResult(snapshot, branchA.id);
+    expect(bestA?.bestValue).toBe(0.776);
+    expect(bestA?.bestRun?.id).toBe(ResearchRunId.make("run-a-15"));
+
+    // Lower-is-better spec chooses the minimum measured metric and ignores missing measurements.
+    const lowerBetterBranch = {
+      ...branchA,
+      id: BranchId.make("branch-lower"),
+      spec: {
+        ...branchA.spec!,
+        metric: "val_bpb",
+        higherIsBetter: false,
+        baseline: 1.0,
+      },
+    };
+    const lowerSnapshot = {
+      ...snapshot,
+      branches: [lowerBetterBranch],
+      runs: [
+        {
+          ...snapshot.runs[0]!,
+          id: ResearchRunId.make("r-1"),
+          branchId: lowerBetterBranch.id,
+          number: 1,
+        },
+        {
+          ...snapshot.runs[0]!,
+          id: ResearchRunId.make("r-2"),
+          branchId: lowerBetterBranch.id,
+          number: 2,
+        },
+        {
+          ...snapshot.runs[0]!,
+          id: ResearchRunId.make("r-3"),
+          branchId: lowerBetterBranch.id,
+          number: 3,
+        },
+      ],
+      metrics: [
+        { runId: ResearchRunId.make("r-1"), name: "val_bpb", value: 0.995 },
+        { runId: ResearchRunId.make("r-2"), name: "val_bpb", value: 0.989 },
+        // r-3 has no measurement
+      ],
+    };
+    const bestLower = deriveBranchBestResult(lowerSnapshot, lowerBetterBranch.id);
+    expect(bestLower?.bestValue).toBe(0.989);
+    expect(bestLower?.bestRun?.id).toBe(ResearchRunId.make("r-2"));
+    expect(bestLower?.deltaVsBaseline).toBeCloseTo(-0.011, 5);
+    expect(bestLower?.measuredRunsCount).toBe(2);
+  });
+
+  it("groups per-run GPU hours by backend and omits untimestamped activity items", () => {
+    const breakdown = deriveProjectComputeBreakdown(snapshot, snapshot.backends);
+    expect(breakdown.length).toBeGreaterThan(0);
+    const totalFromRuns = snapshot.runs.reduce((sum, run) => sum + run.gpuHours, 0);
+    const totalFromBreakdown = breakdown.reduce((sum, row) => sum + row.gpuHours, 0);
+    expect(totalFromBreakdown).toBeCloseTo(totalFromRuns, 1);
+
+    const untimestampedNode = {
+      ...snapshot.nodes[0]!,
+      id: snapshot.nodes[0]!.id,
+      startedAt: undefined,
+      endedAt: undefined,
+    };
+    const feed = deriveRecentActivityFeed(
+      { ...snapshot, nodes: [untimestampedNode], gates: [], runs: [], messages: [] },
+      10,
+    );
+    expect(feed).toEqual([]);
+  });
+
+  it("distinguishes 0 free GPUs from unknown free capacity and prioritizes sidebar thread subtitles", () => {
+    const fullBackends: BackendDescription[] = [
+      {
+        id: BackendId.make("b1"),
+        kind: "ssh",
+        label: "gpu-node-1",
+        gpusTotal: 4,
+        gpusFree: 0,
+        preemptible: false,
+        usdPerGpuHour: 0,
+        healthy: true,
+      },
+      {
+        id: BackendId.make("b2"),
+        kind: "cloud",
+        label: "modal",
+        gpusTotal: 4,
+        gpusFree: 2,
+        preemptible: true,
+        usdPerGpuHour: 2.5,
+        healthy: true,
+      },
+    ];
+    expect(computeGpuCapacitySummary(fullBackends)).toMatchObject({
+      allKnown: true,
+      gpusTotal: 8,
+      gpusInUse: 6,
+      unknownBackends: 0,
+    });
+
+    const partialUnknown: BackendDescription[] = [
+      fullBackends[0]!,
+      { ...fullBackends[1]!, gpusFree: undefined },
+    ];
+    expect(computeGpuCapacitySummary(partialUnknown)).toMatchObject({
+      allKnown: false,
+      gpusTotal: 8,
+      gpusInUse: 4,
+      unknownBackends: 1,
+    });
+
+    const baseThread: ResearchActivity["threads"][number] = {
+      researchProjectId: ResearchProjectId.make("p1"),
+      threadId: ThreadId.make("t1"),
+      status: "running",
+      runNumber: 19,
+      metric: { runId: ResearchRunId.make("r19"), name: "val_bpb", value: 0.9929 },
+    };
+    // Question gate beats active run.
+    const questionSub = resolveResearchThreadSubtitle({
+      ...baseThread,
+      gateId: GateId.make("g1"),
+      gateKind: "question",
+    });
+    expect(questionSub?.tone).toBe("warning");
+    expect(questionSub?.text).toContain("Waiting");
+
+    // Claims review gate beats active run and includes measured metric.
+    const claimsSub = resolveResearchThreadSubtitle({
+      ...baseThread,
+      gateId: GateId.make("g2"),
+      gateKind: "claims",
+    });
+    expect(claimsSub?.tone).toBe("success");
+    expect(claimsSub?.text).toContain("Ready for review");
+    expect(claimsSub?.text).toContain("0.9929");
+
+    // Active run beats plain node status.
+    const runSub = resolveResearchThreadSubtitle(baseThread);
+    expect(runSub?.tone).toBe("info");
+    expect(runSub?.text).toContain("Run 19");
+  });
+});
