@@ -18,6 +18,7 @@ import { Route as ApproveAgentRouteImport } from './routes/approve-agent'
 import { Route as ChatRouteImport } from './routes/_chat'
 import { Route as ChatIndexRouteImport } from './routes/_chat.index'
 import { Route as ProjectsProjectKeyRouteImport } from './routes/projects.$projectKey'
+import { Route as ChatWorkflowsRouteImport } from './routes/_chat.workflows'
 import { Route as ChatUsageRouteImport } from './routes/_chat.usage'
 import { Route as ChatSettingsRouteImport } from './routes/_chat.settings'
 import { Route as ChatResearchRouteImport } from './routes/_chat.research'
@@ -60,6 +61,7 @@ import { Route as ChatResearchResearchProjectIdReportRouteImport } from './route
 import { Route as ChatResearchResearchProjectIdLineageRouteImport } from './routes/_chat.research.$researchProjectId.lineage'
 import { Route as ChatResearchResearchProjectIdGatesFindingIdRouteImport } from './routes/_chat.research.$researchProjectId.gates.$findingId'
 import { Route as ChatResearchResearchProjectIdBranchesBranchIdRouteImport } from './routes/_chat.research.$researchProjectId.branches.$branchId'
+import { Route as ChatLinkedViaEnvironmentIdLinkedEnvironmentIdLinkedThreadIdRouteImport } from './routes/_chat.linked.$viaEnvironmentId.$linkedEnvironmentId.$linkedThreadId'
 
 const WelcomeRoute = WelcomeRouteImport.update({
   id: '/welcome',
@@ -104,6 +106,11 @@ const ProjectsProjectKeyRoute = ProjectsProjectKeyRouteImport.update({
   id: '/projects/$projectKey',
   path: '/projects/$projectKey',
   getParentRoute: () => rootRouteImport,
+} as any)
+const ChatWorkflowsRoute = ChatWorkflowsRouteImport.update({
+  id: '/workflows',
+  path: '/workflows',
+  getParentRoute: () => ChatRoute,
 } as any)
 const ChatUsageRoute = ChatUsageRouteImport.update({
   id: '/usage',
@@ -326,6 +333,14 @@ const ChatResearchResearchProjectIdBranchesBranchIdRoute =
     path: '/$researchProjectId/branches/$branchId',
     getParentRoute: () => ChatResearchRoute,
   } as any)
+const ChatLinkedViaEnvironmentIdLinkedEnvironmentIdLinkedThreadIdRoute =
+  ChatLinkedViaEnvironmentIdLinkedEnvironmentIdLinkedThreadIdRouteImport.update(
+    {
+      id: '/linked/$viaEnvironmentId/$linkedEnvironmentId/$linkedThreadId',
+      path: '/linked/$viaEnvironmentId/$linkedEnvironmentId/$linkedThreadId',
+      getParentRoute: () => ChatRoute,
+    } as any,
+  )
 
 export interface FileRoutesByFullPath {
   '/': typeof ChatIndexRoute
@@ -341,6 +356,7 @@ export interface FileRoutesByFullPath {
   '/research': typeof ChatResearchRouteWithChildren
   '/settings': typeof ChatSettingsRouteWithChildren
   '/usage': typeof ChatUsageRoute
+  '/workflows': typeof ChatWorkflowsRoute
   '/projects/$projectKey': typeof ProjectsProjectKeyRoute
   '/$environmentId/$threadId': typeof ChatEnvironmentIdThreadIdRoute
   '/draft/$draftId': typeof ChatDraftDraftIdRoute
@@ -376,6 +392,7 @@ export interface FileRoutesByFullPath {
   '/research/$researchProjectId/lineage': typeof ChatResearchResearchProjectIdLineageRoute
   '/research/$researchProjectId/report': typeof ChatResearchResearchProjectIdReportRoute
   '/research/$researchProjectId/': typeof ChatResearchResearchProjectIdIndexRoute
+  '/linked/$viaEnvironmentId/$linkedEnvironmentId/$linkedThreadId': typeof ChatLinkedViaEnvironmentIdLinkedEnvironmentIdLinkedThreadIdRoute
   '/research/$researchProjectId/branches/$branchId': typeof ChatResearchResearchProjectIdBranchesBranchIdRoute
   '/research/$researchProjectId/gates/$findingId': typeof ChatResearchResearchProjectIdGatesFindingIdRoute
 }
@@ -391,6 +408,7 @@ export interface FileRoutesByTo {
   '/pull-requests': typeof ChatPullRequestsRoute
   '/settings': typeof ChatSettingsRouteWithChildren
   '/usage': typeof ChatUsageRoute
+  '/workflows': typeof ChatWorkflowsRoute
   '/projects/$projectKey': typeof ProjectsProjectKeyRoute
   '/': typeof ChatIndexRoute
   '/$environmentId/$threadId': typeof ChatEnvironmentIdThreadIdRoute
@@ -427,6 +445,7 @@ export interface FileRoutesByTo {
   '/research/$researchProjectId/lineage': typeof ChatResearchResearchProjectIdLineageRoute
   '/research/$researchProjectId/report': typeof ChatResearchResearchProjectIdReportRoute
   '/research/$researchProjectId': typeof ChatResearchResearchProjectIdIndexRoute
+  '/linked/$viaEnvironmentId/$linkedEnvironmentId/$linkedThreadId': typeof ChatLinkedViaEnvironmentIdLinkedEnvironmentIdLinkedThreadIdRoute
   '/research/$researchProjectId/branches/$branchId': typeof ChatResearchResearchProjectIdBranchesBranchIdRoute
   '/research/$researchProjectId/gates/$findingId': typeof ChatResearchResearchProjectIdGatesFindingIdRoute
 }
@@ -445,6 +464,7 @@ export interface FileRoutesById {
   '/_chat/research': typeof ChatResearchRouteWithChildren
   '/_chat/settings': typeof ChatSettingsRouteWithChildren
   '/_chat/usage': typeof ChatUsageRoute
+  '/_chat/workflows': typeof ChatWorkflowsRoute
   '/projects/$projectKey': typeof ProjectsProjectKeyRoute
   '/_chat/': typeof ChatIndexRoute
   '/_chat/$environmentId/$threadId': typeof ChatEnvironmentIdThreadIdRoute
@@ -481,6 +501,7 @@ export interface FileRoutesById {
   '/_chat/research/$researchProjectId/lineage': typeof ChatResearchResearchProjectIdLineageRoute
   '/_chat/research/$researchProjectId/report': typeof ChatResearchResearchProjectIdReportRoute
   '/_chat/research/$researchProjectId/': typeof ChatResearchResearchProjectIdIndexRoute
+  '/_chat/linked/$viaEnvironmentId/$linkedEnvironmentId/$linkedThreadId': typeof ChatLinkedViaEnvironmentIdLinkedEnvironmentIdLinkedThreadIdRoute
   '/_chat/research/$researchProjectId/branches/$branchId': typeof ChatResearchResearchProjectIdBranchesBranchIdRoute
   '/_chat/research/$researchProjectId/gates/$findingId': typeof ChatResearchResearchProjectIdGatesFindingIdRoute
 }
@@ -500,6 +521,7 @@ export interface FileRouteTypes {
     | '/research'
     | '/settings'
     | '/usage'
+    | '/workflows'
     | '/projects/$projectKey'
     | '/$environmentId/$threadId'
     | '/draft/$draftId'
@@ -535,6 +557,7 @@ export interface FileRouteTypes {
     | '/research/$researchProjectId/lineage'
     | '/research/$researchProjectId/report'
     | '/research/$researchProjectId/'
+    | '/linked/$viaEnvironmentId/$linkedEnvironmentId/$linkedThreadId'
     | '/research/$researchProjectId/branches/$branchId'
     | '/research/$researchProjectId/gates/$findingId'
   fileRoutesByTo: FileRoutesByTo
@@ -550,6 +573,7 @@ export interface FileRouteTypes {
     | '/pull-requests'
     | '/settings'
     | '/usage'
+    | '/workflows'
     | '/projects/$projectKey'
     | '/'
     | '/$environmentId/$threadId'
@@ -586,6 +610,7 @@ export interface FileRouteTypes {
     | '/research/$researchProjectId/lineage'
     | '/research/$researchProjectId/report'
     | '/research/$researchProjectId'
+    | '/linked/$viaEnvironmentId/$linkedEnvironmentId/$linkedThreadId'
     | '/research/$researchProjectId/branches/$branchId'
     | '/research/$researchProjectId/gates/$findingId'
   id:
@@ -603,6 +628,7 @@ export interface FileRouteTypes {
     | '/_chat/research'
     | '/_chat/settings'
     | '/_chat/usage'
+    | '/_chat/workflows'
     | '/projects/$projectKey'
     | '/_chat/'
     | '/_chat/$environmentId/$threadId'
@@ -639,6 +665,7 @@ export interface FileRouteTypes {
     | '/_chat/research/$researchProjectId/lineage'
     | '/_chat/research/$researchProjectId/report'
     | '/_chat/research/$researchProjectId/'
+    | '/_chat/linked/$viaEnvironmentId/$linkedEnvironmentId/$linkedThreadId'
     | '/_chat/research/$researchProjectId/branches/$branchId'
     | '/_chat/research/$researchProjectId/gates/$findingId'
   fileRoutesById: FileRoutesById
@@ -719,6 +746,13 @@ declare module '@tanstack/react-router' {
       fullPath: '/projects/$projectKey'
       preLoaderRoute: typeof ProjectsProjectKeyRouteImport
       parentRoute: typeof rootRouteImport
+    }
+    '/_chat/workflows': {
+      id: '/_chat/workflows'
+      path: '/workflows'
+      fullPath: '/workflows'
+      preLoaderRoute: typeof ChatWorkflowsRouteImport
+      parentRoute: typeof ChatRoute
     }
     '/_chat/usage': {
       id: '/_chat/usage'
@@ -1014,6 +1048,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ChatResearchResearchProjectIdBranchesBranchIdRouteImport
       parentRoute: typeof ChatResearchRoute
     }
+    '/_chat/linked/$viaEnvironmentId/$linkedEnvironmentId/$linkedThreadId': {
+      id: '/_chat/linked/$viaEnvironmentId/$linkedEnvironmentId/$linkedThreadId'
+      path: '/linked/$viaEnvironmentId/$linkedEnvironmentId/$linkedThreadId'
+      fullPath: '/linked/$viaEnvironmentId/$linkedEnvironmentId/$linkedThreadId'
+      preLoaderRoute: typeof ChatLinkedViaEnvironmentIdLinkedEnvironmentIdLinkedThreadIdRouteImport
+      parentRoute: typeof ChatRoute
+    }
   }
 }
 
@@ -1115,9 +1156,11 @@ interface ChatRouteChildren {
   ChatResearchRoute: typeof ChatResearchRouteWithChildren
   ChatSettingsRoute: typeof ChatSettingsRouteWithChildren
   ChatUsageRoute: typeof ChatUsageRoute
+  ChatWorkflowsRoute: typeof ChatWorkflowsRoute
   ChatIndexRoute: typeof ChatIndexRoute
   ChatEnvironmentIdThreadIdRoute: typeof ChatEnvironmentIdThreadIdRoute
   ChatDraftDraftIdRoute: typeof ChatDraftDraftIdRoute
+  ChatLinkedViaEnvironmentIdLinkedEnvironmentIdLinkedThreadIdRoute: typeof ChatLinkedViaEnvironmentIdLinkedEnvironmentIdLinkedThreadIdRoute
 }
 
 const ChatRouteChildren: ChatRouteChildren = {
@@ -1127,9 +1170,12 @@ const ChatRouteChildren: ChatRouteChildren = {
   ChatResearchRoute: ChatResearchRouteWithChildren,
   ChatSettingsRoute: ChatSettingsRouteWithChildren,
   ChatUsageRoute: ChatUsageRoute,
+  ChatWorkflowsRoute: ChatWorkflowsRoute,
   ChatIndexRoute: ChatIndexRoute,
   ChatEnvironmentIdThreadIdRoute: ChatEnvironmentIdThreadIdRoute,
   ChatDraftDraftIdRoute: ChatDraftDraftIdRoute,
+  ChatLinkedViaEnvironmentIdLinkedEnvironmentIdLinkedThreadIdRoute:
+    ChatLinkedViaEnvironmentIdLinkedEnvironmentIdLinkedThreadIdRoute,
 }
 
 const ChatRouteWithChildren = ChatRoute._addFileChildren(ChatRouteChildren)
