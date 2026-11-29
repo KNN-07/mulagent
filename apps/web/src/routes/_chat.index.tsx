@@ -32,7 +32,36 @@ function ChatIndexRouteView() {
     if (environments.length === 0) return <HostedEmptyState />;
   }
 
-  return mode === "coding" ? <IndexDraftLanding /> : <Navigate to="/research" replace />;
+  return mode === "coding" ? <IndexDraftLanding /> : <IndexResearchLanding />;
+}
+
+function IndexResearchLanding() {
+  const projects = useProjects();
+  const threads = useVisibleThreadShells();
+  const bootstrapped = useAllEnvironmentShellsBootstrapped();
+
+  const mostRecentProject =
+    sortScopedProjectsForSidebar(
+      projects.filter((project) => project.archivedAt == null),
+      threads,
+      "updated_at",
+    )[0] ?? null;
+
+  if (mostRecentProject !== null) {
+    return (
+      <Navigate
+        to="/research/env/$environmentId/projects/$projectId"
+        params={{
+          environmentId: mostRecentProject.environmentId,
+          projectId: mostRecentProject.id,
+        }}
+        replace
+      />
+    );
+  }
+
+  // A pending environment cannot prove the workspace is empty.
+  return bootstrapped ? <NoProjectsHero /> : null;
 }
 
 function IndexDraftLanding() {

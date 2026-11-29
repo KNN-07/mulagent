@@ -1,23 +1,33 @@
 import * as NodeSqlite from "node:sqlite";
 import * as Context from "effect/Context";
+import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Path from "effect/Path";
 import * as Stream from "effect/Stream";
 import * as SubscriptionRef from "effect/SubscriptionRef";
-import { ResearchOperationError, type ResearchProjectId } from "@t3tools/contracts";
+import {
+  ResearchOperationError,
+  type ProjectId,
+  type ResearchActivityQuery,
+  type ResearchProjectId,
+} from "@t3tools/contracts";
 import { ResearchLedger } from "@t3tools/research-core";
 import { ServerConfig } from "../config.ts";
+import type { ProjectRow } from "../orchestration-v2/ProjectStore.ts";
+import { activityHourMs, makeActivityQuery } from "./activity.ts";
 
 const make = Effect.gen(function* () {
   const config = yield* ServerConfig;
   const path = yield* Path.Path;
-  const db = yield* Effect.acquireRelease(
-    Effect.sync(() => new NodeSqlite.DatabaseSync(path.join(config.stateDir, "research.sqlite"))),
-    (db) => Effect.sync(() => db.close()),
+  const { db, ledger } = yield* Effect.acquireRelease(
+    Effect.sync(() => {
+      const db = new NodeSqlite.DatabaseSync(path.join(config.stateDir, "research.sqlite"));
+      return { db, ledger: new ResearchLedger(db) };
+    }),
+    ({ ledger }) => Effect.sync(() => ledger.close()),
   );
-  const ledger = new ResearchLedger(db);
-  db.exec(`CREATE TABLE IF NOT EXISTS research_sessions(node TEXT PRIMARY KEY, project TEXT NOT NULL REFERENCES projects(id), thread TEXT UNIQUE NOT NULL, workspace TEXT, launched INTEGER DEFAULT 0);
+  db.exec(`CREATE TABLE IF NOT EXISTS research_sessions(node TEXT PRIMARY KEY, project TEXT NOT NULL REFERENCES projects(id), thread TEXT UNIQUE NOT NULL, workspace TEXT, launched INTEGER DEFAULT 0, started_at TEXT);
  CREATE TABLE IF NOT EXISTS research_job_inputs(run TEXT PRIMARY KEY REFERENCES runs(id), digest TEXT NOT NULL, params TEXT NOT NULL DEFAULT '{}', artifacts TEXT NOT NULL DEFAULT '[]', ticket TEXT, finish TEXT);
  CREATE TABLE IF NOT EXISTS research_rungs(run TEXT PRIMARY KEY REFERENCES runs(id),project TEXT REFERENCES projects(id),branch TEXT,rung TEXT,lower REAL,applied INTEGER NOT NULL);
  CREATE TABLE IF NOT EXISTS research_controls(id TEXT PRIMARY KEY, node TEXT REFERENCES research_sessions(node), action TEXT NOT NULL);
@@ -30,36 +40,129 @@ const make = Effect.gen(function* () {
  CREATE TABLE IF NOT EXISTS research_edits(branch TEXT PRIMARY KEY,project TEXT REFERENCES projects(id),thread TEXT,checkpoint TEXT,parent TEXT,summary TEXT);
  CREATE TABLE IF NOT EXISTS research_finished_turns(node TEXT PRIMARY KEY, failed INTEGER NOT NULL);
  CREATE TABLE IF NOT EXISTS research_messages(id TEXT PRIMARY KEY, project TEXT REFERENCES projects(id), branch TEXT, body TEXT, created_at TEXT);
- CREATE TABLE IF NOT EXISTS research_batches(run TEXT REFERENCES runs(id), batch TEXT, PRIMARY KEY(run,batch));`);
+ CREATE TABLE IF NOT EXISTS research_batches(run TEXT REFERENCES runs(id), batch TEXT, PRIMARY KEY(run,batch));
+ CREATE TEMP TABLE research_project_visibility(project TEXT PRIMARY KEY, archived INTEGER NOT NULL);
+ CREATE TABLE IF NOT EXISTS research_blocked_turns(node TEXT PRIMARY KEY REFERENCES research_sessions(node));`);
+  if (
+    !db
+      .prepare("PRAGMA table_info(research_sessions)")
+      .all()
+      .some((column) => column.name === "started_at")
+  )
+    db.exec("ALTER TABLE research_sessions ADD COLUMN started_at TEXT");
   const revisions = yield* SubscriptionRef.make<ReadonlyMap<ResearchProjectId, number>>(new Map());
   const projectsRevision = yield* SubscriptionRef.make(0);
+  const activityRevision = yield* SubscriptionRef.make(0);
+  const clock = yield* Clock.Clock;
+  const activity = makeActivityQuery(db);
   const write = Effect.fn("ResearchLedgerService.write")(function* <T>(
     operation: string,
-    project: ResearchProjectId | (() => ResearchProjectId),
+    project: ResearchProjectId | (() => ResearchProjectId | readonly ResearchProjectId[]),
     body: () => T,
-    projectChanged = false,
+    options?: { projectChanged?: (result: T) => boolean; activity?: boolean },
   ) {
     return yield* Effect.uninterruptible(
       Effect.try({
         try: () =>
           ledger.transaction(() => ({
-            project: typeof project === "function" ? project() : project,
             result: body(),
+            projects: typeof project === "function" ? project() : project,
           })),
         catch: () => new ResearchOperationError({ operation }),
       }).pipe(
-        Effect.tap(({ project }) =>
-          SubscriptionRef.update(revisions, (current) =>
-            new Map(current).set(project, (current.get(project) ?? 0) + 1),
-          ),
-        ),
-        Effect.tap(() =>
-          projectChanged ? SubscriptionRef.update(projectsRevision, (n) => n + 1) : Effect.void,
+        Effect.tap(({ projects }) => {
+          const ids = typeof projects === "string" ? [projects] : projects;
+          if (ids.length === 0) return Effect.void;
+          return SubscriptionRef.update(revisions, (current) => {
+            const next = new Map(current);
+            for (const id of ids) next.set(id, (current.get(id) ?? 0) + 1);
+            return next;
+          }).pipe(
+            Effect.andThen(
+              options?.activity === false
+                ? Effect.void
+                : SubscriptionRef.update(activityRevision, (n) => n + 1),
+            ),
+          );
+        }),
+        Effect.tap(({ result }) =>
+          options?.projectChanged?.(result)
+            ? SubscriptionRef.update(projectsRevision, (n) => n + 1)
+            : Effect.void,
         ),
         Effect.map(({ result }) => result),
       ),
     );
   });
+  const reconcileProjects = Effect.fn("ResearchLedgerService.reconcileProjects")(function* (
+    rows: readonly (
+      | { readonly projectId: ProjectId; readonly deletedAt: "missing" }
+      | ProjectRow
+    )[],
+  ) {
+    const changed: ResearchProjectId[] = [];
+    yield* write(
+      "reconcile projects",
+      () => changed,
+      () => {
+        for (const row of rows) {
+          const existing = ledger.projectByT3Id(row.projectId);
+          if (row.deletedAt !== null) {
+            if (
+              existing &&
+              db.prepare("DELETE FROM research_project_visibility WHERE project=?").run(existing.id)
+                .changes
+            )
+              changed.push(existing.id);
+            continue;
+          }
+          const title = row.title.trim() || row.projectId;
+          const project =
+            existing ?? ledger.ensureProject(row.projectId, title, row.createdAt).project;
+          const renamed = project.title !== title;
+          if (renamed) ledger.putProject({ ...project, title, updatedAt: row.updatedAt });
+          const visibility = db
+            .prepare(`INSERT INTO research_project_visibility VALUES(?,?)
+          ON CONFLICT(project) DO UPDATE SET archived=excluded.archived WHERE archived!=excluded.archived`)
+            .run(project.id, Number(row.archivedAt !== null)).changes;
+          if (!existing || renamed || visibility) changed.push(project.id);
+        }
+      },
+      { projectChanged: () => changed.length > 0 },
+    );
+  });
+  const listProjects = Effect.try({
+    try: () =>
+      db
+        .prepare(`SELECT p.payload FROM projects p JOIN research_project_visibility v
+      ON v.project=p.id ORDER BY p.rowid`)
+        .all()
+        .map(
+          (row) => JSON.parse(String(row.payload)) as import("@t3tools/contracts").ResearchProject,
+        ),
+    catch: () => new ResearchOperationError({ operation: "list projects" }),
+  });
+  const hourChanges = Stream.fromEffectRepeat(
+    Effect.suspend(() =>
+      Effect.sleep(activityHourMs - (clock.currentTimeMillisUnsafe() % activityHourMs)),
+    ),
+  );
+  const subscribeActivity = (query: ResearchActivityQuery) =>
+    (query.view === "agents"
+      ? SubscriptionRef.changes(activityRevision).pipe(Stream.merge(hourChanges))
+      : SubscriptionRef.changes(activityRevision)
+    ).pipe(
+      Stream.buffer({ capacity: 1, strategy: "sliding" }),
+      Stream.zipWithIndex,
+      Stream.mapEffect(([, index]) => {
+        const frame = Effect.try({
+          try: () => activity(query, clock.currentTimeMillisUnsafe()),
+          catch: () => new ResearchOperationError({ operation: "read research activity" }),
+        });
+        return index === 0 ? frame : frame.pipe(Effect.delay("50 millis"));
+      }),
+      Stream.changesWith((a, b) => JSON.stringify(a) === JSON.stringify(b)),
+    );
   const snapshot = (id: ResearchProjectId) => ({
     ...ledger.snapshot(id),
     literature: db
@@ -105,6 +208,9 @@ const make = Effect.gen(function* () {
     ledger,
     db,
     write,
+    reconcileProjects,
+    listProjects,
+    subscribeActivity,
     snapshot,
     changes: SubscriptionRef.changes(revisions),
     projectChanges: SubscriptionRef.changes(projectsRevision),

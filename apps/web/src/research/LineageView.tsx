@@ -1,8 +1,7 @@
-import { useCanOperateResearch } from "./rpcClient";
-import type { BranchId, ResearchProjectId } from "@t3tools/contracts";
+import type { BranchId, EnvironmentId, ProjectId, ResearchProjectId } from "@t3tools/contracts";
 import { Link } from "@tanstack/react-router";
 import { T, useGT, useMessages, Var } from "gt-react";
-import { FileTextIcon, GitForkIcon, MinusCircleIcon } from "lucide-react";
+import { FileTextIcon, GitForkIcon, MessageSquareTextIcon, MinusCircleIcon } from "lucide-react";
 import { useState } from "react";
 
 import { Badge } from "~/components/ui/badge";
@@ -17,22 +16,39 @@ import {
   TableRow,
 } from "~/components/ui/table";
 import { Toggle, ToggleGroup } from "~/components/ui/toggle-group";
+import { useNowMinute } from "~/hooks/useNowMinute";
 import { cn } from "~/lib/utils";
 
 import type { ResearchWorkspaceSnapshot } from "./client";
-import { buildLineageGraph, computeBranchStats, type LineageTone } from "./lineage.logic";
+import {
+  buildLineageGraph,
+  computeBranchStats,
+  resolveSelectedBranchId,
+  type LineageTone,
+} from "./lineage.logic";
 import {
   BRANCH_STATUS_LABELS,
   branchStatusBadgeVariant,
-  formatMetricValue,
+  formatMetricCompact,
   formatShortRelativeAge,
   LINEAGE_LANE_BG,
+  NODE_STATUS_LABELS,
   SCALE_RUNG_LABELS,
 } from "./researchPresentation";
-import { reportMutationError, getResearchClient, useResearchSnapshot } from "./researchStore";
+import { ResearchStaleBanner, ResearchStatePanel } from "./ResearchResourceState";
+import {
+  getResearchClient,
+  reportMutationError,
+  useResearchProjects,
+  useResearchSnapshot,
+  useResolvedResearchEnvironmentId,
+} from "./researchStore";
+import { useCanOperateResearch } from "./rpcClient";
 
 interface LineageViewProps {
-  readonly researchProjectId: ResearchProjectId;
+  readonly environmentId?: EnvironmentId;
+  readonly projectId?: ProjectId;
+  readonly researchProjectId?: ResearchProjectId;
 }
 
 type LineageDisplayMode = "graph" | "list" | "yaml";
@@ -51,25 +67,34 @@ const LANE_STROKE_CLASS: Record<LineageTone, string> = {
   warning: "text-warning",
 };
 
-function LineageBody({ snapshot }: { readonly snapshot: ResearchWorkspaceSnapshot }) {
+function LineageBody({
+  environmentId,
+  projectId,
+  snapshot,
+}: {
+  readonly environmentId: EnvironmentId;
+  readonly projectId?: ProjectId | undefined;
+  readonly snapshot: ResearchWorkspaceSnapshot;
+}) {
   const gt = useGT();
   const m = useMessages();
-  const canOperate = useCanOperateResearch();
+  const canOperate = useCanOperateResearch(environmentId);
   const client = getResearchClient();
 
   const [mode, setMode] = useState<LineageDisplayMode>("graph");
-  const [selectedBranchId, setSelectedBranchId] = useState<BranchId | null>(
+  const [requestedBranchId, setRequestedBranchId] = useState<BranchId | null>(
     snapshot.branches[0]?.id ?? null,
   );
   const [mutating, setMutating] = useState(false);
 
+  const nowMinute = useNowMinute();
   const { lanes, rows } = buildLineageGraph(snapshot.nodes, snapshot.branches);
-  const referenceMs = Date.parse(snapshot.project.updatedAt);
+  const referenceMs = Date.parse(snapshot.project.updatedAt) || Date.parse(`${nowMinute}:00.000Z`);
 
-  const selectedBranch =
-    snapshot.branches.find((candidate) => candidate.id === selectedBranchId) ??
-    snapshot.branches[0] ??
-    null;
+  const resolvedBranchId = resolveSelectedBranchId(snapshot.branches, requestedBranchId);
+  const selectedBranch = resolvedBranchId
+    ? (snapshot.branches.find((candidate) => candidate.id === resolvedBranchId) ?? null)
+    : null;
 
   const selectedBranchStats = selectedBranch
     ? computeBranchStats(
@@ -88,36 +113,38 @@ function LineageBody({ snapshot }: { readonly snapshot: ResearchWorkspaceSnapsho
   const gutterWidth = Math.max(44, LANE_START_X * 2 + Math.max(0, lanes.length - 1) * LANE_STEP_X);
   const defaultFindingId = snapshot.findings[0]?.id;
 
-  const handleFork = async () => {
+  const handleFork = () => {
     if (!canOperate || !selectedBranch || mutating) return;
     setMutating(true);
-    try {
-      const forked = await client.forkBranch(selectedBranch.id);
-      setSelectedBranchId(forked.id);
-    } catch (error) {
-      reportMutationError(error);
-    } finally {
-      setMutating(false);
-    }
+    void client.forkBranch(selectedBranch.id, undefined, environmentId).then(
+      (forked) => {
+        setRequestedBranchId(forked.id);
+        setMutating(false);
+      },
+      (error) => {
+        reportMutationError(error);
+        setMutating(false);
+      },
+    );
   };
 
-  const handlePrune = async () => {
+  const handlePrune = () => {
     if (!canOperate || !selectedBranch || selectedBranch.status === "pruned" || mutating) return;
     setMutating(true);
-    try {
-      await client.pruneBranch(selectedBranch.id);
-    } catch (error) {
-      reportMutationError(error);
-    } finally {
-      setMutating(false);
-    }
+    void client.pruneBranch(selectedBranch.id, undefined, environmentId).then(
+      () => setMutating(false),
+      (error) => {
+        reportMutationError(error);
+        setMutating(false);
+      },
+    );
   };
 
   return (
     <div className="topbar-scroll-fade scrollbar-gutter-both min-h-0 flex-1 overflow-y-auto">
       <div className="mx-auto flex w-full max-w-6xl flex-col gap-5 px-4 pt-4 pb-10 sm:px-6">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs text-muted-foreground">
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-1.5 text-xs text-muted-foreground">
             {lanes.map((lane) => {
               const isSelected = lane.branchId !== null && lane.branchId === selectedBranch?.id;
               return (
@@ -126,12 +153,14 @@ function LineageBody({ snapshot }: { readonly snapshot: ResearchWorkspaceSnapsho
                   type="button"
                   disabled={lane.branchId === null}
                   onClick={() => {
-                    if (lane.branchId !== null) setSelectedBranchId(lane.branchId);
+                    if (lane.branchId !== null) setRequestedBranchId(lane.branchId);
                   }}
                   className={cn(
-                    "inline-flex items-center gap-1.5 rounded-md px-1.5 py-0.5 transition-colors",
+                    "inline-flex items-center gap-1.5 rounded-md border px-2 py-1 transition-colors",
                     lane.branchId !== null && "cursor-pointer hover:text-foreground",
-                    isSelected && "bg-accent font-medium text-foreground",
+                    isSelected
+                      ? "border-border bg-accent font-medium text-foreground"
+                      : "border-transparent",
                   )}
                 >
                   <span
@@ -167,143 +196,168 @@ function LineageBody({ snapshot }: { readonly snapshot: ResearchWorkspaceSnapsho
         <div className="flex flex-col gap-6 lg:flex-row lg:items-start">
           <main className="min-w-0 flex-1">
             {mode === "graph" ? (
-              <ol className="m-0 flex list-none flex-col p-0">
-                {rows.map((row) => {
-                  const isBranchSelected =
-                    row.node.branchId !== undefined && row.node.branchId === selectedBranch?.id;
-                  const isPruned = row.node.status === "pruned";
-                  const nodeX = LANE_START_X + row.laneIndex * LANE_STEP_X;
-                  const bridgeY =
-                    row.bridgeSpan?.kind === "merge" ? NODE_CENTER_Y + 10 : NODE_CENTER_Y;
+              rows.length === 0 ? (
+                <div className="rounded-xl border border-border bg-card p-6 text-center text-xs text-muted-foreground">
+                  <T>No workflow nodes recorded in lineage yet.</T>
+                </div>
+              ) : (
+                <ol className="m-0 flex list-none flex-col p-0">
+                  {rows.map((row) => {
+                    const isBranchSelected =
+                      row.node.branchId !== undefined && row.node.branchId === selectedBranch?.id;
+                    const isPruned = row.node.status === "pruned";
+                    const nodeX = LANE_START_X + row.laneIndex * LANE_STEP_X;
+                    const bridgeY =
+                      row.bridgeSpan?.kind === "merge" ? NODE_CENTER_Y + 10 : NODE_CENTER_Y;
 
-                  return (
-                    <li key={row.node.id} className="m-0 p-0">
-                      <div
-                        className={cn(
-                          "flex min-h-13 items-center gap-3 rounded-lg pr-2 transition-colors",
-                          isBranchSelected ? "bg-accent/55" : "hover:bg-accent/30",
-                          isPruned && "text-muted-foreground",
-                        )}
-                      >
-                        <svg
-                          width={gutterWidth}
-                          height={ROW_SVG_HEIGHT}
-                          viewBox={`0 0 ${gutterWidth} ${ROW_SVG_HEIGHT}`}
-                          aria-hidden="true"
-                          className="shrink-0"
+                    return (
+                      <li key={row.node.id} className="m-0 p-0">
+                        <div
+                          className={cn(
+                            "flex min-h-13 items-center gap-3 rounded-lg pr-2 transition-colors",
+                            isBranchSelected ? "bg-accent/55" : "hover:bg-accent/30",
+                            isPruned && "text-muted-foreground",
+                          )}
                         >
-                          {row.bridgeSpan ? (
-                            <line
-                              x1={LANE_START_X + row.bridgeSpan.fromLane * LANE_STEP_X}
-                              y1={bridgeY}
-                              x2={LANE_START_X + row.bridgeSpan.toLane * LANE_STEP_X}
-                              y2={bridgeY}
-                              stroke="currentColor"
-                              strokeWidth={2}
-                              className="text-border"
-                            />
-                          ) : null}
-
-                          {row.activeLanes.map((segment) => {
-                            const x = LANE_START_X + segment.laneIndex * LANE_STEP_X;
-                            const isMergeChild =
-                              row.bridgeSpan?.kind === "merge" && segment.laneIndex > 0;
-                            const y1 = segment.top ? 0 : isMergeChild ? bridgeY : NODE_CENTER_Y;
-                            const y2 = segment.bottom ? ROW_SVG_HEIGHT : NODE_CENTER_Y;
-                            return (
+                          <svg
+                            width={gutterWidth}
+                            height={ROW_SVG_HEIGHT}
+                            viewBox={`0 0 ${gutterWidth} ${ROW_SVG_HEIGHT}`}
+                            aria-hidden="true"
+                            className="shrink-0"
+                          >
+                            {row.bridgeSpan ? (
                               <line
-                                key={segment.laneIndex}
-                                x1={x}
-                                y1={y1}
-                                x2={x}
-                                y2={y2}
+                                x1={LANE_START_X + row.bridgeSpan.fromLane * LANE_STEP_X}
+                                y1={bridgeY}
+                                x2={LANE_START_X + row.bridgeSpan.toLane * LANE_STEP_X}
+                                y2={bridgeY}
                                 stroke="currentColor"
                                 strokeWidth={2}
-                                className={LANE_STROKE_CLASS[segment.tone]}
+                                className="text-border"
                               />
-                            );
-                          })}
+                            ) : null}
 
-                          <circle
-                            cx={nodeX}
-                            cy={NODE_CENTER_Y}
-                            r={row.marker === "hollow" && row.laneIndex === 0 ? 4 : 5}
-                            stroke="currentColor"
-                            strokeWidth={2}
-                            fill={row.marker === "filled" ? "currentColor" : "var(--background)"}
-                            className={
-                              row.marker === "warning"
-                                ? "text-warning"
-                                : row.marker === "pruned"
-                                  ? "text-muted-foreground"
-                                  : LANE_STROKE_CLASS[row.tone]
-                            }
-                          />
-                        </svg>
+                            {row.activeLanes.map((segment) => {
+                              const x = LANE_START_X + segment.laneIndex * LANE_STEP_X;
+                              const isMergeChild =
+                                row.bridgeSpan?.kind === "merge" && segment.laneIndex > 0;
+                              const y1 = segment.top ? 0 : isMergeChild ? bridgeY : NODE_CENTER_Y;
+                              const y2 = segment.bottom ? ROW_SVG_HEIGHT : NODE_CENTER_Y;
+                              return (
+                                <line
+                                  key={segment.laneIndex}
+                                  x1={x}
+                                  y1={y1}
+                                  x2={x}
+                                  y2={y2}
+                                  stroke="currentColor"
+                                  strokeWidth={2}
+                                  className={LANE_STROKE_CLASS[segment.tone]}
+                                />
+                              );
+                            })}
 
-                        <button
-                          type="button"
-                          onClick={() => {
-                            if (row.node.branchId) {
-                              setSelectedBranchId(row.node.branchId);
-                            }
-                          }}
-                          className="flex min-w-0 flex-1 cursor-pointer flex-col py-1.5 text-left"
-                        >
-                          <span
-                            className={cn(
-                              "truncate text-sm font-medium",
-                              isPruned ? "text-muted-foreground line-through" : "text-foreground",
-                            )}
+                            <circle
+                              cx={nodeX}
+                              cy={NODE_CENTER_Y}
+                              r={row.marker === "hollow" && row.laneIndex === 0 ? 4 : 5}
+                              stroke="currentColor"
+                              strokeWidth={2}
+                              fill={row.marker === "filled" ? "currentColor" : "var(--background)"}
+                              className={
+                                row.marker === "warning"
+                                  ? "text-warning"
+                                  : row.marker === "pruned"
+                                    ? "text-muted-foreground"
+                                    : LANE_STROKE_CLASS[row.tone]
+                              }
+                            />
+                          </svg>
+
+                          <button
+                            type="button"
+                            onClick={() => {
+                              if (row.node.branchId) {
+                                setRequestedBranchId(row.node.branchId);
+                              }
+                            }}
+                            className="flex min-w-0 flex-1 cursor-pointer flex-col py-1.5 text-left"
                           >
-                            {row.node.title}
-                          </span>
-                          {row.node.summary ? (
-                            <span className="truncate text-xs text-muted-foreground">
-                              {row.node.summary}
+                            <span
+                              className={cn(
+                                "truncate text-sm font-medium",
+                                isPruned ? "text-muted-foreground line-through" : "text-foreground",
+                              )}
+                            >
+                              {row.node.title}
+                            </span>
+                            {row.node.summary ? (
+                              <span className="truncate text-xs text-muted-foreground">
+                                {row.node.summary}
+                              </span>
+                            ) : null}
+                          </button>
+
+                          {row.node.status === "waiting-gate" && defaultFindingId ? (
+                            <Button
+                              size="xs"
+                              variant="warning-outline"
+                              render={
+                                projectId ? (
+                                  <Link
+                                    to="/research/env/$environmentId/projects/$projectId/gates/$findingId"
+                                    params={{
+                                      environmentId,
+                                      projectId,
+                                      findingId: defaultFindingId,
+                                    }}
+                                  />
+                                ) : (
+                                  <Link
+                                    to="/research/$researchProjectId/gates/$findingId"
+                                    params={{
+                                      researchProjectId: snapshot.project.id,
+                                      findingId: defaultFindingId,
+                                    }}
+                                  />
+                                )
+                              }
+                            >
+                              <T>Review gate</T>
+                            </Button>
+                          ) : row.node.status === "waiting-question" ? (
+                            <span className="shrink-0 font-mono text-xs text-warning-foreground">
+                              <T>waiting</T>
+                            </span>
+                          ) : row.node.verdict ? (
+                            <span
+                              className={cn(
+                                "shrink-0 font-mono text-xs tabular-nums",
+                                row.node.verdict.includes("keep")
+                                  ? "text-success-foreground"
+                                  : row.node.verdict.includes("crash") ||
+                                      row.node.verdict.includes("fail")
+                                    ? "text-destructive-foreground"
+                                    : "text-muted-foreground",
+                              )}
+                            >
+                              {row.node.verdict}
                             </span>
                           ) : null}
-                        </button>
 
-                        {row.node.status === "waiting-gate" && defaultFindingId ? (
-                          <Button
-                            size="xs"
-                            variant="warning-outline"
-                            render={
-                              <Link
-                                to="/research/$researchProjectId/gates/$findingId"
-                                params={{
-                                  researchProjectId: snapshot.project.id,
-                                  findingId: defaultFindingId,
-                                }}
-                              />
-                            }
-                          >
-                            <T>Review gate</T>
-                          </Button>
-                        ) : row.node.verdict ? (
-                          <span
-                            className={cn(
-                              "shrink-0 font-mono text-xs tabular-nums",
-                              row.node.verdict.includes("keep")
-                                ? "text-success-foreground"
-                                : "text-muted-foreground",
-                            )}
-                          >
-                            {row.node.verdict}
+                          <span className="w-10 shrink-0 text-right text-xs text-muted-foreground tabular-nums">
+                            {formatShortRelativeAge(
+                              row.node.endedAt ?? row.node.startedAt,
+                              referenceMs,
+                            ) || "-"}
                           </span>
-                        ) : null}
-
-                        <span className="w-10 shrink-0 text-right text-xs text-muted-foreground tabular-nums">
-                          {row.node.status === "waiting-gate"
-                            ? "-"
-                            : formatShortRelativeAge(row.node.startedAt, referenceMs)}
-                        </span>
-                      </div>
-                    </li>
-                  );
-                })}
-              </ol>
+                        </div>
+                      </li>
+                    );
+                  })}
+                </ol>
+              )
             ) : mode === "list" ? (
               <div className="rounded-xl border border-border bg-card p-3">
                 <Table>
@@ -335,7 +389,7 @@ function LineageBody({ snapshot }: { readonly snapshot: ResearchWorkspaceSnapsho
                         <TableRow
                           key={row.node.id}
                           onClick={() => {
-                            if (branch) setSelectedBranchId(branch.id);
+                            if (branch) setRequestedBranchId(branch.id);
                           }}
                         >
                           <TableCell className="whitespace-normal">
@@ -349,7 +403,7 @@ function LineageBody({ snapshot }: { readonly snapshot: ResearchWorkspaceSnapsho
                           </TableCell>
                           <TableCell>
                             <Badge size="sm" variant="secondary">
-                              {row.node.status}
+                              {m(NODE_STATUS_LABELS[row.node.status])}
                             </Badge>
                           </TableCell>
                           <TableCell className="text-right">
@@ -359,7 +413,10 @@ function LineageBody({ snapshot }: { readonly snapshot: ResearchWorkspaceSnapsho
                           </TableCell>
                           <TableCell className="text-right">
                             <span className="text-muted-foreground tabular-nums">
-                              {formatShortRelativeAge(row.node.startedAt, referenceMs)}
+                              {formatShortRelativeAge(
+                                row.node.endedAt ?? row.node.startedAt,
+                                referenceMs,
+                              ) || "-"}
                             </span>
                           </TableCell>
                         </TableRow>
@@ -370,9 +427,15 @@ function LineageBody({ snapshot }: { readonly snapshot: ResearchWorkspaceSnapsho
               </div>
             ) : (
               <div className="rounded-xl border border-border bg-code p-4">
-                <pre className="overflow-x-auto font-mono text-xs leading-relaxed text-foreground">
-                  {snapshot.workflowYaml}
-                </pre>
+                {snapshot.workflowYaml ? (
+                  <pre className="overflow-x-auto font-mono text-xs leading-relaxed text-foreground">
+                    {snapshot.workflowYaml}
+                  </pre>
+                ) : (
+                  <p className="text-xs text-muted-foreground">
+                    <T>No workflow YAML stored on this snapshot.</T>
+                  </p>
+                )}
               </div>
             )}
           </main>
@@ -425,20 +488,36 @@ function LineageBody({ snapshot }: { readonly snapshot: ResearchWorkspaceSnapsho
                       <T>Best</T>
                     </dt>
                     <dd className="m-0 font-mono text-foreground tabular-nums">
-                      {formatMetricValue(selectedBranchStats.bestMetric)}
+                      {formatMetricCompact(
+                        selectedBranchStats.bestMetric,
+                        selectedBranchStats.metricName ?? undefined,
+                      )}
                     </dd>
                   </div>
                   <div className="flex items-center justify-between gap-2 py-1">
                     <dt className="text-muted-foreground">
                       <T>Runs</T>
                     </dt>
-                    <dd className="m-0 text-foreground tabular-nums">
+                    <dd className="m-0 text-right text-foreground tabular-nums">
                       <T>
                         <Var>{selectedBranchStats.totalRuns}</Var> ·{" "}
-                        <Var>{selectedBranchStats.keptRuns}</Var> kept
+                        <Var>{selectedBranchStats.keptRuns}</Var> kept ·{" "}
+                        <Var>{selectedBranchStats.discardedRuns}</Var> discard ·{" "}
+                        <Var>{selectedBranchStats.crashedRuns}</Var> crash
                       </T>
                     </dd>
                   </div>
+                  {selectedBranchStats.deltaVsBaseline !== null ? (
+                    <div className="flex items-center justify-between gap-2 py-1">
+                      <dt className="text-muted-foreground">
+                        <T>vs. baseline</T>
+                      </dt>
+                      <dd className="m-0 font-mono text-foreground tabular-nums">
+                        {selectedBranchStats.deltaVsBaseline >= 0 ? "+" : ""}
+                        {selectedBranchStats.deltaVsBaseline.toFixed(4)}
+                      </dd>
+                    </div>
+                  ) : null}
                   <div className="flex items-center justify-between gap-2 py-1">
                     <dt className="text-muted-foreground">
                       <T>Budget</T>
@@ -454,7 +533,9 @@ function LineageBody({ snapshot }: { readonly snapshot: ResearchWorkspaceSnapsho
                     <dt className="text-muted-foreground">
                       <T>Backend</T>
                     </dt>
-                    <dd className="m-0 text-foreground">{selectedBranchStats.backendLabel}</dd>
+                    <dd className="m-0 font-mono text-foreground">
+                      {selectedBranchStats.backendLabel}
+                    </dd>
                   </div>
                   {selectedBranch.killRule ? (
                     <div className="flex items-center justify-between gap-2 py-1">
@@ -469,18 +550,45 @@ function LineageBody({ snapshot }: { readonly snapshot: ResearchWorkspaceSnapsho
                 <Separator className="my-1.5" />
 
                 <div className="flex flex-col gap-1 p-1">
+                  {selectedBranch.threadId ? (
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      className="w-full justify-start"
+                      render={
+                        <Link
+                          to="/$environmentId/$threadId"
+                          params={{ environmentId, threadId: selectedBranch.threadId }}
+                        />
+                      }
+                    >
+                      <MessageSquareTextIcon aria-hidden="true" />
+                      <T>Open thread</T>
+                    </Button>
+                  ) : null}
                   <Button
                     size="sm"
                     variant="ghost"
                     className="w-full justify-start"
                     render={
-                      <Link
-                        to="/research/$researchProjectId/branches/$branchId"
-                        params={{
-                          researchProjectId: snapshot.project.id,
-                          branchId: selectedBranch.id,
-                        }}
-                      />
+                      projectId ? (
+                        <Link
+                          to="/research/env/$environmentId/projects/$projectId/branches/$branchId"
+                          params={{
+                            environmentId,
+                            projectId,
+                            branchId: selectedBranch.id,
+                          }}
+                        />
+                      ) : (
+                        <Link
+                          to="/research/$researchProjectId/branches/$branchId"
+                          params={{
+                            researchProjectId: snapshot.project.id,
+                            branchId: selectedBranch.id,
+                          }}
+                        />
+                      )
                     }
                   >
                     <FileTextIcon aria-hidden="true" />
@@ -491,7 +599,7 @@ function LineageBody({ snapshot }: { readonly snapshot: ResearchWorkspaceSnapsho
                     variant="ghost"
                     className="w-full justify-start"
                     disabled={!canOperate || mutating}
-                    onClick={() => void handleFork()}
+                    onClick={handleFork}
                   >
                     <GitForkIcon aria-hidden="true" />
                     <T>Fork a branch from here</T>
@@ -501,7 +609,7 @@ function LineageBody({ snapshot }: { readonly snapshot: ResearchWorkspaceSnapsho
                     variant="ghost-destructive"
                     className="w-full justify-start"
                     disabled={!canOperate || mutating || selectedBranch.status === "pruned"}
-                    onClick={() => void handlePrune()}
+                    onClick={handlePrune}
                   >
                     <MinusCircleIcon aria-hidden="true" />
                     <T>Prune branch</T>
@@ -516,26 +624,52 @@ function LineageBody({ snapshot }: { readonly snapshot: ResearchWorkspaceSnapsho
   );
 }
 
-export function LineageView({ researchProjectId }: LineageViewProps) {
-  const resource = useResearchSnapshot(researchProjectId);
+export function LineageView({
+  environmentId: explicitEnvId,
+  projectId,
+  researchProjectId,
+}: LineageViewProps) {
+  const environmentId = useResolvedResearchEnvironmentId(explicitEnvId);
+  const projectsResource = useResearchProjects(environmentId);
+  const resolvedResearchId =
+    researchProjectId ??
+    (projectId ? projectsResource.byT3ProjectId.get(projectId)?.id : null) ??
+    null;
+  const snapshotResource = useResearchSnapshot(environmentId, resolvedResearchId);
 
-  if (resource.status === "loading") {
+  if (!environmentId) {
+    return <ResearchStatePanel status="disconnected" subject="branch lineage" />;
+  }
+
+  if (!resolvedResearchId && projectsResource.status !== "ready") {
     return (
-      <div className="flex flex-1 items-center justify-center p-8 text-sm text-muted-foreground">
-        <T>Loading branch lineage…</T>
-      </div>
+      <ResearchStatePanel
+        status={projectsResource.status}
+        error={projectsResource.error}
+        subject="branch lineage"
+      />
     );
   }
 
-  if (resource.status === "error" || !resource.data) {
+  if (!snapshotResource.data) {
     return (
-      <div className="flex flex-1 items-center justify-center p-8 text-sm text-destructive-foreground">
-        <T>
-          Could not load branch lineage: <Var>{resource.error ?? researchProjectId}</Var>
-        </T>
-      </div>
+      <ResearchStatePanel
+        status={snapshotResource.status === "ready" ? "missing" : snapshotResource.status}
+        error={snapshotResource.error}
+        subject="branch lineage"
+      />
     );
   }
 
-  return <LineageBody key={resource.data.project.id} snapshot={resource.data} />;
+  return (
+    <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
+      {snapshotResource.stale ? <ResearchStaleBanner status={snapshotResource.status} /> : null}
+      <LineageBody
+        key={snapshotResource.data.project.id}
+        environmentId={environmentId}
+        projectId={projectId}
+        snapshot={snapshotResource.data}
+      />
+    </div>
+  );
 }

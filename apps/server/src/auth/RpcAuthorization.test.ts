@@ -5,6 +5,7 @@ import {
   AuthProvidersManageScope,
   AuthSettingsWriteScope,
   AuthAccessWriteScope,
+  BranchId,
   DEFAULT_SERVER_SETTINGS,
   EnvironmentId,
   ProviderDriverKind,
@@ -24,6 +25,7 @@ import {
   MessageId,
   ORCHESTRATION_V2_WS_METHODS,
   RunId,
+  ResearchProjectId,
   WS_METHODS,
   WsRpcGroup,
 } from "@t3tools/contracts";
@@ -176,6 +178,62 @@ describe("RPC scope middleware", () => {
     }),
   );
 });
+
+it.effect("requires research read and operate grants before reaching the handlers", () =>
+  Effect.gen(function* () {
+    const tested = [
+      WS_METHODS.researchSubscribeActivity,
+      WS_METHODS.researchActivateProject,
+      WS_METHODS.researchSetLoopPaused,
+    ] as const;
+    const group = WsRpcGroup.omit(
+      ...[...WsRpcGroup.requests.keys()].filter(
+        (tag): tag is Exclude<keyof typeof RPC_REQUIRED_SCOPES, (typeof tested)[number]> =>
+          !(tested as ReadonlyArray<string>).includes(tag),
+      ),
+    );
+    const handlers = Layer.mergeAll(
+      group.toLayerHandler(WS_METHODS.researchSubscribeActivity, () =>
+        Stream.succeed({
+          threads: [],
+          runningAgents: 0,
+          runningLoops: 0,
+          queuedJobs: 0,
+          runningJobs: 0,
+        }),
+      ),
+      group.toLayerHandler(WS_METHODS.researchActivateProject, () =>
+        Effect.die("unexpected activation"),
+      ),
+      group.toLayerHandler(WS_METHODS.researchSetLoopPaused, () => Effect.die("unexpected pause")),
+    );
+    const unscoped = yield* RpcTest.makeClient(group).pipe(
+      Effect.provide(Layer.merge(handlers, RpcAuthorization.layer([]))),
+    );
+    expect(
+      yield* unscoped[WS_METHODS.researchSubscribeActivity]({ threadIds: [] }).pipe(
+        Stream.runDrain,
+        Effect.flip,
+      ),
+    ).toMatchObject({ requiredPermission: AuthOrchestrationReadScope });
+    const reader = yield* RpcTest.makeClient(group).pipe(
+      Effect.provide(Layer.merge(handlers, RpcAuthorization.layer([AuthOrchestrationReadScope]))),
+    );
+    yield* reader[WS_METHODS.researchSubscribeActivity]({ threadIds: [] }).pipe(Stream.runDrain);
+    expect(
+      yield* reader[WS_METHODS.researchActivateProject]({
+        researchProjectId: ResearchProjectId.make("project"),
+        goal: "Question",
+      }).pipe(Effect.flip),
+    ).toMatchObject({ requiredPermission: AuthOrchestrationOperateScope });
+    expect(
+      yield* reader[WS_METHODS.researchSetLoopPaused]({
+        branchId: BranchId.make("branch"),
+        paused: true,
+      }).pipe(Effect.flip),
+    ).toMatchObject({ requiredPermission: AuthOrchestrationOperateScope });
+  }).pipe(Effect.scoped),
+);
 
 it.effect("allows issue reads but requires a source-control grant before commenting", () =>
   Effect.gen(function* () {

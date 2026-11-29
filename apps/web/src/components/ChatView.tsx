@@ -67,6 +67,9 @@ import { heldComposerSendBannerItem } from "./chat/ComposerHeldSendBanner";
 import { armFreshSession, disarmFreshSession, useFreshSessionArmed } from "./chat/freshSessionArms";
 import { cancelHeldComposerSend, useComposerSendHeld } from "./chat/preparingComposerImages";
 import { useUsageLimitsPanel } from "./chat/useUsageLimitsPanel";
+import { ThreadResearchRail } from "../research/ThreadResearchRail";
+import { FlaskConicalIcon } from "lucide-react";
+import { Button } from "./ui/button";
 import { useWorktreeSetup } from "./chat/useWorktreeSetup";
 import { useChatShortcuts } from "./chat/useChatShortcuts";
 import { ChatBannerLane } from "./chat/ChatBannerLane";
@@ -632,6 +635,7 @@ export default function ChatView(props: ChatViewProps) {
   const clientSettingsHydrated = useClientSettingsHydrated();
   const timestampFormat = settings.timestampFormat;
   const navigate = useNavigate();
+  const [researchRailOpen, setResearchRailOpen] = useState(false);
   // Selects primitives: an object here is new on every router store update, which
   // re-renders ChatView on unrelated navigation state changes.
   const citationHref = useLocation({ select: (location) => location.href });
@@ -3571,6 +3575,7 @@ export default function ChatView(props: ChatViewProps) {
     addFiles: addDroppedFilesToComposer,
     addFolders: addDroppedFoldersToComposer,
   });
+  const canShowResearchRail = !embedded && isServerThread && activeProject !== null;
 
   const content = (
     <div
@@ -3640,6 +3645,29 @@ export default function ChatView(props: ChatViewProps) {
                 ? { onOpenProjectSettings: handleOpenDraftProjectSettingsStable }
                 : {})}
               {...(threadFindEnabled ? { onFindInThread: openThreadFindStable } : {})}
+              trailing={
+                canShowResearchRail ? (
+                  <div className="ml-1 flex shrink-0 items-center [-webkit-app-region:no-drag]">
+                    <Button
+                      size="xs"
+                      variant={researchRailOpen && !rightPanelOpen ? "secondary" : "ghost-muted"}
+                      aria-pressed={researchRailOpen && !rightPanelOpen}
+                      aria-label={gt("Toggle research rail")}
+                      onClick={() => {
+                        if (rightPanelOpen && activeThreadRef) {
+                          useRightPanelStore.getState().close(activeThreadRef);
+                          setResearchRailOpen(true);
+                        } else {
+                          setResearchRailOpen((open) => !open);
+                        }
+                      }}
+                    >
+                      <FlaskConicalIcon aria-hidden="true" />
+                      <span className="max-sm:sr-only">{gt("Research")}</span>
+                    </Button>
+                  </div>
+                ) : null
+              }
             />
           </header>
         )}
@@ -4270,6 +4298,25 @@ export default function ChatView(props: ChatViewProps) {
           />
         )}
       </div>
+
+      {canShowResearchRail && researchRailOpen && !rightPanelOpen && activeThreadRef ? (
+        <div className="flex shrink-0 max-lg:fixed max-lg:inset-y-0 max-lg:right-0 max-lg:z-30 max-lg:shadow-xl">
+          <ThreadResearchRail
+            environmentId={activeThread.environmentId}
+            projectId={activeProject.id}
+            threadId={activeThread.id}
+            onOpenFile={(relativePath) => {
+              setResearchRailOpen(false);
+              useRightPanelStore.getState().openFile(activeThreadRef, relativePath);
+            }}
+            onOpenDiff={() => {
+              setResearchRailOpen(false);
+              addDiffSurfaceStable();
+            }}
+            onClose={() => setResearchRailOpen(false)}
+          />
+        </div>
+      ) : null}
 
       {rightPanelPresent && activeThreadRef && !embedded ? (
         <ChatRightPanel

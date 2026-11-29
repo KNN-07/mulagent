@@ -283,11 +283,18 @@ const make = Effect.gen(function* () {
             throw Error("Unknown SDK operation");
         }
       },
+      { activity: operation === "status" },
     );
   });
   const tick = Effect.fn("ResearchComputeService.tick")(function* () {
+    const dispatchable = store.db.prepare(`
+      SELECT 1 FROM research_job_inputs i JOIN runs r ON r.id=i.run
+      JOIN branches b ON b.project=r.project AND b.id=r.branch
+      JOIN research_project_visibility v ON v.project=r.project
+      WHERE i.ticket=? AND v.archived=0 AND coalesce(json_extract(b.payload,'$.paused'),0)=0
+        AND json_extract(b.payload,'$.status') IN ('running','promoted')`);
     yield* Effect.tryPromise({
-      try: () => scheduler.tick(),
+      try: () => scheduler.tick((ticket) => dispatchable.get(ticket) !== undefined),
       catch: () => new ResearchOperationError({ operation: "schedule jobs" }),
     }).pipe(Effect.tapError(Effect.logWarning), Effect.ignore);
     for (const row of store.db
@@ -363,11 +370,22 @@ const make = Effect.gen(function* () {
   ) {
     const command = yield* jobCommand(cwd, spec);
     const id = ResearchRunId.make(NodeCrypto.randomUUID());
-    yield* store.write("submit job", project, () => {
+    const admitted = yield* store.write("submit job", project, () => {
       const snapshot = store.snapshot(project);
       const branch = snapshot.branches.find((b) => b.id === branchId);
       if (!branch || !["running", "promoted"].includes(branch.status) || !spec.seeds.includes(seed))
         throw Error("Branch or seed unavailable");
+      if (
+        !store.db
+          .prepare("SELECT 1 FROM research_project_visibility WHERE project=? AND archived=0")
+          .get(project)
+      )
+        throw Error("Project unavailable");
+      if (branch.paused) {
+        if (nodeId)
+          store.db.prepare("INSERT OR IGNORE INTO research_blocked_turns VALUES(?)").run(nodeId);
+        return false;
+      }
       const now = timestamp();
       const frozen = branch.spec ?? store.ledger.putSpec(project, branchId, spec, now);
       if (
@@ -386,9 +404,9 @@ const make = Effect.gen(function* () {
         hours = frozen.resources.gpus * frozen.resources.hours;
       const branchReserved = store.db
         .prepare(
-          "SELECT coalesce(sum(hours),0) hours FROM research_reservations JOIN runs ON run=runs.id WHERE runs.branch=?",
+          "SELECT coalesce(sum(hours),0) hours FROM research_reservations JOIN runs ON run=runs.id WHERE runs.project=? AND runs.branch=?",
         )
-        .get(branchId)!;
+        .get(project, branchId)!;
       if (hours + Number(branchReserved.hours) > branch.budgetGpuHours)
         throw Error("Branch budget exhausted");
       const reserved = store.db
@@ -469,7 +487,11 @@ const make = Effect.gen(function* () {
       store.db
         .prepare("INSERT INTO research_job_inputs(run,digest,ticket) VALUES(?,?,?)")
         .run(id, digest(token), ticket);
+      if (nodeId) store.db.prepare("DELETE FROM research_blocked_turns WHERE node=?").run(nodeId);
+      return true;
     });
+    if (!admitted)
+      return yield* new ResearchOperationError({ operation: "research loop is paused" });
     yield* tick().pipe(Effect.tapError(Effect.logWarning), Effect.ignore);
     return id;
   });
@@ -493,12 +515,12 @@ const make = Effect.gen(function* () {
       store.db.prepare("DELETE FROM research_reservations WHERE run=?").run(r.run!);
     }
   };
-  const cancelBranch = (id: BranchId) => {
+  const cancelBranch = (project: ResearchProjectId, id: BranchId) => {
     for (const row of store.db
       .prepare(
-        "SELECT ticket FROM research_job_inputs JOIN runs ON run=runs.id WHERE branch=? AND json_extract(runs.payload,'$.endedAt') IS NULL",
+        "SELECT ticket FROM research_job_inputs JOIN runs ON run=runs.id WHERE project=? AND branch=? AND json_extract(runs.payload,'$.endedAt') IS NULL",
       )
-      .all(id))
+      .all(project, id))
       scheduler.cancel(String(row.ticket));
   };
   return { submit, tick, sample, descriptions, authorize, ingest, resolveGate, cancelBranch };

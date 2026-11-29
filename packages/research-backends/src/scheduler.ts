@@ -62,13 +62,14 @@ export class Scheduler {
     });
     return eligible.sort((a, b) => a.score - b.score)[0]?.b;
   }
-  private claim() {
+  private claim(canDispatch: (ticket: string) => boolean) {
     this.db.exec("BEGIN IMMEDIATE");
     try {
       const rows = this.db
         .prepare("SELECT * FROM backend_queue WHERE phase='waiting' ORDER BY priority DESC,rowid")
         .all() as unknown as Ticket[];
       for (const row of rows) {
+        if (!canDispatch(row.id)) continue;
         const j: Job = JSON.parse(row.job),
           b = this.choose(j, row.backend);
         if (!b) {
@@ -114,7 +115,7 @@ export class Scheduler {
       )
       .run(ticket);
   }
-  async tick() {
+  async tick(canDispatch: (ticket: string) => boolean = () => true) {
     const failures: unknown[] = [];
     for (const row of this.db
       .prepare("SELECT * FROM backend_queue WHERE phase='cancel-requested'")
@@ -166,7 +167,7 @@ export class Scheduler {
         throw e;
       }
     }
-    for (let claim = this.claim(); claim; claim = this.claim()) {
+    for (let claim = this.claim(canDispatch); claim; claim = this.claim(canDispatch)) {
       const { row, b, j, attempt, jobId } = claim;
       try {
         const native = await b.submit(j, jobId, row.native ?? undefined);

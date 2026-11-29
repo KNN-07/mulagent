@@ -113,6 +113,11 @@ export function advanceWorkflow(
   const nextId = (key: string, branch?: BranchId, revision = 1) =>
     WorkflowNodeId.make(JSON.stringify([project.id, key, branch ?? null, revision]));
   const pruned = new Set(snapshot.branches.filter((b) => b.status === "pruned").map((b) => b.id));
+  const ownedBranch = (n: WorkflowNode) =>
+    n.branchId ??
+    (n.agent === "experimenter" && snapshot.branches[0]?.kind === "hillclimb"
+      ? snapshot.branches[0].id
+      : undefined);
   const closePendingGates = (node: WorkflowNode) => {
     const ids = new Set(
       snapshot.gates.filter((g) => g.nodeId === node.id && g.status === "open").map((g) => g.id),
@@ -124,7 +129,10 @@ export function advanceWorkflow(
     if (!pruned.has(branch)) actions.push({ type: "prune-branch", branchId: branch, reason });
     pruned.add(branch);
     for (const n of latest.values())
-      if (n.branchId === branch && !["done", "skipped", "failed", "pruned"].includes(n.status)) {
+      if (
+        ownedBranch(n) === branch &&
+        !["done", "skipped", "failed", "pruned"].includes(n.status)
+      ) {
         if (n.status === "waiting-gate" || n.status === "waiting-question") closePendingGates(n);
         save({ ...n, status: "pruned" });
       }
@@ -294,10 +302,12 @@ export function advanceWorkflow(
     materialize(key);
     for (const n of latest.values()) {
       if (n.key !== key || n.status !== "pending") continue;
-      if (n.branchId && pruned.has(n.branchId)) {
+      const branch = ownedBranch(n);
+      if (branch && pruned.has(branch)) {
         save({ ...n, status: "pruned" });
         continue;
       }
+      if (snapshot.branches.some((b) => b.id === branch && b.paused)) continue;
       const def = flow.nodes[n.key]!;
       const statuses = n.parentIds.map((id) => byId.get(id)?.status);
       const required = def.k ?? statuses.length;

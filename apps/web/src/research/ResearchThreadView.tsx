@@ -36,7 +36,13 @@ import {
   BRANCH_STATUS_LABELS,
   formatShortRelativeAge,
 } from "./researchPresentation";
-import { reportMutationError, getResearchClient, useResearchSnapshot } from "./researchStore";
+import { ResearchStaleBanner, ResearchStatePanel } from "./ResearchResourceState";
+import {
+  getResearchClient,
+  reportMutationError,
+  useResearchSnapshot,
+  useResolvedResearchEnvironmentId,
+} from "./researchStore";
 
 interface ResearchThreadViewProps {
   readonly researchProjectId: ResearchProjectId;
@@ -68,19 +74,21 @@ function ThreadBody({ snapshot }: { readonly snapshot: ResearchWorkspaceSnapshot
     : 0;
   const questionGates = snapshot.gates.filter((gate) => gate.kind !== "claims");
 
-  const handleSend = async (event: FormEvent) => {
+  const handleSend = (event: FormEvent) => {
     event.preventDefault();
     const text = composerText.trim();
     if (!canOperate || !text || sending) return;
     setSending(true);
-    try {
-      await client.postMessage(projectId, text);
-      setComposerText("");
-    } catch (error) {
-      reportMutationError(error);
-    } finally {
-      setSending(false);
-    }
+    void client.postMessage(projectId, text).then(
+      () => {
+        setComposerText("");
+        setSending(false);
+      },
+      (error) => {
+        reportMutationError(error);
+        setSending(false);
+      },
+    );
   };
 
   return (
@@ -483,25 +491,23 @@ function ThreadBody({ snapshot }: { readonly snapshot: ResearchWorkspaceSnapshot
 }
 
 export function ResearchThreadView({ researchProjectId }: ResearchThreadViewProps) {
-  const resource = useResearchSnapshot(researchProjectId);
+  const environmentId = useResolvedResearchEnvironmentId();
+  const resource = useResearchSnapshot(environmentId, researchProjectId);
 
-  if (resource.status === "loading") {
+  if (!resource.data) {
     return (
-      <div className="flex flex-1 items-center justify-center p-8 text-sm text-muted-foreground">
-        <T>Loading research thread…</T>
-      </div>
+      <ResearchStatePanel
+        status={resource.status === "ready" ? "missing" : resource.status}
+        error={resource.error}
+        subject="research thread"
+      />
     );
   }
 
-  if (resource.status === "error" || !resource.data) {
-    return (
-      <div className="flex flex-1 items-center justify-center p-8 text-sm text-destructive-foreground">
-        <T>
-          Could not load research project: <Var>{resource.error ?? researchProjectId}</Var>
-        </T>
-      </div>
-    );
-  }
-
-  return <ThreadBody key={resource.data.project.id} snapshot={resource.data} />;
+  return (
+    <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
+      {resource.stale ? <ResearchStaleBanner status={resource.status} /> : null}
+      <ThreadBody key={resource.data.project.id} snapshot={resource.data} />
+    </div>
+  );
 }

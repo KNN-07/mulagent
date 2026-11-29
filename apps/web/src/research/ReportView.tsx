@@ -1,4 +1,4 @@
-import type { ResearchProjectId } from "@t3tools/contracts";
+import type { EnvironmentId, ProjectId, ResearchProjectId } from "@t3tools/contracts";
 import { Link } from "@tanstack/react-router";
 import { T, useGT, Var } from "gt-react";
 import { RefreshCwIcon, ShieldCheckIcon } from "lucide-react";
@@ -6,49 +6,78 @@ import { RefreshCwIcon, ShieldCheckIcon } from "lucide-react";
 import { Badge } from "~/components/ui/badge";
 import { Button } from "~/components/ui/button";
 
-import { refreshResearchReport, useResearchReportHtml, useResearchSnapshot } from "./researchStore";
+import { ResearchStaleBanner, ResearchStatePanel } from "./ResearchResourceState";
+import {
+  refreshResearchReport,
+  useResearchProjects,
+  useResearchReportHtml,
+  useResearchSnapshot,
+  useResolvedResearchEnvironmentId,
+} from "./researchStore";
 
 interface ReportViewProps {
-  readonly researchProjectId: ResearchProjectId;
+  readonly environmentId?: EnvironmentId;
+  readonly projectId?: ProjectId;
+  readonly researchProjectId?: ResearchProjectId;
 }
 
-export function ReportView({ researchProjectId }: ReportViewProps) {
+export function ReportView({
+  environmentId: explicitEnvId,
+  projectId,
+  researchProjectId,
+}: ReportViewProps) {
   const gt = useGT();
-  const snapshotResource = useResearchSnapshot(researchProjectId);
-  const reportResource = useResearchReportHtml(researchProjectId);
+  const environmentId = useResolvedResearchEnvironmentId(explicitEnvId);
+  const projectsResource = useResearchProjects(environmentId);
+  const resolvedResearchId =
+    researchProjectId ??
+    (projectId ? projectsResource.byT3ProjectId.get(projectId)?.id : null) ??
+    null;
 
-  const projectTitle = snapshotResource.data?.project.title ?? researchProjectId;
-  const runCount = snapshotResource.data?.runs.length ?? 0;
+  const snapshotResource = useResearchSnapshot(environmentId, resolvedResearchId);
+  const reportResource = useResearchReportHtml(environmentId, resolvedResearchId);
 
-  if (reportResource.status === "loading") {
+  if (!environmentId) {
+    return <ResearchStatePanel status="disconnected" subject="HTML report" />;
+  }
+
+  if (!resolvedResearchId && projectsResource.status !== "ready") {
     return (
-      <div className="flex flex-1 items-center justify-center p-8 text-sm text-muted-foreground">
-        <T>Generating HTML report from ledger…</T>
-      </div>
+      <ResearchStatePanel
+        status={projectsResource.status}
+        error={projectsResource.error}
+        subject="HTML report"
+      />
     );
   }
 
-  if (reportResource.status === "error" || reportResource.data === null) {
+  if (!resolvedResearchId) {
+    return <ResearchStatePanel status="missing" subject="HTML report" />;
+  }
+
+  const projectTitle = snapshotResource.data?.project.title ?? resolvedResearchId;
+  const runCount = snapshotResource.data?.runs.length ?? 0;
+
+  if (reportResource.data === null) {
     return (
-      <div className="flex flex-1 flex-col items-center justify-center gap-3 p-8 text-sm text-destructive-foreground">
-        <p>
-          <T>
-            Could not load HTML report: <Var>{reportResource.error ?? researchProjectId}</Var>
-          </T>
-        </p>
-        <Button
-          size="sm"
-          variant="outline"
-          onClick={() => refreshResearchReport(researchProjectId)}
-        >
-          <T>Retry</T>
-        </Button>
-      </div>
+      <ResearchStatePanel
+        status={reportResource.status === "ready" ? "error" : reportResource.status}
+        error={reportResource.error}
+        subject="HTML report"
+        onRetry={() => refreshResearchReport(environmentId, resolvedResearchId)}
+      />
     );
   }
 
   return (
     <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
+      {reportResource.stale ? (
+        <ResearchStaleBanner
+          status={reportResource.status}
+          onRetry={() => refreshResearchReport(environmentId, resolvedResearchId)}
+        />
+      ) : null}
+
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border px-4 py-2.5 text-xs">
         <div className="flex flex-wrap items-center gap-2 text-muted-foreground">
           <ShieldCheckIcon aria-hidden="true" className="size-4 text-success" />
@@ -65,7 +94,7 @@ export function ReportView({ researchProjectId }: ReportViewProps) {
           <Button
             size="xs"
             variant="ghost-muted"
-            onClick={() => refreshResearchReport(researchProjectId)}
+            onClick={() => refreshResearchReport(environmentId, resolvedResearchId)}
           >
             <RefreshCwIcon aria-hidden="true" />
             <T>Refresh report</T>
@@ -73,9 +102,21 @@ export function ReportView({ researchProjectId }: ReportViewProps) {
           <Button
             size="xs"
             variant="outline"
-            render={<Link to="/research/$researchProjectId" params={{ researchProjectId }} />}
+            render={
+              projectId ? (
+                <Link
+                  to="/research/env/$environmentId/projects/$projectId"
+                  params={{ environmentId, projectId }}
+                />
+              ) : (
+                <Link
+                  to="/research/$researchProjectId"
+                  params={{ researchProjectId: resolvedResearchId }}
+                />
+              )
+            }
           >
-            <T>Back to thread</T>
+            <T>Back to overview</T>
           </Button>
         </div>
       </div>

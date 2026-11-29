@@ -2,11 +2,14 @@ import type {
   ApprovalMode,
   BackendDescription,
   BranchId,
+  EnvironmentId,
   Finding,
   FindingId,
   Gate,
   GateId,
   IsoDateTime,
+  ResearchActivity,
+  ResearchActivityQuery,
   ResearchBranch,
   ResearchProject,
   ResearchProjectId,
@@ -140,37 +143,81 @@ export interface ResearchWorkspaceSnapshot extends ResearchSnapshot {
 }
 
 export interface ResearchClient {
-  listProjects(): Promise<ReadonlyArray<ResearchProject>>;
-  listBackends(): Promise<ReadonlyArray<BackendDescription>>;
-  getSnapshot(researchProjectId: ResearchProjectId): Promise<ResearchWorkspaceSnapshot>;
+  listProjects(environmentId?: EnvironmentId): Promise<ReadonlyArray<ResearchProject>>;
+  listBackends(environmentId?: EnvironmentId): Promise<ReadonlyArray<BackendDescription>>;
+  getSnapshot(
+    researchProjectId: ResearchProjectId,
+    environmentId?: EnvironmentId,
+  ): Promise<ResearchWorkspaceSnapshot>;
   subscribe(
     researchProjectId: ResearchProjectId,
     onSnapshot: (snapshot: ResearchWorkspaceSnapshot) => void,
+    environmentId?: EnvironmentId,
   ): () => void;
-  subscribeProjects(onProjects: (projects: ReadonlyArray<ResearchProject>) => void): () => void;
-  answerGate(gateId: GateId, optionIds: ReadonlyArray<string>, note?: string): Promise<Gate>;
-  skipGate(gateId: GateId): Promise<Gate>;
-  approveFinding(findingId: FindingId, note?: string): Promise<Finding>;
-  sendBack(findingId: FindingId, note?: string): Promise<Finding>;
-  reject(findingId: FindingId, note?: string): Promise<Finding>;
-  pruneBranch(branchId: BranchId, reason?: string): Promise<ResearchBranch>;
-  forkBranch(branchId: BranchId, title?: string): Promise<ResearchBranch>;
+  subscribeProjects(
+    onProjects: (projects: ReadonlyArray<ResearchProject>) => void,
+    environmentId?: EnvironmentId,
+  ): () => void;
+  getActivity?(
+    query: ResearchActivityQuery,
+    environmentId?: EnvironmentId,
+  ): Promise<ResearchActivity>;
+  answerGate(
+    gateId: GateId,
+    optionIds: ReadonlyArray<string>,
+    note?: string,
+    environmentId?: EnvironmentId,
+  ): Promise<Gate>;
+  skipGate(gateId: GateId, environmentId?: EnvironmentId): Promise<Gate>;
+  approveFinding(
+    findingId: FindingId,
+    note?: string,
+    environmentId?: EnvironmentId,
+  ): Promise<Finding>;
+  sendBack(findingId: FindingId, note?: string, environmentId?: EnvironmentId): Promise<Finding>;
+  reject(findingId: FindingId, note?: string, environmentId?: EnvironmentId): Promise<Finding>;
+  pruneBranch(
+    branchId: BranchId,
+    reason?: string,
+    environmentId?: EnvironmentId,
+  ): Promise<ResearchBranch>;
+  forkBranch(
+    branchId: BranchId,
+    title?: string,
+    environmentId?: EnvironmentId,
+  ): Promise<ResearchBranch>;
+  setLoopPaused(
+    environmentId: EnvironmentId,
+    branchId: BranchId,
+    paused: boolean,
+  ): Promise<ResearchBranch>;
+  activateProject(
+    environmentId: EnvironmentId,
+    researchProjectId: ResearchProjectId,
+    goal: string,
+  ): Promise<ResearchProject>;
   startProject(
     goal: string,
     workflow: string,
     approvalMode: ApprovalMode,
     budget: ResearchProjectBudget,
     title?: string,
+    environmentId?: EnvironmentId,
   ): Promise<ResearchProject>;
-  getReportHtml(researchProjectId: ResearchProjectId): Promise<string>;
+  getReportHtml(
+    researchProjectId: ResearchProjectId,
+    environmentId?: EnvironmentId,
+  ): Promise<string>;
   postMessage(
     researchProjectId: ResearchProjectId,
     body: string,
     branchId?: BranchId,
+    environmentId?: EnvironmentId,
   ): Promise<void>;
   resolvePendingEdit(
     researchProjectId: ResearchProjectId,
     branchId: BranchId,
     action: "keep" | "undo",
+    environmentId?: EnvironmentId,
   ): Promise<void>;
 }

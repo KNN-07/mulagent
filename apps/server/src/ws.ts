@@ -745,7 +745,7 @@ const PROVIDER_STATUS_DEBOUNCE_MS = 200;
 const ServerWsRpcGroup = WsRpcGroup.middleware(RpcInstrumentation);
 
 // RpcGroup.toLayer derives each handler's requirements by scanning every RPC in
-// the group, so its type cost grows with handlers × RPCs. Near 200 methods that
+// the group, so its type cost grows with handlers Ã— RPCs. Near 200 methods that
 // crosses TypeScript's instantiation limit and the layer's requirements degrade to
 // `any`, so the handlers are registered as two disjoint, smaller groups.
 type ServerWsRpc = RpcGroup.Rpcs<typeof ServerWsRpcGroup>;
@@ -2054,10 +2054,7 @@ export const layerWsRpc = (
       const compute = yield* ResearchComputeService.ResearchComputeService;
       const workflow = yield* ResearchWorkflowService.ResearchWorkflowService;
       const reports = yield* ResearchReportService.ResearchReportService;
-      const projects = Effect.try({
-        try: () => researchStore.ledger.projects(),
-        catch: () => new ResearchOperationError({ operation: "list projects" }),
-      });
+      const projects = researchStore.listProjects;
       const snapshot = (id: import("@t3tools/contracts").ResearchProjectId) =>
         Effect.try({
           try: () => ({ ...researchStore.snapshot(id), backends: compute.descriptions() }),
@@ -2074,6 +2071,10 @@ export const layerWsRpc = (
         [WS_METHODS.researchSubscribeProjects]: () =>
           researchStore.projectChanges.pipe(Stream.mapEffect(() => projects)),
         [WS_METHODS.researchGetReportHtml]: (i) => reports.html(i.researchProjectId),
+        [WS_METHODS.researchSetLoopPaused]: (i) => workflow.setLoopPaused(i.branchId, i.paused),
+        [WS_METHODS.researchActivateProject]: (i) =>
+          workflow.activateProject(i.researchProjectId, i.goal),
+        [WS_METHODS.researchSubscribeActivity]: (i) => researchStore.subscribeActivity(i),
         [WS_METHODS.researchStartProject]: (i) =>
           workflow
             .startProject(i)

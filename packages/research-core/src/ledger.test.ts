@@ -3,7 +3,8 @@ import * as NodeFS from "node:fs";
 import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
 import * as NodeSqlite from "node:sqlite";
-import { GateId, FindingId, ResearchProjectId } from "@t3tools/contracts";
+import * as NodeWorkerThreads from "node:worker_threads";
+import { GateId, FindingId, ProjectId, ResearchProjectId } from "@t3tools/contracts";
 import { expect, it } from "vite-plus/test";
 import { ResearchLedger } from "./ledger.ts";
 import { migrateLedger } from "./migrations.ts";
@@ -116,5 +117,117 @@ it("leaves newer databases and failed migration transactions intact", () => {
     ]);
   } finally {
     db.close();
+  }
+});
+
+it("keeps v1 identities and evidence and attaches a new T3 project once across connections", async () => {
+  const dir = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "research-ledger-"));
+  const path = NodePath.join(dir, "ledger");
+  try {
+    const db = new NodeSqlite.DatabaseSync(path);
+    const initial = new ResearchLedger(db);
+    initial.putProject(project);
+    initial.putBranch(branch);
+    initial.putRun(run);
+    initial.addMetric({ runId: run.id, name: "score", value: 2 });
+    db.exec("DROP INDEX projects_by_t3_id; PRAGMA user_version=1");
+    initial.close();
+
+    const first = new ResearchLedger(path);
+    const second = new ResearchLedger(path);
+    try {
+      expect(first.ensureProject(project.projectId, "Ignored", project.createdAt)).toEqual({
+        project,
+        inserted: false,
+      });
+      expect(first.snapshot(project.id)).toMatchObject({
+        branches: [branch],
+        runs: [run],
+        metrics: [{ runId: run.id, value: 2 }],
+      });
+      const id = ProjectId.make("new-t3-project");
+      const draft = first.ensureProject(id, "Existing workspace", project.createdAt);
+      expect(draft).toMatchObject({
+        inserted: true,
+        project: { projectId: id, goal: "", budget: { gpuHours: 40, usd: 150, llmUsdPerWeek: 45 } },
+      });
+      expect(second.ensureProject(id, "Concurrent attachment", project.createdAt)).toEqual({
+        project: draft.project,
+        inserted: false,
+      });
+      expect(first.projectByT3Id(id)).toEqual(draft.project);
+      const raceId = ProjectId.make("competing-attachments");
+      const barrier = new SharedArrayBuffer(Int32Array.BYTES_PER_ELEMENT);
+      const compete = (title: string) =>
+        new Promise<ReturnType<ResearchLedger["ensureProject"]>>((resolve, reject) => {
+          const worker = new NodeWorkerThreads.Worker(
+            `
+          const { parentPort, workerData } = require("node:worker_threads");
+          (async () => {
+            const { ResearchLedger } = await import(workerData.module);
+            const ledger = new ResearchLedger(workerData.path);
+            let attached;
+            try {
+              const barrier = new Int32Array(workerData.barrier);
+              if (Atomics.add(barrier, 0, 1) === 0) Atomics.wait(barrier, 0, 1, 5000);
+              else Atomics.notify(barrier, 0);
+              attached = ledger.ensureProject(workerData.id, workerData.title, workerData.at);
+            } finally {
+              ledger.close();
+            }
+            parentPort.postMessage(attached);
+          })().catch((error) => { throw error; });
+        `,
+            {
+              eval: true,
+              workerData: {
+                path,
+                barrier,
+                title,
+                id: raceId,
+                at: project.createdAt,
+                module: new URL("./ledger.ts", import.meta.url).href,
+              },
+            },
+          );
+          worker.once("message", resolve);
+          worker.once("error", reject);
+        });
+      const contenders = await Promise.all([compete("First caller"), compete("Second caller")]);
+      expect(contenders.filter((result) => result.inserted)).toHaveLength(1);
+      expect(contenders[0].project).toEqual(contenders[1].project);
+      expect(first.projectByT3Id(raceId)).toEqual(contenders[0].project);
+    } finally {
+      second.close();
+      first.close();
+    }
+  } finally {
+    NodeFS.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+it("reports the duplicate T3 mapping and leaves v1 history intact", () => {
+  const db = new NodeSqlite.DatabaseSync(":memory:");
+  const ledger = new ResearchLedger(db);
+  try {
+    db.exec("DROP INDEX projects_by_t3_id; PRAGMA user_version=1");
+    const duplicateId = ResearchProjectId.make("duplicate");
+    ledger.putProject(project);
+    ledger.putProject({ ...project, id: duplicateId });
+    ledger.putBranch(branch);
+    expect(() => migrateLedger(db)).toThrow(
+      expect.objectContaining({
+        message: expect.stringMatching(
+          new RegExp(
+            `${project.projectId}.*(?:${project.id}.*${duplicateId}|${duplicateId}.*${project.id})`,
+          ),
+        ),
+      }),
+    );
+    expect(db.prepare("PRAGMA user_version").get()?.user_version).toBe(1);
+    expect(ledger.projects()).toHaveLength(2);
+    expect(ledger.snapshot(project.id).branches).toEqual([branch]);
+  } finally {
+    ledger.close();
   }
 });

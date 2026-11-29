@@ -9,7 +9,7 @@ interface BestSoFarChartProps {
   readonly runs: ReadonlyArray<Run>;
   readonly metrics: ReadonlyArray<RunMetric>;
   readonly spec: Pick<ExperimentSpec, "metric" | "higherIsBetter" | "baseline">;
-  readonly scopeLabel?: string;
+  readonly scopeLabel?: string | undefined;
 }
 
 export function BestSoFarChart({ runs, metrics, spec, scopeLabel }: BestSoFarChartProps) {

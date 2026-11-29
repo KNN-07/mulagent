@@ -164,13 +164,22 @@ it("prioritizes jobs, prices queue wait, and preserves reservations across sched
   using db = new NodeSqlite.DatabaseSync(":memory:");
   const s = new Scheduler([a.b, b.b], db),
     j = { ...job, resources: { gpus: 1, hours: 1 } };
-  s.enqueue(j);
+  const inFlight = s.enqueue(j);
   const first = s.enqueue({ ...j, env: { FIRST: "yes" } }, 10);
   await Promise.all([s.tick(), s.tick()]);
   expect(b.jobs.map((j) => j.env)).toEqual([{ FIRST: "yes" }]);
   expect(a.jobs).toHaveLength(1);
   b.setStatus({ state: "failed", preempted: true });
+  a.setStatus({ state: "succeeded" });
+  const held = s.enqueue(j, 0, 0, true);
+  s.release(held);
+  await new Scheduler([a.b, b.b], db).tick((ticket) => ticket !== first && ticket !== held);
+  expect(s.status(first)?.phase).toBe("waiting");
+  expect(s.status(held)?.phase).toBe("waiting");
+  expect(s.status(inFlight)?.phase).toBe("succeeded");
+  expect(b.jobs).toHaveLength(1);
   await new Scheduler([a.b, b.b], db).tick();
+  expect(s.status(first)?.phase).toBe("active");
   expect(s.attempts(first)).toMatchObject([
     { backend: "ready", outcome: "preempted" },
     { backend: "ready" },

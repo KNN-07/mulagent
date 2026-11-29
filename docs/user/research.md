@@ -1,6 +1,8 @@
 # Running a research project
 
-Open **Research** in the web or desktop client and choose **New project**. Enter a goal, choose a workflow and set the approval policy and compute budget. Each branch runs its experiments in a Git worktree. Open a gate to answer a question or approve a job. The report links measured values to their runs and includes their integrity verdicts.
+Every project is a research project. Add a folder and MulAgent opens its research overview, with tabs for the map, lineage, threads, files and experiment log. Nothing runs until you enter a research question and choose **Start research**; the question is then fixed for that project. Each branch runs its experiments in a Git worktree. Open a gate to answer a question or approve a job. The sidebar's **Agents**, **Autoresearch**, **Compute** and **Experiment log** pages show work across every project, and you can pause or stop an autoresearch loop from its page; jobs already submitted still finish. The report links measured values to their runs and includes their integrity verdicts.
+
+New installs group the sidebar by project. To switch an existing install, turn on **Boring sidebar (group by project)** in **Settings → Labs**.
 
 ## Configure a compute backend
 

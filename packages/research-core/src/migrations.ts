@@ -34,6 +34,7 @@ const migrations = [
   CREATE INDEX decisions_by_project ON decisions(project);
   CREATE TABLE costs(run TEXT PRIMARY KEY REFERENCES runs(id), tokens INTEGER NOT NULL CHECK(tokens>=0),
     gpuHours REAL NOT NULL CHECK(gpuHours>=0), usd REAL NOT NULL CHECK(usd>=0));`,
+  `CREATE UNIQUE INDEX projects_by_t3_id ON projects(json_extract(payload,'$.projectId'));`,
 ];
 
 export function migrateLedger(db: NodeSqlite.DatabaseSync) {
@@ -41,8 +42,20 @@ export function migrateLedger(db: NodeSqlite.DatabaseSync) {
   try {
     const version = Number(db.prepare("PRAGMA user_version").get()!.user_version);
     if (version > migrations.length) throw new Error("Ledger was written by a newer version");
-    for (let i = version; i < migrations.length; i++)
+    for (let i = version; i < migrations.length; i++) {
+      if (i === 1) {
+        const duplicates = db
+          .prepare(`SELECT json_extract(payload,'$.projectId') AS projectId, json_group_array(id) AS researchIds
+            FROM projects WHERE projectId IS NOT NULL GROUP BY projectId HAVING count(*) > 1 ORDER BY projectId`)
+          .all();
+        if (duplicates.length)
+          throw new Error(
+            "Duplicate T3 project mappings: " +
+              duplicates.map((row) => `${row.projectId}: ${row.researchIds}`).join("; "),
+          );
+      }
       db.exec(migrations[i]! + ` PRAGMA user_version = ${i + 1}`);
+    }
     db.exec("COMMIT");
   } catch (error) {
     db.exec("ROLLBACK");

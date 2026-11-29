@@ -1,7 +1,8 @@
+import { BranchId } from "@t3tools/contracts";
 import { describe, expect, it } from "vite-plus/test";
 
 import { createInitialSeedSnapshots, WORLD_MODEL_PROJECT_ID } from "./fixtures/mockSeedData";
-import { buildLineageGraph, computeBranchStats } from "./lineage.logic";
+import { buildLineageGraph, computeBranchStats, resolveSelectedBranchId } from "./lineage.logic";
 
 describe("lineage.logic", () => {
   it("builds main + A/B/C/Lean lanes, fan-out/merge bridges, and terminates pruned lanes before merge", () => {
@@ -65,5 +66,14 @@ describe("lineage.logic", () => {
       { rung: "small", state: "pending" },
       { rung: "target", state: "pending" },
     ]);
+  });
+
+  it("falls back deterministically when a selected branch disappears", () => {
+    const snapshot = createInitialSeedSnapshots().find(
+      (s) => s.project.id === WORLD_MODEL_PROJECT_ID,
+    )!;
+    const first = snapshot.branches[0]!;
+    expect(resolveSelectedBranchId(snapshot.branches, BranchId.make("removed"))).toBe(first.id);
+    expect(resolveSelectedBranchId([], first.id)).toBeNull();
   });
 });

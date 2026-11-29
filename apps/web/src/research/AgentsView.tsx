@@ -1,0 +1,317 @@
+import { scopeProjectRef } from "@t3tools/client-runtime/environment";
+import type {
+  EnvironmentId,
+  GateId,
+  ProjectId,
+  ResearchActivity,
+  ResearchProjectId,
+} from "@t3tools/contracts";
+import { Link } from "@tanstack/react-router";
+import { T, useGT, useMessages, Var } from "gt-react";
+import { LayersIcon, PlusIcon } from "lucide-react";
+import { useState } from "react";
+
+import { Badge } from "~/components/ui/badge";
+import { Button } from "~/components/ui/button";
+import { WorkspacePageHeader } from "~/components/WorkspacePageHeader";
+import { isElectron } from "~/env";
+import { useNewThreadHandler } from "~/hooks/useHandleNewThread";
+import { useNowMinute } from "~/hooks/useNowMinute";
+import { cn } from "~/lib/utils";
+import { useProjects } from "~/state/entities";
+
+import { DecisionQuestionCard } from "./DecisionQuestionCard";
+import {
+  formatShortRelativeAge,
+  NODE_STATUS_LABELS,
+  nodeStatusBadgeVariant,
+} from "./researchPresentation";
+import { ResearchStaleBanner, ResearchStatePanel } from "./ResearchResourceState";
+import { getResearchClient, useResearchActivity, useResearchSnapshot } from "./researchStore";
+
+function OpenGateLoaderCard({
+  environmentId,
+  researchProjectId,
+  gateId,
+}: {
+  readonly environmentId: EnvironmentId;
+  readonly researchProjectId: ResearchProjectId;
+  readonly gateId: GateId;
+}) {
+  const client = getResearchClient();
+  const snapshotResource = useResearchSnapshot(environmentId, researchProjectId);
+
+  if (!snapshotResource.data) {
+    return null;
+  }
+
+  const gate = snapshotResource.data.gates.find(
+    (candidate) => candidate.id === gateId && candidate.status === "open",
+  );
+  if (!gate) return null;
+
+  return (
+    <DecisionQuestionCard
+      key={gate.id}
+      gate={gate}
+      environmentId={environmentId}
+      onAnswer={async (optionIds, note) => {
+        await client.answerGate(gate.id, optionIds, note, environmentId);
+      }}
+      onSkip={async () => {
+        await client.skipGate(gate.id, environmentId);
+      }}
+    />
+  );
+}
+
+function HourlyRunsBarChart({
+  buckets,
+}: {
+  readonly buckets: NonNullable<ResearchActivity["hourlyRuns"]>;
+}) {
+  const gt = useGT();
+  const [showTable, setShowTable] = useState(false);
+
+  const totalStarts = buckets.reduce((sum, bucket) => sum + bucket.count, 0);
+  const maxCount = Math.max(1, ...buckets.map((bucket) => bucket.count));
+  const firstWindow = buckets[0]?.hourStart.slice(11, 16);
+  const lastWindow = buckets.at(-1)?.hourStart.slice(11, 16);
+
+  return (
+    <section
+      aria-labelledby="agents-hourly-heading"
+      className="flex flex-col gap-3 rounded-xl border border-border bg-card p-4"
+    >
+      <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+        <div>
+          <h2 id="agents-hourly-heading" className="font-semibold text-foreground">
+            <T>Experiment starts per hour</T>
+          </h2>
+          {firstWindow && lastWindow ? (
+            <p className="text-muted-foreground tabular-nums">
+              <T>
+                UTC window <Var>{firstWindow}</Var>–<Var>{lastWindow}</Var>
+              </T>
+            </p>
+          ) : null}
+        </div>
+        <div className="flex items-center gap-2">
+          <span className="font-mono text-muted-foreground tabular-nums">
+            <T>
+              <Var>{totalStarts}</Var> in window
+            </T>
+          </span>
+          <Button
+            size="xs"
+            variant="ghost-muted"
+            onClick={() => setShowTable((current) => !current)}
+          >
+            {showTable ? <T>Hide data</T> : <T>Data</T>}
+          </Button>
+        </div>
+      </div>
+
+      <div
+        role="img"
+        aria-label={gt("Experiment starts per hour: {total} runs across {hours} UTC hours.", {
+          total: totalStarts,
+          hours: buckets.length,
+        })}
+        className="flex h-32 items-end gap-1.5 pt-2"
+      >
+        {buckets.map((bucket, idx) => {
+          const heightPct =
+            bucket.count === 0 ? 4 : Math.max(10, Math.round((bucket.count / maxCount) * 100));
+          const isLatest = idx === buckets.length - 1;
+          return (
+            <div
+              key={bucket.hourStart}
+              aria-label={gt("{hour} UTC: {count} runs", {
+                hour: bucket.hourStart.slice(11, 16),
+                count: bucket.count,
+              })}
+              className="flex h-full flex-1 flex-col items-center justify-end"
+            >
+              <div
+                className={cn(
+                  "w-full rounded-t-sm",
+                  isLatest && bucket.count > 0
+                    ? "bg-info"
+                    : bucket.count > 0
+                      ? "bg-secondary-foreground/35"
+                      : "bg-secondary",
+                )}
+                style={{ height: `${heightPct}%` }}
+              />
+            </div>
+          );
+        })}
+      </div>
+
+      {showTable ? (
+        <div className="grid grid-cols-4 gap-1.5 border-t border-border pt-2 font-mono text-2xs text-muted-foreground tabular-nums sm:grid-cols-6">
+          {buckets.map((bucket) => (
+            <div key={bucket.hourStart} className="flex items-center justify-between gap-1 px-1">
+              <span>{bucket.hourStart.slice(11, 16)}</span>
+              <span className="text-foreground">{bucket.count}</span>
+            </div>
+          ))}
+        </div>
+      ) : null}
+    </section>
+  );
+}
+
+export function AgentsView({ environmentId }: { readonly environmentId: EnvironmentId }) {
+  const gt = useGT();
+  const m = useMessages();
+  const handleNewThread = useNewThreadHandler();
+  const allProjects = useProjects();
+  const envProjects = allProjects.filter(
+    (project) => project.environmentId === environmentId && project.archivedAt == null,
+  );
+  const [selectedProjectId, setSelectedProjectId] = useState<ProjectId | null>(
+    envProjects[0]?.id ?? null,
+  );
+  const targetProject =
+    envProjects.find((project) => project.id === selectedProjectId) ?? envProjects[0] ?? null;
+
+  const activityResource = useResearchActivity(environmentId, { threadIds: [], view: "agents" });
+  const activity = activityResource.data;
+  const agents = activity?.agents ?? [];
+  const hourlyRuns = activity?.hourlyRuns ?? [];
+  const nowMinute = useNowMinute();
+  const referenceMs = Date.parse(`${nowMinute}:00.000Z`);
+
+  return (
+    <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
+      <WorkspacePageHeader
+        electron={isElectron}
+        className="gap-3 border-b border-border bg-background"
+      >
+        <div className="flex min-w-0 flex-1 items-center gap-2.5">
+          <LayersIcon aria-hidden="true" className="size-4 text-muted-foreground" />
+          <h1 className="text-sm font-semibold text-foreground">
+            <T>Agents</T>
+          </h1>
+          {activity ? (
+            <Badge size="sm" variant="secondary">
+              <T>
+                <Var>{activity.runningAgents}</Var> running
+              </T>
+            </Badge>
+          ) : null}
+        </div>
+
+        <div className="flex shrink-0 items-center gap-2 [-webkit-app-region:no-drag]">
+          {envProjects.length > 1 ? (
+            <select
+              aria-label={gt("Target project for new thread")}
+              value={targetProject?.id ?? ""}
+              onChange={(event) => setSelectedProjectId(event.target.value as ProjectId)}
+              className="h-7 rounded-md border border-input bg-background px-2 text-xs text-foreground outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+            >
+              {envProjects.map((project) => (
+                <option key={project.id} value={project.id}>
+                  {project.title}
+                </option>
+              ))}
+            </select>
+          ) : null}
+
+          <Button
+            size="xs"
+            variant="default"
+            disabled={!targetProject}
+            onClick={() => {
+              if (!targetProject) return;
+              void handleNewThread(scopeProjectRef(environmentId, targetProject.id));
+            }}
+          >
+            <PlusIcon aria-hidden="true" />
+            <T>New thread</T>
+          </Button>
+        </div>
+      </WorkspacePageHeader>
+
+      {activityResource.stale ? <ResearchStaleBanner status={activityResource.status} /> : null}
+
+      {!activity ? (
+        <ResearchStatePanel
+          status={activityResource.status === "ready" ? "error" : activityResource.status}
+          error={activityResource.error}
+          subject="research agents"
+        />
+      ) : (
+        <div className="topbar-scroll-fade scrollbar-gutter-both min-h-0 flex-1 overflow-y-auto">
+          <div className="mx-auto flex w-full max-w-5xl flex-col gap-4 px-4 pt-4 pb-10 sm:px-6">
+            {activity.openGate ? (
+              <OpenGateLoaderCard
+                environmentId={environmentId}
+                researchProjectId={activity.openGate.researchProjectId}
+                gateId={activity.openGate.gateId}
+              />
+            ) : null}
+
+            {hourlyRuns.length > 0 ? <HourlyRunsBarChart buckets={hourlyRuns} /> : null}
+
+            <section
+              aria-labelledby="agents-list-heading"
+              className="flex flex-col rounded-xl border border-border bg-card"
+            >
+              <div className="flex items-center justify-between gap-2 border-b border-border px-4 py-3 text-xs">
+                <h2 id="agents-list-heading" className="font-semibold text-foreground">
+                  <T>Active and recent agent roles</T>
+                </h2>
+                <span className="text-muted-foreground tabular-nums">
+                  {gt("{count} listed", { count: agents.length })}
+                </span>
+              </div>
+
+              {agents.length === 0 ? (
+                <p className="p-6 text-center text-xs text-muted-foreground">
+                  <T>No research agents are currently running on this environment.</T>
+                </p>
+              ) : (
+                <div className="flex flex-col divide-y divide-border">
+                  {agents.map((agent) => (
+                    <Link
+                      key={`${agent.researchProjectId}:${agent.threadId}:${agent.nodeId ?? agent.role}`}
+                      to="/$environmentId/$threadId"
+                      params={{ environmentId, threadId: agent.threadId }}
+                      className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 text-sm transition-colors hover:bg-accent/40"
+                    >
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center gap-2">
+                          <span className="truncate font-medium text-foreground">{agent.role}</span>
+                          <Badge size="sm" variant={nodeStatusBadgeVariant(agent.status)}>
+                            {m(NODE_STATUS_LABELS[agent.status])}
+                          </Badge>
+                        </div>
+                        <div className="mt-0.5 truncate text-xs text-muted-foreground">
+                          {agent.task}
+                        </div>
+                      </div>
+
+                      <div className="flex shrink-0 items-center gap-3 text-xs">
+                        {agent.model ? (
+                          <Badge size="sm" variant="outline">
+                            {agent.model}
+                          </Badge>
+                        ) : null}
+                        <span className="w-12 text-right font-mono text-muted-foreground tabular-nums">
+                          {formatShortRelativeAge(agent.startedAt, referenceMs) || "-"}
+                        </span>
+                      </div>
+                    </Link>
+                  ))}
+                </div>
+              )}
+            </section>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

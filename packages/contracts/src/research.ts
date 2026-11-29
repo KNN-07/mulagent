@@ -112,6 +112,8 @@ export const ResearchBranch = Schema.Struct({
   status: BranchStatus,
   rung: ScaleRung,
   spec: Schema.optional(Schema.suspend(() => ExperimentSpec)),
+  // A paused hillclimb accepts no new runs. Already submitted jobs may finish.
+  paused: Schema.optional(Schema.Boolean),
   parentBranchId: Schema.optional(BranchId),
   gitBranch: Schema.optional(TrimmedNonEmptyString),
   threadId: Schema.optional(ThreadId),
@@ -402,6 +404,93 @@ export const ResearchSnapshot = Schema.Struct({
   jobs: Schema.Array(JobStatus),
 });
 export type ResearchSnapshot = typeof ResearchSnapshot.Type;
+
+// Navigation follows visible thread shells. Fleet pages opt in to one bounded detail list.
+export const ResearchActivityQuery = Schema.Struct({
+  threadIds: Schema.Array(ThreadId).check(Schema.isMaxLength(100)),
+  view: Schema.optional(Schema.Literals(["agents", "loops", "compute", "log"])),
+});
+export type ResearchActivityQuery = typeof ResearchActivityQuery.Type;
+
+const ActivityLabel = Schema.String.check(Schema.isMaxLength(160));
+const ThreadActivity = Schema.Struct({
+  researchProjectId: ResearchProjectId,
+  threadId: ThreadId,
+  nodeId: Schema.optional(WorkflowNodeId),
+  branchId: Schema.optional(BranchId),
+  status: NodeStatus,
+  gateId: Schema.optional(GateId),
+  gateKind: Schema.optional(GateKind),
+  runNumber: Schema.optional(PositiveInt),
+  metric: Schema.optional(RunMetric),
+});
+export const ResearchActivity = Schema.Struct({
+  runningAgents: NonNegativeInt,
+  runningLoops: NonNegativeInt,
+  runningJobs: NonNegativeInt,
+  queuedJobs: NonNegativeInt,
+  threads: Schema.Array(ThreadActivity).check(Schema.isMaxLength(100)),
+  hourlyRuns: Schema.optional(
+    Schema.Array(
+      Schema.Struct({
+        hourStart: IsoDateTime,
+        count: NonNegativeInt,
+      }),
+    ).check(Schema.isMaxLength(24)),
+  ),
+  openGate: Schema.optional(
+    Schema.Struct({ researchProjectId: ResearchProjectId, gateId: GateId }),
+  ),
+  agents: Schema.optional(
+    Schema.Array(
+      Schema.Struct({
+        ...ThreadActivity.fields,
+        role: ActivityLabel,
+        task: ActivityLabel,
+        model: Schema.optional(ActivityLabel),
+        startedAt: Schema.optional(IsoDateTime),
+      }),
+    ).check(Schema.isMaxLength(50)),
+  ),
+  loops: Schema.optional(
+    Schema.Array(
+      Schema.Struct({
+        researchProjectId: ResearchProjectId,
+        branchId: BranchId,
+        title: ActivityLabel,
+        status: BranchStatus,
+        paused: Schema.optional(Schema.Boolean),
+      }),
+    ).check(Schema.isMaxLength(50)),
+  ),
+  jobs: Schema.optional(
+    Schema.Array(
+      Schema.Struct({
+        researchProjectId: ResearchProjectId,
+        jobId: JobId,
+        backendId: BackendId,
+        runId: Schema.optional(ResearchRunId),
+        state: JobState,
+        gpus: Schema.optional(NonNegativeInt),
+        startedAt: Schema.optional(IsoDateTime),
+      }),
+    ).check(Schema.isMaxLength(50)),
+  ),
+  recentRuns: Schema.optional(
+    Schema.Array(
+      Schema.Struct({
+        researchProjectId: ResearchProjectId,
+        branchId: BranchId,
+        runId: ResearchRunId,
+        number: PositiveInt,
+        change: ActivityLabel,
+        verdict: RunVerdict,
+        createdAt: IsoDateTime,
+      }),
+    ).check(Schema.isMaxLength(50)),
+  ),
+});
+export type ResearchActivity = typeof ResearchActivity.Type;
 
 export const ResearchMetricsBody = Schema.Struct({
   batchId: Schema.optional(TrimmedNonEmptyString),

@@ -1,76 +1,159 @@
-import type { BackendDescription, ResearchProject, ResearchProjectId } from "@t3tools/contracts";
-import { useSyncExternalStore } from "react";
+import { useAtomValue } from "@effect/atom-react";
+import type {
+  BackendDescription,
+  EnvironmentId,
+  ProjectId,
+  ResearchActivity,
+  ResearchActivityQuery,
+  ResearchProject,
+  ResearchProjectId,
+  ResearchSnapshot,
+  ThreadId,
+} from "@t3tools/contracts";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
+import { Atom } from "effect/reactivity";
+import * as Cause from "effect/Cause";
+import { msg } from "gt-react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 
-import type { ResearchClient, ResearchWorkspaceSnapshot } from "./client";
 import { toastManager } from "../components/ui/toast";
-import { RpcResearchClient } from "./rpcClient";
+import { m } from "../i18n/messages";
+import { useEnvironment } from "../state/environments";
+import { primaryEnvironmentIdAtom } from "../state/primaryEnvironment";
+import type { ResearchClient, ResearchWorkspaceSnapshot } from "./client";
+import {
+  normalizeResearchSnapshot,
+  researchActivityAtomFamily,
+  researchProjectsAtomFamily,
+  researchSnapshotAtomFamily,
+  RpcResearchClient,
+} from "./rpcClient";
 
-interface AsyncResource<Value> {
-  readonly status: "loading" | "ready" | "error";
+export type ResearchResourceStatus =
+  | "loading"
+  | "ready"
+  | "denied"
+  | "missing"
+  | "unsupported"
+  | "disconnected"
+  | "error";
+
+export interface ResearchResource<Value> {
+  readonly status: ResearchResourceStatus;
   readonly data: Value | null;
   readonly error: string | null;
+  readonly stale: boolean;
 }
 
-const LOADING_PROJECTS: AsyncResource<ReadonlyArray<ResearchProject>> = {
+const LOADING_BACKENDS: ResearchResource<ReadonlyArray<BackendDescription>> = {
   status: "loading",
   data: null,
   error: null,
+  stale: false,
 };
 
-const LOADING_BACKENDS: AsyncResource<ReadonlyArray<BackendDescription>> = {
-  status: "loading",
+// useSyncExternalStore needs a stable snapshot; translate the message at render time.
+const UNAVAILABLE_BACKENDS: ResearchResource<ReadonlyArray<BackendDescription>> = {
+  status: "disconnected",
   data: null,
-  error: null,
+  error: msg("Research environment unavailable."),
+  stale: false,
 };
 
-const LOADING_SNAPSHOT: AsyncResource<ResearchWorkspaceSnapshot> = {
+const LOADING_REPORT: ResearchResource<string> = {
   status: "loading",
   data: null,
   error: null,
+  stale: false,
 };
 
-const LOADING_FLEET: AsyncResource<ReadonlyArray<ResearchWorkspaceSnapshot>> = {
-  status: "loading",
-  data: null,
-  error: null,
-};
+const EMPTY_PROJECTS_RESULT_ATOM = Atom.make<
+  AsyncResult.AsyncResult<ReadonlyArray<ResearchProject>, unknown>
+>(AsyncResult.initial(true)).pipe(Atom.withLabel("research:empty-projects-result"));
 
-const LOADING_REPORT: AsyncResource<string> = {
-  status: "loading",
-  data: null,
-  error: null,
-};
+const EMPTY_SNAPSHOT_RESULT_ATOM = Atom.make<AsyncResult.AsyncResult<ResearchSnapshot, unknown>>(
+  AsyncResult.initial(true),
+).pipe(Atom.withLabel("research:empty-snapshot-result"));
+
+const EMPTY_ACTIVITY_RESULT_ATOM = Atom.make<AsyncResult.AsyncResult<ResearchActivity, unknown>>(
+  AsyncResult.initial(true),
+).pipe(Atom.withLabel("research:empty-activity-result"));
 
 function errorMessage(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
+  if (error instanceof Error) return error.message;
+  if (typeof error === "object" && error !== null && "message" in error) {
+    const maybeMessage = (error as { message?: unknown }).message;
+    if (typeof maybeMessage === "string" && maybeMessage.length > 0) return maybeMessage;
+  }
+  return String(error);
+}
+
+export function classifyResearchError(error: unknown): ResearchResourceStatus {
+  const message = errorMessage(error).toLowerCase();
+  const tag =
+    typeof error === "object" && error !== null && "_tag" in error
+      ? String((error as { _tag?: unknown })._tag ?? "").toLowerCase()
+      : "";
+  if (
+    tag.includes("authorization") ||
+    message.includes("forbidden") ||
+    message.includes("unauthorized") ||
+    message.includes("denied") ||
+    message.includes("permission")
+  ) {
+    return "denied";
+  }
+  if (
+    message.includes("not implemented") ||
+    message.includes("unknown method") ||
+    message.includes("unsupported") ||
+    message.includes("method not found")
+  ) {
+    return "unsupported";
+  }
+  if (
+    message.includes("unknown research project") ||
+    message.includes("not found") ||
+    message.includes("missing")
+  ) {
+    return "missing";
+  }
+  if (
+    message.includes("disconnected") ||
+    message.includes("unavailable") ||
+    message.includes("offline") ||
+    message.includes("connection")
+  ) {
+    return "disconnected";
+  }
+  return "error";
 }
 
 export function reportMutationError(error: unknown) {
   toastManager.add({ type: "error", title: errorMessage(error) });
 }
 
-class ResearchClientStore {
+export function normalizeActivityQuery(query: ResearchActivityQuery): ResearchActivityQuery {
+  const unique = [...new Set(query.threadIds)].sort((a, b) => a.localeCompare(b)).slice(0, 100);
+  return query.view !== undefined ? { threadIds: unique, view: query.view } : { threadIds: unique };
+}
+
+function scopedReportKey(environmentId: EnvironmentId, projectId: ResearchProjectId): string {
+  return `${environmentId}:${projectId}`;
+}
+
+class ScopedResearchCache {
   private readonly researchClient: ResearchClient;
-  private projectsState: AsyncResource<ReadonlyArray<ResearchProject>> = LOADING_PROJECTS;
-  private backendsState: AsyncResource<ReadonlyArray<BackendDescription>> = LOADING_BACKENDS;
-  private fleetState: AsyncResource<ReadonlyArray<ResearchWorkspaceSnapshot>> = LOADING_FLEET;
-  private readonly snapshotStates = new Map<
-    ResearchProjectId,
-    AsyncResource<ResearchWorkspaceSnapshot>
+  private readonly backendsByEnv = new Map<
+    EnvironmentId,
+    ResearchResource<ReadonlyArray<BackendDescription>>
   >();
-  private readonly reportStates = new Map<ResearchProjectId, AsyncResource<string>>();
+  private readonly backendsListeners = new Map<EnvironmentId, Set<() => void>>();
+  private readonly backendsRequestSeq = new Map<EnvironmentId, number>();
 
-  private readonly projectsListeners = new Set<() => void>();
-  private readonly backendsListeners = new Set<() => void>();
-  private readonly fleetListeners = new Set<() => void>();
-  private readonly snapshotListeners = new Map<ResearchProjectId, Set<() => void>>();
-  private readonly reportListeners = new Map<ResearchProjectId, Set<() => void>>();
-
-  private readonly activeClientUnsubs = new Map<ResearchProjectId, () => void>();
-  private activeProjectsUnsub: (() => void) | null = null;
-  private projectsLoaded = false;
-  private backendsLoaded = false;
-  private fleetLoaded = false;
+  private readonly reportsByKey = new Map<string, ResearchResource<string>>();
+  private readonly reportListeners = new Map<string, Set<() => void>>();
+  private readonly reportRequestSeq = new Map<string, number>();
 
   constructor(initialClient: ResearchClient) {
     this.researchClient = initialClient;
@@ -80,266 +163,398 @@ class ResearchClientStore {
     return this.researchClient;
   }
 
-  private ensureProjectsSubscription(): void {
-    if (this.activeProjectsUnsub !== null) return;
-    this.activeProjectsUnsub = this.researchClient.subscribeProjects((projects) => {
-      this.projectsState = { status: "ready", data: projects, error: null };
-      for (const listener of this.projectsListeners) listener();
-      if (this.fleetListeners.size > 0) {
-        void this.refreshFleet();
-      }
-    });
+  private emitBackends(environmentId: EnvironmentId) {
+    const listeners = this.backendsListeners.get(environmentId);
+    if (!listeners) return;
+    for (const listener of listeners) listener();
   }
 
-  private teardownProjectsSubscriptionIfIdle(): void {
-    if (this.projectsListeners.size === 0 && this.fleetListeners.size === 0) {
-      this.activeProjectsUnsub?.();
-      this.activeProjectsUnsub = null;
+  private emitReport(key: string) {
+    const listeners = this.reportListeners.get(key);
+    if (!listeners) return;
+    for (const listener of listeners) listener();
+  }
+
+  refreshBackends(environmentId: EnvironmentId): void {
+    const nextSeq = (this.backendsRequestSeq.get(environmentId) ?? 0) + 1;
+    this.backendsRequestSeq.set(environmentId, nextSeq);
+    const previous = this.backendsByEnv.get(environmentId);
+    if (!previous) {
+      this.backendsByEnv.set(environmentId, LOADING_BACKENDS);
     }
-  }
-
-  private refreshProjects(): void {
-    void this.researchClient.listProjects().then(
-      (projects) => {
-        this.projectsState = { status: "ready", data: projects, error: null };
-        for (const listener of this.projectsListeners) listener();
-      },
-      (error) => {
-        this.projectsState = { status: "error", data: null, error: errorMessage(error) };
-        for (const listener of this.projectsListeners) listener();
-      },
-    );
-  }
-
-  private refreshBackends(): void {
-    void this.researchClient.listBackends().then(
+    void this.researchClient.listBackends(environmentId).then(
       (backends) => {
-        this.backendsState = { status: "ready", data: backends, error: null };
-        for (const listener of this.backendsListeners) listener();
-      },
-      (error) => {
-        this.backendsState = { status: "error", data: null, error: errorMessage(error) };
-        for (const listener of this.backendsListeners) listener();
-      },
-    );
-  }
-
-  private async refreshFleet(): Promise<void> {
-    const projects = await this.researchClient.listProjects().then(
-      (list) => list,
-      (error) => {
-        this.fleetState = { status: "error", data: null, error: errorMessage(error) };
-        for (const listener of this.fleetListeners) listener();
-        return null;
-      },
-    );
-    if (!projects) return;
-    const snapshots = await Promise.all(
-      projects.map((project) => this.researchClient.getSnapshot(project.id)),
-    ).then(
-      (list) => list,
-      (error) => {
-        this.fleetState = { status: "error", data: null, error: errorMessage(error) };
-        for (const listener of this.fleetListeners) listener();
-        return null;
-      },
-    );
-    if (!snapshots) return;
-    for (const snapshot of snapshots) {
-      this.snapshotStates.set(snapshot.project.id, {
-        status: "ready",
-        data: snapshot,
-        error: null,
-      });
-    }
-    this.fleetState = { status: "ready", data: snapshots, error: null };
-    for (const listener of this.fleetListeners) listener();
-  }
-
-  subscribeProjects = (listener: () => void): (() => void) => {
-    this.projectsListeners.add(listener);
-    this.ensureProjectsSubscription();
-    if (!this.projectsLoaded) {
-      this.projectsLoaded = true;
-      this.refreshProjects();
-    }
-    return () => {
-      this.projectsListeners.delete(listener);
-      this.teardownProjectsSubscriptionIfIdle();
-    };
-  };
-
-  getProjectsState = (): AsyncResource<ReadonlyArray<ResearchProject>> => this.projectsState;
-
-  subscribeBackends = (listener: () => void): (() => void) => {
-    this.backendsListeners.add(listener);
-    if (!this.backendsLoaded) {
-      this.backendsLoaded = true;
-      this.refreshBackends();
-    }
-    return () => {
-      this.backendsListeners.delete(listener);
-    };
-  };
-
-  getBackendsState = (): AsyncResource<ReadonlyArray<BackendDescription>> => this.backendsState;
-
-  subscribeFleet = (listener: () => void): (() => void) => {
-    this.fleetListeners.add(listener);
-    this.ensureProjectsSubscription();
-    if (!this.fleetLoaded) {
-      this.fleetLoaded = true;
-      void this.refreshFleet();
-    }
-    return () => {
-      this.fleetListeners.delete(listener);
-      this.teardownProjectsSubscriptionIfIdle();
-    };
-  };
-
-  getFleetState = (): AsyncResource<ReadonlyArray<ResearchWorkspaceSnapshot>> => this.fleetState;
-
-  subscribeSnapshot(projectId: ResearchProjectId, listener: () => void): () => void {
-    let listeners = this.snapshotListeners.get(projectId);
-    if (!listeners) {
-      listeners = new Set();
-      this.snapshotListeners.set(projectId, listeners);
-    }
-    listeners.add(listener);
-
-    if (!this.activeClientUnsubs.has(projectId)) {
-      const unsub = this.researchClient.subscribe(projectId, (snapshot) => {
-        this.snapshotStates.set(projectId, { status: "ready", data: snapshot, error: null });
-        const set = this.snapshotListeners.get(projectId);
-        if (set) {
-          for (const cb of set) cb();
-        }
-        if (this.reportListeners.has(projectId)) {
-          this.refreshReportHtml(projectId);
-        }
-      });
-      this.activeClientUnsubs.set(projectId, unsub);
-    }
-
-    if (!this.snapshotStates.has(projectId)) {
-      this.snapshotStates.set(projectId, LOADING_SNAPSHOT);
-      void this.researchClient.getSnapshot(projectId).then(
-        (snapshot) => {
-          this.snapshotStates.set(projectId, { status: "ready", data: snapshot, error: null });
-          const set = this.snapshotListeners.get(projectId);
-          if (set) {
-            for (const cb of set) cb();
-          }
-        },
-        (error) => {
-          this.snapshotStates.set(projectId, {
-            status: "error",
-            data: null,
-            error: errorMessage(error),
-          });
-          const set = this.snapshotListeners.get(projectId);
-          if (set) {
-            for (const cb of set) cb();
-          }
-        },
-      );
-    }
-
-    return () => {
-      listeners.delete(listener);
-      if (listeners.size === 0) {
-        this.snapshotListeners.delete(projectId);
-        this.activeClientUnsubs.get(projectId)?.();
-        this.activeClientUnsubs.delete(projectId);
-      }
-    };
-  }
-
-  getSnapshotState(projectId: ResearchProjectId): AsyncResource<ResearchWorkspaceSnapshot> {
-    return this.snapshotStates.get(projectId) ?? LOADING_SNAPSHOT;
-  }
-
-  refreshReportHtml(projectId: ResearchProjectId): void {
-    void this.researchClient.getReportHtml(projectId).then(
-      (html) => {
-        this.reportStates.set(projectId, { status: "ready", data: html, error: null });
-        const set = this.reportListeners.get(projectId);
-        if (set) {
-          for (const cb of set) cb();
-        }
-      },
-      (error) => {
-        this.reportStates.set(projectId, {
-          status: "error",
-          data: null,
-          error: errorMessage(error),
+        if (this.backendsRequestSeq.get(environmentId) !== nextSeq) return;
+        this.backendsByEnv.set(environmentId, {
+          status: "ready",
+          data: backends,
+          error: null,
+          stale: false,
         });
-        const set = this.reportListeners.get(projectId);
-        if (set) {
-          for (const cb of set) cb();
-        }
+        this.emitBackends(environmentId);
+      },
+      (error) => {
+        if (this.backendsRequestSeq.get(environmentId) !== nextSeq) return;
+        const prior = this.backendsByEnv.get(environmentId);
+        this.backendsByEnv.set(environmentId, {
+          status: classifyResearchError(error),
+          data: prior?.data ?? null,
+          error: errorMessage(error),
+          stale: prior?.data !== null && prior?.data !== undefined,
+        });
+        this.emitBackends(environmentId);
       },
     );
   }
 
-  subscribeReportHtml(projectId: ResearchProjectId, listener: () => void): () => void {
-    let listeners = this.reportListeners.get(projectId);
+  subscribeBackends(environmentId: EnvironmentId, listener: () => void): () => void {
+    let listeners = this.backendsListeners.get(environmentId);
     if (!listeners) {
       listeners = new Set();
-      this.reportListeners.set(projectId, listeners);
+      this.backendsListeners.set(environmentId, listeners);
     }
+    const firstConsumer = listeners.size === 0;
     listeners.add(listener);
-    if (!this.reportStates.has(projectId)) {
-      this.reportStates.set(projectId, LOADING_REPORT);
-      this.refreshReportHtml(projectId);
+    if (firstConsumer) {
+      this.refreshBackends(environmentId);
     }
     return () => {
       listeners.delete(listener);
       if (listeners.size === 0) {
-        this.reportListeners.delete(projectId);
+        this.backendsListeners.delete(environmentId);
+        this.backendsRequestSeq.delete(environmentId);
       }
     };
   }
 
-  getReportState(projectId: ResearchProjectId): AsyncResource<string> {
-    return this.reportStates.get(projectId) ?? LOADING_REPORT;
+  getBackendsState(
+    environmentId: EnvironmentId,
+  ): ResearchResource<ReadonlyArray<BackendDescription>> {
+    return this.backendsByEnv.get(environmentId) ?? LOADING_BACKENDS;
+  }
+
+  refreshReportHtml(environmentId: EnvironmentId, projectId: ResearchProjectId): void {
+    const key = scopedReportKey(environmentId, projectId);
+    const nextSeq = (this.reportRequestSeq.get(key) ?? 0) + 1;
+    this.reportRequestSeq.set(key, nextSeq);
+    const prior = this.reportsByKey.get(key);
+    if (!prior) {
+      this.reportsByKey.set(key, LOADING_REPORT);
+    }
+    void this.researchClient.getReportHtml(projectId, environmentId).then(
+      (html) => {
+        if (this.reportRequestSeq.get(key) !== nextSeq) return;
+        this.reportsByKey.set(key, {
+          status: "ready",
+          data: html,
+          error: null,
+          stale: false,
+        });
+        this.emitReport(key);
+      },
+      (error) => {
+        if (this.reportRequestSeq.get(key) !== nextSeq) return;
+        const existing = this.reportsByKey.get(key);
+        this.reportsByKey.set(key, {
+          status: classifyResearchError(error),
+          data: existing?.data ?? null,
+          error: errorMessage(error),
+          stale: existing?.data !== null && existing?.data !== undefined,
+        });
+        this.emitReport(key);
+      },
+    );
+  }
+
+  subscribeReportHtml(
+    environmentId: EnvironmentId,
+    projectId: ResearchProjectId,
+    listener: () => void,
+  ): () => void {
+    const key = scopedReportKey(environmentId, projectId);
+    let listeners = this.reportListeners.get(key);
+    if (!listeners) {
+      listeners = new Set();
+      this.reportListeners.set(key, listeners);
+    }
+    listeners.add(listener);
+    if (!this.reportsByKey.has(key)) {
+      this.reportsByKey.set(key, LOADING_REPORT);
+      this.refreshReportHtml(environmentId, projectId);
+    }
+    return () => {
+      listeners.delete(listener);
+      if (listeners.size === 0) {
+        this.reportListeners.delete(key);
+        this.reportsByKey.delete(key);
+        this.reportRequestSeq.delete(key);
+      }
+    };
+  }
+
+  getReportState(
+    environmentId: EnvironmentId,
+    projectId: ResearchProjectId,
+  ): ResearchResource<string> {
+    return this.reportsByKey.get(scopedReportKey(environmentId, projectId)) ?? LOADING_REPORT;
   }
 }
 
-const researchStore = new ResearchClientStore(new RpcResearchClient());
+const researchCache = new ScopedResearchCache(new RpcResearchClient());
 
 export function getResearchClient(): ResearchClient {
-  return researchStore.getClient();
+  return researchCache.getClient();
 }
 
-export function refreshResearchReport(projectId: ResearchProjectId): void {
-  researchStore.refreshReportHtml(projectId);
+export function refreshResearchBackends(environmentId: EnvironmentId): void {
+  researchCache.refreshBackends(environmentId);
 }
 
-export function useResearchProjects(): AsyncResource<ReadonlyArray<ResearchProject>> {
-  return useSyncExternalStore(researchStore.subscribeProjects, researchStore.getProjectsState);
+export function refreshResearchReport(
+  environmentId: EnvironmentId,
+  projectId: ResearchProjectId,
+): void {
+  researchCache.refreshReportHtml(environmentId, projectId);
 }
 
-export function useResearchBackends(): AsyncResource<ReadonlyArray<BackendDescription>> {
-  return useSyncExternalStore(researchStore.subscribeBackends, researchStore.getBackendsState);
+function useSubscriptionResource<Raw, Value>(input: {
+  readonly key: string;
+  readonly environmentId: EnvironmentId | null;
+  readonly disconnected: boolean;
+  readonly result: AsyncResult.AsyncResult<Raw, unknown>;
+  readonly mapValue: (raw: Raw) => Value;
+}): ResearchResource<Value> {
+  const { key, environmentId, disconnected, result, mapValue } = input;
+  const [seen, setSeen] = useState<{
+    readonly key: string;
+    readonly raw: Raw;
+    readonly value: Value;
+  } | null>(null);
+
+  let currentValue = seen?.key === key ? seen.value : null;
+  if (result._tag === "Success") {
+    if (seen !== null && seen.key === key && seen.raw === result.value) {
+      currentValue = seen.value;
+    } else {
+      const mapped = mapValue(result.value);
+      setSeen({ key, raw: result.value, value: mapped });
+      currentValue = mapped;
+    }
+  }
+
+  if (!environmentId) {
+    return {
+      status: "disconnected",
+      data: currentValue,
+      error: m(msg("Research environment unavailable.")),
+      stale: currentValue !== null,
+    };
+  }
+
+  if (result._tag === "Success") {
+    if (disconnected) {
+      return {
+        status: "disconnected",
+        data: currentValue,
+        error: null,
+        stale: true,
+      };
+    }
+    return {
+      status: "ready",
+      data: currentValue,
+      error: null,
+      stale: false,
+    };
+  }
+
+  if (result._tag === "Failure") {
+    const error = Cause.squash(result.cause);
+    const status = disconnected ? "disconnected" : classifyResearchError(error);
+    return {
+      status,
+      data: currentValue,
+      error: errorMessage(error),
+      stale: currentValue !== null,
+    };
+  }
+
+  if (disconnected) {
+    return {
+      status: "disconnected",
+      data: currentValue,
+      error: null,
+      stale: currentValue !== null,
+    };
+  }
+
+  return {
+    status: currentValue !== null ? "ready" : "loading",
+    data: currentValue,
+    error: null,
+    stale: currentValue !== null,
+  };
 }
 
-export function useResearchFleet(): AsyncResource<ReadonlyArray<ResearchWorkspaceSnapshot>> {
-  return useSyncExternalStore(researchStore.subscribeFleet, researchStore.getFleetState);
+export function useResolvedResearchEnvironmentId(
+  explicitEnvironmentId?: EnvironmentId | null,
+): EnvironmentId | null {
+  const primaryEnvironmentId = useAtomValue(primaryEnvironmentIdAtom);
+  return explicitEnvironmentId ?? primaryEnvironmentId;
+}
+
+export function useResearchProjects(explicitEnvironmentId?: EnvironmentId | null): ResearchResource<
+  ReadonlyArray<ResearchProject>
+> & {
+  readonly byT3ProjectId: ReadonlyMap<ProjectId, ResearchProject>;
+  readonly byResearchId: ReadonlyMap<ResearchProjectId, ResearchProject>;
+} {
+  const environmentId = useResolvedResearchEnvironmentId(explicitEnvironmentId);
+  const env = useEnvironment(environmentId);
+  const disconnected = env !== null && env.connection.phase !== "connected";
+  const result = useAtomValue(
+    environmentId
+      ? researchProjectsAtomFamily({ environmentId, input: {} })
+      : EMPTY_PROJECTS_RESULT_ATOM,
+  );
+
+  const resource = useSubscriptionResource({
+    key: environmentId ?? "",
+    environmentId,
+    disconnected,
+    result,
+    mapValue: (list) => list,
+  });
+
+  const byT3ProjectId = new Map<ProjectId, ResearchProject>();
+  const byResearchId = new Map<ResearchProjectId, ResearchProject>();
+  for (const project of resource.data ?? []) {
+    byT3ProjectId.set(project.projectId, project);
+    byResearchId.set(project.id, project);
+  }
+
+  return {
+    ...resource,
+    byT3ProjectId,
+    byResearchId,
+  };
 }
 
 export function useResearchSnapshot(
-  projectId: ResearchProjectId,
-): AsyncResource<ResearchWorkspaceSnapshot> {
+  environmentId: EnvironmentId | null,
+  researchProjectId: ResearchProjectId | null,
+): ResearchResource<ResearchWorkspaceSnapshot> {
+  const env = useEnvironment(environmentId);
+  const disconnected = env !== null && env.connection.phase !== "connected";
+  const result = useAtomValue(
+    environmentId && researchProjectId
+      ? researchSnapshotAtomFamily({ environmentId, input: { researchProjectId } })
+      : EMPTY_SNAPSHOT_RESULT_ATOM,
+  );
+
+  const resource = useSubscriptionResource({
+    key: `${environmentId ?? ""}:${researchProjectId ?? ""}`,
+    environmentId,
+    disconnected,
+    result,
+    mapValue: normalizeResearchSnapshot,
+  });
+
+  if (!researchProjectId) {
+    return { status: "missing", data: null, error: null, stale: false };
+  }
+
+  return resource;
+}
+
+export function useResearchActivity(
+  environmentId: EnvironmentId | null,
+  query: ResearchActivityQuery,
+): ResearchResource<ResearchActivity> {
+  const env = useEnvironment(environmentId);
+  const disconnected = env !== null && env.connection.phase !== "connected";
+  const normalized = normalizeActivityQuery(query);
+  const result = useAtomValue(
+    environmentId
+      ? researchActivityAtomFamily({ environmentId, input: normalized })
+      : EMPTY_ACTIVITY_RESULT_ATOM,
+  );
+
+  return useSubscriptionResource({
+    key: `${environmentId ?? ""}:${normalized.view ?? "sidebar"}`,
+    environmentId,
+    disconnected,
+    result,
+    mapValue: (activity) => activity,
+  });
+}
+
+export function useResearchBackends(
+  explicitEnvironmentId?: EnvironmentId | null,
+): ResearchResource<ReadonlyArray<BackendDescription>> {
+  const environmentId = useResolvedResearchEnvironmentId(explicitEnvironmentId);
+  const env = useEnvironment(environmentId);
+  const connectionPhase = env?.connection.phase ?? null;
+  const prevConnectionRef = useRef(connectionPhase);
+
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- refresh backend capacity when the environment reconnects
+  useEffect(() => {
+    if (
+      environmentId &&
+      connectionPhase === "connected" &&
+      prevConnectionRef.current !== "connected"
+    ) {
+      researchCache.refreshBackends(environmentId);
+    }
+    prevConnectionRef.current = connectionPhase;
+  }, [connectionPhase, environmentId]);
+
+  const resource = useSyncExternalStore(
+    (listener) =>
+      environmentId ? researchCache.subscribeBackends(environmentId, listener) : () => undefined,
+    () => (environmentId ? researchCache.getBackendsState(environmentId) : UNAVAILABLE_BACKENDS),
+  );
+
+  if (!environmentId) {
+    return { ...resource, error: m(UNAVAILABLE_BACKENDS.error!) };
+  }
+
+  if (env !== null && env.connection.phase !== "connected") {
+    return {
+      ...resource,
+      status: "disconnected",
+      stale: resource.data !== null,
+    };
+  }
+  return resource;
+}
+
+export function useResearchReportHtml(
+  environmentId: EnvironmentId | null,
+  projectId: ResearchProjectId | null,
+): ResearchResource<string> {
   return useSyncExternalStore(
-    (listener) => researchStore.subscribeSnapshot(projectId, listener),
-    () => researchStore.getSnapshotState(projectId),
+    (listener) =>
+      environmentId && projectId
+        ? researchCache.subscribeReportHtml(environmentId, projectId, listener)
+        : () => undefined,
+    () =>
+      environmentId && projectId
+        ? researchCache.getReportState(environmentId, projectId)
+        : { status: "missing" as const, data: null, error: null, stale: false },
   );
 }
 
-export function useResearchReportHtml(projectId: ResearchProjectId): AsyncResource<string> {
-  return useSyncExternalStore(
-    (listener) => researchStore.subscribeReportHtml(projectId, listener),
-    () => researchStore.getReportState(projectId),
-  );
+export function collectVisibleThreadIdsForEnvironment(
+  threads: ReadonlyArray<{ readonly environmentId: EnvironmentId; readonly id: ThreadId }>,
+  environmentId: EnvironmentId | null,
+): ReadonlyArray<ThreadId> {
+  if (!environmentId) return [];
+  const ids = new Set<ThreadId>();
+  for (const thread of threads) {
+    if (thread.environmentId === environmentId) {
+      ids.add(thread.id);
+    }
+  }
+  return [...ids].sort((a, b) => a.localeCompare(b)).slice(0, 100);
 }

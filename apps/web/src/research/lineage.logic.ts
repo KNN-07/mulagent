@@ -53,9 +53,16 @@ export interface BranchScaleRungItem {
 
 export interface BranchInspectorStats {
   readonly bestMetric: number | null;
+  readonly baselineMetric: number | null;
+  readonly deltaVsBaseline: number | null;
+  readonly metricName: string | null;
+  readonly higherIsBetter: boolean;
   readonly totalRuns: number;
   readonly keptRuns: number;
+  readonly discardedRuns: number;
   readonly crashedRuns: number;
+  readonly checksFailedRuns: number;
+  readonly pendingRuns: number;
   readonly backendLabel: string;
   readonly rungs: ReadonlyArray<BranchScaleRungItem>;
 }
@@ -105,6 +112,16 @@ function markerForNode(node: WorkflowNode): LineageNodeMarker {
     return "filled";
   }
   return "hollow";
+}
+
+export function resolveSelectedBranchId(
+  branches: ReadonlyArray<ResearchBranch>,
+  requestedBranchId: BranchId | null,
+): BranchId | null {
+  if (requestedBranchId && branches.some((branch) => branch.id === requestedBranchId)) {
+    return requestedBranchId;
+  }
+  return branches[0]?.id ?? null;
 }
 
 export function buildLineageGraph(
@@ -227,31 +244,49 @@ export function computeBranchStats(
   backends: ReadonlyArray<BackendDescription>,
 ): BranchInspectorStats {
   const branchRuns = runs.filter((run) => run.branchId === branch.id);
-  const metricName = spec?.metric ?? "success_h32";
+  const metricName = spec?.metric ?? null;
   const higherIsBetter = spec?.higherIsBetter ?? true;
-  const valuesByRun = latestMetricValueByRun(metrics, metricName);
+  const valuesByRun = metricName
+    ? latestMetricValueByRun(metrics, metricName)
+    : new Map<Run["id"], number>();
 
   const relevantRuns = spec
     ? branchRuns.filter(
-        (run) => valuesByRun.has(run.id) || run.verdict === "crash" || run.status === "running",
+        (run) =>
+          valuesByRun.has(run.id) ||
+          run.verdict === "crash" ||
+          run.verdict === "checks-failed" ||
+          run.status === "running",
       )
     : branchRuns;
   const effectiveRuns = relevantRuns.length > 0 ? relevantRuns : branchRuns;
 
   let bestMetric: number | null = null;
   let keptRuns = 0;
+  let discardedRuns = 0;
   let crashedRuns = 0;
+  let checksFailedRuns = 0;
+  let pendingRuns = 0;
 
   for (const run of effectiveRuns) {
     if (run.verdict === "keep") keptRuns += 1;
-    if (run.verdict === "crash" || run.status === "failed") crashedRuns += 1;
+    else if (run.verdict === "discard") discardedRuns += 1;
+    else if (run.verdict === "crash" || run.status === "failed") crashedRuns += 1;
+    else if (run.verdict === "checks-failed") checksFailedRuns += 1;
+    else pendingRuns += 1;
+
     const value = valuesByRun.get(run.id);
-    if (value !== undefined) {
+    if (value !== undefined && Number.isFinite(value)) {
       if (bestMetric === null || (higherIsBetter ? value > bestMetric : value < bestMetric)) {
         bestMetric = value;
       }
     }
   }
+
+  const baselineMetric =
+    spec?.baseline !== undefined && Number.isFinite(spec.baseline) ? spec.baseline : null;
+  const deltaVsBaseline =
+    bestMetric !== null && baselineMetric !== null ? bestMetric - baselineMetric : null;
 
   const backendId = branchRuns.find((run) => run.backendId !== undefined)?.backendId;
   const backendLabel =
@@ -276,9 +311,16 @@ export function computeBranchStats(
 
   return {
     bestMetric,
+    baselineMetric,
+    deltaVsBaseline,
+    metricName,
+    higherIsBetter,
     totalRuns: effectiveRuns.length,
     keptRuns,
+    discardedRuns,
     crashedRuns,
+    checksFailedRuns,
+    pendingRuns,
     backendLabel,
     rungs,
   };
