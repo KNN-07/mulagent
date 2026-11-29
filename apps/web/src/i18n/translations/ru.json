@@ -4222,7 +4222,7 @@
   "9d2e4279796c97da": "Failed",
   "320d015bbc2a988c": "Cancelled",
   "54b8f5b2e37f57ac": "Unknown",
-  "a07d0ed1036db0f6": "Local GPU",
+  "ed16c78351db123b": "Local",
   "98fb85f8613fdd00": "GPU server",
   "c66f3c38e8955f5a": "Slurm cluster",
   "e25ac88042c3b4c4": "PBS cluster",

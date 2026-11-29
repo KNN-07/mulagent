@@ -427,9 +427,8 @@ export function buildResearchMap(
     (edge) => visibleIds.has(edge.fromId) && visibleIds.has(edge.toId),
   );
 
-  const claimsHold = snapshot.findings.filter(
-    (finding) => finding.status === "approved" || finding.status === "critic-passed",
-  ).length;
+  // A critic-passed claim still waits at the review gate; only approval makes it hold.
+  const claimsHold = snapshot.findings.filter((finding) => finding.status === "approved").length;
   const rejected =
     snapshot.branches.filter((branch) => branch.status === "pruned" || branch.status === "failed")
       .length +

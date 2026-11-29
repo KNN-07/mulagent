@@ -62,7 +62,7 @@ export const JOB_STATE_LABELS: Record<JobState, string> = {
 };
 
 export const BACKEND_KIND_LABELS: Record<BackendKind, string> = {
-  local: msg("Local GPU", { $context: "compute backend kind" }),
+  local: msg("Local", { $context: "compute backend kind" }),
   ssh: msg("GPU server", { $context: "compute backend kind" }),
   slurm: msg("Slurm cluster", { $context: "compute backend kind" }),
   pbs: msg("PBS cluster", { $context: "compute backend kind" }),
