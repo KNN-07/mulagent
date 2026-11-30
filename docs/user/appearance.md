@@ -1,6 +1,6 @@
 # Appearance and themes
 
-Customize T3 Code's theme, light/dark appearance, math rendering, motion, and custom CSS. Appearance settings are saved per device or browser.
+Customize MulAgent's theme, light/dark appearance, math rendering, motion, and custom CSS. Appearance settings are saved per device or browser.
 
 ## Switch themes and appearance
 
@@ -61,7 +61,7 @@ t3 theme show            # List the default and all published themes
 
 Save an exported theme JSON into `~/.t3/userdata/themes/` on the server (or `themes/` under your custom state directory). The filename sets the theme ID (e.g. `nightfall.json` → `t3 theme set nightfall`). Avoid reserved IDs (`system`, `light`, `dark`, or built-in theme IDs).
 
-You can also use a minimal palette format—T3 Code generates the remaining tokens:
+You can also use a minimal palette format—MulAgent generates the remaining tokens:
 
 ```json
 {

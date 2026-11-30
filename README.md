@@ -128,8 +128,8 @@ runs are very welcome.
 
 ## Built on
 
-MulAgent is a fork of [T3 Code](https://github.com/pingdotgg/t3code). Coding threads, providers, worktrees and remote
-access come from T3 Code.
+MulAgent is an unofficial fork of [T3 Code](https://github.com/pingdotgg/t3code).
+Its coding threads, providers, worktrees and remote access build on the upstream project.
 
 ## License
 

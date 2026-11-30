@@ -36,7 +36,7 @@ if (
     !IOS_BUNDLE_IDENTIFIER_PATTERN.test(personalTeamBundleIdentifier))
 ) {
   throw new Error(
-    "T3CODE_IOS_PERSONAL_TEAM_BUNDLE_ID must be a reverse-DNS identifier such as com.example.t3code when T3CODE_IOS_PERSONAL_TEAM=1.",
+    "T3CODE_IOS_PERSONAL_TEAM_BUNDLE_ID must be a reverse-DNS identifier such as com.example.mulagent when T3CODE_IOS_PERSONAL_TEAM=1.",
   );
 }
 
@@ -82,25 +82,25 @@ const RELEASE_ASSETS = {
 const VARIANT_CONFIG = {
   development: {
     appName: "MulAgent Dev",
-    scheme: "t3code-dev",
-    iosBundleIdentifier: "com.t3tools.t3code.dev",
-    androidPackage: "com.t3tools.t3code.dev",
+    scheme: "mulagent-dev",
+    iosBundleIdentifier: "dev.mulagent.mobile.dev",
+    androidPackage: "dev.mulagent.mobile.dev",
     relyingParty: "clerk.t3.codes",
     assets: DEVELOPMENT_ASSETS,
   },
   preview: {
     appName: "MulAgent Preview",
-    scheme: "t3code-preview",
-    iosBundleIdentifier: "com.t3tools.t3code.preview",
-    androidPackage: "com.t3tools.t3code.preview",
+    scheme: "mulagent-preview",
+    iosBundleIdentifier: "dev.mulagent.mobile.preview",
+    androidPackage: "dev.mulagent.mobile.preview",
     relyingParty: "clerk.t3.codes",
     assets: PREVIEW_ASSETS,
   },
   production: {
     appName: "MulAgent",
-    scheme: "t3code",
-    iosBundleIdentifier: "com.t3tools.t3code",
-    androidPackage: "com.t3tools.t3code",
+    scheme: "mulagent",
+    iosBundleIdentifier: "dev.mulagent.mobile",
+    androidPackage: "dev.mulagent.mobile",
     relyingParty: "clerk.t3.codes",
     assets: RELEASE_ASSETS,
   },
@@ -120,9 +120,13 @@ function resolveAppVariant(value: string | undefined): AppVariant {
 }
 
 const variant = VARIANT_CONFIG[APP_VARIANT];
-// Copied thread links open the app. app.t3.codes/.well-known lists every variant's identifiers.
-const HOSTED_APP_HOST = "app.t3.codes";
-const hostedAppLinksEnabled = repoEnv.T3CODE_HOSTED_APP_LINKS_ENABLED === "1";
+const easProjectId = repoEnv.T3CODE_MOBILE_EAS_PROJECT_ID?.trim();
+const hostedAppUrl = repoEnv.T3CODE_HOSTED_APP_URL?.trim();
+const hostedApp =
+  hostedAppUrl && repoEnv.T3CODE_HOSTED_APP_LINKS_ENABLED === "1" ? new URL(hostedAppUrl) : null;
+if (hostedApp && hostedApp.protocol !== "https:") {
+  throw new Error("T3CODE_HOSTED_APP_URL must use HTTPS to enable mobile app links.");
+}
 const iosBundleIdentifier = isIosPersonalTeamBuild
   ? personalTeamBundleIdentifier!
   : variant.iosBundleIdentifier;
@@ -244,7 +248,7 @@ const sharingPlugin: NonNullable<ExpoConfig["plugins"]>[number] = [
 
 const config: ExpoConfig = {
   name: variant.appName,
-  slug: "t3-code",
+  slug: "mulagent",
   platforms: ["ios", "android"],
   scheme: variant.scheme,
   version: repoEnv.T3CODE_MOBILE_VERSION ?? "2.4.0",
@@ -256,8 +260,8 @@ const config: ExpoConfig = {
   icon: variant.assets.appIcon,
   userInterfaceStyle: "automatic",
   updates: {
-    enabled: repoEnv.T3CODE_MOBILE_UPDATES_ENABLED === "1",
-    url: "https://u.expo.dev/d763fcb8-d37c-41ea-a773-b54a0ab4a454",
+    enabled: Boolean(easProjectId && repoEnv.T3CODE_MOBILE_UPDATES_ENABLED === "1"),
+    ...(easProjectId ? { url: `https://u.expo.dev/${easProjectId}` } : {}),
     checkAutomatically: "ON_LOAD",
     fallbackToCacheTimeout: 0,
   },
@@ -267,12 +271,12 @@ const config: ExpoConfig = {
     requireFullScreen: process.env.T3_SHOWCASE_CAPTURE_BUILD === "1",
     bundleIdentifier: iosBundleIdentifier,
     // Avoid Personal Team fallback: it cannot sign App Groups, Apple sign-in or push entitlements.
-    appleTeamId: "ARK85ZXQ4Z",
+    ...(repoEnv.T3CODE_APPLE_TEAM_ID ? { appleTeamId: repoEnv.T3CODE_APPLE_TEAM_ID } : {}),
     associatedDomains: [
       ...(cloudConnectEnabled
         ? [`applinks:${variant.relyingParty}`, `webcredentials:${variant.relyingParty}`]
         : []),
-      ...(hostedAppLinksEnabled ? [`applinks:${HOSTED_APP_HOST}`] : []),
+      ...(hostedApp ? [`applinks:${hostedApp.hostname}`] : []),
     ],
     entitlements: {
       "keychain-access-groups": [`$(AppIdentifierPrefix)${variant.iosBundleIdentifier}`],
@@ -325,12 +329,12 @@ const config: ExpoConfig = {
     predictiveBackGestureEnabled: true,
     // expo-sensors declares this for its pedometer, which the app does not use.
     blockedPermissions: ["android.permission.ACTIVITY_RECOGNITION"],
-    intentFilters: hostedAppLinksEnabled
+    intentFilters: hostedApp
       ? [
           {
             action: "VIEW",
             autoVerify: true,
-            data: [{ scheme: "https", host: HOSTED_APP_HOST, pathPrefix: "/threads/" }],
+            data: [{ scheme: "https", host: hostedApp.hostname, pathPrefix: "/threads/" }],
             category: ["BROWSABLE", "DEFAULT"],
           },
         ]
@@ -498,7 +502,7 @@ const config: ExpoConfig = {
   ],
   extra: {
     appVariant: APP_VARIANT,
-    hostedAppLinksEnabled,
+    hostedAppUrl: hostedApp?.origin ?? null,
     secretsFeatureEnabled: ["1", "true"].includes(
       process.env.T3CODE_FEATURE_SECRETS?.trim().toLowerCase() ?? "",
     ),
@@ -523,11 +527,11 @@ const config: ExpoConfig = {
       tracesToken: repoEnv.EXPO_PUBLIC_OTLP_TRACES_TOKEN ?? null,
     },
     eas: {
-      projectId: "d763fcb8-d37c-41ea-a773-b54a0ab4a454",
+      ...(easProjectId ? { projectId: easProjectId } : {}),
       observe: { endpointUrl: observeEndpointUrl },
     },
   },
-  owner: "pingdotgg",
+  ...(repoEnv.T3CODE_MOBILE_EXPO_OWNER ? { owner: repoEnv.T3CODE_MOBILE_EXPO_OWNER } : {}),
   experiments: {
     // Metro only runs babel-plugin-react-compiler when this is set; see src/reactCompilerCoverage.test.ts.
     reactCompiler: true,

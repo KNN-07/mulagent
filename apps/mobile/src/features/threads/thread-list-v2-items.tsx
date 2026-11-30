@@ -1,4 +1,4 @@
-import Constants from "expo-constants";
+import { hostedAppUrl } from "../../lib/appLinkingConfig";
 import { useAtomValue } from "@effect/atom-react";
 import * as Dialog from "../../components/ui/Dialog";
 import type { ThreadRowProviderInstance } from "./thread-provider-instance";
@@ -1351,7 +1351,7 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
         const target = threadChipCopyTarget(
           { environmentId: thread.environmentId, threadId: thread.id },
           thread.title,
-          Constants.expoConfig?.extra?.hostedAppLinksEnabled === true ? undefined : null,
+          hostedAppUrl,
           m,
         );
         void copyThreadReference(target).then((didCopy) => {

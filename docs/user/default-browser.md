@@ -4,7 +4,7 @@ On macOS, you can set the MulAgent desktop app as your default web browser so li
 
 ## Enable
 
-Choose **T3 Code** in **System Settings → Desktop & Dock → Default web browser** (switch back there anytime).
+Choose **MulAgent** in **System Settings → Desktop & Dock → Default web browser** (switch back there anytime).
 
 ## How links open
 

@@ -22,9 +22,9 @@
   "e632aac04674913c": "{origin} chce korzystać z Twojej kamery i mikrofonu",
   "379c230d24c9b5c5": "{origin} chce korzystać z Twojego mikrofonu",
   "576ac67fdb145936": "{origin} chce korzystać z Twojej kamery",
-  "d8d5fbd2529b6bd3": "macOS zablokował T3 Code możliwość korzystania z kamery i mikrofonu",
-  "65dff766a75b43d5": "macOS zablokował T3 Code możliwość korzystania z mikrofonu",
-  "39e3d7326db9af25": "macOS zablokował T3 Code możliwość korzystania z kamery",
+  "c4deb3a3d4350291": "macOS zablokował MulAgent możliwość korzystania z kamery i mikrofonu",
+  "a2517d695813afaa": "macOS zablokował MulAgent możliwość korzystania z mikrofonu",
+  "278303b708f8c067": "macOS zablokował MulAgent możliwość korzystania z kamery",
   "565970a378986341": "Otwórz",
   "00ad8aeed0a6c461": "Anuluj",
   "2107cc3e7c4ac833": "Otworzyć ten link {protocol}?",
@@ -42,7 +42,7 @@
   "709219ff9ff49a4f": "{origin} chce poznać Twoją lokalizację",
   "8fc0b116123fb50b": "{origin} chce zobaczyć tekst i obrazy skopiowane do schowka",
   "b6e5b31255e011c5": "OK",
-  "fb7c135eaced773b": "Zezwól T3 Code w Ustawieniach systemowych › Prywatność i ochrona, a następnie uruchom T3 Code ponownie.",
+  "6d5174d033078d08": "Zezwól MulAgent w Ustawieniach systemowych › Prywatność i ochrona, a następnie uruchom MulAgent ponownie.",
   "c0f756221736393f": "Podgląd · {title}",
   "6994444f4fec4070": "Podgląd w przeglądarce",
   "49de6209699eb616": "Klucz dostępu bez nazwy",
@@ -114,7 +114,6 @@
   "a64a943bd3ad7c5e": "Wersja {version}. MulAgent spróbuje ponownie w tle. Dzienniki: {logDir}",
   "173f5e0ae96ca63c": "Przy tym uruchomieniu MulAgent użyje backendu Windows i spróbuje ponownie z WSL przy następnym starcie aplikacji.",
   "1b84dd05e53e71c0": "Przechodzimy na backend Windows, aby MulAgent mógł się otworzyć. Po naprawieniu dystrybucji WSL włącz ponownie backend WSL w Ustawienia > Udostępnianie i dostęp.",
-  "00b7aceeb5017be3": "Inny serwer MulAgent, na przykład usługa w tle, korzysta z tego katalogu danych albo jest dla niego skonfigurowana starsza usługa w tle. Zatrzymaj ten serwer lub wykonaj `t3 update`. Jeśli starszy program uruchamiający nie może się zaktualizować, wykonaj `t3 service uninstall`, a opcjonalnie zainstaluj ponownie poleceniem `t3 service install` z aktualnego interfejsu CLI. Użyj `npx t3@latest`, jeśli polecenie `t3` nie istnieje lub jest nieaktualne, i do każdego polecenia przekaż `--base-dir` z katalogiem domowym T3 usługi. Następnie otwórz MulAgent ponownie. Możesz też ustawić oddzielne T3CODE_HOME i sparować się z uruchomionym serwerem.",
   "b59a3a9956262e44": "Usługa w tle MulAgent korzysta z tego katalogu domowego T3 (PID {pid}, port {port}, wersja {version}). Zatrzymaj ją poleceniem `t3 service uninstall`, przekazując `--base-dir` z tym katalogiem domowym T3, a następnie otwórz MulAgent ponownie. Możesz też ustawić oddzielne T3CODE_HOME i sparować się z uruchomionym serwerem.",
   "4cfc48188cbfb9dc": "Usługa w tle MulAgent korzysta z tego katalogu domowego T3 (PID {pid}, port {port}). Zatrzymaj ją poleceniem `t3 service uninstall`, przekazując `--base-dir` z tym katalogiem domowym T3, a następnie otwórz MulAgent ponownie. Możesz też ustawić oddzielne T3CODE_HOME i sparować się z uruchomionym serwerem.",
   "2ad02ddd64a3af48": "Inny serwer MulAgent (na przykład `t3 serve` albo serwer uruchomiony przez SSH) korzysta z tego katalogu domowego T3 (PID {pid}, port {port}, wersja {version}). Jeśli aplikacja MulAgent na innym komputerze uruchomiła go przez SSH, ta aplikacja zrestartuje go ponownie: usuń lub rozłącz tam to środowisko SSH albo zamknij tę aplikację. Następnie zatrzymaj serwer i otwórz MulAgent ponownie. Możesz też ustawić oddzielne T3CODE_HOME i sparować się z uruchomionym serwerem.",
@@ -130,5 +129,6 @@
   "d92bd20aca94c8a3": "MulAgent {version} już się pobiera.",
   "c3088a7ea8e168b1": "Nowa wersja MulAgent jest gotowa do instalacji.",
   "7fafd09f4124af47": "MulAgent {version} jest gotowy do instalacji.",
-  "5cb48d9070a03b52": "MulAgent uruchomi się ponownie, aby ją zainstalować. Wszystkie uruchomione zadania zostaną przerwane."
+  "5cb48d9070a03b52": "MulAgent uruchomi się ponownie, aby ją zainstalować. Wszystkie uruchomione zadania zostaną przerwane.",
+  "cae1e92927380876": "Another MulAgent server, such as the background service, is using this data directory, or an older background service is set up for it. Stop that server or try `t3 update`. If the older launcher cannot update, run `t3 service uninstall` and optionally reinstall with `t3 service install` from a current CLI. Reinstall the MulAgent CLI if `t3` is missing or outdated, and pass `--base-dir` with the service's T3 home to each command. Then reopen MulAgent. You can also set a separate T3CODE_HOME and pair with the running server."
 }

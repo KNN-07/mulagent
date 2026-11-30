@@ -8,9 +8,9 @@ MulAgent runs Google's official Antigravity ACP agent on your selected environme
 2. Install the managed runtime (requires 1.25+ GiB free disk space; supports macOS Apple Silicon/Intel, Linux x64/ARM64 glibc/musl, and Windows x64/ARM64).
 3. Click **Sign in** and complete browser sign-in. Wait for MulAgent to confirm access and load models. (Once installed, you can also sign in from mobile.)
 
-- **Remote sign-in**: Paste the temporary code (or full URL) from Google's completion page into T3 Code's code field.
+- **Remote sign-in**: Paste the temporary code (or full URL) from Google's completion page into MulAgent's code field.
 - **Manual binary**: Install [Antigravity CLI](https://antigravity.google/docs/getting-started) and set **Binary path** to `agy`. Leave blank to use the managed runtime (or `PATH`).
-- **Updates**: Click **Update Antigravity** in provider settings. T3 Code requires Antigravity **1.5.1+** (1.5.12+ recommended); running threads finish on their original runtime.
+- **Updates**: Click **Update Antigravity** in provider settings. MulAgent requires Antigravity **1.5.1+** (1.5.12+ recommended); running threads finish on their original runtime.
 
 ### Sign-in methods
 

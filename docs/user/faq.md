@@ -35,11 +35,11 @@ Since v0.1.7, Claude in MulAgent drains your 5-hour limit at the same rate as Cl
 
 ## How do I use MulAgent remotely?
 
-Your agents run wherever the MulAgent server runs (desktop, server, or VPS). Run `t3 up` on that machine and connect via T3 Connect, LAN, Tailscale, or [app.t3.codes](https://app.t3.codes). See [Remote access](./remote-access.md).
+Your agents run wherever the MulAgent server runs (desktop, server, or VPS). Run `t3 up` on that machine and connect over LAN or Tailscale, or via T3 Connect when configured. See [Remote access](./remote-access.md).
 
 ## How do I use MulAgent on my phone?
 
-Install the [iOS](https://apps.apple.com/us/app/t3-code-remote-claude-more/id6787819824) or [Android](https://play.google.com/store/apps/details?id=com.t3tools.t3code) app and connect it to your computer with T3 Connect or a pairing link. The phone is a remote control—your host computer runs the agents and must stay on. See [Mobile app](./install.md#mobile-app) and [Remote access](./remote-access.md).
+Build the [mobile app](./install.md#mobile-app) and pair it with a MulAgent server. Your host computer runs the agents and stays on while you use the phone.
 
 ## Why does T3 Connect keep disconnecting?
 

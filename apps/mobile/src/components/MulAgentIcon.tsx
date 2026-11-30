@@ -4,7 +4,7 @@ import { withUniwind } from "uniwind";
 
 const ThemedRect = withUniwind(Rect);
 
-export function T3Wordmark(props: {
+export function MulAgentIcon(props: {
   readonly height: number;
   readonly color?: ColorValue;
   readonly colorClassName?: string;
