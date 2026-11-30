@@ -14502,5 +14502,5 @@
   "105acf5788aa04fa": "Lineage",
   "7b1b6564a261e668": "Experiment log",
   "30e39ebb386f0636": "Report",
-  "2f477152f7d462cf": "Revoke the linked session in {label}''s Sharing & access to end the session there too."
+  "2f477152f7d462cf": "在 {label} 的“共享与访问”中撤销关联会话，即可结束对方的会话。"
 }

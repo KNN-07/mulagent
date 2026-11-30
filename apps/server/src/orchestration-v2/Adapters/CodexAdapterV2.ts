@@ -6689,8 +6689,8 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
               } satisfies CodexSchema.McpServerElicitationRequestResponse;
             }
 
-            // T3's own tools leave what they ask with the thread's MCP session while they wait.
-            // A request is T3's when it is one of those, whatever a server calls itself.
+            // MulAgent's own tools leave what they ask with the thread's MCP session while they wait.
+            // A request is MulAgent's when it is one of those, whatever a server calls itself.
             const ownRequest = CODEX_T3_MCP_SERVERS.has(payload.serverName)
               ? yield* mcpSessions.findApprovalRequest(context.input.threadId, payload.message)
               : undefined;

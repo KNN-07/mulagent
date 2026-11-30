@@ -148,6 +148,16 @@ hosted URL and association files for the signing team and certificates used
 to build MulAgent. The checkout ships empty association files for self-hosted
 deployments to configure with their own credentials.
 
+To enable HTTPS thread links, set `T3CODE_HOSTED_APP_LINKS_ENABLED=1` and
+`T3CODE_HOSTED_APP_URL` to your hosted HTTPS origin before building. On that
+origin, serve an Apple app-site association that matches the signed iOS app
+IDs and Android Digital Asset Links that match the package names and signing
+certificate fingerprints. Both files belong under `/.well-known/`.
+
+For devices hosted on Expo Application Services, choose your Expo project in
+the device host's settings. The mobile build reads its Expo project ID from
+`T3CODE_MOBILE_EAS_PROJECT_ID`.
+
 If the app crashes during launch, open Settings → Diagnostics on the next launch
 that succeeds. It lists startup crashes from the last 7 days with the error and
 component stack that store crash reports leave out. Copy the report and paste it

@@ -40,7 +40,7 @@ depends=(
 )
 optdepends=('openai-codex: use the system-installed Codex CLI')
 provides=("mulagent-desktop-nightly=$pkgver")
-conflicts=('mulagent-desktop-nightly')
+conflicts=('mulagent-desktop-nightly' 't3code' 't3code-bin' 't3code-nightly-bin')
 options=('!debug' '!strip')
 
 _upstream_version="${pkgver/_nightly./-nightly.}"

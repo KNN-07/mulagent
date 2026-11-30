@@ -5,13 +5,17 @@ import {
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
 import type { EnvironmentId } from "@t3tools/contracts";
+import { CLI_INSTALL_GUIDE_URL, CLI_NPM_PACKAGE } from "@t3tools/shared/cliRelease";
 import { useNavigation } from "@react-navigation/native";
 import * as Clipboard from "expo-clipboard";
 import { useGT } from "gt-react-native";
 import { m } from "../../i18n/messages";
 
 import * as Dialog from "../../components/ui/Dialog";
+import { tryOpenExternalUrl } from "../../lib/openExternalUrl";
+import { appAtomRegistry } from "../../state/atom-registry";
 import { projectEnvironment } from "../../state/projects";
+import { serverEnvironment } from "../../state/server";
 import { useAtomCommand } from "../../state/use-atom-command";
 import {
   createNewTaskDraft,
@@ -21,7 +25,18 @@ import {
 import { useSelectWorkspaceDetail } from "../layout/workspace/useSelectWorkspaceDetail";
 import { usePrepareTriage } from "./usePrepareTriage";
 
-const CLI_COMMAND = "t3 triage";
+function triageCommand(environmentId: EnvironmentId): string {
+  const config = appAtomRegistry.get(serverEnvironment.configValueAtom(environmentId));
+  const kind = config?.environment.capabilities.serverInstallation?.kind;
+  switch (kind) {
+    case "npx":
+    case "bunx":
+    case "pnpm-dlx":
+      return `${kind === "pnpm-dlx" ? "pnpm dlx" : kind} ${CLI_NPM_PACKAGE} triage`;
+    default:
+      return "t3 triage";
+  }
+}
 
 /**
  * In-app `t3 triage`, as on web: the server writes the session files and
@@ -34,27 +49,30 @@ export function useStartTriage() {
   const prepare = usePrepareTriage();
   const openScratch = useAtomCommand(projectEnvironment.openScratch, { reportFailure: false });
 
-  const fail = (message: string) =>
-    Dialog.alert(
+  const fail = (environmentId: EnvironmentId, message: string) => {
+    const command = triageCommand(environmentId);
+    return Dialog.alert(
       gt("Could not start triage"),
       gt("{message} Run {command} in a terminal on that machine instead.", {
         message,
-        command: CLI_COMMAND,
+        command,
       }),
       [
         {
           text: gt("Copy command"),
           onPress: () =>
-            void Clipboard.setStringAsync(CLI_COMMAND).catch(() =>
-              Dialog.alert(
-                gt("Could not copy"),
-                gt("Type {command} instead.", { command: CLI_COMMAND }),
-              ),
+            void Clipboard.setStringAsync(command).catch(() =>
+              Dialog.alert(gt("Could not copy"), gt("Type {command} instead.", { command })),
             ),
+        },
+        {
+          text: gt("Install instructions"),
+          onPress: () => void tryOpenExternalUrl(CLI_INSTALL_GUIDE_URL),
         },
         { text: gt("OK"), style: "cancel" },
       ],
     );
+  };
   const errorMessage = (error: unknown, fallback: string) =>
     error instanceof Error ? (errorDisplayMessage(error, m) ?? error.message) : fallback;
 
@@ -80,7 +98,7 @@ export function useStartTriage() {
           squashAtomCommandFailure(scratch),
           (failure) =>
             errorMessage(failure, gt("This machine cannot start threads without a project.")),
-          fail,
+          (message) => fail(environmentId, message),
         );
       }
       return;
@@ -91,7 +109,7 @@ export function useStartTriage() {
         pipe(
           squashAtomCommandFailure(prepared),
           (failure) => errorMessage(failure, gt("The server could not prepare it.")),
-          fail,
+          (message) => fail(environmentId, message),
         );
       }
       return;
@@ -99,7 +117,7 @@ export function useStartTriage() {
     try {
       await waitForComposerDraftsLoaded();
     } catch {
-      fail(gt("Drafts could not be loaded."));
+      fail(environmentId, gt("Drafts could not be loaded."));
       return;
     }
     if (routeChanged()) return;

@@ -130,5 +130,5 @@
   "c3088a7ea8e168b1": "새 버전의 MulAgent를 설치할 준비가 되었습니다.",
   "7fafd09f4124af47": "MulAgent {version}을(를) 설치할 준비가 되었습니다.",
   "5cb48d9070a03b52": "설치하려면 MulAgent가 다시 시작됩니다. 실행 중인 작업은 중단됩니다.",
-  "cae1e92927380876": "Another MulAgent server, such as the background service, is using this data directory, or an older background service is set up for it. Stop that server or try `t3 update`. If the older launcher cannot update, run `t3 service uninstall` and optionally reinstall with `t3 service install` from a current CLI. Reinstall the MulAgent CLI if `t3` is missing or outdated, and pass `--base-dir` with the service's T3 home to each command. Then reopen MulAgent. You can also set a separate T3CODE_HOME and pair with the running server."
+  "66fbd50214cbf184": "백그라운드 서비스 같은 다른 MulAgent 서버가 이 데이터 디렉터리를 사용 중이거나, 이 디렉터리에 이전 백그라운드 서비스가 설정되어 있습니다. 해당 서버를 중지하거나 `t3 update`를 실행해 보세요. 이전 실행기를 업데이트할 수 없으면 `t3 service uninstall`을 실행하고, 필요하면 최신 CLI에서 `t3 service install`로 다시 설치하세요. `t3`이 없거나 오래되었으면 {installGuide}를 사용하고, 각 명령에 서비스의 T3 홈과 함께 `--base-dir`을 전달하세요. 그런 다음 MulAgent를 다시 여세요. 별도의 T3CODE_HOME을 설정하고 실행 중인 서버와 페어링할 수도 있습니다."
 }

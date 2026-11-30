@@ -95,9 +95,9 @@ comes from this repo's `main` branch.
 ## 6. Check upstream
 
 Search existing issues in KNN-07/mulagent (use `gh`, or the public GitHub search
-API if `gh` is missing or not logged in). Then check whether the problem is already
-fixed in a release newer than the version the bug happened on: compare versions,
-read release notes and recent commits touching the relevant code.
+API if `gh` is missing or not logged in). If the issue may come from code shared
+with T3 Code, also search pingdotgg/t3code. Compare releases and recent commits
+with the affected MulAgent version before saying a fix has shipped in MulAgent.
 
 If the user is behind and the fix likely shipped, say so plainly and give them the
 exact update command for how they run the CLI (the context file records how it was
@@ -121,10 +121,12 @@ of `main` for that work, never the tag-pinned diagnosis clone.
   bug report form (`.github/ISSUE_TEMPLATE/bug_report.yml`). Name the triage CLI version separately when it differs.
 - Use a specific title and note which model and agent prepared the report.
 - Show the user the complete issue and get explicit approval before posting.
-- If GitHub CLI is authenticated, create the issue in KNN-07/mulagent with
-  `gh issue create --repo KNN-07/mulagent --title <approved-title> --body-file <approved-body-file>`.
-  Report the issue URL. Check the user's recent issues before retrying if the outcome
-  is unclear.
+- If GitHub CLI is authenticated, save the approved title and body in separate
+  files. Run `gh issue create --repo KNN-07/mulagent --title <title> --body-file <body-path>`,
+  passing the contents of the title file as a single argument and the path to the
+  body file as a separate argument. In a shell, quote the file reads and arguments.
+  Use the bug report form when its default labels are needed. Report the issue URL
+  and check the user's recent issues before retrying if the outcome is unclear.
 - If GitHub CLI is unavailable, give the user the approved text and the bug
   report form URL https://github.com/KNN-07/mulagent/issues/new?template=bug_report.yml.
 

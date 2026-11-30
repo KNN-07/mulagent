@@ -226,6 +226,17 @@ it.effect("only a full-access link's own session reaches the box's pairing route
       expect(yield* b.auth.listPairingLinks()).toEqual([]);
 
       expect(yield* askBox(b, linkToken)).toBe(200);
+
+      const legacyLink = yield* b.auth.issueMcpClientSession({
+        label: "T3 Code · Legacy laptop",
+        access: "full-access",
+        peerLink: true,
+        client: { deviceType: "bot" },
+      });
+      expect(yield* askBox(b, legacyLink.token)).toBe(200);
+      expect(yield* b.auth.listPairingLinks()).toEqual(
+        expect.arrayContaining([expect.objectContaining({ label: "Phone · via Legacy laptop" })]),
+      );
     }),
   ).pipe(Effect.provide(NodeHttpServer.layerTest)),
 );

@@ -40,7 +40,7 @@ depends=(
 )
 optdepends=('openai-codex: use the system-installed Codex CLI')
 provides=("mulagent-desktop=$pkgver")
-conflicts=('mulagent-desktop')
+conflicts=('mulagent-desktop' 't3code' 't3code-bin' 't3code-nightly-bin')
 options=('!debug' '!strip')
 
 _appimage="MulAgent-${pkgver}-${CARCH/aarch64/arm64}.AppImage"
