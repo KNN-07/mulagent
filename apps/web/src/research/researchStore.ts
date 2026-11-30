@@ -60,6 +60,13 @@ const UNAVAILABLE_BACKENDS: ResearchResource<ReadonlyArray<BackendDescription>> 
   stale: false,
 };
 
+const MISSING_REPORT: ResearchResource<string> = {
+  status: "missing",
+  data: null,
+  error: null,
+  stale: false,
+};
+
 const LOADING_REPORT: ResearchResource<string> = {
   status: "loading",
   data: null,
@@ -541,7 +548,7 @@ export function useResearchReportHtml(
     () =>
       environmentId && projectId
         ? researchCache.getReportState(environmentId, projectId)
-        : { status: "missing" as const, data: null, error: null, stale: false },
+        : MISSING_REPORT,
   );
 }
 

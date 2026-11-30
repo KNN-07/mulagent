@@ -1,5 +1,4 @@
 import type { EnvironmentId, ProjectId, ResearchProjectId } from "@t3tools/contracts";
-import { Link } from "@tanstack/react-router";
 import { T, useGT, Var } from "gt-react";
 import { RefreshCwIcon, ShieldCheckIcon } from "lucide-react";
 
@@ -98,25 +97,6 @@ export function ReportView({
           >
             <RefreshCwIcon aria-hidden="true" />
             <T>Refresh report</T>
-          </Button>
-          <Button
-            size="xs"
-            variant="outline"
-            render={
-              projectId ? (
-                <Link
-                  to="/research/env/$environmentId/projects/$projectId"
-                  params={{ environmentId, projectId }}
-                />
-              ) : (
-                <Link
-                  to="/research/$researchProjectId"
-                  params={{ researchProjectId: resolvedResearchId }}
-                />
-              )
-            }
-          >
-            <T>Back to overview</T>
           </Button>
         </div>
       </div>

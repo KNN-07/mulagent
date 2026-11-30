@@ -2,7 +2,20 @@ import { scopeProjectRef } from "@t3tools/client-runtime/environment";
 import type { EnvironmentId, ProjectId, ResearchProjectId } from "@t3tools/contracts";
 import { Link, Outlet, useLocation, useNavigate, useParams } from "@tanstack/react-router";
 import { T, useGT, Var } from "gt-react";
-import { FileTextIcon, PlusIcon, SettingsIcon, ShieldAlertIcon } from "lucide-react";
+import {
+  FileSpreadsheetIcon,
+  FileTextIcon,
+  FlaskConicalIcon,
+  FolderIcon,
+  GitBranchIcon,
+  LayoutDashboardIcon,
+  type LucideIcon,
+  MessageSquareTextIcon,
+  PlusIcon,
+  SettingsIcon,
+  ShieldCheckIcon,
+  WaypointsIcon,
+} from "lucide-react";
 import { createContext, use, useState } from "react";
 
 import { ProjectFavicon } from "~/components/ProjectFavicon";
@@ -34,12 +47,37 @@ export function useResearchShellActions(): ResearchShellActions {
   return use(ResearchShellContext);
 }
 
-function shortenWorkspacePath(workspaceRoot: string | undefined): string {
-  if (!workspaceRoot) return "";
-  const normalized = workspaceRoot.replace(/\\/g, "/");
-  const segments = normalized.split("/").filter(Boolean);
-  if (segments.length <= 2) return normalized;
-  return `~/${segments.slice(-2).join("/")}`;
+type ProjectSectionRoute =
+  | "/research/env/$environmentId/projects/$projectId"
+  | "/research/env/$environmentId/projects/$projectId/map"
+  | "/research/env/$environmentId/projects/$projectId/lineage"
+  | "/research/env/$environmentId/projects/$projectId/threads"
+  | "/research/env/$environmentId/projects/$projectId/files"
+  | "/research/env/$environmentId/projects/$projectId/experiments"
+  | "/research/env/$environmentId/projects/$projectId/report";
+
+interface ProjectSection {
+  readonly to: ProjectSectionRoute;
+  readonly suffix: string;
+  readonly label: string;
+  readonly icon: LucideIcon;
+  readonly count?: number;
+}
+
+const sectionTabClass = (active: boolean) =>
+  cn(
+    "inline-flex shrink-0 items-center gap-2 rounded-md px-3 py-1.5 text-sm font-medium transition-colors outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring [&_svg]:size-4 [&_svg]:shrink-0",
+    active
+      ? "bg-accent text-foreground"
+      : "text-muted-foreground hover:bg-accent/50 hover:text-foreground",
+  );
+
+function BreadcrumbSeparator() {
+  return (
+    <span aria-hidden="true" className="shrink-0 text-muted-foreground/60">
+      /
+    </span>
+  );
 }
 
 function ScopedProjectHeader({
@@ -51,6 +89,10 @@ function ScopedProjectHeader({
 }) {
   const gt = useGT();
   const pathname = useLocation({ select: (location) => location.pathname });
+  const params = useParams({ strict: false }) as {
+    readonly branchId?: string;
+    readonly findingId?: string;
+  };
   const handleNewThread = useNewThreadHandler();
   const projectRef = scopeProjectRef(environmentId, projectId);
   const t3Project = useProject(projectRef);
@@ -59,184 +101,197 @@ function ScopedProjectHeader({
   const researchProject = projectsResource.byT3ProjectId.get(projectId) ?? null;
   const snapshotResource = useResearchSnapshot(environmentId, researchProject?.id ?? null);
 
-  const base = `/research/env/${environmentId}/projects/${projectId}`;
-  const isOverview = pathname === base || pathname === `${base}/`;
-  const isMap = pathname === `${base}/map`;
-  const isLineage = pathname === `${base}/lineage`;
-  const isThreads = pathname === `${base}/threads`;
-  const isFiles = pathname === `${base}/files`;
-  const isExperiments = pathname === `${base}/experiments`;
-  const isReport = pathname === `${base}/report`;
-
   const snapshot = snapshotResource.data;
   const reviewableFindings = (snapshot?.findings ?? []).filter(
     (finding) => finding.status === "critic-passed",
   );
-  const firstReviewFinding = reviewableFindings[0];
-
-  const tabClass = (active: boolean) =>
-    cn(
-      "inline-flex shrink-0 items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-medium transition-colors outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
-      active
-        ? "bg-accent text-foreground"
-        : "text-muted-foreground hover:bg-accent/50 hover:text-foreground",
-    );
-
-  const displayTitle = t3Project?.title ?? researchProject?.title ?? projectId;
-  const displayPath = shortenWorkspacePath(t3Project?.workspaceRoot);
+  const gateFindingId = params.findingId ?? reviewableFindings[0]?.id;
+  const isGatePage = params.findingId !== undefined;
   const activeThreadsCount = projectThreads.filter((thread) => thread.archivedAt == null).length;
+  const displayTitle = t3Project?.title ?? researchProject?.title ?? projectId;
+
+  const base = `/research/env/${environmentId}/projects/${projectId}`;
+  // Branch workspaces open from the lineage, so the Lineage tab stays lit on them.
+  const isActive = (suffix: string) =>
+    suffix === ""
+      ? pathname === base || pathname === `${base}/`
+      : pathname === `${base}${suffix}` || (suffix === "/lineage" && params.branchId !== undefined);
+  const sections: ReadonlyArray<ProjectSection> = [
+    {
+      to: "/research/env/$environmentId/projects/$projectId",
+      suffix: "",
+      label: gt("Overview"),
+      icon: LayoutDashboardIcon,
+    },
+    {
+      to: "/research/env/$environmentId/projects/$projectId/map",
+      suffix: "/map",
+      label: gt("Map"),
+      icon: WaypointsIcon,
+    },
+    {
+      to: "/research/env/$environmentId/projects/$projectId/lineage",
+      suffix: "/lineage",
+      label: gt("Lineage"),
+      icon: GitBranchIcon,
+    },
+    {
+      to: "/research/env/$environmentId/projects/$projectId/threads",
+      suffix: "/threads",
+      label: gt("Threads"),
+      icon: MessageSquareTextIcon,
+      count: activeThreadsCount,
+    },
+    {
+      to: "/research/env/$environmentId/projects/$projectId/files",
+      suffix: "/files",
+      label: gt("Files"),
+      icon: FolderIcon,
+    },
+    {
+      to: "/research/env/$environmentId/projects/$projectId/experiments",
+      suffix: "/experiments",
+      label: gt("Experiment log"),
+      icon: FileSpreadsheetIcon,
+    },
+    {
+      to: "/research/env/$environmentId/projects/$projectId/report",
+      suffix: "/report",
+      label: gt("Report"),
+      icon: FileTextIcon,
+    },
+  ];
+
+  const branch = params.branchId
+    ? snapshot?.branches.find((candidate) => candidate.id === params.branchId)
+    : undefined;
+  const currentLabel = isGatePage
+    ? gt("Gate review")
+    : params.branchId
+      ? branch
+        ? [branch.label, branch.title].filter(Boolean).join(" · ")
+        : gt("Branch")
+      : (sections.find((section) => isActive(section.suffix))?.label ?? null);
 
   return (
-    <WorkspacePageHeader
-      electron={isElectron}
-      className="gap-3 border-b border-border bg-background"
-    >
-      <div className="flex min-w-0 flex-1 items-center gap-3 overflow-x-auto [-webkit-app-region:no-drag]">
-        <Link
-          to="/research/env/$environmentId/projects/$projectId"
-          params={{ environmentId, projectId }}
-          className="flex shrink-0 items-center gap-2 rounded-md outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+    <div className="shrink-0 border-b border-border bg-background">
+      <WorkspacePageHeader electron={isElectron} className="gap-3 border-b border-border">
+        <nav
+          aria-label={gt("Breadcrumb")}
+          className="flex min-w-0 flex-1 items-center gap-2 text-sm [-webkit-app-region:no-drag]"
         >
-          {t3Project ? (
-            <ProjectFavicon project={t3Project} className="size-5 shrink-0" />
-          ) : (
-            <span
-              aria-hidden="true"
-              className="flex size-5 shrink-0 items-center justify-center rounded-sm bg-secondary font-mono text-2xs font-semibold text-secondary-foreground"
-            >
-              {projectMonogram(displayTitle)}
+          <Link
+            to="/research"
+            className="flex shrink-0 items-center gap-1.5 rounded-md text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+          >
+            <FlaskConicalIcon aria-hidden="true" className="size-4" />
+            <span className="max-sm:sr-only">
+              <T>Research</T>
             </span>
-          )}
-          <span className="max-w-44 truncate text-sm font-semibold text-foreground">
-            {displayTitle}
-          </span>
-          {displayPath ? (
-            <span className="hidden max-w-40 truncate font-mono text-xs text-muted-foreground xl:inline">
-              {displayPath}
-            </span>
-          ) : null}
-        </Link>
-
-        <nav aria-label={gt("Project sections")} className="flex items-center gap-0.5">
+          </Link>
+          <BreadcrumbSeparator />
           <Link
             to="/research/env/$environmentId/projects/$projectId"
             params={{ environmentId, projectId }}
-            aria-current={isOverview ? "page" : undefined}
-            className={tabClass(isOverview)}
+            className={cn(
+              "flex min-w-0 items-center gap-1.5 rounded-md outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
+              currentLabel ? "text-muted-foreground" : "font-medium text-foreground",
+            )}
           >
-            <T>Overview</T>
+            {t3Project ? (
+              <ProjectFavicon project={t3Project} className="size-4 shrink-0" />
+            ) : (
+              <span
+                aria-hidden="true"
+                className="flex size-4 shrink-0 items-center justify-center rounded-sm bg-secondary font-mono text-2xs font-semibold text-secondary-foreground"
+              >
+                {projectMonogram(displayTitle)}
+              </span>
+            )}
+            <span className="truncate">{displayTitle}</span>
           </Link>
-          <Link
-            to="/research/env/$environmentId/projects/$projectId/map"
-            params={{ environmentId, projectId }}
-            aria-current={isMap ? "page" : undefined}
-            className={tabClass(isMap)}
-          >
-            <T>Map</T>
-          </Link>
-          <Link
-            to="/research/env/$environmentId/projects/$projectId/lineage"
-            params={{ environmentId, projectId }}
-            aria-current={isLineage ? "page" : undefined}
-            className={tabClass(isLineage)}
-          >
-            <T>Lineage</T>
-          </Link>
-          <Link
-            to="/research/env/$environmentId/projects/$projectId/threads"
-            params={{ environmentId, projectId }}
-            aria-current={isThreads ? "page" : undefined}
-            className={tabClass(isThreads)}
-          >
-            <T>Threads</T>
-            {activeThreadsCount > 0 ? (
-              <span className="text-muted-foreground tabular-nums">· {activeThreadsCount}</span>
-            ) : null}
-          </Link>
-          <Link
-            to="/research/env/$environmentId/projects/$projectId/files"
-            params={{ environmentId, projectId }}
-            aria-current={isFiles ? "page" : undefined}
-            className={tabClass(isFiles)}
-          >
-            <T>Files</T>
-          </Link>
-          <Link
-            to="/research/env/$environmentId/projects/$projectId/experiments"
-            params={{ environmentId, projectId }}
-            aria-current={isExperiments ? "page" : undefined}
-            className={tabClass(isExperiments)}
-          >
-            <T>Experiment log</T>
-          </Link>
+          {currentLabel ? (
+            <>
+              <BreadcrumbSeparator />
+              <span aria-current="page" className="truncate font-medium text-foreground">
+                {currentLabel}
+              </span>
+            </>
+          ) : null}
         </nav>
-      </div>
 
-      <div className="flex shrink-0 items-center gap-1.5 [-webkit-app-region:no-drag]">
-        {firstReviewFinding && isLineage ? (
+        <div className="flex shrink-0 items-center gap-1.5 [-webkit-app-region:no-drag]">
+          {t3Project ? (
+            <Button
+              size="icon-xs"
+              variant="ghost-muted"
+              aria-label={gt("Project settings for {project}", { project: displayTitle })}
+              render={
+                <Link
+                  to="/projects/$projectKey"
+                  params={{ projectKey: `${environmentId}:${projectId}` }}
+                />
+              }
+            >
+              <SettingsIcon aria-hidden="true" />
+            </Button>
+          ) : null}
           <Button
             size="xs"
-            variant="warning-outline"
-            render={
-              <Link
-                to="/research/env/$environmentId/projects/$projectId/gates/$findingId"
-                params={{ environmentId, projectId, findingId: firstReviewFinding.id }}
-              />
-            }
+            variant="default"
+            onClick={() => {
+              void handleNewThread(projectRef);
+            }}
           >
-            <ShieldAlertIcon aria-hidden="true" />
-            <T>
-              Gate review · <Var>{reviewableFindings.length}</Var> waiting
-            </T>
+            <PlusIcon aria-hidden="true" />
+            <span className="max-sm:sr-only">
+              <T>New thread</T>
+            </span>
           </Button>
-        ) : null}
+        </div>
+      </WorkspacePageHeader>
 
-        <Button
-          size="xs"
-          variant={isReport ? "secondary" : "outline"}
-          render={
+      <nav
+        aria-label={gt("Project sections")}
+        className="flex items-center gap-1 overflow-x-auto py-1.5 pl-(--workspace-gutter-start) pr-(--workspace-gutter-end)"
+      >
+        {sections.map((section) => {
+          const active = isActive(section.suffix);
+          const Icon = section.icon;
+          return (
             <Link
-              to="/research/env/$environmentId/projects/$projectId/report"
+              key={section.suffix}
+              to={section.to}
               params={{ environmentId, projectId }}
-            />
-          }
-        >
-          <FileTextIcon aria-hidden="true" />
-          <span className="max-sm:sr-only">
-            <T>Report</T>
-          </span>
-        </Button>
-
-        {t3Project ? (
-          <Button
-            size="icon-xs"
-            variant="ghost-muted"
-            aria-label={gt("Project settings for {project}", { project: displayTitle })}
-            render={
-              <Link
-                to="/projects/$projectKey"
-                params={{ projectKey: `${environmentId}:${projectId}` }}
-              />
-            }
+              aria-current={active ? "page" : undefined}
+              className={sectionTabClass(active)}
+            >
+              <Icon aria-hidden="true" />
+              {section.label}
+              {section.count ? (
+                <span className="text-muted-foreground tabular-nums">{section.count}</span>
+              ) : null}
+            </Link>
+          );
+        })}
+        {gateFindingId ? (
+          <Link
+            to="/research/env/$environmentId/projects/$projectId/gates/$findingId"
+            params={{ environmentId, projectId, findingId: gateFindingId }}
+            aria-current={isGatePage ? "page" : undefined}
+            className={sectionTabClass(isGatePage)}
           >
-            <SettingsIcon aria-hidden="true" />
-          </Button>
+            <ShieldCheckIcon aria-hidden="true" />
+            <T>Gate review</T>
+            {reviewableFindings.length > 0 ? (
+              <span className="text-warning tabular-nums">
+                <Var>{reviewableFindings.length}</Var>
+              </span>
+            ) : null}
+          </Link>
         ) : null}
-
-        <Button
-          size="xs"
-          variant="default"
-          onClick={() => {
-            void handleNewThread(projectRef);
-          }}
-        >
-          <PlusIcon aria-hidden="true" />
-          <span className="max-sm:sr-only">
-            <T>New thread</T>
-          </span>
-        </Button>
-      </div>
-    </WorkspacePageHeader>
+      </nav>
+    </div>
   );
 }
 

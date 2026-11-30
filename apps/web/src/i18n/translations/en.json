@@ -4201,7 +4201,6 @@
   ],
   "76ceda83cb063680": "scripts disabled",
   "d95518df257be572": "Refresh report",
-  "c21bf3e6fc5f3dc9": "Back to overview",
   "21d204c55597c811": "Ask at every step",
   "d45b317f4688628a": "Autonomous",
   "ac557dc5ecf89d30": "Running",
@@ -4282,15 +4281,6 @@
   "9e7768aec593ddbf": "Research project views",
   "29f0824614831f53": "Overview",
   "3020e61b3303056d": "Map",
-  "194e75a7d2c84514": [
-    "Gate review · ",
-    {
-      "i": 1,
-      "k": "_gt_value_1",
-      "v": "v"
-    },
-    " waiting"
-  ],
   "d0d24bc0d96e0055": "Report",
   "ce7dcf2c3f8962e2": "Research environment unavailable.",
   "4a9c7e5c18475784": "Steer the research loop, add a constraint, or ask about a run",
@@ -14499,5 +14489,13 @@
   "27d76249d09eb69f": "Review guide ready",
   "faa3bb26abb39c93": "Review guide failed",
   "b7df38b7d8792d78": "Open guide",
-  "9e91e9a77b664e4e": "Could not start a review guide"
+  "9e91e9a77b664e4e": "Could not start a review guide",
+  "af63dca2a0714c89": "Gate review",
+  "659303d4c1d2ae49": "Gate review",
+  "eec49a41f4b73c3a": "Breadcrumb",
+  "c83fb5e64f34fb1a": "Overview",
+  "ea6e8f215d10fb14": "Map",
+  "105acf5788aa04fa": "Lineage",
+  "7b1b6564a261e668": "Experiment log",
+  "30e39ebb386f0636": "Report"
 }
