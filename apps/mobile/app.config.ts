@@ -121,9 +121,17 @@ function resolveAppVariant(value: string | undefined): AppVariant {
 
 const variant = VARIANT_CONFIG[APP_VARIANT];
 const easProjectId = repoEnv.T3CODE_MOBILE_EAS_PROJECT_ID?.trim();
+const easUpdatesEnabled = repoEnv.T3CODE_MOBILE_UPDATES_ENABLED === "1";
+if (easUpdatesEnabled && !easProjectId) {
+  throw new Error("T3CODE_MOBILE_EAS_PROJECT_ID is required to enable mobile updates.");
+}
+
 const hostedAppUrl = repoEnv.T3CODE_HOSTED_APP_URL?.trim();
-const hostedApp =
-  hostedAppUrl && repoEnv.T3CODE_HOSTED_APP_LINKS_ENABLED === "1" ? new URL(hostedAppUrl) : null;
+const hostedAppLinksEnabled = repoEnv.T3CODE_HOSTED_APP_LINKS_ENABLED === "1";
+if (hostedAppLinksEnabled && !hostedAppUrl) {
+  throw new Error("T3CODE_HOSTED_APP_URL is required to enable mobile app links.");
+}
+const hostedApp = hostedAppLinksEnabled && hostedAppUrl ? new URL(hostedAppUrl) : null;
 if (hostedApp && hostedApp.protocol !== "https:") {
   throw new Error("T3CODE_HOSTED_APP_URL must use HTTPS to enable mobile app links.");
 }
@@ -260,7 +268,7 @@ const config: ExpoConfig = {
   icon: variant.assets.appIcon,
   userInterfaceStyle: "automatic",
   updates: {
-    enabled: Boolean(easProjectId && repoEnv.T3CODE_MOBILE_UPDATES_ENABLED === "1"),
+    enabled: easUpdatesEnabled,
     ...(easProjectId ? { url: `https://u.expo.dev/${easProjectId}` } : {}),
     checkAutomatically: "ON_LOAD",
     fallbackToCacheTimeout: 0,

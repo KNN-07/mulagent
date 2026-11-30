@@ -12,6 +12,9 @@ are sent only when they appear in a provider's public model list.
 Product events do not include prompts, responses, file contents, authentication tokens, conversation IDs,
 raw provider events, or child-agent output.
 
+T3 Tools publishes the [privacy policy](https://t3.codes/privacy-policy) for its
+upstream services.
+
 ## Relay connection diagnostics
 
 When configured, MulAgent sends relay connection traces to Axiom to diagnose T3 Connect connectivity. These are

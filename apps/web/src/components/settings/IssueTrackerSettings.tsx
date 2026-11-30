@@ -12,7 +12,7 @@ import {
 import { squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
 import { T, useGT, useMessages } from "gt-react";
 import { ChevronDownIcon, ExternalLinkIcon, PlusIcon, XIcon } from "lucide-react";
-import { useState, type ElementType } from "react";
+import { useState } from "react";
 import type {
   EnvironmentId,
   IssueTrackerConnection,
@@ -24,7 +24,6 @@ import { useEnvironmentQuery } from "../../state/query";
 import { issueTrackerEnvironment } from "../../state/issueTrackers";
 import { useProjects, useServerConfigs } from "../../state/entities";
 import { useAtomCommand } from "../../state/use-atom-command";
-import { JiraIcon, LinearIcon } from "../Icons";
 import { cn } from "~/lib/utils";
 
 import { Badge } from "../ui/badge";
@@ -38,18 +37,10 @@ import { SecretInput } from "./SecretInput";
 import { SettingsRow, SettingsSection } from "./settingsLayout";
 import { useSearchableSetting } from "./settingsSearch";
 
-type TrackerIcon = ElementType<{ className?: string }>;
-
-/** Web art per tracker kind; the server supplies everything else about a tracker. */
-const TRACKER_ICONS: Partial<Record<string, TrackerIcon>> = {
-  jira: JiraIcon,
-  linear: LinearIcon,
-};
-
 /**
  * Standalone issue trackers for one environment: connect each with a credential, and bind the
  * environment's projects to the tracker's scopes so their issues list beside the git
- * host's. Generic over the trackers the server reports; nothing here names Linear but its icon.
+ * host's.
  */
 export function IssueTrackerSettings({ environmentId }: { readonly environmentId: EnvironmentId }) {
   const gt = useGT();

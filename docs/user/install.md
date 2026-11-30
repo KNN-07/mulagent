@@ -85,6 +85,9 @@ The `.deb` updates itself like the other desktop builds. It asks for your
 password to install each update. If your desktop has no password prompt, the
 update fails. Download the new `.deb` and install it the same way.
 
+If you installed an older MulAgent `.deb` named `t3code`, remove that package
+before installing `mulagent-desktop`. Both packages use the same executable path.
+
 ### The `t3` command
 
 The desktop app includes the `t3` command-line tool. A new install sets it up
@@ -132,15 +135,18 @@ MulAgent environment.
 MulAgent uses its own iOS and Android app identifiers. If you installed an older
 build that used the upstream identifiers, install the new build and pair it again.
 
-### iOS mobile client
+Install the workspace dependencies with `vp i` from the repository root, then
+run the platform command from `apps/mobile`.
 
-Build the app on macOS with Xcode. The [mobile build guide](../internals/13_mobile-development.md)
-covers native builds and running the client on a device.
+| Platform | Prerequisites                         | Build and install    |
+| -------- | ------------------------------------- | -------------------- |
+| iOS      | macOS with Xcode and an iOS simulator | `vp run ios:dev`     |
+| Android  | Android SDK and an Android emulator   | `vp run android:dev` |
 
-### Android mobile client
-
-Build the app with the Android SDK. See the
-[mobile build guide](../internals/13_mobile-development.md) for setup and installation.
+The app uses its own URL schemes for direct links. HTTPS thread links need a
+hosted URL and association files for the signing team and certificates used
+to build MulAgent. The checkout ships empty association files for self-hosted
+deployments to configure with their own credentials.
 
 If the app crashes during launch, open Settings → Diagnostics on the next launch
 that succeeds. It lists startup crashes from the last 7 days with the error and

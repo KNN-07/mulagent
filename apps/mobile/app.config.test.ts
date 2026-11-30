@@ -6,6 +6,8 @@ vi.mock("../../scripts/lib/public-config.ts", () => ({
     APP_VARIANT: process.env.APP_VARIANT,
     T3CODE_HOSTED_APP_LINKS_ENABLED: process.env.T3CODE_HOSTED_APP_LINKS_ENABLED,
     T3CODE_HOSTED_APP_URL: process.env.T3CODE_HOSTED_APP_URL,
+    T3CODE_MOBILE_EAS_PROJECT_ID: process.env.T3CODE_MOBILE_EAS_PROJECT_ID,
+    T3CODE_MOBILE_UPDATES_ENABLED: process.env.T3CODE_MOBILE_UPDATES_ENABLED,
   }),
 }));
 
@@ -30,6 +32,15 @@ it("ships without hosted app links or automatic updates", async () => {
   expect(config.ios?.associatedDomains).toEqual([]);
   expect(config.android?.intentFilters).toEqual([]);
   expect(config.updates?.enabled).toBe(false);
+});
+
+it.each([
+  ["T3CODE_HOSTED_APP_LINKS_ENABLED", "T3CODE_HOSTED_APP_URL"],
+  ["T3CODE_MOBILE_UPDATES_ENABLED", "T3CODE_MOBILE_EAS_PROJECT_ID"],
+])("requires %s to be configured with %s", async (flag, setting) => {
+  vi.stubEnv(flag, "1");
+  vi.stubEnv(setting, undefined);
+  await expect(loadConfig(undefined)).rejects.toThrow(`${setting} is required`);
 });
 
 it.each([

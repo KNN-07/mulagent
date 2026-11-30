@@ -19,6 +19,7 @@ Available in the desktop app on **macOS**, **Windows**, and **Linux (Wayland)** 
 ## Linux Wayland desktops
 
 - **GNOME**: Installs the per-user **MulAgent SnapShots** extension (sign out and back in once to enable it; revoke via GNOME Extensions).
+  If you have an older build's `snap-shot@t3.codes` extension installed, disable it in GNOME Extensions before enabling MulAgent SnapShots.
 - **KDE Plasma 6**: Installs the bundled capture helper (manage shortcuts in **System Settings → Keyboard → Shortcuts**; remove via **Manage capture → Access → Advanced**).
 - **Hyprland / Omarchy**: Installs the helper and previews the exact config binding before saving a backup and reloading (approve screen-sharing if prompted).
 - **Niri**: Previews, validates, and adds the binding to your Niri config (requires `gdbus`).

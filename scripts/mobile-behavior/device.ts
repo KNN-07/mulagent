@@ -30,7 +30,7 @@ export class DeviceError extends Schema.TaggedError<DeviceError>()("DeviceError"
 }) {}
 
 export const APP_ID = "dev.mulagent.mobile.dev";
-export const SCHEME = "t3code-dev";
+export const SCHEME = "mulagent-dev";
 
 export interface ProbeState {
   readonly route: {
