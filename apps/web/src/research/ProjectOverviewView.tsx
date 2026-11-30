@@ -10,14 +10,12 @@ import { msg, T, useGT, useMessages, Var } from "gt-react";
 import { ArrowRightIcon, ArrowUpIcon, FlaskConicalIcon, PlayIcon } from "lucide-react";
 import { useState, type FormEvent } from "react";
 
-import { ProjectFavicon } from "~/components/ProjectFavicon";
 import { Badge } from "~/components/ui/badge";
 import { Button } from "~/components/ui/button";
 import { Label } from "~/components/ui/label";
 import { Textarea } from "~/components/ui/textarea";
 import { useNowMinute } from "~/hooks/useNowMinute";
 import { cn } from "~/lib/utils";
-import { useProjects } from "~/state/entities";
 
 import { BestSoFarChart } from "./BestSoFarChart";
 import type { ResearchWorkspaceSnapshot } from "./client";
@@ -87,54 +85,6 @@ const PROJECT_STATUS_META: Record<
     variant: "success",
   },
 };
-
-function ProjectSwitcherStrip({
-  environmentId,
-  activeProjectId,
-}: {
-  readonly environmentId: EnvironmentId;
-  readonly activeProjectId: ProjectId;
-}) {
-  const gt = useGT();
-  const allProjects = useProjects();
-  const envProjects = allProjects.filter(
-    (project) => project.environmentId === environmentId && project.archivedAt == null,
-  );
-  if (envProjects.length <= 1) return null;
-
-  return (
-    <div
-      aria-label={gt("Switch project")}
-      className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground"
-    >
-      <span className="font-medium">
-        <T>Project</T>
-      </span>
-      <div className="flex flex-wrap items-center gap-1.5">
-        {envProjects.map((project) => {
-          const isActive = project.id === activeProjectId;
-          return (
-            <Link
-              key={project.id}
-              to="/research/env/$environmentId/projects/$projectId"
-              params={{ environmentId, projectId: project.id }}
-              aria-current={isActive ? "page" : undefined}
-              className={cn(
-                "inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs font-medium transition-colors outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
-                isActive
-                  ? "border-border bg-accent text-foreground"
-                  : "border-transparent bg-card/60 text-muted-foreground hover:border-border hover:text-foreground",
-              )}
-            >
-              <ProjectFavicon project={project} className="size-3.5 shrink-0" />
-              <span className="max-w-36 truncate">{project.title}</span>
-            </Link>
-          );
-        })}
-      </div>
-    </div>
-  );
-}
 
 function DormantActivationCard({
   environmentId,
@@ -945,7 +895,6 @@ export function ProjectOverviewView({
       {snapshotResource.stale ? <ResearchStaleBanner status={snapshotResource.status} /> : null}
       <div className="topbar-scroll-fade scrollbar-gutter-both min-h-0 flex-1 overflow-y-auto">
         <div className="mx-auto flex w-full max-w-6xl flex-col gap-4 px-4 pt-4 pb-10 sm:px-6">
-          <ProjectSwitcherStrip environmentId={environmentId} activeProjectId={projectId} />
           {dormant ? (
             <DormantActivationCard environmentId={environmentId} snapshot={snapshot} />
           ) : (
