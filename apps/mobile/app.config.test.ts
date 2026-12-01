@@ -1,4 +1,4 @@
-import { afterEach, expect, it, vi } from "vite-plus/test";
+import { afterEach, beforeEach, expect, it, vi } from "vite-plus/test";
 
 // Keep config parsing independent of local env files and build credentials.
 vi.mock("../../scripts/lib/public-config.ts", () => ({
@@ -10,6 +10,13 @@ vi.mock("../../scripts/lib/public-config.ts", () => ({
     T3CODE_MOBILE_UPDATES_ENABLED: process.env.T3CODE_MOBILE_UPDATES_ENABLED,
   }),
 }));
+
+beforeEach(() => {
+  vi.stubEnv("T3CODE_HOSTED_APP_LINKS_ENABLED", undefined);
+  vi.stubEnv("T3CODE_HOSTED_APP_URL", undefined);
+  vi.stubEnv("T3CODE_MOBILE_EAS_PROJECT_ID", undefined);
+  vi.stubEnv("T3CODE_MOBILE_UPDATES_ENABLED", undefined);
+});
 
 afterEach(() => {
   vi.unstubAllEnvs();

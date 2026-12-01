@@ -21,6 +21,9 @@ jobs:
       - run: vp run fmt:check
       - run: vp run lint
       - run: vp run typecheck
+      - name: Install Chromium for browser tests
+        working-directory: apps/web
+        run: vp exec playwright install --with-deps chromium
       - name: Research packages, server workflows and web client
         run: vp test run packages/research-core packages/research-agents packages/research-backends packages/research-report apps/server/src/research apps/web/src/research
 

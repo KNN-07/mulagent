@@ -619,7 +619,7 @@ export function buildCodexInitializeParams(): CodexSchema.V1InitializeParams {
   return {
     clientInfo: {
       name: CODEX_CLIENT_NAME,
-      title: "MulAgent",
+      title: CODEX_CLIENT_NAME,
       version: packageJson.version,
     },
     capabilities: {
