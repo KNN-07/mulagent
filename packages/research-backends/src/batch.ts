@@ -78,7 +78,11 @@ export function batchScript(c: BackendConfig, j: Job, dir: string) {
             },
           ),
           ...(r.preemptibleOk
-            ? [c.description.usdPerGpuHour || c.baseUsdPerHour ? "--no-requeue" : "--requeue"]
+            ? [
+                j.runId || c.description.usdPerGpuHour || c.baseUsdPerHour
+                  ? "--no-requeue"
+                  : "--requeue",
+              ]
             : []),
         ].map((v) => "#SBATCH " + v)
       : [
@@ -130,7 +134,10 @@ export function slurmState(raw: string): { state: JobState; preempted?: boolean 
       return { state: "unknown" };
   }
 }
-export function parsePbs(raw: string, id: string): Pick<Status, "state" | "nodes" | "exitCode"> {
+export function parsePbs(
+  raw: string,
+  id: string,
+): Pick<Status, "state" | "nodes" | "exitCode" | "elapsedSeconds"> {
   const row = JSON.parse(raw).Jobs?.[id];
   if (!row) return { state: "unknown", nodes: [] };
   const code = row.Exit_status;
@@ -157,6 +164,16 @@ export function parsePbs(raw: string, id: string): Pick<Status, "state" | "nodes
       ),
     ],
     ...(typeof code === "number" ? { exitCode: code } : {}),
+    ...wallTime(row.resources_used?.walltime),
+  };
+}
+function wallTime(value: unknown) {
+  if (typeof value !== "string" || !/^(?:\d+-)?(?:\d+:)?\d{1,2}:\d{2}$/.test(value)) return {};
+  const [time, days] = value.split("-").reverse();
+  return {
+    elapsedSeconds:
+      (days ? Number(days) * 86400 : 0) +
+      time!.split(":").reduce((seconds, part) => seconds * 60 + Number(part), 0),
   };
 }
 export async function batchStatus(
@@ -164,10 +181,19 @@ export async function batchStatus(
   run: Execute,
   id: string,
 ): Promise<
-  Pick<Status, "state" | "nodes" | "estimatedStart" | "preempted" | "exitCode" | "queuePosition">
+  Pick<
+    Status,
+    | "state"
+    | "nodes"
+    | "estimatedStart"
+    | "preempted"
+    | "exitCode"
+    | "queuePosition"
+    | "elapsedSeconds"
+  >
 > {
   if (kind === "pbs") return parsePbs(await run("qstat", ["-xf", "-F", "json", id]), id);
-  const rows = (await run("squeue", ["--noheader", "--sort=-p,i", "--format=%i|%T|%N"]))
+  const rows = (await run("squeue", ["--noheader", "--sort=-p,i", "--format=%i|%T|%N|%M"]))
     .trim()
     .split("\n")
     .map((l) => l.split("|"));
@@ -184,7 +210,7 @@ export async function batchStatus(
         ...(/^\d{4}-/.test(start) ? { estimatedStart: start } : {}),
       };
     }
-    return { ...s, nodes: row[2] ? [row[2]] : [] };
+    return { ...s, nodes: row[2] ? [row[2]] : [], ...wallTime(row[3]) };
   }
   const history = await run("sacct", [
     "-X",
@@ -193,7 +219,7 @@ export async function batchStatus(
     "-j",
     id,
     "-o",
-    "JobIDRaw,State,ExitCode,NodeList",
+    "JobIDRaw,State,ExitCode,NodeList,ElapsedRaw",
   ]);
   const entry = history
     .trim()
@@ -204,5 +230,6 @@ export async function batchStatus(
     ...slurmState(entry?.[1] ?? ""),
     nodes: entry?.[3] ? [entry[3]] : [],
     ...(entry?.[2] ? { exitCode: Number(entry[2].split(":")[0]) } : {}),
+    ...(entry?.[4] && /^\d+$/.test(entry[4]) ? { elapsedSeconds: Number(entry[4]) } : {}),
   };
 }

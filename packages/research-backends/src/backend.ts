@@ -8,6 +8,7 @@ import { cloudCommand } from "./cloudCommand.ts";
 // @effect-diagnostics-next-line nodeBuiltinImport:off -- The backend boundary runs directly on Node and exposes a Promise API.
 import * as NodeTimersPromises from "node:timers/promises";
 import { JobId, type BackendDescription } from "@t3tools/contracts";
+import * as DateTime from "effect/DateTime";
 import { launchProcess } from "./process.ts";
 import { batchScript, batchStatus } from "./batch.ts";
 import { manifest } from "./kubernetes.ts";
@@ -15,6 +16,7 @@ import {
   validateConfig,
   maximumCost,
   checkJob,
+  researchExecution,
   type Backend,
   type Job,
   type BackendConfig,
@@ -53,18 +55,53 @@ export class ComputeBackend implements Backend {
   private cloud(action: string, dir: string, input?: string) {
     return this.run("python3", cloudCommand(action, dir), input);
   }
-  private async metadata(
-    id: JobId,
-  ): Promise<{ native: string; files: string[]; runId?: Job["runId"] }> {
+  private async metadata(id: JobId): Promise<{
+    native: string;
+    files: string[];
+    runId?: Job["runId"];
+    execution?: Status["execution"];
+    network?: Status["network"];
+  }> {
     return JSON.parse(await this.hostRun("cat", [this.dir(id) + "/metadata"]));
   }
   async submit(j: Job, id = JobId.make(NodeCrypto.randomUUID()), resumeFrom?: JobId) {
     const c = this.config,
       kind = c.description.kind;
     checkJob(c, j);
+    const execution = j.runId ? researchExecution(c, j.resources) : undefined;
+    const network = j.network ?? c.network;
+    if (execution?.execution === "container")
+      j = {
+        ...j,
+        resources: { ...j.resources, image: execution.image },
+        ...(network ? { network } : {}),
+      };
+    if (j.runId && kind === "cloud" && j.resources.preemptibleOk)
+      j = { ...j, artifacts: [...j.artifacts, ".checkpoints"] };
     const dir = this.dir(id),
       work = dir + "/work",
       src = NodePath.resolve(j.cwd);
+    if (j.runId) {
+      const sandboxWork =
+        kind === "cloud"
+          ? c.cloudProvider === "modal"
+            ? "/data/work/"
+            : ""
+          : kind !== "kubernetes" && j.resources.image
+            ? "/work/"
+            : work + "/";
+      const receipt = j.env?.MULAGENT_RECEIPT_DIR;
+      j = {
+        ...j,
+        env: {
+          ...j.env,
+          ...(receipt ? { MULAGENT_RECEIPT_DIR: sandboxWork + receipt } : {}),
+          ...(kind === "kubernetes" || kind === "cloud"
+            ? { MULAGENT_CHECKPOINT_DIR: sandboxWork + ".checkpoints" }
+            : {}),
+        },
+      };
+    }
     if (!c.host && (dir.startsWith(src + "/") || src === "/"))
       throw Error("workRoot must be outside the source tree");
     await this.hostRun("mkdir", ["-p", c.workRoot]);
@@ -81,12 +118,14 @@ export class ComputeBackend implements Backend {
       "--exclude=.t3",
       "--exclude=.gnupg",
       "--exclude=.env*",
+      "--exclude=/.mulagent-output",
       "--exclude=node_modules",
       "--",
       src + "/",
       this.remote(work + "/"),
     ]);
     if (resumeFrom) {
+      if (kind === "cloud") await this.cloud("fetch", this.dir(resumeFrom));
       const previous = this.dir(resumeFrom) + "/work/.checkpoints";
       await this.hostRun("sh", [
         "-c",
@@ -128,7 +167,13 @@ export class ComputeBackend implements Backend {
     await this.hostRun(
       "sh",
       ["-c", "umask 077; cat > " + quote(dir + "/metadata")],
-      JSON.stringify({ native, files: [...j.artifacts, ...(j.metrics ?? [])], runId: j.runId }),
+      JSON.stringify({
+        native,
+        files: [...j.artifacts, ...(j.metrics ?? [])],
+        runId: j.runId,
+        execution: execution?.execution,
+        network: execution?.execution === "container" ? (network ?? "none") : undefined,
+      }),
     );
     return id;
   }
@@ -141,8 +186,28 @@ export class ComputeBackend implements Backend {
       backendId: this.description.id,
       nativeId: m.native,
       ...(m.runId ? { runId: m.runId } : {}),
+      ...(m.execution ? { execution: m.execution, network: m.network } : {}),
       nodes: [],
     };
+    const local = kind === "local" || kind === "ssh";
+    const timing = local
+      ? (
+          await this.hostRun("sh", [
+            "-c",
+            'for file do cat "$file" 2>/dev/null || echo; echo; done',
+            "sh",
+            dir + "/started",
+            dir + "/ended",
+          ])
+        ).split(/\r?\n/)
+      : [];
+    const asTime = (value: string | undefined) =>
+      value?.trim() && /^\d+(\.\d+)?$/.test(value)
+        ? DateTime.formatIso(DateTime.makeUnsafe(Number(value) * 1000))
+        : undefined;
+    const startedAt = asTime(timing[0]),
+      endedAt = asTime(timing[1]);
+    Object.assign(base, { ...(startedAt ? { startedAt } : {}), ...(endedAt ? { endedAt } : {}) });
     if (
       (
         await this.hostRun("sh", [
@@ -158,6 +223,8 @@ export class ComputeBackend implements Backend {
       const s = JSON.parse(await this.kubectl(["get", "job", m.native, "-o", "json"])).status ?? {};
       return {
         ...base,
+        ...(s.startTime ? { startedAt: s.startTime } : {}),
+        ...(s.completionTime ? { endedAt: s.completionTime } : {}),
         state: s.succeeded
           ? "succeeded"
           : s.conditions?.some(
@@ -212,12 +279,18 @@ export class ComputeBackend implements Backend {
       ]);
     await this.hostRun("touch", [dir + "/cancelled"]);
   }
-  async *logs(id: JobId, { follow }: { follow: boolean }) {
+  async *logs(id: JobId, { follow, tailBytes }: { follow: boolean; tailBytes?: number }) {
     const dir = this.dir(id);
     let offset = 0;
     const decoder = new TextDecoder();
+    let state = await this.status(id);
+    if (tailBytes !== undefined) {
+      const size = Number(
+        (await this.hostRun("wc", ["-c", "--", dir + "/log"])).trim().split(/\s+/)[0],
+      );
+      offset = Math.max(0, size - tailBytes);
+    }
     for (;;) {
-      const state = await this.status(id);
       const encoded = await this.hostRun("sh", [
         "-c",
         "set -e; dd if=" +
@@ -232,6 +305,7 @@ export class ComputeBackend implements Backend {
       if (bytes.length === 65536) continue;
       if (!follow || !["running", "queued"].includes(state.state)) break;
       await NodeTimersPromises.setTimeout(1000);
+      state = await this.status(id);
     }
     const tail = decoder.decode();
     if (tail) yield tail;
@@ -251,7 +325,10 @@ export class ComputeBackend implements Backend {
         "rsync",
         [
           "-rt",
+          "--recursive",
           "--protect-args",
+          "--ignore-missing-args",
+          "--no-links",
           "--from0",
           "--files-from=-",
           "--",

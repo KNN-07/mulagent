@@ -28,7 +28,11 @@ def handle(request):
                 path.chmod(0o700)
         log = bytearray()
         last_update = time.monotonic()
-        with subprocess.Popen(job["command"], cwd=root, env={"PATH": os.environ["PATH"], **job["env"]},
+        env = {"PATH": os.environ["PATH"], **job["env"]}
+        for name in ("MULAGENT_RECEIPT_DIR", "MULAGENT_CHECKPOINT_DIR"):
+            if name in env:
+                env[name] = str(inside(root, env[name]))
+        with subprocess.Popen(job["command"], cwd=root, env=env,
                               stdout=subprocess.PIPE, stderr=subprocess.STDOUT) as proc:
             while chunk := proc.stdout.read1(32768):
                 log.extend(chunk)

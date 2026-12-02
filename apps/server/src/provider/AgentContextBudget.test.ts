@@ -1,4 +1,5 @@
 import { ResearchAgentService } from "../research/ResearchAgentService.ts";
+import { ResearchComputeService } from "../research/ResearchComputeService.ts";
 import { ResearchWorkflowService } from "../research/ResearchWorkflowService.ts";
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
@@ -62,6 +63,13 @@ import budget from "./agentContextBudget.json" with { type: "json" };
 // Registration only stores tool definitions, so the handlers' services are never called.
 const toolHandlerServices = Layer.mergeAll(
   Layer.mock(ResearchAgentService)({}),
+  Layer.mock(ResearchComputeService)({
+    descriptions: () => [],
+    canServe: () => false,
+    authorize: () => false,
+    resolveGate: () => {},
+    cancelBranch: () => {},
+  }),
   Layer.mock(ResearchWorkflowService)({}),
   Layer.mock(AnalyticsService)({}),
   Layer.mock(AssetSigner)({}),

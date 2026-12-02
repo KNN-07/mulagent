@@ -10,8 +10,9 @@ export interface SeedObservation {
 }
 
 export interface RunEvidence {
-  recordedSpec: SpecWithSplit;
-  command: string;
+  recordedSpec?: SpecWithSplit;
+  recordedSpecHash?: string;
+  command?: string;
   lockedEvalCommit?: string;
   trainIds: ReadonlySet<string>;
   testIds: ReadonlySet<string>;
@@ -58,16 +59,21 @@ export function checkIntegrity(spec: SpecWithSplit, evidence: RunEvidence) {
     checks.push({ name, passed: issues.length === 0, detail: issues.join(", ") || "passed" });
   const diffs: string[] = [];
   const { specHash: _hash, frozenAt: _time, ...expected } = spec;
-  const { specHash: _recordedHash, frozenAt: _recordedTime, ...actual } = evidence.recordedSpec;
-  for (const key of new Set([...Object.keys(expected), ...Object.keys(actual)])) {
-    const field = key as keyof typeof expected;
-    if (canonicalJson(expected[field] ?? null) !== canonicalJson(actual[field] ?? null))
-      diffs.push(key);
+  if (evidence.recordedSpec) {
+    const { specHash: _recordedHash, frozenAt: _recordedTime, ...actual } = evidence.recordedSpec;
+    for (const key of new Set([...Object.keys(expected), ...Object.keys(actual)])) {
+      const field = key as keyof typeof expected;
+      if (canonicalJson(expected[field] ?? null) !== canonicalJson(actual[field] ?? null))
+        diffs.push(key);
+    }
   }
   if (!spec.specHash || specHash(spec) !== spec.specHash) diffs.push("frozen spec hash");
+  if ((evidence.recordedSpecHash ?? evidence.recordedSpec?.specHash) !== spec.specHash)
+    diffs.push("reported spec hash");
   if (evidence.command !== spec.command) diffs.push("executed command");
   if (spec.lockedEval?.commit !== evidence.lockedEvalCommit) diffs.push("locked eval commit");
-  if ((spec.splitHash ?? evidence.expectedSplitHash) !== evidence.recordedSplitHash)
+  const expectedSplit = spec.splitHash ?? evidence.expectedSplitHash;
+  if (expectedSplit !== undefined && expectedSplit !== evidence.recordedSplitHash)
     diffs.push("split hash");
   record("spec-diff", diffs);
   const overlap = [...evidence.testIds].some((id) => evidence.trainIds.has(id));

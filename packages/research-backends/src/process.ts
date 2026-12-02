@@ -4,11 +4,12 @@ import type { Execute } from "./transport.ts";
 
 // The supervisor owns the workload process group after the SSH connection closes.
 const supervisor = `
-import json, os, signal, subprocess, sys
+import os, signal, subprocess, sys, time
 from pathlib import Path
 root, command, seconds, runtime, name = sys.argv[1:]
 work = Path(root) / "work"
 (work / ".checkpoints").mkdir(exist_ok=True)
+(Path(root) / "started").write_text(str(time.time()))
 class Cancelled(Exception):
     pass
 def cancel(*_):
@@ -30,6 +31,7 @@ except (Cancelled, subprocess.TimeoutExpired):
         subprocess.run([runtime, "rm", "--force", name], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     exit_code = 124
 finally:
+    (Path(root) / "ended").write_text(str(time.time()))
     pending = Path(root) / "exit.tmp"
     pending.write_text(str(locals().get("exit_code", 1)))
     pending.replace(Path(root) / "exit")

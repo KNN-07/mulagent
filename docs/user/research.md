@@ -23,9 +23,15 @@ backends:
     workRoot: /var/tmp/mulagent-jobs
     maxConcurrent: 2
     spendCapUsd: 0
+    containerRuntime: docker
+    defaultImage: my-research-image:1
 ```
 
-Choose an absolute, writable `workRoot` outside the project checkout. Local jobs use `rsync` to stage the workspace. Install Python and the MulAgent SDK in the job environment. For workers on another host or inside a container, set `MULAGENT_LEDGER_URL` in the server environment to an HTTP(S) origin the worker can reach. The default uses the server’s loopback address and port. The server supplies each job with this URL, its run ID, its seed and a run-specific bearer token.
+Choose an absolute, writable `workRoot` outside the project checkout. Local jobs use `rsync` to stage the workspace. Install Python and the MulAgent SDK in your image. The SDK writes authenticated receipts and declared artifacts into the job workspace for the server to collect. Docker and Podman jobs disable container networking by default. A backend can select a configured network by adding its name to `networks` and setting `network` to that name. On Kubernetes and RunPod, set `isolatedNetwork: true` after configuring egress isolation at the cluster or endpoint. For jobs that you want to run directly on a host, set `allowBare: true` and omit the image.
+
+Preemptible backends retry once by default and pass the previous attempt’s `MULAGENT_CHECKPOINT_DIR` to the retry. Set `preemptionRetries` to change the retry limit.
+
+Under ask-risky, Gate 2 opens when a job requests more than 20 GPU-hours by default. From an authorized research thread, `research_set_spend_settings` adjusts that threshold and the project’s rolling seven-day LLM spend cap. The cap blocks submissions and holds queued jobs once reported LLM spend reaches it. `research_set_compute_stopped` stops admissions and cancels queued and running research jobs across the environment.
 
 ## Configure role models
 
@@ -48,6 +54,6 @@ To override a role, place `research-routes.json` beside the environment’s `set
 
 ## Record evidence
 
-Log the frozen metric and its matched baseline on the `holdout` split. Log initial and final `loss` on the `train` split and record the training and test example IDs as `trainIds` and `testIds` parameters. When the spec freezes a split hash, include the measured `splitHash`. A pinned evaluation file must match its Git blob before and after the command. The server checks the SDK receipt and the process exit before publishing the result.
+Log the frozen metric and its matched baseline on the `holdout` split. Log initial and final `loss` on the `train` split. Record `specHash` from `MULAGENT_SPEC_HASH`, the command actually run as `command`, the seed actually used as `seed`, and the training and test example IDs as `trainIds` and `testIds`. When the spec freezes a split hash, include the measured `splitHash`. A pinned evaluation file must match its Git blob before submission and before and after the command. The server checks the SDK receipt and the process exit before publishing the result. If the job reports LLM usage, pass `llm_tokens` and `llm_usd` to SDK `finish()`.
 
 For a multi-seed comparison, use the same change label for the planned seeds and record the same code and data hashes for the matched runs. The report marks evidence preliminary until the integrity checker has all planned seeds, at least three distinct seeds, and a confidence interval that excludes zero.
