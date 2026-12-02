@@ -5,6 +5,7 @@ import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Ref from "effect/Ref";
 import * as Semaphore from "effect/Semaphore";
+import { msg } from "gt-i18n";
 
 import * as NetService from "@t3tools/shared/Net";
 import { CLI_INSTALL_GUIDE_URL } from "@t3tools/shared/cliRelease";
@@ -13,12 +14,14 @@ import * as DesktopObservability from "../app/DesktopObservability.ts";
 import * as DesktopBackendConfiguration from "../backend/DesktopBackendConfiguration.ts";
 import * as DesktopBackendPool from "../backend/DesktopBackendPool.ts";
 import * as DesktopServerExposure from "../backend/DesktopServerExposure.ts";
+import { m } from "../i18n/messages.ts";
 import * as DesktopAppSettings from "../settings/DesktopAppSettings.ts";
 import * as DesktopWslEnvironment from "./DesktopWslEnvironment.ts";
 
 export const WSL_INSTANCE_ID_PREFIX = "wsl:";
 const WSL_DEFAULT_DISTRO_ID = `${WSL_INSTANCE_ID_PREFIX}default`;
 const MAX_TCP_PORT = 65_535;
+const WSL_HOME_OWNED = Symbol("wsl-home-owned");
 
 export class DesktopWslBackend extends Context.Service<
   DesktopWslBackend,
@@ -69,7 +72,7 @@ export const layer = Layer.effect(
     // Serialize bootstrap and IPC reconciles so concurrent reads cannot register competing WSL instances.
     const reconcileMutex = yield* Semaphore.make(1);
 
-    const preflightErrorRef = yield* Ref.make(Option.none<string>());
+    const preflightErrorRef = yield* Ref.make(Option.none<string | typeof WSL_HOME_OWNED>());
     const ownershipRefusedRef = yield* Ref.make(
       Option.none<DesktopBackendPool.BackendInstanceId>(),
     );
@@ -125,14 +128,7 @@ export const layer = Layer.effect(
             Ref.set(preflightErrorRef, Option.some(failure.reason)).pipe(Effect.as(false)),
           onStateDirOwned: () =>
             Ref.set(ownershipRefusedRef, Option.some(targetId)).pipe(
-              Effect.andThen(
-                Ref.set(
-                  preflightErrorRef,
-                  Option.some(
-                    `Another MulAgent server is using this distro's T3 home, or an older background service is set up for it. Stop that server or pair with it, or try \`t3 update\` in the distro. If the older launcher cannot update, run \`t3 service uninstall\` and optionally reinstall with \`t3 service install\` from a current CLI in the distro. Follow the MulAgent CLI installation guide at ${CLI_INSTALL_GUIDE_URL} if \`t3\` is missing or outdated, and pass \`--base-dir\` with the service's T3 home to each command.`,
-                  ),
-                ),
-              ),
+              Effect.andThen(Ref.set(preflightErrorRef, Option.some(WSL_HOME_OWNED))),
             ),
           onReady: () =>
             Ref.set(ownershipRefusedRef, Option.none()).pipe(
@@ -216,7 +212,20 @@ export const layer = Layer.effect(
 
     return DesktopWslBackend.of({
       reconcile,
-      lastPreflightError: Ref.get(preflightErrorRef),
+      lastPreflightError: Ref.get(preflightErrorRef).pipe(
+        Effect.map(
+          Option.map((error) =>
+            error === WSL_HOME_OWNED
+              ? m(
+                  msg(
+                    "Another MulAgent server is using this distro's T3 home, or an older background service is set up for it. Stop that server or pair with it, or try `t3 update` in the distro. If the older launcher cannot update, run `t3 service uninstall` and optionally reinstall with `t3 service install` from a current CLI in the distro. Follow the MulAgent CLI installation guide at {installGuide} if `t3` is missing or outdated, and pass `--base-dir` with the service's T3 home to each command.",
+                  ),
+                  { installGuide: CLI_INSTALL_GUIDE_URL },
+                )
+              : error,
+          ),
+        ),
+      ),
     });
   }),
 );

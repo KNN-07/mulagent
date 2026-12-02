@@ -130,5 +130,6 @@
   "c3088a7ea8e168b1": "A new version of MulAgent is ready to install.",
   "7fafd09f4124af47": "MulAgent {version} is ready to install.",
   "5cb48d9070a03b52": "MulAgent will restart to install it. Any running tasks will be interrupted.",
+  "f7d9a45dab5a8d26": "Another MulAgent server is using this distro's T3 home, or an older background service is set up for it. Stop that server or pair with it, or try `t3 update` in the distro. If the older launcher cannot update, run `t3 service uninstall` and optionally reinstall with `t3 service install` from a current CLI in the distro. Follow the MulAgent CLI installation guide at {installGuide} if `t3` is missing or outdated, and pass `--base-dir` with the service's T3 home to each command.",
   "d1645316f08225d4": "Another MulAgent server, such as the background service, is using this data directory, or an older background service is set up for it. Stop that server or try `t3 update`. If the older launcher cannot update, run `t3 service uninstall` and optionally reinstall with `t3 service install` from a current CLI. Follow the MulAgent CLI installation guide at {installGuide} if `t3` is missing or outdated, and pass `--base-dir` with the service's T3 home to each command. Then reopen MulAgent. You can also set a separate T3CODE_HOME and pair with the running server."
 }

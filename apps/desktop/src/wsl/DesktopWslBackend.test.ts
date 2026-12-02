@@ -5,6 +5,7 @@ import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 
 import * as NetService from "@t3tools/shared/Net";
+import { CLI_INSTALL_GUIDE_URL } from "@t3tools/shared/cliRelease";
 
 import * as DesktopBackendConfiguration from "../backend/DesktopBackendConfiguration.ts";
 import * as DesktopBackendPool from "../backend/DesktopBackendPool.ts";
@@ -13,6 +14,8 @@ import type {
   DesktopBackendStartConfig,
 } from "../backend/DesktopBackendManager.ts";
 import * as DesktopServerExposure from "../backend/DesktopServerExposure.ts";
+import * as ElectronApp from "../electron/ElectronApp.ts";
+import { applyLanguage } from "../i18n/messages.ts";
 import * as DesktopAppSettings from "../settings/DesktopAppSettings.ts";
 import * as DesktopWslEnvironment from "./DesktopWslEnvironment.ts";
 import * as DesktopWslBackend from "./DesktopWslBackend.ts";
@@ -85,7 +88,7 @@ const layerNet = Layer.succeed(NetService.NetService, {
 } satisfies NetService.NetService["Service"]);
 
 describe("DesktopWslBackend", () => {
-  it.effect("clears the stored preflight error when a registered WSL backend becomes ready", () => {
+  it.effect("localizes WSL ownership errors and clears them when the backend becomes ready", () => {
     let registeredSpec: DesktopBackendPool.BackendInstanceSpec | undefined;
     let registeredWsl: DesktopBackendPool.DesktopBackendInstance | undefined;
     let startCount = 0;
@@ -155,6 +158,12 @@ describe("DesktopWslBackend", () => {
       assert.equal(startCount, 1);
       assert.deepEqual(yield* backend.lastPreflightError, refusal);
 
+      yield* applyLanguage("es");
+      const localizedRefusal = Option.getOrThrow(yield* backend.lastPreflightError);
+      assert.include(localizedRefusal, "Otro servidor de MulAgent");
+      assert.include(localizedRefusal, CLI_INSTALL_GUIDE_URL);
+      assert.include(localizedRefusal, "--base-dir");
+
       yield* clearFailure(new URL("http://127.0.0.1:41773"), 123);
       assert.deepEqual(yield* backend.lastPreflightError, Option.none());
       yield* recordOwnershipFailure();
@@ -173,6 +182,11 @@ describe("DesktopWslBackend", () => {
       assert.equal(startCount, 3);
       assert.deepEqual(yield* backend.lastPreflightError, Option.none());
     }).pipe(
+      Effect.ensuring(applyLanguage("en")),
+      Effect.provideService(ElectronApp.ElectronApp, {
+        ...ElectronApp.make,
+        preferredSystemLanguages: Effect.succeed(["en"]),
+      }),
       Effect.provide(
         DesktopWslBackend.layer.pipe(
           Layer.provideMerge(layerPool),
