@@ -1,7 +1,8 @@
 import type { RunMetric } from "@t3tools/contracts";
 import { escapeAttr, escapeHtml, formatMetricNumber, renderLinkedNumber } from "./html.ts";
 
-const PLACEHOLDER_REGEX = /\{\{metric:([^:}]+):([^}]+)\}\}/g;
+const PLACEHOLDER_REGEX = /\{\{metric(?=[:}\s]|$)[^{}\r\n]*(?:\}\}?)?/g;
+const COMPLETE_PLACEHOLDER = /^\{\{metric:([^:}]+):([^}]+)\}\}$/;
 
 const SPLIT_PRIORITY: Readonly<Record<string, number>> = {
   holdout: 4,
@@ -29,7 +30,7 @@ export interface MissingPlaceholder {
   readonly raw: string;
   readonly runId: string;
   readonly name: string;
-  readonly reason: "missing-run" | "missing-metric" | "non-finite";
+  readonly reason: "invalid-placeholder" | "missing-run" | "missing-metric" | "non-finite";
 }
 
 export interface PlaceholderResolutionResult {
@@ -97,8 +98,9 @@ export function parsePlaceholders(template: string): ReadonlyArray<MetricPlaceho
   let match: RegExpExecArray | null;
   while ((match = regex.exec(template)) !== null) {
     const raw = match[0];
-    const runId = match[1]?.trim() ?? "";
-    const name = match[2]?.trim() ?? "";
+    const fields = COMPLETE_PLACEHOLDER.exec(raw);
+    const runId = fields?.[1]?.trim() ?? "";
+    const name = fields?.[2]?.trim() ?? "";
     tokens.push({
       raw,
       runId,
@@ -140,6 +142,15 @@ export function resolvePlaceholders(
     if (token.start > cursor) {
       parts.push(escapeHtml(template.slice(cursor, token.start)));
     }
+    cursor = token.end;
+
+    if (!token.runId || !token.name) {
+      missing.push({ ...token, reason: "invalid-placeholder" });
+      parts.push(
+        '<span class="metric-error" role="alert">[UNVERIFIED METRIC: invalid reference]</span>',
+      );
+      continue;
+    }
 
     const runExists = opts?.knownRunIds === undefined || opts.knownRunIds.has(token.runId);
     const metric = runExists ? selectMetricForRun(metrics, token.runId, token.name) : undefined;
@@ -151,7 +162,7 @@ export function resolvePlaceholders(
         name: token.name,
         reason: "missing-run",
       });
-      parts.push(renderMissingPlaceholderError(token.raw, token.runId, token.name, "unknown run"));
+      parts.push(renderMissingPlaceholderError(token.runId, token.name, "unknown run"));
     } else if (!metric) {
       missing.push({
         raw: token.raw,
@@ -159,9 +170,7 @@ export function resolvePlaceholders(
         name: token.name,
         reason: "missing-metric",
       });
-      parts.push(
-        renderMissingPlaceholderError(token.raw, token.runId, token.name, "missing metric"),
-      );
+      parts.push(renderMissingPlaceholderError(token.runId, token.name, "missing metric"));
     } else if (!Number.isFinite(metric.value)) {
       missing.push({
         raw: token.raw,
@@ -169,9 +178,7 @@ export function resolvePlaceholders(
         name: token.name,
         reason: "non-finite",
       });
-      parts.push(
-        renderMissingPlaceholderError(token.raw, token.runId, token.name, "non-finite metric"),
-      );
+      parts.push(renderMissingPlaceholderError(token.runId, token.name, "non-finite metric"));
     } else {
       resolved.push({
         raw: token.raw,
@@ -183,8 +190,6 @@ export function resolvePlaceholders(
         renderLinkedNumber(token.runId, formatMetricNumber(metric.value, precision), metric.name),
       );
     }
-
-    cursor = token.end;
   }
 
   if (cursor < template.length) {
@@ -198,11 +203,6 @@ export function resolvePlaceholders(
   };
 }
 
-function renderMissingPlaceholderError(
-  raw: string,
-  runId: string,
-  name: string,
-  reason: string,
-): string {
-  return `<span class="metric-error" role="alert" data-unresolved-placeholder="${escapeAttr(raw)}" data-run-id="${escapeAttr(runId)}" data-metric-name="${escapeAttr(name)}">[MISSING METRIC (${escapeHtml(reason)}): ${escapeHtml(runId)}:${escapeHtml(name)}]</span>`;
+function renderMissingPlaceholderError(runId: string, name: string, reason: string): string {
+  return `<span class="metric-error" role="alert" data-run-id="${escapeAttr(runId)}" data-metric-name="${escapeAttr(name)}">[MISSING METRIC (${escapeHtml(reason)}): ${escapeHtml(runId)}:${escapeHtml(name)}]</span>`;
 }
