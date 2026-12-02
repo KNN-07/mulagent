@@ -9,6 +9,10 @@ import {
   ResearchProjectId,
   RunMetric,
   ResearchSnapshot,
+  ResearchOperationError,
+  ResearchSpendSettings,
+  ResearchComputeControl,
+  ResearchProject,
   OrchestratorMcpFailure,
 } from "@t3tools/contracts";
 import { Tool, Toolkit, McpSchema } from "effect/ai";
@@ -20,7 +24,9 @@ import { assertBroadestAccess, readCaller } from "../mcp/threadAccess.ts";
 import { assertNotLinked } from "../mcp/linkOrigin.ts";
 import * as ThreadManagementService from "../orchestration-v2/ThreadManagementService.ts";
 import * as Agent from "./ResearchAgentService.ts";
+import * as Compute from "./ResearchComputeService.ts";
 import { ResearchWorkflowService } from "./ResearchWorkflowService.ts";
+const isResearchOperationError = Schema.is(ResearchOperationError);
 const base = {
   failure: OrchestratorMcpFailure,
   failureMode: "return" as const,
@@ -92,6 +98,22 @@ export const toolkit = Toolkit.make(
       "Stage this experiment branch's workspace and queue the frozen command. Log results with the Python SDK.",
     parameters: Agent.JobRequest,
     success: ResearchRunId,
+  }).annotate(McpSchema.EnabledWhen, Invocation.hiddenFromOutsideClients),
+  Tool.make("research_set_spend_settings", {
+    ...base,
+    dependencies: [...base.dependencies, Compute.ResearchComputeService],
+    description:
+      "Set the calling project's weekly LLM spend cap or Gate 2 GPU-hour threshold at the user's request.",
+    parameters: ResearchSpendSettings,
+    success: ResearchProject,
+  }).annotate(McpSchema.EnabledWhen, Invocation.hiddenFromOutsideClients),
+  Tool.make("research_set_compute_stopped", {
+    ...base,
+    dependencies: [...base.dependencies, Compute.ResearchComputeService],
+    description:
+      "Stop or resume research compute admissions across this environment at the user's request. Stopping also cancels queued and running research jobs.",
+    parameters: ResearchComputeControl,
+    success: ResearchComputeControl,
   }).annotate(McpSchema.EnabledWhen, Invocation.hiddenFromOutsideClients),
 );
 const caller = Effect.gen(function* () {
@@ -175,7 +197,26 @@ export const handlers = Access.toLayer(
       research_submit_job: Access.actsAsCaller((i) =>
         caller.pipe(
           Effect.flatMap((t) => agent.submit(t, i)),
-          Effect.mapError(failure),
+          Effect.mapError((error) =>
+            isResearchOperationError(error)
+              ? new OrchestratorMcpFailure({ code: "invalid_request", message: error.message })
+              : failure(),
+          ),
+        ),
+      ),
+      research_set_spend_settings: Access.actsAsCaller((settings) =>
+        callerProject.pipe(
+          Effect.flatMap((projectId) =>
+            Effect.flatMap(Compute.ResearchComputeService, (compute) =>
+              compute.setSpendSettings(projectId, settings).pipe(Effect.mapError(failure)),
+            ),
+          ),
+        ),
+      ),
+      research_set_compute_stopped: Access.writesEnvironment(({ stopped }) =>
+        caller.pipe(
+          Effect.andThen(Compute.ResearchComputeService),
+          Effect.flatMap((compute) => compute.setStopped(stopped).pipe(Effect.mapError(failure))),
         ),
       ),
     } satisfies Access.Handlers<typeof toolkit.tools>;

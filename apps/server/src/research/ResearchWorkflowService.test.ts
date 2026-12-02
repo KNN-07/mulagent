@@ -604,18 +604,10 @@ it.live(
         path.join(workspace, "trial.py"),
         `import os
 import mulagent
-import urllib.error
-import urllib.request
-url = os.environ["MULAGENT_LEDGER_URL"] + "/api/research/runs/" + os.environ["MULAGENT_RUN_ID"] + "/metrics"
-try:
-    urllib.request.urlopen(urllib.request.Request(url, data=b'{}', headers={"Authorization":"Bearer invalid"}))
-except urllib.error.HTTPError as error:
-    assert error.code == 401
-else:
-    raise RuntimeError("Unexpected SDK authentication success")
 seed = int(os.environ["MULAGENT_SEED"])
 with mulagent.init(sinks=[]) as run:
-    run.log_params({"trainIds":["train-1"], "testIds":["test-1"]})
+    run.log_params({"specHash":os.environ["MULAGENT_SPEC_HASH"], "command":"python3 trial.py",
+                    "seed":seed, "trainIds":["train-1"], "testIds":["test-1"]})
     run.log_metric("baseline", 1, split="holdout")
     run.log_metric("loss", 3, step=0, split="train")
     run.log_metric("loss", 2, step=1, split="train")
@@ -658,6 +650,7 @@ with mulagent.init(sinks=[]) as run:
               workRoot: path.join(root, "jobs"),
               maxConcurrent: 2,
               spendCapUsd: 0,
+              allowBare: true,
             },
           ],
         }),
@@ -755,7 +748,7 @@ with mulagent.init(sinks=[]) as run:
         goal: "Test local hillclimb",
         workflow: "hillclimb",
         approvalMode: "autonomous",
-        budget: { usd: 0, gpuHours: 0, llmUsdPerWeek: 0 },
+        budget: { usd: 0, gpuHours: 0, llmUsdPerWeek: 1 },
       });
       expect(projections.get(p.threadId!)?.thread).toMatchObject({
         providerInstanceId: "codex",

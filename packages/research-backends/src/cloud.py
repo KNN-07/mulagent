@@ -46,14 +46,21 @@ def submit(root):
         import modal
         volume_name = "mulagent-" + root.name
         vol = modal.Volume.from_name(volume_name, create_if_missing=True)
+        if job.get("runId"):
+            for name in info["files"]:
+                (root / "work" / name).mkdir(parents=True, exist_ok=True)
         with vol.batch_upload() as upload:
             upload.put_directory(root / "work", "/work")
         app = modal.App.lookup("mulagent", create_if_missing=True)
         gpu = cfg["description"].get("accelerator")
+        command = shlex.join(job["command"]) + " > /data/log 2>&1"
+        if job.get("runId"):
+            command = "date +%s > /data/started; " + command + "; rc=$?; date +%s > /data/ended; exit $rc"
         sandbox = modal.Sandbox.create(
-            "sh", "-c", "exec "+shlex.join(job["command"])+" > /data/log 2>&1",
+            "sh", "-c", command if job.get("runId") else "exec " + command,
             workdir="/data/work", image=modal.Image.from_registry(image), app=app,
             volumes={"/data": vol}, timeout=seconds, env=job.get("env", {}),
+            **({"block_network": True} if job.get("runId") else {}),
             gpu=f"{gpu}:{resources['gpus']}" if resources["gpus"] else None,
             cpu=resources.get("cpus"), memory=math.ceil(resources["memGb"]*1024) if "memGb" in resources else None,
         )
@@ -62,7 +69,7 @@ def submit(root):
         except Exception:
             sandbox.terminate()
             raise
-        info.update(native=sandbox.object_id, volume=volume_name)
+        info.update(native=sandbox.object_id, volume=volume_name, research=bool(job.get("runId")))
     else:
         endpoint = cfg["endpoint"]
         files = {}
@@ -106,6 +113,13 @@ def handle(action, root):
             except FileNotFoundError:
                 pass
             status = {"state":"running"} if code is None else {"state":"succeeded" if code==0 else "failed","exitCode":code}
+            if code is not None and info.get("research"):
+                try:
+                    started = int(b"".join(vol.read_file("/started")))
+                    ended = int(b"".join(vol.read_file("/ended")))
+                    status["elapsedSeconds"] = max(0, ended - started)
+                except (FileNotFoundError, ValueError):
+                    pass
             if code is not None:
                 save(root/"cloud-status.json",json.dumps(status).encode())
             print(json.dumps(status))
@@ -137,7 +151,9 @@ def handle(action, root):
                      "FAILED":"failed","CANCELLED":"cancelled","TIMED_OUT":"failed"}.get(result.get("status"), "unknown")
             if state == "succeeded" and output.get("exitCode") != 0:
                 state = "failed"
-            print(json.dumps({"state":state}))
+            execution_ms = result.get("executionTime")
+            print(json.dumps({"state":state, **({"elapsedSeconds": execution_ms / 1000}
+                if isinstance(execution_ms, (int, float)) else {})}))
         else:
             for name, data in output.get("files", {}).items():
                 path = (root / "work" / name).resolve()

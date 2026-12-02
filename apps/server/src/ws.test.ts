@@ -898,6 +898,7 @@ const layerUnusedConfigRpcServices = Layer.mergeAll(
   ),
   Layer.mock(ResearchComputeService.ResearchComputeService)({
     descriptions: () => [],
+    canServe: () => false,
     authorize: () => false,
     resolveGate: () => {},
     cancelBranch: () => {},

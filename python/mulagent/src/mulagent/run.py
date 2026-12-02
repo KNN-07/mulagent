@@ -6,6 +6,7 @@ import atexit
 import hashlib
 import json
 import os
+import shutil
 import threading
 import time
 import urllib.error
@@ -28,6 +29,14 @@ def _default_http_post(url: str, payload: dict[str, Any], headers: dict[str, str
     req = urllib.request.Request(url, data=data, headers=headers, method="POST")
     with urllib.request.urlopen(req, timeout=timeout) as resp:
         return int(getattr(resp, "status", 200))
+
+
+def _write_receipt(directory: Path, token: str, run_id: str, endpoint: str, payload: dict[str, Any]) -> None:
+    directory.mkdir(parents=True, exist_ok=True)
+    entry = json.dumps({"token": token, "runId": run_id,
+                        "operation": endpoint.rsplit("/", 1)[-1], "body": payload}, allow_nan=False)
+    with (directory / "receipt.jsonl").open("a", encoding="utf-8") as output:
+        output.write(entry + "\n")
 
 
 class MulagentRun:
@@ -56,6 +65,8 @@ class MulagentRun:
         self.spec = dict(spec) if isinstance(spec, dict) else None
         self.ledger_url = ledger_url.rstrip("/") if ledger_url else None
         self.token = token
+        offline = os.environ.get("MULAGENT_RECEIPT_DIR")
+        self._receipt_dir = Path(offline).absolute() if offline and token else None
         self.fallback_path = Path(fallback_path)
         self.flush_interval = max(0.05, float(flush_interval))
         self.batch_size = max(1, int(batch_size))
@@ -101,6 +112,10 @@ class MulagentRun:
         return headers
 
     def _post_with_retry(self, path: str, payload: dict[str, Any]) -> bool:
+        if self._receipt_dir is not None and self.token:
+            with self._lock:
+                _write_receipt(self._receipt_dir, self.token, self.run_id, path, payload)
+            return True
         if not self.ledger_url:
             return False
         url = f"{self.ledger_url}{path}"
@@ -237,6 +252,16 @@ class MulagentRun:
         with self._lock:
             self._artifacts.append(meta)
 
+        if self._receipt_dir is not None:
+            source = target.resolve(strict=True)
+            if (not source.is_relative_to(Path.cwd().resolve()) or not source.is_file()
+                    or source.is_relative_to(self._receipt_dir.resolve())):
+                raise ValueError("Ledger artifacts must be workspace files")
+            destination = self._receipt_dir / "artifacts" / uuid.uuid4().hex / source.name
+            destination.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(source, destination)
+            meta["path"] = destination.relative_to(self._receipt_dir).as_posix()
+
         self._post_with_retry(
             f"/api/research/runs/{self.run_id}/artifacts",
             {"artifact": meta},
@@ -255,6 +280,8 @@ class MulagentRun:
         code_hash: str | None = None,
         data_hash: str | None = None,
         error: str | None = None,
+        llm_tokens: int | None = None,
+        llm_usd: float | None = None,
     ) -> dict[str, Any]:
         with self._lock:
             already_closed = self._closed
@@ -283,6 +310,10 @@ class MulagentRun:
             payload["dataHash"] = data_hash
         if error is not None:
             payload["error"] = error
+        if llm_tokens is not None:
+            payload["llmTokens"] = llm_tokens
+        if llm_usd is not None:
+            payload["llmUsd"] = llm_usd
 
         self._post_with_retry(f"/api/research/runs/{self.run_id}/finish", payload)
 
@@ -357,6 +388,8 @@ def init(
     with _ACTIVE_LOCK:
         global _ACTIVE_RUN
         _ACTIVE_RUN = run
+    if spec and run._receipt_dir is not None:
+        run.log_params({"recordedSpec": spec})
     return run
 
 

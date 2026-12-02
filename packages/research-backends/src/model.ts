@@ -30,6 +30,10 @@ export const BackendConfig = S.Struct({
   namespace: S.optional(S.String),
   workspaceClaim: S.optional(S.String),
   defaultImage: S.optional(S.String),
+  allowBare: S.optional(S.Boolean),
+  network: S.optional(S.String),
+  isolatedNetwork: S.optional(S.Boolean),
+  preemptionRetries: S.optional(S.Int),
   cloudProvider: S.optional(S.Literals(["modal", "runpod"])),
   endpoint: S.optional(S.String),
 });
@@ -61,11 +65,20 @@ export function validateConfig(c: BackendConfig) {
     !/^\/[A-Za-z0-9._/-]+$/.test(c.workRoot) ||
     c.workRoot.split("/").includes("..") ||
     c.maxConcurrent < 1 ||
+    (c.preemptionRetries ?? 1) < 0 ||
     ![c.spendCapUsd, d.usdPerGpuHour, c.queueMinutesPerJob ?? 0].every(
       (v) => Number.isFinite(v) && v >= 0,
     )
   )
     throw Error("Invalid backend capacity, id or workspace");
+  if (
+    c.network &&
+    (!c.networks?.includes(c.network) ||
+      !c.containerRuntime ||
+      d.kind === "cloud" ||
+      d.kind === "kubernetes")
+  )
+    throw Error("Select a configured container network");
   if (c.host && !/^(?:[\w.]+@)?[a-zA-Z0-9][\w.-]*$/.test(c.host))
     throw Error("Invalid SSH destination");
   if (d.kind === "kubernetes" && !c.workspaceClaim)
@@ -100,13 +113,14 @@ export interface Job {
 export interface Status extends JobStatus {
   preempted?: boolean;
   estimatedStart?: string;
+  elapsedSeconds?: number | undefined;
 }
 export interface Backend {
   readonly config: BackendConfig;
   describe(): BackendDescription;
   submit(job: Job, id?: JobId, resumeFrom?: JobId): Promise<JobId>;
   status(id: JobId): Promise<Status>;
-  logs(id: JobId, options: { follow: boolean }): AsyncIterable<string>;
+  logs(id: JobId, options: { follow: boolean; tailBytes?: number }): AsyncIterable<string>;
   cancel(id: JobId): Promise<void>;
   fetch(id: JobId, dest: string): Promise<void>;
 }
@@ -135,12 +149,23 @@ export function canServe(c: BackendConfig, r: ResourceRequest) {
     (!["cloud", "kubernetes"].includes(d.kind) || !!(r.image ?? c.defaultImage))
   );
 }
+export function researchExecution(c: BackendConfig, resources: ResourceRequest) {
+  const { kind } = c.description;
+  const image = resources.image ?? c.defaultImage;
+  const managed = kind === "cloud" || kind === "kubernetes";
+  if (managed && c.cloudProvider !== "modal" && !c.isolatedNetwork) return;
+  if (image && (managed || c.containerRuntime) && ((resources.nodes ?? 1) === 1 || c.network))
+    return { execution: "container" as const, image, network: c.network ?? "none" };
+  if (!image && !managed && c.allowBare) return { execution: "bare" as const, network: undefined };
+}
 export function checkJob(c: BackendConfig, j: Job) {
+  const execution = j.runId ? researchExecution(c, j.resources) : undefined;
+  if (j.runId && !execution) throw Error("Backend has no configured research sandbox");
   if (!canServe(c, j.resources) || !j.command[0] || j.command[0].startsWith("-"))
     throw Error("Unsupported job");
   if (
     j.network &&
-    (!j.resources.image ||
+    (!((execution?.execution === "container" && execution.image) || j.resources.image) ||
       !c.containerRuntime ||
       ["cloud", "kubernetes"].includes(c.description.kind) ||
       !c.networks?.includes(j.network))
@@ -149,6 +174,10 @@ export function checkJob(c: BackendConfig, j: Job) {
   for (const k of Object.keys(j.env ?? {}))
     if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(k)) throw Error("Invalid environment key");
   for (const p of [...j.artifacts, ...(j.metrics ?? [])])
-    if (NodePath.isAbsolute(p) || p.split("/").some((s) => !s || s === "." || s === ".."))
+    if (
+      NodePath.isAbsolute(p) ||
+      /[\\\x00-\x1f]/.test(p) ||
+      p.split("/").some((s) => !s || s === "." || s === "..")
+    )
       throw Error("Artifacts must be workspace-relative");
 }

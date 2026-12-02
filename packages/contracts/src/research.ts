@@ -32,6 +32,15 @@ export type JobId = typeof JobId.Type;
 export const ApprovalMode = Schema.Literals(["ask-always", "ask-risky", "autonomous"]);
 export type ApprovalMode = typeof ApprovalMode.Type;
 
+const NonNegativeAmount = Schema.Finite.check(Schema.isGreaterThanOrEqualTo(0));
+export const ResearchSpendSettings = Schema.Struct({
+  riskGpuHours: Schema.optional(NonNegativeAmount),
+  llmUsdPerWeek: Schema.optional(NonNegativeAmount),
+});
+export const ResearchComputeControl = Schema.Struct({
+  stopped: Schema.Boolean,
+});
+
 export const ResearchProject = Schema.Struct({
   id: ResearchProjectId,
   projectId: ProjectId,
@@ -48,6 +57,7 @@ export const ResearchProject = Schema.Struct({
   spent: Schema.Struct({ gpuHours: Schema.Number, usd: Schema.Number, llmUsd: Schema.Number }),
   createdAt: IsoDateTime,
   updatedAt: IsoDateTime,
+  riskGpuHours: ResearchSpendSettings.fields.riskGpuHours,
 });
 export type ResearchProject = typeof ResearchProject.Type;
 
@@ -186,6 +196,8 @@ export const Run = Schema.Struct({
   ),
   createdAt: IsoDateTime,
   endedAt: Schema.optional(IsoDateTime),
+  computeUsd: Schema.optional(NonNegativeAmount),
+  llmTokens: Schema.optional(NonNegativeInt),
 });
 export type Run = typeof Run.Type;
 
@@ -329,6 +341,12 @@ export const JobStatus = Schema.Struct({
   startedAt: Schema.optional(IsoDateTime),
   endedAt: Schema.optional(IsoDateTime),
   exitCode: Schema.optional(Schema.Int),
+  execution: Schema.optional(Schema.Literals(["container", "bare"])),
+  network: Schema.optional(Schema.String),
+  gpuHours: Schema.optional(NonNegativeAmount),
+  usd: Schema.optional(NonNegativeAmount),
+  logAvailable: Schema.optional(Schema.Boolean),
+  artifacts: Schema.optional(Schema.Array(Schema.String)),
 });
 export type JobStatus = typeof JobStatus.Type;
 
@@ -522,6 +540,8 @@ export const ResearchFinishBody = Schema.Struct({
   codeHash: Run.fields.codeHash,
   dataHash: Run.fields.dataHash,
   error: Schema.optional(Schema.String),
+  llmTokens: Run.fields.llmTokens,
+  llmUsd: Schema.optional(NonNegativeAmount),
 });
 export const ResearchStatusBody = Schema.Struct({
   status: Schema.Literals(["running"]),
