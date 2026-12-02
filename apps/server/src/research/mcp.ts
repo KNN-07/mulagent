@@ -326,6 +326,23 @@ export const projectToolkit = Toolkit.make(
     parameters: jobInput,
     success: Schema.Void,
   }),
+  Tool.make("research_audit_provenance", {
+    ...base,
+    description:
+      "Check each number in a research report against project ledger runs. Pass draft to audit draft text instead. Returns the traced percentage and each untraced reference or number.",
+    parameters: Schema.Struct({
+      researchProjectId: ResearchProjectId,
+      draft: Schema.optional(Schema.String),
+    }),
+    success: Schema.Struct({
+      totalNumbers: Schema.Number,
+      tracedNumbers: Schema.Number,
+      tracedPercentage: Schema.Number,
+      untracedNumbers: Schema.Array(
+        Schema.Struct({ text: Schema.String, offset: Schema.Number, source: Schema.String }),
+      ),
+    }),
+  }).annotate(Tool.Readonly, true),
   Tool.make("research_tracker_export", {
     ...base,
     description: "Read ledger runs and metrics formatted for W&B or MLflow export.",
@@ -363,6 +380,9 @@ export const projectHandlers = Access.toLayer(
         "cancel a research job",
         ({ researchProjectId, runId }) =>
           agent.cancelJob(researchProjectId, runId).pipe(Effect.mapError(failure)),
+      ),
+      research_audit_provenance: Access.reads(({ researchProjectId, draft }) =>
+        report.auditProvenance(researchProjectId, draft).pipe(Effect.mapError(failure)),
       ),
       research_tracker_export: Access.reads(({ researchProjectId, sink }) =>
         report.trackerExport(researchProjectId, sink).pipe(Effect.mapError(failure)),

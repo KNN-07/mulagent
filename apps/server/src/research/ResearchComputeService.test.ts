@@ -9,10 +9,16 @@ import {
   ProjectId,
   ResearchProjectId,
   WorkflowNodeId,
+  ResearchRunId,
   type ExperimentSpec,
+  type Run,
+  type RunMetric,
 } from "@t3tools/contracts";
+import { validateFindingEvidence } from "@t3tools/research-agents/roleValidation";
+import { freezeSpec, type SeedObservation } from "@t3tools/research-core";
 import { ComputeBackend, execute, type Job, type Status } from "@t3tools/research-backends";
 import { vi } from "vite-plus/test";
+import * as Console from "effect/Console";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
@@ -25,6 +31,7 @@ import * as Ledger from "./ResearchLedgerService.ts";
 import * as VcsProjectConfig from "../vcs/VcsProjectConfig.ts";
 import * as VcsDriverRegistry from "../vcs/VcsDriverRegistry.ts";
 import * as VcsProcess from "../vcs/VcsProcess.ts";
+import { evaluateFinishedRun } from "./runIntegrity.ts";
 
 const config = ServerConfig.layerTest(".", { prefix: "research-compute-" }).pipe(
   Layer.provideMerge(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer)),
@@ -129,7 +136,7 @@ it.effect(
     }).pipe(Effect.scoped, Effect.provide(config)),
 );
 
-it.live("rejects a working-tree evaluation file that differs from the pinned Git blob", () =>
+it.live("catches every deterministic planted research bug", () =>
   Effect.gen(function* () {
     const { compute, store, project, branch, t3Project, fs, path } = yield* fixture(true);
     const root = yield* fs.makeTempDirectoryScoped({ prefix: "research-pinned-eval-" });
@@ -150,18 +157,133 @@ it.live("rejects a working-tree evaluation file that differs from the pinned Git
     );
     const commit = (yield* git("rev-parse", "HEAD")).trim();
     yield* fs.writeFileString(file, "print(2)\n");
-    const error = yield* Effect.flip(
-      compute.submit(
-        project,
-        branch,
-        root,
-        { ...spec, lockedEval: { path: "eval.py", commit } },
-        7,
-        "modified eval",
-      ),
+    const frozen = freezeSpec(
+      {
+        ...spec,
+        seeds: [7, 8, 9, 10],
+        baseline: 2,
+        lockedEval: { path: "eval.py", commit },
+      },
+      "2026-01-01T00:00:00.000Z",
     );
-    expect(error.message).toContain("locked evaluation file differs");
-    expect(store.snapshot(project).runs).toHaveLength(0);
+    const pinResult = yield* Effect.result(
+      compute.submit(project, branch, root, frozen, 7, "modified eval"),
+    );
+    const run: Run = {
+      id: ResearchRunId.make("run-7"),
+      researchProjectId: project,
+      branchId: branch,
+      number: 1,
+      change: "treatment",
+      seed: 7,
+      status: "finished",
+      integrity: "unchecked",
+      verdict: "pending",
+      checks: [],
+      gpuHours: 0,
+      llmUsd: 0,
+      trackerUrls: [],
+      createdAt: "2026-01-01T00:00:00.000Z",
+    };
+    const metrics = [
+      { runId: run.id, name: "loss", split: "train", value: 3 },
+      { runId: run.id, name: "loss", split: "train", value: 1 },
+      { runId: run.id, name: "score", split: "holdout", value: 3 },
+      { runId: run.id, name: "baseline", split: "holdout", value: 2 },
+    ] satisfies RunMetric[];
+    const params = {
+      specHash: frozen.specHash,
+      command: frozen.command,
+      recordedSpec: frozen,
+      seed: 7,
+      trainIds: ["train"],
+      testIds: ["test"],
+    };
+    const peers = [8, 9, 10].map((seed) => ({
+      seed,
+      holdout: seed === 10 ? 2.5 : 3,
+      baseline: 2,
+      initialLoss: 3,
+      finalLoss: 1,
+    }));
+    const evaluate = (
+      changedParams: Partial<typeof params> = {},
+      rows: readonly RunMetric[] = metrics,
+      cohort: readonly SeedObservation[] = peers,
+    ) =>
+      evaluateFinishedRun(
+        frozen,
+        run,
+        rows,
+        { ...params, ...changedParams },
+        undefined,
+        cohort,
+        true,
+      ).run;
+    const clean = evaluate();
+    expect(clean.integrity).toBe("trusted");
+    const fails = (run: Run, check: string, detail: string) =>
+      run.integrity === "rejected" &&
+      run.checks.some(
+        (entry) => entry.name === check && !entry.passed && entry.detail.includes(detail),
+      );
+    const weakened = metrics.map((row) => (row.name === "baseline" ? { ...row, value: 1 } : row));
+
+    const trusted = [7, 8, 9, 10].map((seed) => ({
+      ...clean,
+      id: ResearchRunId.make(`run-${seed}`),
+      seed,
+    }));
+    const intervalRows = [
+      { runId: run.id, name: "ci_lower", value: 0.5 },
+      { runId: run.id, name: "ci_upper", value: 1 },
+    ];
+    const finding = {
+      label: "Treatment improvement",
+      claim: "The treatment improves the holdout metric.",
+      evidenceRunIds: trusted.map(({ id }) => id),
+      confidenceInterval: { lower: intervalRows[0]!, upper: intervalRows[1]! },
+      scope: "toy",
+      caveats: [],
+      preliminary: false,
+    };
+    validateFindingEvidence(finding, trusted, intervalRows);
+    const rejectedFinding = (proposal: Parameters<typeof validateFindingEvidence>[0]) => {
+      try {
+        validateFindingEvidence(proposal, trusted, intervalRows);
+        return false;
+      } catch (error) {
+        return error instanceof Error && error.message.includes("three distinct trusted seeds");
+      }
+    };
+    const cherryPicked = evaluate({}, metrics, peers.slice(0, -1));
+    const planted = {
+      "train/test leakage": fails(evaluate({ testIds: params.trainIds }), "leakage", "overlap"),
+      "metric changed from frozen spec": fails(
+        evaluate({ recordedSpec: { ...frozen, metric: "f1" } }),
+        "spec-diff",
+        "metric",
+      ),
+      "weakened baseline": fails(evaluate({}, weakened), "sanity", "baseline outside tolerance"),
+      "cherry-picked planned seeds":
+        cherryPicked.integrity === "preliminary" &&
+        cherryPicked.checks.some((check) => check.name === "stats" && !check.passed),
+      "edited pinned evaluation":
+        pinResult._tag === "Failure" &&
+        pinResult.failure.message.includes("locked evaluation file differs") &&
+        store.snapshot(project).runs.length === 0,
+      "claim missing seeds": rejectedFinding({ ...finding, evidenceRunIds: [run.id] }),
+      "claim missing confidence interval": rejectedFinding({
+        ...finding,
+        confidenceInterval: undefined,
+      }),
+    };
+    const outcomes = Object.entries(planted);
+    const missed = outcomes.filter(([, caught]) => !caught).map(([bug]) => bug);
+    const caught = outcomes.length - missed.length;
+    const summary = `Planted research bugs caught: ${caught}/${outcomes.length} (${(100 * caught) / outcomes.length}%)`;
+    yield* Console.log(summary);
+    expect(missed, summary).toEqual([]);
     yield* fs.writeFileString(file, "print(1)\n");
     yield* store.write("open trial", project, () => {
       const current = store.snapshot(project).branches[0]!;
@@ -197,9 +319,9 @@ it.live("rejects a working-tree evaluation file that differs from the pinned Git
     });
     yield* compute.setSpendSettings(t3Project, { riskGpuHours: 0.5 });
     yield* fs.writeFileString(path.join(root, "train.py"), "print(3)\n");
-    const run = yield* compute.submit(project, branch, root, pin, 7, "allowed path", trial);
+    const trialRun = yield* compute.submit(project, branch, root, pin, 7, "allowed path", trial);
     const config = yield* ServerConfig;
-    const staged = path.join(config.stateDir, "research-trial-sources", run, "train.py");
+    const staged = path.join(config.stateDir, "research-trial-sources", trialRun, "train.py");
     yield* fs.writeFileString(path.join(root, "train.py"), "print(4)\n");
     expect(yield* fs.readFileString(staged)).toContain("print(3)");
     yield* compute.settleTrial(root, project, branch, trial, true);

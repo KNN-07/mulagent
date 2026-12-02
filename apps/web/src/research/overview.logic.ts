@@ -25,10 +25,14 @@ export function isDormantResearchProject(project: Pick<ResearchProject, "goal">)
   return project.goal.trim().length === 0;
 }
 
+export function isFindingReadyForReview(finding: Finding): boolean {
+  return finding.status === "critic-passed" || finding.status === "critic-broken";
+}
+
 export function resolveProjectStatus(snapshot: ResearchWorkspaceSnapshot): ProjectStatusKind {
   if (isDormantResearchProject(snapshot.project)) return "dormant";
   if (
-    snapshot.findings.some((finding) => finding.status === "critic-passed") ||
+    snapshot.findings.some(isFindingReadyForReview) ||
     snapshot.gates.some((gate) => gate.status === "open" && gate.kind === "claims")
   ) {
     return "review-gate";
@@ -66,7 +70,7 @@ export function deriveNeedsYouItems(
 ): ReadonlyArray<NeedsYouItem> {
   const items: NeedsYouItem[] = [];
   for (const finding of snapshot.findings) {
-    if (finding.status === "critic-passed") {
+    if (isFindingReadyForReview(finding)) {
       items.push({ id: `finding:${finding.id}`, kind: "finding-review", finding });
     }
   }
@@ -99,9 +103,8 @@ export function deriveProjectOverviewStats(
   let claimsAtGate = 0;
   for (const finding of snapshot.findings) {
     if (finding.status === "approved") claimsApproved += 1;
-    else if (finding.status === "rejected" || finding.status === "critic-broken")
-      claimsRejected += 1;
-    else if (finding.status === "critic-passed") claimsAtGate += 1;
+    else if (finding.status === "rejected") claimsRejected += 1;
+    else if (isFindingReadyForReview(finding)) claimsAtGate += 1;
   }
 
   const leanProven = snapshot.leanClaims.filter((claim) => claim.status === "proven").length;

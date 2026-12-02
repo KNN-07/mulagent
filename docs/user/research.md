@@ -12,11 +12,36 @@ MulAgent gives each frozen spec its own branch and a share of the project GPU-ho
 
 Hillclimb requires a pinned evaluation file and an explicit list of editable paths. It restores the best retained files after a discarded or crashed trial and continues up to the budget or trial limit. If the plan includes theoretical claims, review the Lean statements and their back-translations before proof attempts begin. For verification, configure a local Docker or Podman backend whose default image starts in a Lake project with Mathlib already built.
 
+At Gate 3, you can approve a claim that passed the critic, send a claim back for more evidence, or reject it. Claims the critic broke stay in review until you send them back or reject them.
+
 ## Decide from your phone
 
 Open a research thread in the mobile app and choose **Research decisions** in the header. You can submit a ballot, review a claim with its evidence and critic feedback, or approve or cancel a compute hold. The thread list shows whether research is running, waiting on a question, ready for review, or done.
 
 Linked mobile devices receive research alerts through your existing approval, input, completion, and failure notification preferences in T3 Connect.
+
+## Check a report's provenance
+
+From an authorized research MCP client, call `research_audit_provenance` with the
+`researchProjectId`. Omit `draft` to audit the report's published narrative and
+approved finding text, or pass draft text to check it before publishing. The audit
+returns the percentage of numbers traced to the project's ledger and lists any
+untraced numbers or metric references with their location. The rendered report
+flags the same gaps inline.
+
+Aim for 100%. Insert results with `{{metric:<runId>:<name>}}`. To check a literal
+in an existing draft, cite it as `0.92 [run:<runId>]`. The audit verifies that
+the run recorded that exact value. Percentages are compared as fractions.
+
+From a source checkout, run the deterministic planted-bug suite:
+
+```sh
+vp test run apps/server/src/research/ResearchComputeService.test.ts -t "planted research bug"
+```
+
+The suite reports its catch rate and requires 100%. The optional model-based
+critic eval checks for holdout reuse that can pass the deterministic checks.
+See the [research critic eval instructions](../../evals/research-critic/README.md).
 
 ## Configure research alerts
 

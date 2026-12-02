@@ -5,4 +5,4 @@ nodes:
   preflight: { agent: experimenter, needs: [repro], mode: fanout }
   hillclimb: { agent: experimenter, needs: [preflight], mode: fanout, controller: hillclimb }
   review: { agent: critic, needs: [hillclimb], mode: join }
-  report: { agent: writer, needs: [review], gate: claims }
+  report: { agent: writer, needs: [review], out: report }

@@ -2,6 +2,7 @@ import { expect, it } from "@effect/vitest";
 import {
   BackendId,
   BranchId,
+  FindingId,
   JobId,
   ProjectId,
   ResearchRunId,
@@ -105,12 +106,32 @@ it.effect("projects session time and fleet spend and persists review choices", (
         state: "running",
         nodes: [],
       });
+      store.ledger.putFinding({
+        id: FindingId.make("broken"),
+        researchProjectId: project.id,
+        label: "Claim for review",
+        claim: "The effect holds",
+        scope: "toy",
+        status: "critic-broken",
+        evidenceRunIds: [runId],
+        critic: [],
+        caveats: [],
+      });
     });
 
     const activity = makeActivityQuery(store.db);
     const now = Date.parse(at) + 3_600_000;
     expect(activity({ threadIds: [], view: "fleet" }, now).fleet).toEqual({
-      sessions: [{ id: "node:node", projectId, title: "Experiment", group: "running", branchId }],
+      sessions: [
+        {
+          id: "finding:broken",
+          projectId,
+          title: "Claim for review",
+          group: "ready-review",
+          findingId: "broken",
+        },
+        { id: "node:node", projectId, title: "Experiment", group: "running", branchId },
+      ],
       runs: 1,
       gpusInUse: 1,
       firstRunAt: at,

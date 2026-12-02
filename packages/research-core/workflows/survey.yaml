@@ -3,4 +3,4 @@ nodes:
   search: { agent: scout }
   survey: { agent: surveyor, needs: [search] }
   review: { agent: critic, needs: [survey] }
-  report: { agent: writer, needs: [review], gate: claims }
+  report: { agent: writer, needs: [review], out: report }

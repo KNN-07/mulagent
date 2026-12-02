@@ -167,7 +167,7 @@ export function makeActivityQuery(db: NodeSqlite.DatabaseSync) {
       FROM gates g WHERE ${status("g")}='open' AND json_extract(g.payload,'$.kind')!='claims'
       UNION ALL
       SELECT f.project,'finding:'||f.id,json_extract(f.payload,'$.label'),
-        'ready-review',f.id,NULL,NULL FROM findings f WHERE ${status("f")}='critic-passed'
+        'ready-review',f.id,NULL,NULL FROM findings f WHERE ${status("f")} IN ('critic-passed','critic-broken')
       UNION ALL
       SELECT n.project,'node:'||n.id,json_extract(n.payload,'$.title'),
         'running',NULL,n.branch,json_extract(n.payload,'$.startedAt')
@@ -184,7 +184,7 @@ export function makeActivityQuery(db: NodeSqlite.DatabaseSync) {
         AND NOT EXISTS(SELECT 1 FROM workflow_nodes n WHERE n.project=p.id AND ${status("n")} IN ('pending','running','waiting-gate','waiting-question'))
         AND NOT EXISTS(SELECT 1 FROM branches b WHERE b.project=p.id AND ${runningLoop("b")})
         AND NOT EXISTS(SELECT 1 FROM gates g WHERE g.project=p.id AND ${status("g")}='open')
-        AND NOT EXISTS(SELECT 1 FROM findings f WHERE f.project=p.id AND ${status("f")}='critic-passed')
+        AND NOT EXISTS(SELECT 1 FROM findings f WHERE f.project=p.id AND ${status("f")} IN ('critic-passed','critic-broken'))
     ), ranked AS (
       SELECT substr(c.id,1,160) AS id,json_extract(p.payload,'$.projectId') AS projectId,
         substr(c.title,1,160) AS title,c.groupKey AS "group",c.findingId,c.branchId,

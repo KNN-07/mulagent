@@ -1,5 +1,11 @@
-import { type Finding, type ResearchProjectId, ResearchOperationError } from "@t3tools/contracts";
 import {
+  type Finding,
+  type ResearchProjectId,
+  type ResearchSnapshot,
+  ResearchOperationError,
+} from "@t3tools/contracts";
+import {
+  auditReportProvenance,
   listApprovedClaims as approvedClaims,
   renderReport,
   mapRunsToWandbPayloads,
@@ -17,6 +23,20 @@ export function findingReviewState(findings: readonly Finding[]) {
     (finding) => finding.status !== "approved" && finding.status !== "rejected",
   );
   return { approved, rejected, pending, publishable: pending.length === 0 };
+}
+
+function reportNarrative(snapshot: ResearchSnapshot, narrative?: string) {
+  if (!findingReviewState(snapshot.findings).publishable) return undefined;
+  if (narrative !== undefined) return narrative;
+  const writer = snapshot.nodes.findLast((node) => node.agent === "writer");
+  if (writer?.status !== "done") return undefined;
+  const output = snapshot.stageArtifacts?.find(
+    (artifact) => artifact.nodeId === writer.id && artifact.kind === "report",
+  )?.output;
+  if (output && typeof output === "object" && "narrative" in output) {
+    if (typeof output.narrative === "string") return output.narrative;
+  }
+  return writer.summary;
 }
 
 const make = Effect.gen(function* () {
@@ -48,28 +68,20 @@ const make = Effect.gen(function* () {
     narrative?: string,
   ) {
     const s = yield* read(id);
-    const review = findingReviewState(s.findings);
-    const writer = s.nodes.findLast((node) => node.agent === "writer");
-    const completed =
-      writer?.status === "done"
-        ? store.db
-            .prepare(
-              "SELECT json_extract(payload,'$.narrative') AS narrative FROM research_stage_artifacts WHERE node=? AND kind='report'",
-            )
-            .get(writer.id)?.narrative
-        : undefined;
-    const template = review.publishable
-      ? (narrative ??
-        (typeof completed === "string"
-          ? completed
-          : writer?.status === "done"
-            ? writer.summary
-            : undefined))
-      : undefined;
     return renderReport(s, s.metrics, {
-      template,
+      template: reportNarrative(s, narrative),
       sweeps: s.sweeps,
       branchSpecs: Object.fromEntries(s.branches.flatMap((b) => (b.spec ? [[b.id, b.spec]] : []))),
+    });
+  });
+  const auditProvenance = Effect.fn("ResearchReportService.auditProvenance")(function* (
+    id: ResearchProjectId,
+    draft?: string,
+  ) {
+    const snapshot = yield* read(id);
+    return auditReportProvenance(snapshot, snapshot.metrics, {
+      draft,
+      narrative: draft === undefined ? reportNarrative(snapshot) : undefined,
     });
   });
   const trackerExport = Effect.fn("ResearchReportService.trackerExport")(function* (
@@ -81,7 +93,14 @@ const make = Effect.gen(function* () {
       ? mapRunsToWandbPayloads(s, s.metrics)
       : mapRunsToMlflowPayloads(s, s.metrics);
   });
-  return { html, trackerExport, getFindingReviewState, listApprovedClaims, isPublishable };
+  return {
+    html,
+    auditProvenance,
+    trackerExport,
+    getFindingReviewState,
+    listApprovedClaims,
+    isPublishable,
+  };
 });
 export class ResearchReportService extends Context.Service<
   ResearchReportService,

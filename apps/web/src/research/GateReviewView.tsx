@@ -15,6 +15,7 @@ import { useState, type FormEvent } from "react";
 import { Badge } from "~/components/ui/badge";
 import { Button } from "~/components/ui/button";
 import { Label } from "~/components/ui/label";
+import { canApproveResearchFinding } from "@t3tools/client-runtime/state/research";
 import {
   Select,
   SelectContent,
@@ -105,8 +106,11 @@ function GateReviewBody({
       ? "trusted"
       : "preliminary";
 
+  const canApprove =
+    finding.status === "critic-passed" &&
+    canApproveResearchFinding(finding.evidenceRunIds, snapshot.runs);
   const handleAction = (action: "approve" | "send-back" | "reject") => {
-    if (!canOperate || submitting) return;
+    if (!canOperate || submitting || (action === "approve" && !canApprove)) return;
     setSubmitting(true);
     const trimmed = note.trim() || undefined;
     const op =
@@ -296,7 +300,7 @@ function GateReviewBody({
             <Button
               size="sm"
               variant="default"
-              disabled={!canOperate || submitting}
+              disabled={!canOperate || submitting || !canApprove}
               onClick={() => void handleAction("approve")}
             >
               <T>Approve with note</T>
@@ -343,7 +347,7 @@ function GateReviewBody({
                   size="icon-sm-pill"
                   variant="secondary"
                   aria-label={gt("Approve with note")}
-                  disabled={!canOperate || submitting}
+                  disabled={!canOperate || submitting || !canApprove}
                 >
                   <ArrowUpIcon aria-hidden="true" />
                 </Button>
