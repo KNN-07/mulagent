@@ -9,7 +9,7 @@ import {
   type T3ProjectFile,
   type ThreadId,
 } from "@t3tools/contracts";
-import { type AnyRouter, useRouter } from "@tanstack/react-router";
+import { type AnyRouter, useParams, useRouter } from "@tanstack/react-router";
 import {
   composerDraftHasUserContent,
   markPromotedDraftThreadByRef,
@@ -48,10 +48,14 @@ import { peekT3ProjectFile, readT3ProjectFile } from "../lib/t3ProjectFileDefaul
 import { appAtomRegistry } from "../rpc/atomRegistry";
 import { environmentSummaries } from "../state/presentation";
 import { environmentServerConfigsAtom } from "../state/server";
-import { resolveThreadRouteTarget } from "../threadRoutes";
+import { resolveProjectRouteRef, resolveThreadRouteTarget } from "../threadRoutes";
 import { legacyProjectCwdPreferenceKey, useUiStateStore } from "../uiStateStore";
 import { getClientSettings, useClientSettings } from "./useSettings";
 import { getLocalStorageItem, useLocalStorage } from "./useLocalStorage";
+import { Atom, AsyncResult } from "effect/reactivity";
+import * as Option from "effect/Option";
+import { primaryEnvironmentIdAtom } from "../state/primaryEnvironment";
+import { researchProjectsAtomFamily } from "../research/rpcClient";
 import * as Schema from "effect/Schema";
 import { useAtomValue } from "@effect/atom-react";
 import { defaultProjectFallbackReadyAtom } from "../state/projects";
@@ -59,6 +63,19 @@ import { useThreadRouteTarget } from "./useThreadRouteTarget";
 import { readUnloadedThreadCount } from "../state/olderSettledShelf";
 import { resolveProjectDefaultProviderModelSelection } from "../providerInstances";
 import { resolveNewThreadModelSelection } from "@t3tools/shared/usageLimits";
+
+export const legacyResearchProjectRefAtom = Atom.family((researchProjectId: string | undefined) =>
+  Atom.make((get) => {
+    if (!researchProjectId) return null;
+    const environmentId = get(primaryEnvironmentIdAtom);
+    if (!environmentId) return null;
+    const result = get(researchProjectsAtomFamily({ environmentId, input: {} }));
+    const project = Option.getOrUndefined(AsyncResult.value(result))?.find(
+      (entry) => entry.id === researchProjectId,
+    );
+    return project ? scopeProjectRef(environmentId, project.projectId) : null;
+  }),
+);
 
 export const LAST_USED_PROJECT_STORAGE_KEY = "t3code:last-used-project:v1";
 export const lastUsedProjectKeySchema = Schema.NullOr(Schema.String);
@@ -488,19 +505,29 @@ export function useHandleNewThread() {
   const projects = useProjects();
   const handleNewThread = useNewThreadHandler();
   const groupingSettings = useClientSettings(selectProjectGroupingSettings);
-  const defaultProjectRef = resolveDefaultProjectRef(
-    projects,
-    projectOrder,
-    lastUsedProjectKey,
-    defaultProjectFallbackReady,
-    groupingSettings,
-  );
+  const scopedProjectRef = useParams({ strict: false, select: resolveProjectRouteRef });
+  const researchProjectId = useParams({
+    strict: false,
+    select: (params) => params.researchProjectId,
+  });
+  const legacyProjectRef = useAtomValue(legacyResearchProjectRefAtom(researchProjectId));
+  const viewedProjectRef = scopedProjectRef ?? legacyProjectRef;
+  const defaultProjectRef =
+    viewedProjectRef ??
+    resolveDefaultProjectRef(
+      projects,
+      projectOrder,
+      lastUsedProjectKey,
+      defaultProjectFallbackReady,
+      groupingSettings,
+    );
 
   return {
     activeDraftThread,
     activeThread,
     defaultProjectRef,
     defaultProjectFallbackReady,
+    viewedProjectRef,
     handleNewThread,
     routeDraftId,
     routeThreadRef,

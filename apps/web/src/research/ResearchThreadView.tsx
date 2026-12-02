@@ -1,9 +1,8 @@
-import { useCanOperateResearch } from "./rpcClient";
-import type { BranchId, ResearchProjectId } from "@t3tools/contracts";
+import { ProjectThreadsLink } from "./ResearchThreadLinks";
+import type { BranchId, EnvironmentId, ResearchProjectId } from "@t3tools/contracts";
 import { Link } from "@tanstack/react-router";
 import { T, useGT, useMessages, Var } from "gt-react";
 import {
-  ArrowUpIcon,
   CheckIcon,
   ChevronRightIcon,
   CpuIcon,
@@ -12,11 +11,8 @@ import {
   MinusCircleIcon,
   TerminalIcon,
 } from "lucide-react";
-import { useState, type FormEvent } from "react";
 
-import { Badge } from "~/components/ui/badge";
 import { Button } from "~/components/ui/button";
-import { Label } from "~/components/ui/label";
 import { Separator } from "~/components/ui/separator";
 import {
   Table,
@@ -26,20 +22,14 @@ import {
   TableHeader,
   TableRow,
 } from "~/components/ui/table";
-import { Textarea } from "~/components/ui/textarea";
 import { cn } from "~/lib/utils";
 
 import type { ResearchWorkspaceSnapshot } from "./client";
 import { DecisionQuestionCard } from "./DecisionQuestionCard";
-import {
-  APPROVAL_MODE_LABELS,
-  BRANCH_STATUS_LABELS,
-  formatShortRelativeAge,
-} from "./researchPresentation";
+import { BRANCH_STATUS_LABELS, formatShortRelativeAge } from "./researchPresentation";
 import { ResearchStaleBanner, ResearchStatePanel } from "./ResearchResourceState";
 import {
   getResearchClient,
-  reportMutationError,
   useResearchSnapshot,
   useResolvedResearchEnvironmentId,
 } from "./researchStore";
@@ -56,15 +46,17 @@ function branchDotClass(status: ResearchWorkspaceSnapshot["branches"][number]["s
   return "bg-muted-foreground";
 }
 
-function ThreadBody({ snapshot }: { readonly snapshot: ResearchWorkspaceSnapshot }) {
+function ThreadBody({
+  snapshot,
+  environmentId,
+}: {
+  environmentId: EnvironmentId;
+  readonly snapshot: ResearchWorkspaceSnapshot;
+}) {
   const gt = useGT();
   const m = useMessages();
-  const [composerText, setComposerText] = useState("");
-  const [sending, setSending] = useState(false);
-
-  const canOperate = useCanOperateResearch();
   const client = getResearchClient();
-  const projectId = snapshot.project.id;
+  const projectId = snapshot.project.projectId;
   const referenceMs = Date.parse(snapshot.project.updatedAt);
 
   const activeBranches = snapshot.branches.filter((branch) => branch.status === "running");
@@ -74,27 +66,16 @@ function ThreadBody({ snapshot }: { readonly snapshot: ResearchWorkspaceSnapshot
     : 0;
   const questionGates = snapshot.gates.filter((gate) => gate.kind !== "claims");
 
-  const handleSend = (event: FormEvent) => {
-    event.preventDefault();
-    const text = composerText.trim();
-    if (!canOperate || !text || sending) return;
-    setSending(true);
-    void client.postMessage(projectId, text).then(
-      () => {
-        setComposerText("");
-        setSending(false);
-      },
-      (error) => {
-        reportMutationError(error);
-        setSending(false);
-      },
-    );
-  };
-
   return (
     <div className="topbar-scroll-fade scrollbar-gutter-both min-h-0 flex-1 overflow-y-auto">
       <div className="mx-auto flex w-full max-w-6xl flex-col gap-6 px-4 pt-4 pb-10 sm:px-6 lg:flex-row lg:items-start">
         <main className="flex min-w-0 flex-1 flex-col gap-5">
+          <div className="flex items-center justify-between">
+            <h1 className="text-lg font-semibold">
+              <T>Research activity</T>
+            </h1>
+            <ProjectThreadsLink environmentId={environmentId} projectId={projectId} />
+          </div>
           <div className="flex flex-col gap-4">
             <div className="flex items-center gap-2 border-b border-border pb-2.5 text-xs text-muted-foreground">
               <T>
@@ -104,8 +85,8 @@ function ThreadBody({ snapshot }: { readonly snapshot: ResearchWorkspaceSnapshot
             </div>
 
             <Link
-              to="/research/$researchProjectId/lineage"
-              params={{ researchProjectId: projectId }}
+              to="/research/env/$environmentId/projects/$projectId/lineage"
+              params={{ environmentId, projectId }}
               className="flex flex-wrap items-center gap-2.5 rounded-lg px-1 py-1 text-sm hover:bg-accent/50"
             >
               <GitBranchIcon aria-hidden="true" className="size-4 text-muted-foreground" />
@@ -147,9 +128,10 @@ function ThreadBody({ snapshot }: { readonly snapshot: ResearchWorkspaceSnapshot
                       {event.text}{" "}
                       {event.relatedFindingId ? (
                         <Link
-                          to="/research/$researchProjectId/gates/$findingId"
+                          to="/research/env/$environmentId/projects/$projectId/gates/$findingId"
                           params={{
-                            researchProjectId: projectId,
+                            environmentId,
+                            projectId,
                             findingId: event.relatedFindingId,
                           }}
                           className="font-medium text-foreground underline decoration-border underline-offset-4 hover:decoration-foreground"
@@ -296,63 +278,14 @@ function ThreadBody({ snapshot }: { readonly snapshot: ResearchWorkspaceSnapshot
                 key={gate.id}
                 gate={gate}
                 onAnswer={async (optionIds, note) => {
-                  await client.answerGate(gate.id, optionIds, note);
+                  await client.answerGate(gate.id, optionIds, note, environmentId);
                 }}
                 onSkip={async () => {
-                  await client.skipGate(gate.id);
+                  await client.skipGate(gate.id, environmentId);
                 }}
               />
             ))}
           </div>
-
-          <form onSubmit={handleSend} className="mt-2 flex flex-col gap-2">
-            <Label htmlFor="research-thread-composer" className="sr-only">
-              <T>Send instructions to the research loop</T>
-            </Label>
-            <div className="rounded-2xl border border-border bg-card p-3">
-              <Textarea
-                id="research-thread-composer"
-                unstyled
-                rows={2}
-                value={composerText}
-                onChange={(event) => setComposerText(event.target.value)}
-                placeholder={gt("Steer the research loop, add a constraint, or ask about a run")}
-              />
-              <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
-                <span>
-                  <T>
-                    Workflow: <Var>{snapshot.project.workflow}</Var>
-                  </T>
-                </span>
-                <div className="flex items-center gap-2">
-                  <Badge size="sm" variant="secondary">
-                    {m(APPROVAL_MODE_LABELS[snapshot.project.approvalMode])}
-                  </Badge>
-                  <Button
-                    type="submit"
-                    size="icon-sm-pill"
-                    variant="secondary"
-                    aria-label={gt("Send message")}
-                    disabled={!canOperate || sending || composerText.trim().length === 0}
-                  >
-                    <ArrowUpIcon aria-hidden="true" />
-                  </Button>
-                </div>
-              </div>
-            </div>
-            <div className="flex flex-wrap items-center gap-x-4 gap-y-1 px-1 text-xs text-muted-foreground tabular-nums">
-              {primaryBackend ? <span>{primaryBackend.label}</span> : null}
-              <span>
-                <T>
-                  budget <Var>{snapshot.project.spent.gpuHours.toFixed(1)}</Var> /{" "}
-                  <Var>{snapshot.project.budget.gpuHours}</Var> GPU-h
-                </T>
-              </span>
-              <span className="ml-auto">
-                {m(APPROVAL_MODE_LABELS[snapshot.project.approvalMode])}
-              </span>
-            </div>
-          </form>
         </main>
 
         <aside
@@ -395,8 +328,8 @@ function ThreadBody({ snapshot }: { readonly snapshot: ResearchWorkspaceSnapshot
             <Separator className="my-1" />
 
             <Link
-              to="/research/$researchProjectId/lineage"
-              params={{ researchProjectId: projectId }}
+              to="/research/env/$environmentId/projects/$projectId/lineage"
+              params={{ environmentId, projectId }}
               className="flex items-center justify-between rounded-lg px-2.5 py-1.5 text-xs text-muted-foreground hover:bg-accent/50 hover:text-foreground"
             >
               <span>
@@ -421,9 +354,10 @@ function ThreadBody({ snapshot }: { readonly snapshot: ResearchWorkspaceSnapshot
                 return (
                   <Link
                     key={branch.id}
-                    to="/research/$researchProjectId/branches/$branchId"
+                    to="/research/env/$environmentId/projects/$projectId/branches/$branchId"
                     params={{
-                      researchProjectId: projectId,
+                      environmentId,
+                      projectId,
                       branchId: branch.id as BranchId,
                     }}
                     className={cn(
@@ -456,9 +390,10 @@ function ThreadBody({ snapshot }: { readonly snapshot: ResearchWorkspaceSnapshot
                   className="w-full"
                   render={
                     <Link
-                      to="/research/$researchProjectId/gates/$findingId"
+                      to="/research/env/$environmentId/projects/$projectId/gates/$findingId"
                       params={{
-                        researchProjectId: projectId,
+                        environmentId,
+                        projectId,
                         findingId: snapshot.findings[0].id,
                       }}
                     />
@@ -475,8 +410,8 @@ function ThreadBody({ snapshot }: { readonly snapshot: ResearchWorkspaceSnapshot
                 className="w-full"
                 render={
                   <Link
-                    to="/research/$researchProjectId/report"
-                    params={{ researchProjectId: projectId }}
+                    to="/research/env/$environmentId/projects/$projectId/report"
+                    params={{ environmentId, projectId }}
                   />
                 }
               >
@@ -494,7 +429,7 @@ export function ResearchThreadView({ researchProjectId }: ResearchThreadViewProp
   const environmentId = useResolvedResearchEnvironmentId();
   const resource = useResearchSnapshot(environmentId, researchProjectId);
 
-  if (!resource.data) {
+  if (!environmentId || !resource.data) {
     return (
       <ResearchStatePanel
         status={resource.status === "ready" ? "missing" : resource.status}
@@ -507,7 +442,11 @@ export function ResearchThreadView({ researchProjectId }: ResearchThreadViewProp
   return (
     <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
       {resource.stale ? <ResearchStaleBanner status={resource.status} /> : null}
-      <ThreadBody key={resource.data.project.id} snapshot={resource.data} />
+      <ThreadBody
+        environmentId={environmentId}
+        key={resource.data.project.id}
+        snapshot={resource.data}
+      />
     </div>
   );
 }

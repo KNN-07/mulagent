@@ -333,7 +333,7 @@ function LegacyProjectHeader({
             params={{ researchProjectId }}
             className={tabClass(pathname === base || pathname === `${base}/`)}
           >
-            <T>Overview</T>
+            <T>Research activity</T>
           </Link>
           <Link
             to="/research/$researchProjectId/lineage"

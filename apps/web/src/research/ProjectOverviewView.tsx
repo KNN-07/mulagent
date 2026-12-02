@@ -1,3 +1,4 @@
+import { ProjectThreadsLink } from "./ResearchThreadLinks";
 import type {
   BranchId,
   EnvironmentId,
@@ -7,7 +8,7 @@ import type {
 } from "@t3tools/contracts";
 import { Link } from "@tanstack/react-router";
 import { msg, T, useGT, useMessages, Var } from "gt-react";
-import { ArrowRightIcon, ArrowUpIcon, FlaskConicalIcon, PlayIcon } from "lucide-react";
+import { ArrowRightIcon, FlaskConicalIcon, PlayIcon } from "lucide-react";
 import { useState, type FormEvent } from "react";
 
 import { Badge } from "~/components/ui/badge";
@@ -214,7 +215,6 @@ function ActiveProjectOverviewBody({
 }) {
   const gt = useGT();
   const m = useMessages();
-  const canOperate = useCanOperateResearch(environmentId);
   const client = getResearchClient();
   const backendsResource = useResearchBackends(environmentId);
 
@@ -223,9 +223,6 @@ function ActiveProjectOverviewBody({
     specBranches[0]?.id ?? null,
   );
   const [activeGateId, setActiveGateId] = useState<Gate["id"] | null>(null);
-  const [guidance, setGuidance] = useState("");
-  const [sendingGuidance, setSendingGuidance] = useState(false);
-
   const statusKind = resolveProjectStatus(snapshot);
   const statusMeta = PROJECT_STATUS_META[statusKind];
   const needsYouItems = deriveNeedsYouItems(snapshot);
@@ -246,23 +243,6 @@ function ActiveProjectOverviewBody({
       ? Math.min(100, Math.round((stats.spentGpuHours / stats.budgetGpuHours) * 100))
       : 0;
   const maxBackendGpuHours = Math.max(stats.budgetGpuHours, computeRows[0]?.gpuHours ?? 1);
-
-  const handleSendGuidance = (event: FormEvent) => {
-    event.preventDefault();
-    const trimmed = guidance.trim();
-    if (!canOperate || !trimmed || sendingGuidance) return;
-    setSendingGuidance(true);
-    void client.postMessage(snapshot.project.id, trimmed, undefined, environmentId).then(
-      () => {
-        setGuidance("");
-        setSendingGuidance(false);
-      },
-      (error) => {
-        reportMutationError(error);
-        setSendingGuidance(false);
-      },
-    );
-  };
 
   const selectedBranchRuns = bestSummary
     ? snapshot.runs.filter((run) => run.branchId === bestSummary.branch.id)
@@ -315,31 +295,7 @@ function ActiveProjectOverviewBody({
             </div>
           </div>
 
-          <form onSubmit={handleSendGuidance} className="flex items-center gap-2 pt-1">
-            <Label htmlFor="overview-guidance-input" className="sr-only">
-              <T>Send follow-up guidance</T>
-            </Label>
-            <div className="flex min-w-0 flex-1 items-center gap-2 rounded-lg border border-border bg-background px-3 py-1.5 focus-within:ring-1 focus-within:ring-inset focus-within:ring-ring">
-              <input
-                id="overview-guidance-input"
-                type="text"
-                value={guidance}
-                onChange={(event) => setGuidance(event.target.value)}
-                disabled={!canOperate || sendingGuidance}
-                placeholder={gt("Send follow-up guidance or constraint to this project…")}
-                className="min-w-0 flex-1 bg-transparent text-xs text-foreground outline-none placeholder:text-muted-foreground"
-              />
-              <Button
-                type="submit"
-                size="icon-micro"
-                variant="secondary"
-                aria-label={gt("Send guidance")}
-                disabled={!canOperate || sendingGuidance || guidance.trim().length === 0}
-              >
-                <ArrowUpIcon aria-hidden="true" />
-              </Button>
-            </div>
-          </form>
+          <ProjectThreadsLink environmentId={environmentId} projectId={projectId} />
         </section>
 
         <section
@@ -896,7 +852,10 @@ export function ProjectOverviewView({
       <div className="topbar-scroll-fade scrollbar-gutter-both min-h-0 flex-1 overflow-y-auto">
         <div className="mx-auto flex w-full max-w-6xl flex-col gap-4 px-4 pt-4 pb-10 sm:px-6">
           {dormant ? (
-            <DormantActivationCard environmentId={environmentId} snapshot={snapshot} />
+            <>
+              <DormantActivationCard environmentId={environmentId} snapshot={snapshot} />
+              <ProjectThreadsLink environmentId={environmentId} projectId={projectId} />
+            </>
           ) : (
             <ActiveProjectOverviewBody
               environmentId={environmentId}

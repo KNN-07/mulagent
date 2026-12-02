@@ -146,6 +146,8 @@ const testServerConfigs = () =>
     ["environment-ssh", { settings: testState.targetSettings }],
   ]);
 
+vi.mock("../state/primaryEnvironment", () => ({ primaryEnvironmentIdAtom: "primary-environment" }));
+vi.mock("../research/rpcClient", () => ({ researchProjectsAtomFamily: vi.fn() }));
 vi.mock("../rpc/atomRegistry", () => ({
   appAtomRegistry: {
     get: (atom: unknown) =>

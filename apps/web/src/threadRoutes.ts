@@ -1,7 +1,7 @@
-import { scopeThreadRef } from "@t3tools/client-runtime/environment";
+import { scopeProjectRef, scopeThreadRef } from "@t3tools/client-runtime/environment";
 import type { EnvironmentShellStatus } from "@t3tools/client-runtime/state/shell";
 import type { EnvironmentThreadState } from "@t3tools/client-runtime/state/threads";
-import type { EnvironmentId, ScopedThreadRef, ThreadId } from "@t3tools/contracts";
+import type { EnvironmentId, ProjectId, ScopedThreadRef, ThreadId } from "@t3tools/contracts";
 import * as Option from "effect/Option";
 import type { DraftId } from "./composerDraftStore";
 
@@ -88,6 +88,14 @@ export function buildDraftThreadRouteParams(draftId: DraftId): {
   draftId: DraftId;
 } {
   return { draftId };
+}
+
+export function resolveProjectRouteRef(
+  params: Partial<Record<"environmentId" | "projectId", string | undefined>>,
+) {
+  return params.environmentId && params.projectId
+    ? scopeProjectRef(params.environmentId as EnvironmentId, params.projectId as ProjectId)
+    : null;
 }
 
 export function resolveThreadRouteRef(

@@ -151,7 +151,7 @@ function NewResearchProjectForm({
         <form className="flex min-h-0 flex-col" onSubmit={handleSubmit}>
           <DialogHeader>
             <DialogTitle>
-              <T>New research project</T>
+              <T>Start research in a new project</T>
             </DialogTitle>
             <DialogDescription>
               <T>

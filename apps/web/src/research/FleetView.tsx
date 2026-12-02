@@ -176,7 +176,7 @@ export function FleetView({ onOpenNewProject }: FleetViewProps) {
           </Button>
           <Button size="xs" variant="default" onClick={onOpenNewProject}>
             <PlusIcon aria-hidden="true" />
-            <T>New research project</T>
+            <T>Start research in a new project</T>
           </Button>
         </div>
       </WorkspacePageHeader>

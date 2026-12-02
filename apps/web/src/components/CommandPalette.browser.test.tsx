@@ -1,4 +1,3 @@
-import { threadKey } from "@t3tools/client-runtime/state/entities";
 import { EnvironmentId, ProjectId, ThreadId } from "@t3tools/contracts";
 import { describe, expect, it, vi } from "vite-plus/test";
 import { page, userEvent } from "vite-plus/test/browser";
@@ -16,7 +15,6 @@ const entities = vi.hoisted(() => ({
   projects: [] as ReadonlyArray<Project>,
   threads: [] as ReadonlyArray<Thread>,
   activeThread: undefined as Thread | undefined,
-  delegatedUnderParent: new Set<string>() as ReadonlySet<string>,
   handleNewThread: vi.fn(async () => undefined),
 }));
 vi.mock("../state/server", async (original) => {
@@ -48,7 +46,6 @@ vi.mock("../state/entities", async (original) => ({
   ...(await original<typeof import("../state/entities")>()),
   useProjects: () => entities.projects,
   useVisibleThreadShells: () => entities.threads,
-  useDelegatedUnderParent: () => entities.delegatedUnderParent,
 }));
 
 function setup(state: Partial<typeof entities> = {}) {
@@ -59,7 +56,6 @@ function setup(state: Partial<typeof entities> = {}) {
   entities.projects = state.projects ?? [];
   entities.threads = state.threads ?? [];
   entities.activeThread = state.activeThread;
-  entities.delegatedUnderParent = state.delegatedUnderParent ?? new Set();
   entities.handleNewThread.mockClear();
 }
 
@@ -183,72 +179,20 @@ describe("CommandPalette open intents", () => {
     await expect.element(input).toHaveValue("acme");
   });
 
-  it("opens a searched project's latest listed thread, not a newer subagent, delegated task, or parked thread", async () => {
-    const environmentId = EnvironmentId.make("local");
-    const projectId = ProjectId.make("acme");
-    const parentId = ThreadId.make("parent");
-    const delegatedId = ThreadId.make("delegated");
+  it("opens the project overview when a search result has an existing chat", async () => {
+    const project = makeProject("Acme");
     setup({
-      delegatedUnderParent: new Set([threadKey({ environmentId, threadId: delegatedId })]),
-      projects: [
-        {
-          id: projectId,
-          environmentId,
-          title: "Acme",
-          workspaceRoot: "/work/acme",
-          repositoryIdentity: null,
-          defaultModelSelection: null,
-          createdAt: "2026-03-01T00:00:00.000Z",
-          updatedAt: "2026-03-01T00:00:00.000Z",
-          scripts: [],
-        },
-      ],
-      threads: [
-        makeThreadFixture({
-          id: parentId,
-          environmentId,
-          projectId,
-          latestUserMessageAt: "2026-03-02T00:00:00.000Z",
-        }),
-        makeThreadFixture({
-          id: ThreadId.make("subagent"),
-          environmentId,
-          projectId,
-          updatedAt: "2026-03-03T00:00:00.000Z",
-          lineage: {
-            rootThreadId: parentId,
-            parentThreadId: parentId,
-            relationshipToParent: "subagent",
-          },
-        }),
-        makeThreadFixture({
-          id: delegatedId,
-          environmentId,
-          projectId,
-          latestUserMessageAt: "2026-03-04T00:00:00.000Z",
-        }),
-        makeThreadFixture({
-          id: ThreadId.make("settled"),
-          environmentId,
-          projectId,
-          latestUserMessageAt: "2026-03-05T00:00:00.000Z",
-          settledOverride: "settled",
-        }),
-        makeThreadFixture({
-          id: ThreadId.make("snoozed"),
-          environmentId,
-          projectId,
-          latestUserMessageAt: "2026-03-06T00:00:00.000Z",
-          snoozedUntil: "2999-01-01T00:00:00.000Z",
-        }),
-      ],
+      projects: [project],
+      threads: [makeThreadFixture({ environmentId: project.environmentId, projectId: project.id })],
     });
     await using screen = await render(<CommandPalette>{null}</CommandPalette>);
 
     openCommandPalette({ query: "Acme" });
     await page.getByRole("option", { name: /Acme/ }).first().click();
 
-    await vi.waitFor(() => expect(screen.router?.state.location.pathname).toBe("/local/parent"));
+    await vi.waitFor(() =>
+      expect(screen.router?.state.location.pathname).toBe("/research/env/local/projects/Acme"),
+    );
   });
 
   it("starts a thread in an open copy when the current project's copy is archived", async () => {

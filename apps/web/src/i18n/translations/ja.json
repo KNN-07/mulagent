@@ -1882,7 +1882,7 @@
   "264d9bfa6806e746": "ディスク上のフォルダーを参照",
   "91a9b3a0e9de0821": "新しいプロジェクト",
   "39f5441d281288ae": "名前を指定して新しい Git リポジトリを作成",
-  "897b72ca8d49bcbe": "新規リサーチプロジェクト",
+  "29a922d94b245a11": "新しいプロジェクトで研究を開始",
   "797a873fb3c315f7": "リサーチ目標、ワークフロー、予算を設定して新しいプロジェクトを開始",
   "298a89c7f047146f": "{source} のリポジトリ",
   "31ee8679b5c7b22b": "リモート URL からクローン",
@@ -1939,7 +1939,6 @@
   "8549371b7a372811": "この接続には、ソース管理への書き込みとプロジェクトの追加の権限が必要です。",
   "248bc04cf6af4c45": "クローンに失敗しました",
   "85306df093b4c1e1": "クローン先を選択",
-  "5cc995fa60599296": "リサーチプロジェクトとして作成",
   "708c831b631bf534": "リサーチ目標、ワークフロー、予算を設定",
   "c6dcd4c1fe2dd224": "既存のプロジェクトを追加",
   "9d656a9e7b4c146c": "フォルダーを開くか、リポジトリをクローン",
@@ -3533,21 +3532,20 @@
   "f510356291976f4f": "Undo",
   "f81370897dcc6703": "Keep",
   "a111ad961e15972c": "Add a constraint",
-  "7cd0d48e18403ea4": [
-    "run ",
+  "3a920d961a59baa1": [
+    "実行 ",
     {
       "i": 1,
       "k": "_gt_value_1",
       "v": "v"
     },
-    " of ",
+    " / ",
     {
       "i": 2,
       "k": "_gt_value_2",
       "v": "v"
     },
-    " ",
-    "· ",
+    " · ",
     {
       "i": 3,
       "k": "_gt_value_3",
@@ -3790,7 +3788,7 @@
   ],
   "439348435bf0bdab": "Research projects",
   "995747538291c2cd": "コーディングスレッドを開始",
-  "472d59e9d93263b1": "New research project",
+  "6e242802ae8c454e": "新しいプロジェクトで研究を開始",
   "300b1f2194007587": "Connect an environment to browse research projects.",
   "3d0a02e2e7599888": "Add the critic's caveat: {caveat}",
   "9f6559737f644e40": "Add caveats, scope limits, or follow-up instructions for the writer",
@@ -3991,7 +3989,7 @@
   "255158b53495f99c": "Filter map nodes",
   "4edb221535c0abd7": "Research hypothesis and evidence map",
   "f1ed7facac3da4db": "Enter your research question to start research…",
-  "ac6809bb5e1bc47b": "Ask about {project}, or propose a hypothesis to test",
+  "f425e82526506536": "このブランチに指示を追加",
   "95ee62a0d6968b89": "メッセージを送信",
   "113d44acde37b09f": "Selected node inspector and project threads",
   "9ec91197ae6c5634": "Research map",
@@ -4030,9 +4028,8 @@
   "06619a28e778985c": "rejected",
   "5f5c1c47786e963d": "planned",
   "9c5e9595e8d63dfd": "claim",
-  "d95f651b48a95087": "Click a node to steer it",
-  "37e4fe3e0d6d9c78": "Ask about project or propose a hypothesis",
-  "65f0edd30a7750bc": "Proposals post guidance to the selected branch or project.",
+  "8282ec4b0bf71d8a": "ノードを選択して詳細を表示",
+  "4b912cc779dfe167": "研究課題またはブランチへの指示",
   "1c1f9479f494b34b": [
     "Linked runs: ",
     {
@@ -4042,7 +4039,7 @@
     }
   ],
   "d6d71765b7bc6235": "Open gate review",
-  "7165f0256a615abd": "Open branch workspace",
+  "7165f0256a615abd": "ブランチのワークスペースを開く",
   "7bc26bc038281cf4": "Threads in this project",
   "3eb755760d447159": "No threads in this project yet.",
   "cc03cd955b0bc1b5": "Ready to start",
@@ -4051,8 +4048,6 @@
   "0f205b4b311c5678": "Running",
   "b2472014efec8d9e": "Done",
   "fde459efa54a80b5": "e.g. Does latent planning hold beyond the training horizon?",
-  "993ee88e58085586": "Send follow-up guidance or constraint to this project…",
-  "9d245e93a98855d2": "Send guidance",
   "5ea3612df785efd2": "{count, plural, other {{count} 件}}",
   "35d08586070a3b5e": "Project metrics summary",
   "3cfe17d4af9c7b4b": "{count} runs",
@@ -4113,7 +4108,6 @@
     },
     " GPU-h"
   ],
-  "68053683ce6bd740": "Send follow-up guidance",
   "1b7c524fccf06537": "Needs you",
   "a61c6e3cfbba4fdb": "Nothing waiting for approval or input right now.",
   "8106f4b7e6ade7dd": [
@@ -4184,8 +4178,8 @@
   "91eefb21bc07f118": "No branches created yet.",
   "b134f0b607456aad": "Recent activity",
   "648c6e63e1f2dd84": "No timestamped events recorded yet.",
-  "d1ea6532ddf6325b": "Native agent and experiment threads in {project}.",
-  "e2628d1ef5e1a441": "Native agent and experiment threads in this project.",
+  "0243db508c5b4c8d": "{project} のアーカイブされていないすべての会話。",
+  "8d221ac383d37183": "このプロジェクトのアーカイブされていないすべての会話。",
   "7de6cc7b1fe0d9e6": "Threads",
   "522d0f2d58dfea63": "No threads in this project yet",
   "ec7ebbe6d08e2425": "Start a thread to run experiments, inspect code, or work with an agent.",
@@ -4289,10 +4283,20 @@
   "9e7768aec593ddbf": "Research project views",
   "a6d5427c15b8a764": "Research",
   "659303d4c1d2ae49": "ゲートレビュー",
-  "29f0824614831f53": "Overview",
+  "6650b507a0235e15": "研究の活動履歴",
   "d0d24bc0d96e0055": "Report",
   "ce7dcf2c3f8962e2": "Research environment unavailable.",
-  "4a9c7e5c18475784": "Steer the research loop, add a constraint, or ask about a run",
+  "273cac89350740d0": "プロジェクトのスレッド",
+  "847d72976aeb9024": [
+    "送信先：",
+    {
+      "i": 1,
+      "k": "_gt_value_1",
+      "v": "v"
+    }
+  ],
+  "328a95b9cc19a1c4": "チャットで開く",
+  "918131714c96a2f7": "リンクされたスレッドはありません。",
   "88293e2afdf64a19": "Research context",
   "4226008fe7749198": [
     "Worked for ",
@@ -4337,23 +4341,6 @@
     },
     " · noise"
   ],
-  "387583034d89628a": "Send instructions to the research loop",
-  "578dd449b4da43e4": [
-    "budget ",
-    {
-      "i": 1,
-      "k": "_gt_value_1",
-      "v": "v"
-    },
-    " /",
-    " ",
-    {
-      "i": 2,
-      "k": "_gt_value_2",
-      "v": "v"
-    },
-    " GPU-h"
-  ],
   "1627fd92880b3b73": [
     {
       "i": 1,
@@ -4391,6 +4378,7 @@
   "3c0b08a063aa75d2": "Research rail details",
   "c6f343a51c928c38": "Research experiment rail",
   "3890588634e5547c": "Close research rail",
+  "3ea3aeb64ae78c78": "プロジェクトの概要",
   "fcbce7a967704a9e": "Diff",
   "ad137606ab2a5ccc": "Inspect workspace changes",
   "178e0f62e7514791": "View all",
@@ -4400,6 +4388,7 @@
   "7131ad9473b4a300": "No editable file list frozen in this branch spec.",
   "d2d8c0af4db303f3": "Research question not set yet.",
   "85f9e9475d0696bb": "Budget spent",
+  "29f0824614831f53": "Overview",
   "3020e61b3303056d": "Map",
   "1f8a6c7c0b4a3567": "Log",
   "c1702ed19e20fed2": "No experiment branch linked to this thread",
@@ -4758,17 +4747,10 @@
   ],
   "3dbc42464b2bfb20": "この ChatGPT 接続では高速と超高速を利用できません。アカウントで利用できる速度オプションを使うには、既存の Codex CLI ログインを使用してください。",
   "5c0eb4217bb673bd": "ChatGPT プランを使用中",
+  "86e7894b8b7d30c0": "{project} のスレッドを開く",
   "3e545d70d0c3535c": "スレッドのパンくずリスト",
   "890c34762a621a66": "親スレッドを開く: {title}",
   "ab42a6d2ab6073d9": "{title} のスレッド操作",
-  "cd8fd5a47060164b": [
-    {
-      "i": 1,
-      "k": "_gt_value_1",
-      "v": "v"
-    },
-    " で新しいスレッド"
-  ],
   "1c983a010570cdbb": [
     "リンクされた環境を通じて ",
     {
@@ -13574,6 +13556,14 @@
   "2887e4ab046b9d72": "Copy project link",
   "76727858579025ad": "Expand {project}",
   "5789a58ef89d45e4": "Collapse {project}",
+  "cd8fd5a47060164b": [
+    {
+      "i": 1,
+      "k": "_gt_value_1",
+      "v": "v"
+    },
+    " で新しいスレッド"
+  ],
   "2c3bb8ccf6c38078": "プロバイダーの更新通知を閉じる",
   "3cef7762c22f5fb1": "プロバイダーのステータスが変わるまで非表示",
   "e197c4963bacc746": "{count} 件実行中",

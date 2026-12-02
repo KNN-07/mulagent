@@ -34,7 +34,12 @@ const scopes = vi.hoisted(() => ({
   lookupRepository: vi.fn(),
   createNewProject: vi.fn<() => Promise<typeof createdProject>>(),
   openDraft: vi.fn<() => Promise<void>>(),
-  addProject: vi.fn<() => Promise<{ _tag: "Success"; value: { projectId: string } }>>(),
+  addProject:
+    vi.fn<
+      (args: {
+        input: { projectId: string };
+      }) => Promise<{ _tag: "Success"; value: { projectId: string } }>
+    >(),
   waitForProject: vi.fn<() => Promise<EnvironmentProject | undefined>>(),
 }));
 const setup = (deniedScope?: string, sourceControl?: unknown, isBrowsePending = false) => {
@@ -327,7 +332,6 @@ async function startLateProjectAdd(source: string, input: string, draftId?: Draf
   const finished = Promise.withResolvers<void>();
   const created = Promise.withResolvers<typeof createdProject>();
   scopes.createNewProject.mockReturnValue(created.promise);
-  scopes.openDraft.mockReturnValue(finished.promise);
   scopes.addProject.mockImplementation(async () => {
     await finished.promise;
     return { _tag: "Success", value: { projectId: "project-added" } };
@@ -339,7 +343,9 @@ async function startLateProjectAdd(source: string, input: string, draftId?: Draf
       finished.resolve();
       await finished.promise;
     });
-    expect(source === "New project" ? scopes.openDraft : scopes.addProject).toHaveBeenCalledOnce();
+    expect(
+      source === "New project" ? scopes.createNewProject : scopes.addProject,
+    ).toHaveBeenCalledOnce();
   };
 }
 
@@ -383,7 +389,9 @@ it.each(["/", "/?panel=files"])(
     await act(() => screen.router!.navigate({ to }));
     await finish();
 
-    expect(scopes.openDraft).toHaveBeenCalledOnce();
+    expect(screen.router!.state.location.pathname).toBe(
+      `/research/env/local/projects/${scopes.addProject.mock.calls[0]![0].input.projectId}`,
+    );
   },
 );
 
@@ -596,12 +604,12 @@ it.each(["source picker", "new project form", "root search"] as const)(
     if (entry === "new project form") {
       await page.getByText("New project", { exact: true }).click();
       await page.getByRole("combobox").fill(title);
-      await page.getByText("Create as research project", { exact: true }).click();
+      await page.getByText("Start research in a new project", { exact: true }).click();
     } else {
-      await page.getByText("New research project", { exact: true }).click();
+      await page.getByText("Start research in a new project", { exact: true }).click();
     }
 
-    const dialog = page.getByRole("dialog", { name: "New research project" });
+    const dialog = page.getByRole("dialog", { name: "Start research in a new project" });
     await expect.element(dialog.getByLabelText("Project slug (optional)")).toHaveValue(title);
     await dialog.getByLabelText("Research goal", { exact: true }).fill("Compare the baselines");
     await dialog.getByRole("button", { name: "Start research loop" }).click();

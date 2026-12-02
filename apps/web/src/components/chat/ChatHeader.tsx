@@ -1,3 +1,4 @@
+import { Link } from "@tanstack/react-router";
 import {
   AuthOrchestrationOperateScope,
   type EnvironmentId,
@@ -90,6 +91,12 @@ export const ChatHeader = memo(function ChatHeader({
 }: ChatHeaderProps) {
   const gt = useGT();
   const activeProjectName = activeProject?.isScratch ? gt("No project") : activeProject?.title;
+  const showProjectThreads = isServerThread && activeProject && !activeProject.isScratch;
+  const breadcrumbClassName =
+    "inline-flex min-w-0 max-w-full cursor-pointer items-center gap-1.5 rounded-sm text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring";
+  const breadcrumbLabel = showProjectThreads
+    ? gt("Open threads in {project}", { project: activeProjectName })
+    : gt("New thread in {project}", { project: activeProjectName });
   const activeProjectCwd = activeProject?.workspaceRoot ?? null;
   const interfaceFont = useClientSettings((settings) => settings.fontFamilySans);
   const breadcrumbContainerRef = useRef<HTMLDivElement>(null);
@@ -271,20 +278,26 @@ export const ChatHeader = memo(function ChatHeader({
             <WorkspaceBreadcrumbItem className="shrink">
               <SharedTooltipTrigger
                 render={
-                  <button
-                    type="button"
-                    aria-label={gt("New thread in {project}", { project: activeProjectName })}
-                    onClick={onNewThreadInProject}
-                    className="inline-flex min-w-0 max-w-full cursor-pointer items-center gap-1.5 rounded-sm text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
-                  />
+                  showProjectThreads ? (
+                    <Link
+                      className={breadcrumbClassName}
+                      aria-label={breadcrumbLabel}
+                      to="/research/env/$environmentId/projects/$projectId/threads"
+                      params={{
+                        environmentId: activeThreadEnvironmentId,
+                        projectId: activeProject.id,
+                      }}
+                    />
+                  ) : (
+                    <button
+                      type="button"
+                      className={breadcrumbClassName}
+                      aria-label={breadcrumbLabel}
+                      onClick={onNewThreadInProject}
+                    />
+                  )
                 }
-                label={
-                  <>
-                    <T>
-                      New thread in <Var>{activeProjectName}</Var>
-                    </T>
-                  </>
-                }
+                label={breadcrumbLabel}
               >
                 <ProjectFavicon project={activeProject} className="size-3.5" />
                 <MiddleTruncate

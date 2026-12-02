@@ -1,8 +1,11 @@
 import {
+  BranchId,
+  ThreadId,
   EnvironmentId,
   ProjectId,
   ResearchProjectId,
   type ResearchProject,
+  type ScopedThreadRef,
 } from "@t3tools/contracts";
 import { describe, expect, it, vi } from "vite-plus/test";
 import { userEvent } from "vite-plus/test/browser";
@@ -10,6 +13,7 @@ import { userEvent } from "vite-plus/test/browser";
 import { render } from "../../test/render";
 import type { ResearchWorkspaceSnapshot } from "./client";
 import { createInitialSeedSnapshots, WORLD_MODEL_PROJECT_ID } from "./fixtures/mockSeedData";
+import { BranchWorkspaceView } from "./BranchWorkspaceView";
 import { ProjectMapView } from "./ProjectMapView";
 import { ProjectOverviewView } from "./ProjectOverviewView";
 
@@ -47,6 +51,7 @@ vi.mock("./researchStore", () => ({
     byT3ProjectId: new Map(mockState.projects.map((p) => [p.projectId, p] as const)),
     byResearchId: new Map(mockState.projects.map((p) => [p.id, p] as const)),
   }),
+  useResolvedResearchEnvironmentId: (id: EnvironmentId) => id,
   useResearchSnapshot: () => ({
     status: mockState.snapshot ? ("ready" as const) : ("missing" as const),
     data: mockState.snapshot,
@@ -66,6 +71,10 @@ vi.mock("./rpcClient", () => ({
 }));
 
 vi.mock("~/state/entities", () => ({
+  useQuietThreadShell: (ref: ScopedThreadRef | null) =>
+    ref?.environmentId === "remote" && ref.threadId === "experiment"
+      ? { title: "Experiment chat" }
+      : null,
   useProjects: () => [],
   useThreadShellsForProjectRefs: () => [],
 }));
@@ -122,6 +131,97 @@ describe("research workspace browser interactions", () => {
       envId,
       dormantSnapshot.project.id,
       "Does latent planning generalize?",
+    );
+  });
+
+  it("links the overview to all project threads", async () => {
+    const snapshot = createInitialSeedSnapshots()[0]!;
+    setup(snapshot);
+    const environmentId = EnvironmentId.make("remote");
+    await using screen = await render(
+      <ProjectOverviewView environmentId={environmentId} projectId={snapshot.project.projectId} />,
+    );
+    await expect
+      .element(screen.getByRole("link", { name: "Project threads" }))
+      .toHaveAttribute(
+        "href",
+        `/research/env/remote/projects/${snapshot.project.projectId}/threads`,
+      );
+  });
+
+  it.each(["linked", "unlinked", "missing"] as const)(
+    "shows the recipient for a %s branch",
+    async (state) => {
+      const base = createInitialSeedSnapshots().find(
+        (s) => s.project.id === WORLD_MODEL_PROJECT_ID,
+      )!;
+      const { threadId: _old, ...branch } = base.branches[0]!;
+      const threadId = ThreadId.make("experiment");
+      setup({ ...base, branches: [state === "linked" ? { ...branch, threadId } : branch] });
+      const environmentId = EnvironmentId.make("remote");
+      await using screen = await render(
+        <BranchWorkspaceView
+          environmentId={environmentId}
+          projectId={base.project.projectId}
+          branchId={state === "missing" ? BranchId.make("unknown") : branch.id}
+        />,
+      );
+      if (state === "linked") {
+        await expect
+          .element(screen.getByRole("link", { name: "Open in chat" }))
+          .toHaveAttribute("href", "/remote/experiment");
+        await expect.element(screen.getByText(/Experiment chat/)).toBeInTheDocument();
+        await userEvent.type(screen.getByLabelText("Add a constraint"), "Limit GPU hours");
+        await userEvent.click(screen.getByRole("button", { name: "Send constraint" }));
+        expect(mockState.postMessage).toHaveBeenCalledExactlyOnceWith(
+          base.project.id,
+          "Limit GPU hours",
+          branch.id,
+          environmentId,
+        );
+      } else {
+        await expect.element(screen.getByLabelText("Add a constraint")).not.toBeInTheDocument();
+        if (state === "missing") {
+          await expect
+            .element(screen.getByText("No branch found for this research project."))
+            .toBeInTheDocument();
+        } else {
+          await expect
+            .element(screen.getByRole("link", { name: "Project threads" }))
+            .toHaveAttribute(
+              "href",
+              `/research/env/remote/projects/${base.project.projectId}/threads`,
+            );
+        }
+      }
+    },
+  );
+
+  it("clears map guidance when the linked recipient changes", async () => {
+    const base = createInitialSeedSnapshots().find((s) => s.project.id === WORLD_MODEL_PROJECT_ID)!;
+    const branches = base.branches.map((branch) => ({
+      ...branch,
+      threadId: ThreadId.make("chat-" + branch.id),
+    }));
+    setup({ ...base, branches });
+    const env = EnvironmentId.make("remote");
+    await using screen = await render(
+      <ProjectMapView environmentId={env} projectId={base.project.projectId} />,
+    );
+    const input = screen.getByLabelText("Research question or branch guidance");
+    await userEvent.click(screen.getByRole("button", { name: /Latent rollouts with curriculum/ }));
+    await userEvent.type(input, "For A only");
+    await userEvent.click(screen.getByRole("button", { name: /Value-guided tree search/ }));
+    await expect.element(input).toHaveValue("");
+    const send = screen.getByRole("button", { name: "Send message" });
+    await expect.element(send).toBeDisabled();
+    await userEvent.type(input, "For B only");
+    await userEvent.click(send);
+    expect(mockState.postMessage).toHaveBeenCalledExactlyOnceWith(
+      base.project.id,
+      "For B only",
+      branches[1]!.id,
+      env,
     );
   });
 

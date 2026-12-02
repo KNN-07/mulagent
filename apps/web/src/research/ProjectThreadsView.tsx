@@ -49,10 +49,10 @@ export function ProjectThreadsView({ environmentId, projectId }: ProjectThreadsV
             </h1>
             <p className="text-xs text-muted-foreground">
               {project
-                ? gt("Native agent and experiment threads in {project}.", {
+                ? gt("All non-archived conversations in {project}.", {
                     project: project.title,
                   })
-                : gt("Native agent and experiment threads in this project.")}
+                : gt("All non-archived conversations in this project.")}
             </p>
           </div>
           <Button

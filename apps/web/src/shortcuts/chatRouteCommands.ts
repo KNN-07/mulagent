@@ -13,6 +13,7 @@ import { isBrowserSurfaceFocused } from "../lib/previewFocus";
 import { shouldCreateNewThreadInCurrentProject } from "../components/Sidebar.logic";
 import {
   createNewThreadHandler,
+  legacyResearchProjectRefAtom,
   readLastUsedProjectKey,
   resolveDefaultProjectRef,
 } from "../hooks/useHandleNewThread";
@@ -30,7 +31,7 @@ import { primaryEnvironmentIdAtom } from "../state/primaryEnvironment";
 import { readEnvironmentScope } from "../state/session";
 import { selectThreadTerminalUiState, useTerminalUiStateStore } from "../terminalUiStateStore";
 import { useThreadSelectionStore } from "../threadSelectionStore";
-import { resolveThreadRouteTarget } from "../threadRoutes";
+import { resolveProjectRouteRef, resolveThreadRouteTarget } from "../threadRoutes";
 import { useUiStateStore } from "../uiStateStore";
 import { type CommandHandler, registerCommands } from "./dispatcher";
 
@@ -53,6 +54,14 @@ export function installChatRouteCommands(router: AnyRouter): () => void {
     handleNewThread,
   });
 
+  const readViewedProject = () => {
+    const params: Partial<Record<"environmentId" | "projectId" | "researchProjectId", string>> =
+      router.state.matches.at(-1)?.params ?? {};
+    return (
+      resolveProjectRouteRef(params) ??
+      appAtomRegistry.get(legacyResearchProjectRefAtom(params.researchProjectId))
+    );
+  };
   const readRouteTarget = () => resolveThreadRouteTarget(router.state.matches.at(-1)?.params ?? {});
   const readRouteThreadRef = () => {
     const target = readRouteTarget();
@@ -86,13 +95,15 @@ export function installChatRouteCommands(router: AnyRouter): () => void {
     return {
       activeDraftThread,
       activeThread: activeThread ?? undefined,
-      defaultProjectRef: resolveDefaultProjectRef(
-        readProjects(),
-        useUiStateStore.getState().projectOrder,
-        lastUsedProjectKey,
-        appAtomRegistry.get(defaultProjectFallbackReadyAtom(lastUsedProjectKey)),
-        selectProjectGroupingSettings(getClientSettings()),
-      ),
+      defaultProjectRef:
+        readViewedProject() ??
+        resolveDefaultProjectRef(
+          readProjects(),
+          useUiStateStore.getState().projectOrder,
+          lastUsedProjectKey,
+          appAtomRegistry.get(defaultProjectFallbackReadyAtom(lastUsedProjectKey)),
+          selectProjectGroupingSettings(getClientSettings()),
+        ),
       handleNewThread,
     };
   };
@@ -142,13 +153,17 @@ export function installChatRouteCommands(router: AnyRouter): () => void {
       "chat.newWithoutProject": (event) => {
         const { activeThread, activeDraftThread } = readThreadContext();
         const environmentId = scratch.scratchEnvironmentId(
-          activeThread?.environmentId ?? activeDraftThread?.environmentId ?? null,
+          activeThread?.environmentId ??
+            activeDraftThread?.environmentId ??
+            readViewedProject()?.environmentId ??
+            null,
         );
         if (environmentId === null) return;
         claim(event);
         void scratch.startScratchThread(environmentId);
       },
       "chat.new": (event) => {
+        if (readViewedProject()) return startNewLocal(event);
         const groups = readProjectGroups();
         if (
           !shouldCreateNewThreadInCurrentProject(

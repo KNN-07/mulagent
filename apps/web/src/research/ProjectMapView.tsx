@@ -1,8 +1,9 @@
+import { BranchRecipient, ProjectThreadsLink } from "./ResearchThreadLinks";
 import { scopeProjectRef } from "@t3tools/client-runtime/environment";
-import type { EnvironmentId, ProjectId, ResearchProjectId } from "@t3tools/contracts";
+import type { BranchId, EnvironmentId, ProjectId, ResearchProjectId } from "@t3tools/contracts";
 import { Link } from "@tanstack/react-router";
 import { T, useGT, Var } from "gt-react";
-import { ArrowUpIcon, ChevronRightIcon, MessageSquareTextIcon } from "lucide-react";
+import { ArrowUpIcon } from "lucide-react";
 import { useState, type FormEvent, type KeyboardEvent } from "react";
 
 import { Badge } from "~/components/ui/badge";
@@ -61,6 +62,87 @@ const TONE_BADGE_VARIANT: Record<
   claim: "success",
 };
 
+function MapComposer({
+  environmentId,
+  researchProjectId,
+  branchId,
+  nodeLabel,
+}: {
+  environmentId: EnvironmentId;
+  researchProjectId: ResearchProjectId;
+  branchId: BranchId | null;
+  nodeLabel: string | undefined;
+}) {
+  const gt = useGT();
+  const canOperate = useCanOperateResearch(environmentId);
+  const client = getResearchClient();
+  const [proposal, setProposal] = useState("");
+  const [sending, setSending] = useState(false);
+
+  const handleComposerSubmit = (event: FormEvent) => {
+    event.preventDefault();
+    const trimmed = proposal.trim();
+    if (!canOperate || !trimmed || sending) return;
+    const op =
+      branchId === null
+        ? client.activateProject(environmentId, researchProjectId, trimmed).then(() => undefined)
+        : client.postMessage(researchProjectId, trimmed, branchId, environmentId);
+    setSending(true);
+    void op.then(
+      () => {
+        setProposal("");
+        setSending(false);
+      },
+      (error) => {
+        reportMutationError(error);
+        setSending(false);
+      },
+    );
+  };
+
+  return (
+    <form
+      onSubmit={handleComposerSubmit}
+      className="flex flex-col gap-2 rounded-xl border border-border bg-card p-3.5"
+    >
+      <Label htmlFor="map-composer-input" className="sr-only">
+        <T>Research question or branch guidance</T>
+      </Label>
+      <input
+        id="map-composer-input"
+        type="text"
+        value={proposal}
+        onChange={(event) => setProposal(event.target.value)}
+        disabled={!canOperate || sending}
+        placeholder={
+          branchId === null
+            ? gt("Enter your research question to start research…")
+            : gt("Add guidance for this branch")
+        }
+        className="w-full bg-transparent text-sm text-foreground outline-none placeholder:text-muted-foreground"
+      />
+      <div className="flex flex-wrap items-center justify-between gap-2 pt-1 text-xs text-muted-foreground">
+        <div className="flex flex-wrap items-center gap-2">
+          {nodeLabel ? (
+            <Badge size="sm" variant="secondary">
+              {nodeLabel.slice(0, 40)}
+            </Badge>
+          ) : null}
+        </div>
+        <Button
+          type="submit"
+          size="icon-sm-pill"
+          variant="default"
+          aria-label={gt("Send message")}
+          disabled={!canOperate || sending || proposal.trim().length === 0}
+        >
+          <ArrowUpIcon aria-hidden="true" />
+        </Button>
+      </div>
+    </form>
+  );
+}
+
 function ProjectMapBody({
   environmentId,
   projectId,
@@ -71,7 +153,6 @@ function ProjectMapBody({
   readonly snapshot: ResearchWorkspaceSnapshot;
 }) {
   const gt = useGT();
-  const canOperate = useCanOperateResearch(environmentId);
   const client = getResearchClient();
   const projectRef = scopeProjectRef(environmentId, projectId);
   const projectThreads = useThreadShellsForProjectRefs([projectRef]).filter(
@@ -80,8 +161,6 @@ function ProjectMapBody({
 
   const [filter, setFilter] = useState<MapFilterMode>("all");
   const [requestedNodeId, setRequestedNodeId] = useState<string | null>(null);
-  const [proposal, setProposal] = useState("");
-  const [sending, setSending] = useState(false);
 
   const mapModel = buildResearchMap(snapshot, filter);
   const selectedId = resolveSelectedMapNodeId(mapModel.nodes, requestedNodeId);
@@ -112,26 +191,6 @@ function ProjectMapBody({
       const prev = mapModel.nodes[(index - 1 + mapModel.nodes.length) % mapModel.nodes.length];
       if (prev) setRequestedNodeId(prev.id);
     }
-  };
-
-  const handleComposerSubmit = (event: FormEvent) => {
-    event.preventDefault();
-    const trimmed = proposal.trim();
-    if (!canOperate || !trimmed || sending) return;
-    setSending(true);
-    const op = dormant
-      ? client.activateProject(environmentId, snapshot.project.id, trimmed).then(() => undefined)
-      : client.postMessage(snapshot.project.id, trimmed, selectedNode?.branchId, environmentId);
-    void op.then(
-      () => {
-        setProposal("");
-        setSending(false);
-      },
-      (error) => {
-        reportMutationError(error);
-        setSending(false);
-      },
-    );
   };
 
   return (
@@ -334,55 +393,30 @@ function ProjectMapBody({
                 </span>
               </div>
               <span>
-                <T>Click a node to steer it</T>
+                <T>Select a node to inspect it</T>
               </span>
             </div>
           </section>
 
-          <form
-            onSubmit={handleComposerSubmit}
-            className="flex flex-col gap-2 rounded-xl border border-border bg-card p-3.5"
-          >
-            <Label htmlFor="map-composer-input" className="sr-only">
-              <T>Ask about project or propose a hypothesis</T>
-            </Label>
-            <input
-              id="map-composer-input"
-              type="text"
-              value={proposal}
-              onChange={(event) => setProposal(event.target.value)}
-              disabled={!canOperate || sending}
-              placeholder={
-                dormant
-                  ? gt("Enter your research question to start research…")
-                  : gt("Ask about {project}, or propose a hypothesis to test", {
-                      project: snapshot.project.title,
-                    })
-              }
-              className="w-full bg-transparent text-sm text-foreground outline-none placeholder:text-muted-foreground"
+          {!dormant &&
+            (selectedBranch ? (
+              <BranchRecipient
+                environmentId={environmentId}
+                projectId={projectId}
+                branch={selectedBranch}
+              />
+            ) : (
+              <ProjectThreadsLink environmentId={environmentId} projectId={projectId} />
+            ))}
+          {(dormant || selectedBranch?.threadId) && (
+            <MapComposer
+              key={JSON.stringify([environmentId, snapshot.project.id, selectedBranch?.threadId])}
+              environmentId={environmentId}
+              researchProjectId={snapshot.project.id}
+              branchId={dormant ? null : selectedBranch!.id}
+              nodeLabel={selectedNode?.label}
             />
-            <div className="flex flex-wrap items-center justify-between gap-2 pt-1 text-xs text-muted-foreground">
-              <div className="flex flex-wrap items-center gap-2">
-                {selectedNode ? (
-                  <Badge size="sm" variant="secondary">
-                    {selectedNode.label.slice(0, 40)}
-                  </Badge>
-                ) : null}
-                <span>
-                  <T>Proposals post guidance to the selected branch or project.</T>
-                </span>
-              </div>
-              <Button
-                type="submit"
-                size="icon-sm-pill"
-                variant="default"
-                aria-label={gt("Send message")}
-                disabled={!canOperate || sending || proposal.trim().length === 0}
-              >
-                <ArrowUpIcon aria-hidden="true" />
-              </Button>
-            </div>
-          </form>
+          )}
         </div>
 
         <aside
@@ -444,22 +478,7 @@ function ProjectMapBody({
                 </Button>
               ) : null}
 
-              {selectedBranch?.threadId ? (
-                <Link
-                  to="/$environmentId/$threadId"
-                  params={{ environmentId, threadId: selectedBranch.threadId }}
-                  className="flex items-center justify-between gap-2 rounded-lg border border-border bg-background/70 px-3 py-2 text-xs font-medium text-foreground transition-colors hover:bg-accent/50"
-                >
-                  <span className="inline-flex min-w-0 items-center gap-2">
-                    <MessageSquareTextIcon
-                      aria-hidden="true"
-                      className="size-3.5 shrink-0 text-muted-foreground"
-                    />
-                    <span className="truncate">{selectedBranch.title}</span>
-                  </span>
-                  <ChevronRightIcon aria-hidden="true" className="size-3.5 text-muted-foreground" />
-                </Link>
-              ) : selectedBranch ? (
+              {selectedBranch ? (
                 <Button
                   size="sm"
                   variant="outline"

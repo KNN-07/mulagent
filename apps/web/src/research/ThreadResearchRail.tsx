@@ -1,3 +1,4 @@
+import { ProjectThreadsLink } from "./ResearchThreadLinks";
 import type { EnvironmentId, ProjectId, ResearchBranch, ThreadId } from "@t3tools/contracts";
 import { Link } from "@tanstack/react-router";
 import { T, useGT, useMessages, Var } from "gt-react";
@@ -117,6 +118,23 @@ function MatchedBranchSection({
           <Badge size="sm" variant={branchStatusBadgeVariant(branch.status)}>
             {m(BRANCH_STATUS_LABELS[branch.status])}
           </Badge>
+        </div>
+
+        <div className="flex flex-wrap gap-2">
+          <Link
+            className="underline underline-offset-4"
+            to="/research/env/$environmentId/projects/$projectId/branches/$branchId"
+            params={{ environmentId, projectId, branchId: branch.id }}
+          >
+            <T>Open branch workspace</T>
+          </Link>
+          <Link
+            className="underline underline-offset-4"
+            to="/research/env/$environmentId/projects/$projectId"
+            params={{ environmentId, projectId }}
+          >
+            <T>Project overview</T>
+          </Link>
         </div>
 
         {backend ? (
@@ -487,6 +505,9 @@ export function ThreadResearchRail({
         </div>
       </div>
 
+      <div className="px-3 pt-2">
+        <ProjectThreadsLink environmentId={environmentId} projectId={projectId} />
+      </div>
       {snapshotResource.stale ? <ResearchStaleBanner status={snapshotResource.status} /> : null}
 
       <div className="min-h-0 flex-1 overflow-y-auto p-3">

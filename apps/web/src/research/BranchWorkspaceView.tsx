@@ -1,3 +1,4 @@
+import { BranchRecipient } from "./ResearchThreadLinks";
 import { useCanOperateResearch } from "./rpcClient";
 import type { BranchId, EnvironmentId, ProjectId, ResearchProjectId } from "@t3tools/contracts";
 import { Link } from "@tanstack/react-router";
@@ -85,15 +86,13 @@ function BranchWorkspaceBody({
   const canOperate = useCanOperateResearch(environmentId);
   const client = getResearchClient();
 
-  const branch =
-    snapshot.branches.find((candidate) => candidate.id === branchId) ?? snapshot.branches[0];
-  const resolvedBranchId = branch?.id ?? branchId;
+  const branch = snapshot.branches.find((candidate) => candidate.id === branchId);
   const spec = branch?.spec;
   const extras =
-    snapshot.branchWorkspaces[resolvedBranchId] ??
+    snapshot.branchWorkspaces[branchId] ??
     defaultWorkspaceExtras(branch?.title ?? snapshot.project.title);
-  const pendingEdit = snapshot.pendingEdits?.[resolvedBranchId] ?? extras.pendingEdit;
-  const telemetry = snapshot.branchLiveTelemetry[resolvedBranchId];
+  const pendingEdit = snapshot.pendingEdits?.[branchId] ?? extras.pendingEdit;
+  const telemetry = snapshot.branchLiveTelemetry[branchId];
 
   const [activeFilePath, setActiveFilePath] = useState(extras.docPath);
   const [selectedSessionId, setSelectedSessionId] = useState(extras.sessions[0]?.id ?? "");
@@ -103,7 +102,7 @@ function BranchWorkspaceBody({
 
   const metricValues = latestMetricValueByRun(snapshot.metrics, spec?.metric ?? "");
   const allBranchRuns = snapshot.runs
-    .filter((run) => run.branchId === resolvedBranchId)
+    .filter((run) => run.branchId === branchId)
     .sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt) || b.number - a.number);
   const visibleTableRuns = showAllRuns ? allBranchRuns : allBranchRuns.slice(0, 6);
   const activeFile = extras.files.find((file) => file.path === activeFilePath) ?? extras.files[0];
@@ -120,9 +119,9 @@ function BranchWorkspaceBody({
   const handleSendConstraint = (event: FormEvent) => {
     event.preventDefault();
     const trimmed = constraintText.trim();
-    if (!canOperate || !trimmed) return;
+    if (!branch?.threadId || !canOperate || !trimmed) return;
     void client
-      .postMessage(snapshot.project.id, trimmed, resolvedBranchId, environmentId)
+      .postMessage(snapshot.project.id, trimmed, branchId, environmentId)
       .then(() => setConstraintText(""), reportMutationError);
   };
 
@@ -174,8 +173,8 @@ function BranchWorkspaceBody({
               <T>Branches</T>
             </span>
             <Link
-              to="/research/$researchProjectId/lineage"
-              params={{ researchProjectId: snapshot.project.id }}
+              to="/research/env/$environmentId/projects/$projectId/lineage"
+              params={{ environmentId, projectId: snapshot.project.projectId }}
               className="hover:text-foreground"
             >
               <T>Graph</T>
@@ -185,8 +184,12 @@ function BranchWorkspaceBody({
             {snapshot.branches.map((candidate) => (
               <Link
                 key={candidate.id}
-                to="/research/$researchProjectId/branches/$branchId"
-                params={{ researchProjectId: snapshot.project.id, branchId: candidate.id }}
+                to="/research/env/$environmentId/projects/$projectId/branches/$branchId"
+                params={{
+                  environmentId,
+                  projectId: snapshot.project.projectId,
+                  branchId: candidate.id,
+                }}
                 className={cn(
                   "flex items-center justify-between rounded-lg px-2.5 py-1.5 text-xs",
                   candidate.id === branch.id
@@ -570,7 +573,7 @@ function BranchWorkspaceBody({
 
             {extras.agentNotes.map((note, idx) => (
               <div
-                key={`${resolvedBranchId}-note-${note}-${idx === 0 ? "first" : "next"}`}
+                key={`${branchId}-note-${note}-${idx === 0 ? "first" : "next"}`}
                 className="self-end rounded-xl bg-message px-3 py-2 text-message-foreground"
               >
                 {note}
@@ -598,12 +601,7 @@ function BranchWorkspaceBody({
                   disabled={!canOperate}
                   onClick={() =>
                     void client
-                      .resolvePendingEdit(
-                        snapshot.project.id,
-                        resolvedBranchId,
-                        "undo",
-                        environmentId,
-                      )
+                      .resolvePendingEdit(snapshot.project.id, branchId, "undo", environmentId)
                       .catch(reportMutationError)
                   }
                 >
@@ -615,12 +613,7 @@ function BranchWorkspaceBody({
                   disabled={!canOperate}
                   onClick={() =>
                     void client
-                      .resolvePendingEdit(
-                        snapshot.project.id,
-                        resolvedBranchId,
-                        "keep",
-                        environmentId,
-                      )
+                      .resolvePendingEdit(snapshot.project.id, branchId, "keep", environmentId)
                       .catch(reportMutationError)
                   }
                 >
@@ -630,43 +623,50 @@ function BranchWorkspaceBody({
             </div>
           ) : null}
 
-          <form onSubmit={handleSendConstraint} className="p-3 pt-1">
-            <Label htmlFor="branch-constraint-input" className="sr-only">
-              <T>Add a constraint</T>
-            </Label>
-            <div className="rounded-xl border border-border bg-card p-2.5">
-              <Textarea
-                id="branch-constraint-input"
-                unstyled
-                rows={2}
-                value={constraintText}
-                onChange={(event) => setConstraintText(event.target.value)}
-                placeholder={gt("Add a constraint, or let the loop continue")}
-              />
-              <div className="mt-2 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-                <span>{m(APPROVAL_MODE_LABELS[snapshot.project.approvalMode])}</span>
-                {telemetry?.totalBudgetRuns !== undefined ? (
-                  <span className="inline-flex items-center gap-1.5 font-mono tabular-nums">
-                    <span className="size-1.5 rounded-full bg-success" aria-hidden="true" />
-                    <T>
-                      run <Var>{telemetry.runIndex}</Var> of <Var>{telemetry.totalBudgetRuns}</Var>{" "}
-                      · <Var>{telemetry.elapsedLabel}</Var>
-                    </T>
-                  </span>
-                ) : null}
-                <Button
-                  type="submit"
-                  size="icon-xs"
-                  variant="secondary"
-                  aria-label={gt("Send constraint")}
-                  className="ml-auto"
-                  disabled={!canOperate || constraintText.trim().length === 0}
-                >
-                  <ArrowUpIcon aria-hidden="true" />
-                </Button>
+          <BranchRecipient
+            environmentId={environmentId}
+            projectId={snapshot.project.projectId}
+            branch={branch}
+          />
+          {branch.threadId && (
+            <form onSubmit={handleSendConstraint} className="p-3 pt-1">
+              <Label htmlFor="branch-constraint-input" className="sr-only">
+                <T>Add a constraint</T>
+              </Label>
+              <div className="rounded-xl border border-border bg-card p-2.5">
+                <Textarea
+                  id="branch-constraint-input"
+                  unstyled
+                  rows={2}
+                  value={constraintText}
+                  onChange={(event) => setConstraintText(event.target.value)}
+                  placeholder={gt("Add a constraint, or let the loop continue")}
+                />
+                <div className="mt-2 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+                  <span>{m(APPROVAL_MODE_LABELS[snapshot.project.approvalMode])}</span>
+                  {telemetry?.totalBudgetRuns !== undefined ? (
+                    <span className="inline-flex items-center gap-1.5 font-mono tabular-nums">
+                      <span className="size-1.5 rounded-full bg-success" aria-hidden="true" />
+                      <T>
+                        run <Var>{telemetry.runIndex}</Var> of{" "}
+                        <Var>{telemetry.totalBudgetRuns}</Var> · <Var>{telemetry.elapsedLabel}</Var>
+                      </T>
+                    </span>
+                  ) : null}
+                  <Button
+                    type="submit"
+                    size="icon-xs"
+                    variant="secondary"
+                    aria-label={gt("Send constraint")}
+                    className="ml-auto"
+                    disabled={!canOperate || constraintText.trim().length === 0}
+                  >
+                    <ArrowUpIcon aria-hidden="true" />
+                  </Button>
+                </div>
               </div>
-            </div>
-          </form>
+            </form>
+          )}
         </aside>
       </div>
     </div>

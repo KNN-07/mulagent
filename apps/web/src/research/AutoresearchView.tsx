@@ -1,3 +1,4 @@
+import { BranchRecipient } from "./ResearchThreadLinks";
 import type {
   BranchId,
   EnvironmentId,
@@ -170,7 +171,7 @@ function ActiveLoopWorkspace({
   const handleSendConstraint = (event: FormEvent) => {
     event.preventDefault();
     const trimmed = constraint.trim();
-    if (!canOperate || !trimmed || mutating) return;
+    if (!branch.threadId || !canOperate || !trimmed || mutating) return;
     setMutating(true);
     void client.postMessage(snapshot.project.id, trimmed, branch.id, environmentId).then(
       () => {
@@ -419,38 +420,45 @@ function ActiveLoopWorkspace({
               )}
             </div>
 
-            <form
-              onSubmit={handleSendConstraint}
-              className="flex flex-col gap-2 rounded-xl border border-border bg-card p-3.5"
-            >
-              <Label htmlFor="autoresearch-constraint-input" className="sr-only">
-                <T>Add a constraint or let the loop continue</T>
-              </Label>
-              <input
-                id="autoresearch-constraint-input"
-                type="text"
-                value={constraint}
-                onChange={(event) => setConstraint(event.target.value)}
-                disabled={!canOperate || mutating}
-                placeholder={gt("Add a constraint or guidance for the next run…")}
-                className="w-full bg-transparent text-sm text-foreground outline-none placeholder:text-muted-foreground"
-              />
-              <div className="flex items-center justify-between gap-2 text-xs text-muted-foreground">
-                <span>
-                  {m(BRANCH_STATUS_LABELS[branch.status])}
-                  {paused ? ` · ${gt("paused")}` : ""}
-                </span>
-                <Button
-                  type="submit"
-                  size="icon-sm-pill"
-                  variant="default"
-                  aria-label={gt("Send constraint")}
-                  disabled={!canOperate || mutating || constraint.trim().length === 0}
-                >
-                  <ArrowUpIcon aria-hidden="true" />
-                </Button>
-              </div>
-            </form>
+            <BranchRecipient
+              environmentId={environmentId}
+              projectId={snapshot.project.projectId}
+              branch={branch}
+            />
+            {branch.threadId && (
+              <form
+                onSubmit={handleSendConstraint}
+                className="flex flex-col gap-2 rounded-xl border border-border bg-card p-3.5"
+              >
+                <Label htmlFor="autoresearch-constraint-input" className="sr-only">
+                  <T>Add a constraint or let the loop continue</T>
+                </Label>
+                <input
+                  id="autoresearch-constraint-input"
+                  type="text"
+                  value={constraint}
+                  onChange={(event) => setConstraint(event.target.value)}
+                  disabled={!canOperate || mutating}
+                  placeholder={gt("Add a constraint or guidance for the next run…")}
+                  className="w-full bg-transparent text-sm text-foreground outline-none placeholder:text-muted-foreground"
+                />
+                <div className="flex items-center justify-between gap-2 text-xs text-muted-foreground">
+                  <span>
+                    {m(BRANCH_STATUS_LABELS[branch.status])}
+                    {paused ? ` · ${gt("paused")}` : ""}
+                  </span>
+                  <Button
+                    type="submit"
+                    size="icon-sm-pill"
+                    variant="default"
+                    aria-label={gt("Send constraint")}
+                    disabled={!canOperate || mutating || constraint.trim().length === 0}
+                  >
+                    <ArrowUpIcon aria-hidden="true" />
+                  </Button>
+                </div>
+              </form>
+            )}
           </div>
 
           <aside
