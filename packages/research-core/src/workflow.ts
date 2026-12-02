@@ -306,6 +306,7 @@ export function advanceWorkflow(
           !event.failed &&
           def.gate &&
           def.gate !== "budget" &&
+          !(def.gate === "claims" && n.agent === "writer") &&
           (def.gate === "pick-ideas" ||
             def.gate === "lean-statement" ||
             needsApproval(project.approvalMode, def.gate))

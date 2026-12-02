@@ -52,8 +52,11 @@ function runner(flow: Workflow, initial: ResearchSnapshot = snapshot) {
   };
 }
 it("loads all default DAGs and rejects cycles, missing dependencies and misspelled fields", () => {
-  for (const name of ["research", "reproduce", "survey", "prove", "hillclimb"] as const)
-    expect(loadWorkflow(name).name).toBe(name);
+  for (const name of ["research", "reproduce", "survey", "prove", "hillclimb"] as const) {
+    const flow = loadWorkflow(name);
+    expect(flow.name).toBe(name);
+    if (flow.nodes.report) expect(flow.nodes.report.gate).toBeUndefined();
+  }
   for (const nodes of [
     "a: {agent: x, needs: [a]}",
     "a: {agent: x, needs: [b]}",
@@ -61,6 +64,14 @@ it("loads all default DAGs and rejects cycles, missing dependencies and misspell
   ])
     expect(() => parseWorkflow("name: bad\nnodes:\n  " + nodes)).toThrow();
 });
+it("completes a writer in a saved workflow that still declares a claims gate", () => {
+  const flow = parseWorkflow("name: old\nnodes:\n  report: {agent: writer, gate: claims}");
+  const r = runner(flow);
+  r.step();
+  expect(r.step({ type: "node-finished", nodeId: r.node("report").id })).toEqual([]);
+  expect(r.node("report").status).toBe("done");
+});
+
 it("waits for a gate, fans out per branch, joins after k successes and ignores late events", () => {
   const flow = parseWorkflow(
     "name: demo\nnodes:\n  plan: {agent: planner, gate: pick-ideas}\n  test: {agent: runner, mode: fanout, needs: [plan]}\n  review: {agent: critic, mode: join, k: 1, needs: [test]}",
