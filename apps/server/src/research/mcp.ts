@@ -1,5 +1,8 @@
 import { Paper } from "@t3tools/research-agents/papers";
 import {
+  BackendConfig,
+  BackendDescription,
+  BackendTestResult,
   Finding,
   FindingId,
   BranchId,
@@ -16,10 +19,11 @@ import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import * as Access from "../mcp/McpToolAccess.ts";
 import * as Invocation from "../mcp/McpInvocationContext.ts";
-import { assertBroadestAccess, readCaller } from "../mcp/threadAccess.ts";
+import { assertBroadestAccess, assertFullAccess, readCaller } from "../mcp/threadAccess.ts";
 import { assertNotLinked } from "../mcp/linkOrigin.ts";
 import * as ThreadManagementService from "../orchestration-v2/ThreadManagementService.ts";
 import * as Agent from "./ResearchAgentService.ts";
+import { ResearchComputeService } from "./ResearchComputeService.ts";
 import { ResearchWorkflowService } from "./ResearchWorkflowService.ts";
 const base = {
   failure: OrchestratorMcpFailure,
@@ -31,6 +35,25 @@ const base = {
   ],
 };
 export const toolkit = Toolkit.make(
+  Tool.make("research_list_backends", {
+    ...base,
+    description:
+      "List this environment's research compute backends, their health, and any configuration error.",
+    parameters: Schema.Record(Schema.String, Schema.Never),
+    success: Schema.Struct({
+      backends: Schema.Array(BackendDescription),
+      configError: Schema.optional(Schema.String),
+    }),
+  })
+    .annotate(Tool.Readonly, true)
+    .annotate(McpSchema.EnabledWhen, Invocation.hiddenFromOutsideClients),
+  Tool.make("research_test_backend", {
+    ...base,
+    description:
+      "Check a proposed research compute backend's connection, workspace, and capacity without saving its configuration.",
+    parameters: Schema.Struct({ config: BackendConfig }),
+    success: BackendTestResult,
+  }).annotate(McpSchema.EnabledWhen, Invocation.hiddenFromOutsideClients),
   Tool.make("research_activate_project", {
     ...base,
     description:
@@ -114,8 +137,21 @@ export const handlers = Access.toLayer(
   toolkit,
   Effect.gen(function* () {
     const agent = yield* Agent.ResearchAgentService;
+    const compute = yield* ResearchComputeService;
     const workflow = yield* ResearchWorkflowService;
     return {
+      research_list_backends: Access.readsAsCaller(() => compute.listBackendHealth()),
+      research_test_backend: Access.actsAsCaller(({ config }) =>
+        readCaller().pipe(
+          Effect.tap((caller) =>
+            assertNotLinked(caller, "test this environment's compute backends"),
+          ),
+          Effect.tap((caller) =>
+            assertFullAccess(caller, "Testing compute backends requires a full-access thread."),
+          ),
+          Effect.andThen(compute.test(config)),
+        ),
+      ),
       research_activate_project: Access.actsAsCaller(({ goal }) =>
         callerProject.pipe(
           Effect.flatMap((projectId) =>

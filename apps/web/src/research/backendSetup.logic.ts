@@ -1,0 +1,673 @@
+import {
+  BackendId,
+  type BackendCheckName,
+  type BackendConfig,
+  type BackendKind,
+} from "@t3tools/contracts";
+import { msg } from "gt-react";
+
+import { m, type MessageResolver } from "~/i18n/messages";
+
+export const BACKEND_KINDS: ReadonlyArray<BackendKind> = [
+  "local",
+  "ssh",
+  "slurm",
+  "pbs",
+  "kubernetes",
+  "cloud",
+];
+
+export const BACKEND_CHECK_NAMES: ReadonlyArray<BackendCheckName> = [
+  "config",
+  "connection",
+  "workRoot",
+  "capacity",
+];
+
+export const BACKEND_CHECK_LABELS: Record<BackendCheckName, string> = {
+  config: msg("Configuration", { $context: "backend connection check name" }),
+  connection: msg("Connection", { $context: "backend connection check name" }),
+  workRoot: msg("Workspace path", { $context: "backend connection check name" }),
+  capacity: msg("Capacity probe", { $context: "backend connection check name" }),
+};
+
+export const BACKEND_KIND_DESCRIPTIONS: Record<BackendKind, string> = {
+  local: msg("Run jobs directly on this machine"),
+  ssh: msg("Run jobs on a remote host over SSH"),
+  slurm: msg("Submit batch jobs with sbatch"),
+  pbs: msg("Submit batch jobs with qsub"),
+  kubernetes: msg("Launch Kubernetes batch Jobs"),
+  cloud: msg("Run serverless jobs on Modal or RunPod"),
+};
+
+export type ContainerRuntimeChoice = "" | "docker" | "podman";
+export type CloudProviderChoice = "modal" | "runpod";
+
+export interface BackendFormDraft {
+  readonly kind: BackendKind;
+  readonly id: string;
+  readonly label: string;
+  readonly workRoot: string;
+  readonly maxConcurrent: string;
+  readonly spendCapUsd: string;
+  readonly gpusTotal: string;
+  readonly accelerator: string;
+  readonly usdPerGpuHour: string;
+  readonly preemptible: boolean;
+  readonly host: string;
+  readonly partition: string;
+  readonly account: string;
+  readonly qos: string;
+  readonly nodes: string;
+  readonly gpusPerNode: string;
+  readonly containerRuntime: ContainerRuntimeChoice;
+  readonly networks: string;
+  readonly namespace: string;
+  readonly workspaceClaim: string;
+  readonly defaultImage: string;
+  readonly cloudProvider: CloudProviderChoice;
+  readonly endpoint: string;
+  readonly maxWallHours: string;
+  readonly baseUsdPerHour: string;
+  readonly gpuMemGb: string;
+  readonly cpusPerNode: string;
+  readonly memGbPerNode: string;
+  readonly queueMinutesPerJob: string;
+  readonly healthy: boolean;
+}
+
+export type BackendFormField =
+  | "id"
+  | "label"
+  | "workRoot"
+  | "maxConcurrent"
+  | "spendCapUsd"
+  | "gpusTotal"
+  | "accelerator"
+  | "usdPerGpuHour"
+  | "host"
+  | "partition"
+  | "account"
+  | "qos"
+  | "nodes"
+  | "gpusPerNode"
+  | "namespace"
+  | "workspaceClaim"
+  | "defaultImage"
+  | "cloudProvider"
+  | "endpoint"
+  | "maxWallHours"
+  | "baseUsdPerHour"
+  | "gpuMemGb"
+  | "cpusPerNode"
+  | "memGbPerNode"
+  | "queueMinutesPerJob";
+
+const WORK_ROOT_RE = /^\/[A-Za-z0-9._/-]+$/;
+const HOST_RE = /^(?:[\w.]+@)?[a-zA-Z0-9][\w.-]*$/;
+const SLURM_TOKEN_RE = /^[\w.-]+$/;
+const RUNPOD_ENDPOINT_RE = /^[a-zA-Z0-9_-]+$/;
+
+interface KindDefaults {
+  readonly workRoot: string;
+  readonly maxConcurrent: string;
+  readonly spendCapUsd: string;
+  readonly gpusTotal: string;
+  readonly usdPerGpuHour: string;
+  readonly preemptible: boolean;
+  readonly nodes: string;
+  readonly gpusPerNode: string;
+  readonly namespace: string;
+  readonly cloudProvider: CloudProviderChoice;
+}
+
+const KIND_DEFAULTS: Record<BackendKind, KindDefaults> = {
+  local: {
+    workRoot: "/var/tmp/mulagent-jobs",
+    maxConcurrent: "2",
+    spendCapUsd: "0",
+    gpusTotal: "0",
+    usdPerGpuHour: "0",
+    preemptible: false,
+    nodes: "",
+    gpusPerNode: "",
+    namespace: "",
+    cloudProvider: "modal",
+  },
+  ssh: {
+    workRoot: "/var/tmp/mulagent-jobs",
+    maxConcurrent: "2",
+    spendCapUsd: "50",
+    gpusTotal: "1",
+    usdPerGpuHour: "0",
+    preemptible: false,
+    nodes: "",
+    gpusPerNode: "",
+    namespace: "",
+    cloudProvider: "modal",
+  },
+  slurm: {
+    workRoot: "/scratch/mulagent-jobs",
+    maxConcurrent: "4",
+    spendCapUsd: "200",
+    gpusTotal: "8",
+    usdPerGpuHour: "2.5",
+    preemptible: false,
+    nodes: "1",
+    gpusPerNode: "8",
+    namespace: "",
+    cloudProvider: "modal",
+  },
+  pbs: {
+    workRoot: "/scratch/mulagent-jobs",
+    maxConcurrent: "4",
+    spendCapUsd: "200",
+    gpusTotal: "8",
+    usdPerGpuHour: "2.5",
+    preemptible: false,
+    nodes: "",
+    gpusPerNode: "",
+    namespace: "",
+    cloudProvider: "modal",
+  },
+  kubernetes: {
+    workRoot: "/workspace/mulagent-jobs",
+    maxConcurrent: "4",
+    spendCapUsd: "200",
+    gpusTotal: "4",
+    usdPerGpuHour: "2",
+    preemptible: false,
+    nodes: "",
+    gpusPerNode: "",
+    namespace: "default",
+    cloudProvider: "modal",
+  },
+  cloud: {
+    workRoot: "/var/tmp/mulagent-jobs",
+    maxConcurrent: "4",
+    spendCapUsd: "100",
+    gpusTotal: "1",
+    usdPerGpuHour: "2.5",
+    preemptible: true,
+    nodes: "",
+    gpusPerNode: "",
+    namespace: "",
+    cloudProvider: "modal",
+  },
+};
+
+export function createDefaultBackendDraft(kind: BackendKind = "local"): BackendFormDraft {
+  const defaults = KIND_DEFAULTS[kind];
+  return {
+    kind,
+    id: "",
+    label: "",
+    workRoot: defaults.workRoot,
+    maxConcurrent: defaults.maxConcurrent,
+    spendCapUsd: defaults.spendCapUsd,
+    gpusTotal: defaults.gpusTotal,
+    accelerator: "",
+    usdPerGpuHour: defaults.usdPerGpuHour,
+    preemptible: defaults.preemptible,
+    host: "",
+    partition: "",
+    account: "",
+    qos: "",
+    nodes: defaults.nodes,
+    gpusPerNode: defaults.gpusPerNode,
+    containerRuntime: "",
+    networks: "",
+    namespace: defaults.namespace,
+    workspaceClaim: "",
+    defaultImage: "",
+    cloudProvider: defaults.cloudProvider,
+    endpoint: "",
+    maxWallHours: "",
+    baseUsdPerHour: "",
+    gpuMemGb: "",
+    cpusPerNode: "",
+    memGbPerNode: "",
+    queueMinutesPerJob: "",
+    healthy: true,
+  };
+}
+
+export function switchDraftKind(draft: BackendFormDraft, nextKind: BackendKind): BackendFormDraft {
+  if (draft.kind === nextKind) return draft;
+  const prev = KIND_DEFAULTS[draft.kind];
+  const next = KIND_DEFAULTS[nextKind];
+  return {
+    ...draft,
+    kind: nextKind,
+    workRoot: draft.workRoot === prev.workRoot ? next.workRoot : draft.workRoot,
+    maxConcurrent:
+      draft.maxConcurrent === prev.maxConcurrent ? next.maxConcurrent : draft.maxConcurrent,
+    spendCapUsd: draft.spendCapUsd === prev.spendCapUsd ? next.spendCapUsd : draft.spendCapUsd,
+    gpusTotal: draft.gpusTotal === prev.gpusTotal ? next.gpusTotal : draft.gpusTotal,
+    usdPerGpuHour:
+      draft.usdPerGpuHour === prev.usdPerGpuHour ? next.usdPerGpuHour : draft.usdPerGpuHour,
+    preemptible: draft.preemptible === prev.preemptible ? next.preemptible : draft.preemptible,
+    nodes: draft.nodes === prev.nodes ? next.nodes : draft.nodes,
+    gpusPerNode: draft.gpusPerNode === prev.gpusPerNode ? next.gpusPerNode : draft.gpusPerNode,
+    namespace: draft.namespace === prev.namespace ? next.namespace : draft.namespace,
+    host: nextKind === "cloud" || nextKind === "local" ? "" : draft.host,
+  };
+}
+
+function optionalNumberToString(value: number | undefined): string {
+  return value === undefined ? "" : String(value);
+}
+
+export function draftFromBackendConfig(config: BackendConfig): BackendFormDraft {
+  const { description } = config;
+  return {
+    kind: description.kind,
+    id: description.id,
+    label: description.label,
+    workRoot: config.workRoot,
+    maxConcurrent: String(config.maxConcurrent),
+    spendCapUsd: String(config.spendCapUsd),
+    gpusTotal: String(description.gpusTotal),
+    accelerator: description.accelerator ?? "",
+    usdPerGpuHour: String(description.usdPerGpuHour),
+    preemptible: description.preemptible,
+    host: config.host ?? "",
+    partition: config.partition ?? "",
+    account: config.account ?? "",
+    qos: config.qos ?? "",
+    nodes: optionalNumberToString(description.nodes),
+    gpusPerNode: optionalNumberToString(config.gpusPerNode),
+    containerRuntime: config.containerRuntime ?? "",
+    networks: config.networks?.join(", ") ?? "",
+    namespace: config.namespace ?? "",
+    workspaceClaim: config.workspaceClaim ?? "",
+    defaultImage: config.defaultImage ?? "",
+    cloudProvider: config.cloudProvider ?? "modal",
+    endpoint: config.endpoint ?? "",
+    maxWallHours: optionalNumberToString(description.maxWallHours),
+    baseUsdPerHour: optionalNumberToString(config.baseUsdPerHour),
+    gpuMemGb: optionalNumberToString(config.gpuMemGb),
+    cpusPerNode: optionalNumberToString(config.cpusPerNode),
+    memGbPerNode: optionalNumberToString(config.memGbPerNode),
+    queueMinutesPerJob: optionalNumberToString(config.queueMinutesPerJob),
+    healthy: description.healthy,
+  };
+}
+
+export function hasAdvancedConfigValues(config: BackendConfig): boolean {
+  const { description } = config;
+  if (
+    description.maxWallHours !== undefined ||
+    config.baseUsdPerHour !== undefined ||
+    config.gpuMemGb !== undefined ||
+    config.cpusPerNode !== undefined ||
+    config.memGbPerNode !== undefined ||
+    config.queueMinutesPerJob !== undefined ||
+    (config.networks !== undefined && config.networks.length > 0)
+  ) {
+    return true;
+  }
+  if (
+    description.kind !== "slurm" &&
+    (description.nodes !== undefined || config.gpusPerNode !== undefined)
+  ) {
+    return true;
+  }
+  if (
+    (description.kind === "slurm" || description.kind === "pbs") &&
+    config.containerRuntime !== undefined
+  ) {
+    return true;
+  }
+  return false;
+}
+
+export function isAdvancedField(kind: BackendKind, field: BackendFormField): boolean {
+  if (
+    field === "maxWallHours" ||
+    field === "baseUsdPerHour" ||
+    field === "gpuMemGb" ||
+    field === "cpusPerNode" ||
+    field === "memGbPerNode" ||
+    field === "queueMinutesPerJob"
+  ) {
+    return true;
+  }
+  if (kind !== "slurm" && (field === "nodes" || field === "gpusPerNode")) {
+    return true;
+  }
+  return false;
+}
+
+function parseNonNegativeNumber(raw: string): number | null {
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+  const value = Number(trimmed);
+  if (!Number.isFinite(value) || value < 0) return null;
+  return value;
+}
+
+function parseNonNegativeInt(raw: string): number | null {
+  const value = parseNonNegativeNumber(raw);
+  if (value === null || !Number.isInteger(value)) return null;
+  return value;
+}
+
+function parsePositiveInt(raw: string): number | null {
+  const value = parseNonNegativeInt(raw);
+  if (value === null || value < 1) return null;
+  return value;
+}
+
+function isValidWorkRoot(value: string): boolean {
+  return WORK_ROOT_RE.test(value) && !value.split("/").includes("..");
+}
+
+function isValidHost(value: string): boolean {
+  return HOST_RE.test(value);
+}
+
+export function validateAndBuildBackendConfig(
+  draft: BackendFormDraft,
+  options?: {
+    readonly existingIds?: ReadonlySet<string>;
+    readonly replaceId?: BackendId | undefined;
+    readonly resolve?: MessageResolver;
+  },
+): {
+  readonly config: BackendConfig | null;
+  readonly errors: Partial<Record<BackendFormField, string>>;
+} {
+  const resolve = options?.resolve ?? m;
+  const errors: Partial<Record<BackendFormField, string>> = {};
+
+  const id = draft.id.trim();
+  if (!id) {
+    errors.id = resolve(msg("Enter a backend ID."));
+  } else if (options?.existingIds && options.existingIds.has(id) && id !== options.replaceId) {
+    errors.id = resolve(msg("Another backend already uses this ID."));
+  }
+
+  const label = draft.label.trim();
+  if (!label) {
+    errors.label = resolve(msg("Enter a display label."));
+  }
+
+  const workRoot = draft.workRoot.trim();
+  if (!workRoot || !isValidWorkRoot(workRoot)) {
+    errors.workRoot = resolve(
+      msg("Use an absolute POSIX path with letters, numbers, '.', '_', '-', or '/' and no '..'."),
+    );
+  }
+
+  const maxConcurrent = parsePositiveInt(draft.maxConcurrent);
+  if (maxConcurrent === null) {
+    errors.maxConcurrent = resolve(msg("Enter an integer of at least 1."));
+  }
+
+  const spendCapUsd = parseNonNegativeNumber(draft.spendCapUsd);
+  if (spendCapUsd === null) {
+    errors.spendCapUsd = resolve(msg("Enter a number of 0 or greater."));
+  }
+
+  const gpusTotal = parseNonNegativeInt(draft.gpusTotal);
+  if (gpusTotal === null) {
+    errors.gpusTotal = resolve(msg("Enter a whole number of 0 or greater."));
+  }
+
+  const usdPerGpuHour = parseNonNegativeNumber(draft.usdPerGpuHour);
+  if (usdPerGpuHour === null) {
+    errors.usdPerGpuHour = resolve(msg("Enter a number of 0 or greater."));
+  }
+
+  const accelerator = draft.accelerator.trim();
+
+  const host = draft.host.trim();
+  if (draft.kind === "ssh") {
+    if (!host) {
+      errors.host = resolve(msg("Enter an SSH host (host or user@host)."));
+    } else if (!isValidHost(host)) {
+      errors.host = resolve(msg("Use host or user@host with letters, numbers, '.', '_', or '-'."));
+    }
+  } else if ((draft.kind === "slurm" || draft.kind === "pbs") && host && !isValidHost(host)) {
+    errors.host = resolve(msg("Use host or user@host with letters, numbers, '.', '_', or '-'."));
+  }
+
+  const partition = draft.kind === "slurm" ? draft.partition.trim() : "";
+  const account = draft.kind === "slurm" ? draft.account.trim() : "";
+  const qos = draft.kind === "slurm" ? draft.qos.trim() : "";
+  if (partition && !SLURM_TOKEN_RE.test(partition)) {
+    errors.partition = resolve(msg("Use letters, numbers, '.', '_', or '-'."));
+  }
+  if (account && !SLURM_TOKEN_RE.test(account)) {
+    errors.account = resolve(msg("Use letters, numbers, '.', '_', or '-'."));
+  }
+  if (qos && !SLURM_TOKEN_RE.test(qos)) {
+    errors.qos = resolve(msg("Use letters, numbers, '.', '_', or '-'."));
+  }
+
+  const workspaceClaim = draft.kind === "kubernetes" ? draft.workspaceClaim.trim() : "";
+  const namespace = draft.kind === "kubernetes" ? draft.namespace.trim() : "";
+  if (draft.kind === "kubernetes" && !workspaceClaim) {
+    errors.workspaceClaim = resolve(
+      msg("Kubernetes backends require a shared PVC name mounted at the workspace root."),
+    );
+  }
+
+  const defaultImage =
+    draft.kind === "kubernetes" || draft.kind === "cloud" ? draft.defaultImage.trim() : "";
+  const cloudProvider = draft.kind === "cloud" ? draft.cloudProvider : undefined;
+  const endpoint =
+    draft.kind === "cloud" && cloudProvider === "runpod" ? draft.endpoint.trim() : "";
+
+  if (draft.kind === "cloud") {
+    if (!defaultImage) {
+      errors.defaultImage = resolve(msg("Cloud backends require a default container image."));
+    }
+    if (gpusTotal !== null && gpusTotal > 0 && !accelerator) {
+      errors.accelerator = resolve(
+        msg("Specify an accelerator when total GPUs is greater than 0."),
+      );
+    }
+    if (cloudProvider === "runpod" && (!endpoint || !RUNPOD_ENDPOINT_RE.test(endpoint))) {
+      errors.endpoint = resolve(
+        msg("Enter a RunPod endpoint ID using letters, numbers, '_' or '-'."),
+      );
+    }
+  }
+
+  let nodes: number | undefined;
+  if (draft.nodes.trim()) {
+    const parsed = parsePositiveInt(draft.nodes);
+    if (parsed === null) {
+      errors.nodes = resolve(msg("Enter an integer of at least 1."));
+    } else if (draft.kind === "cloud" && cloudProvider === "runpod" && parsed !== 1) {
+      errors.nodes = resolve(msg("RunPod endpoints must use 1 node."));
+    } else {
+      nodes = parsed;
+    }
+  }
+
+  let gpusPerNode: number | undefined;
+  if (draft.gpusPerNode.trim()) {
+    const parsed = parseNonNegativeInt(draft.gpusPerNode);
+    if (parsed === null) {
+      errors.gpusPerNode = resolve(msg("Enter a whole number of 0 or greater."));
+    } else {
+      gpusPerNode = parsed;
+    }
+  }
+
+  let maxWallHours: number | undefined;
+  if (draft.maxWallHours.trim()) {
+    const parsed = parseNonNegativeNumber(draft.maxWallHours);
+    if (parsed === null) {
+      errors.maxWallHours = resolve(msg("Enter a number of 0 or greater."));
+    } else {
+      maxWallHours = parsed;
+    }
+  }
+
+  let baseUsdPerHour: number | undefined;
+  if (draft.baseUsdPerHour.trim()) {
+    const parsed = parseNonNegativeNumber(draft.baseUsdPerHour);
+    if (parsed === null) {
+      errors.baseUsdPerHour = resolve(msg("Enter a number of 0 or greater."));
+    } else {
+      baseUsdPerHour = parsed;
+    }
+  }
+
+  let gpuMemGb: number | undefined;
+  if (draft.gpuMemGb.trim()) {
+    const parsed = parseNonNegativeNumber(draft.gpuMemGb);
+    if (parsed === null) {
+      errors.gpuMemGb = resolve(msg("Enter a number of 0 or greater."));
+    } else {
+      gpuMemGb = parsed;
+    }
+  }
+
+  let cpusPerNode: number | undefined;
+  if (draft.cpusPerNode.trim()) {
+    const parsed = parseNonNegativeInt(draft.cpusPerNode);
+    if (parsed === null) {
+      errors.cpusPerNode = resolve(msg("Enter a whole number of 0 or greater."));
+    } else {
+      cpusPerNode = parsed;
+    }
+  }
+
+  let memGbPerNode: number | undefined;
+  if (draft.memGbPerNode.trim()) {
+    const parsed = parseNonNegativeNumber(draft.memGbPerNode);
+    if (parsed === null) {
+      errors.memGbPerNode = resolve(msg("Enter a number of 0 or greater."));
+    } else {
+      memGbPerNode = parsed;
+    }
+  }
+
+  let queueMinutesPerJob: number | undefined;
+  if (draft.queueMinutesPerJob.trim()) {
+    const parsed = parseNonNegativeNumber(draft.queueMinutesPerJob);
+    if (parsed === null) {
+      errors.queueMinutesPerJob = resolve(msg("Enter a number of 0 or greater."));
+    } else {
+      queueMinutesPerJob = parsed;
+    }
+  }
+
+  if (
+    Object.keys(errors).length > 0 ||
+    maxConcurrent === null ||
+    spendCapUsd === null ||
+    gpusTotal === null ||
+    usdPerGpuHour === null
+  ) {
+    return { config: null, errors };
+  }
+
+  const allowsContainerRuntime =
+    draft.kind === "local" ||
+    draft.kind === "ssh" ||
+    draft.kind === "slurm" ||
+    draft.kind === "pbs";
+  const containerRuntime =
+    allowsContainerRuntime &&
+    (draft.containerRuntime === "docker" || draft.containerRuntime === "podman")
+      ? draft.containerRuntime
+      : undefined;
+
+  const networks = allowsContainerRuntime
+    ? draft.networks
+        .split(",")
+        .map((entry) => entry.trim())
+        .filter(Boolean)
+    : [];
+
+  const config: BackendConfig = {
+    description: {
+      id: BackendId.make(id),
+      kind: draft.kind,
+      label,
+      ...(accelerator ? { accelerator } : {}),
+      gpusTotal,
+      ...(nodes !== undefined ? { nodes } : {}),
+      ...(maxWallHours !== undefined ? { maxWallHours } : {}),
+      preemptible: draft.preemptible,
+      usdPerGpuHour,
+      healthy: draft.healthy,
+    },
+    workRoot,
+    maxConcurrent,
+    spendCapUsd,
+    ...(gpusPerNode !== undefined ? { gpusPerNode } : {}),
+    ...(baseUsdPerHour !== undefined ? { baseUsdPerHour } : {}),
+    ...((draft.kind === "ssh" || draft.kind === "slurm" || draft.kind === "pbs") && host
+      ? { host }
+      : {}),
+    ...(partition ? { partition } : {}),
+    ...(account ? { account } : {}),
+    ...(qos ? { qos } : {}),
+    ...(containerRuntime ? { containerRuntime } : {}),
+    ...(networks.length > 0 ? { networks } : {}),
+    ...(gpuMemGb !== undefined ? { gpuMemGb } : {}),
+    ...(cpusPerNode !== undefined ? { cpusPerNode } : {}),
+    ...(memGbPerNode !== undefined ? { memGbPerNode } : {}),
+    ...(queueMinutesPerJob !== undefined ? { queueMinutesPerJob } : {}),
+    ...(namespace ? { namespace } : {}),
+    ...(workspaceClaim ? { workspaceClaim } : {}),
+    ...(defaultImage ? { defaultImage } : {}),
+    ...(cloudProvider ? { cloudProvider } : {}),
+    ...(endpoint ? { endpoint } : {}),
+  };
+
+  return { config, errors: {} };
+}
+
+/** Mirrors server-side `validateConfig` rules for mock clients and pre-checks. */
+export function validateBackendConfigRules(config: BackendConfig): string | null {
+  const d = config.description;
+  if (
+    ![
+      config.gpusPerNode ?? 0,
+      config.baseUsdPerHour ?? 0,
+      config.gpuMemGb ?? 0,
+      config.cpusPerNode ?? 0,
+      config.memGbPerNode ?? 0,
+      d.maxWallHours ?? 0,
+      config.spendCapUsd,
+      d.usdPerGpuHour,
+      config.queueMinutesPerJob ?? 0,
+    ].every((v) => Number.isFinite(v) && v >= 0) ||
+    !isValidWorkRoot(config.workRoot) ||
+    !Number.isInteger(config.maxConcurrent) ||
+    config.maxConcurrent < 1
+  ) {
+    return m(msg("Invalid backend capacity, id or workspace"));
+  }
+  if (config.host && !isValidHost(config.host)) {
+    return m(msg("Invalid SSH destination"));
+  }
+  if (d.kind === "kubernetes" && !config.workspaceClaim) {
+    return m(msg("Kubernetes needs a shared workspaceClaim mounted at workRoot"));
+  }
+  if (
+    d.kind === "cloud" &&
+    (!config.cloudProvider ||
+      (config.cloudProvider === "runpod" && !RUNPOD_ENDPOINT_RE.test(config.endpoint ?? "")))
+  ) {
+    return m(msg("Configure a cloud provider and RunPod endpoint"));
+  }
+  if (
+    d.kind === "cloud" &&
+    (config.host || !config.defaultImage || (d.gpusTotal > 0 && !d.accelerator))
+  ) {
+    return m(msg("Cloud requires a local workspace, image and configured accelerator"));
+  }
+  if (d.kind === "cloud" && config.cloudProvider === "runpod" && (d.nodes ?? 1) !== 1) {
+    return m(msg("Configure the endpoint worker shape as one node"));
+  }
+  return null;
+}

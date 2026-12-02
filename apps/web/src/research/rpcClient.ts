@@ -168,6 +168,11 @@ const setLoopPaused = command(methods.researchSetLoopPaused);
 const activate = command(methods.researchActivateProject);
 const listProjects = command(methods.researchListProjects);
 const listBackends = command(methods.researchListBackends);
+const getBackendSetup = command(methods.researchGetBackendSetup);
+const saveBackend = command(methods.researchSaveBackend);
+const removeBackend = command(methods.researchRemoveBackend);
+const testBackend = command(methods.researchTestBackend);
+const reloadBackends = command(methods.researchReloadBackends);
 const snapshot = command(methods.researchGetSnapshot);
 const streamSnapshot = subscription(methods.researchSubscribeSnapshot, researchSnapshotAtomFamily);
 const projects = subscription(methods.researchSubscribeProjects, researchProjectsAtomFamily);
@@ -188,6 +193,16 @@ export function useCanOperateResearch(targetEnvironmentId?: EnvironmentId | null
   return useAtomValue(start.permissionAtom(targetEnvironmentId ?? primaryEnvironmentId));
 }
 
+export function useCanReadBackendSetup(targetEnvironmentId?: EnvironmentId | null) {
+  const primaryEnvironmentId = useAtomValue(primaryEnvironmentIdAtom);
+  return useAtomValue(getBackendSetup.permissionAtom(targetEnvironmentId ?? primaryEnvironmentId));
+}
+
+export function useCanManageBackends(targetEnvironmentId?: EnvironmentId | null) {
+  const primaryEnvironmentId = useAtomValue(primaryEnvironmentIdAtom);
+  return useAtomValue(saveBackend.permissionAtom(targetEnvironmentId ?? primaryEnvironmentId));
+}
+
 export class RpcResearchClient implements ResearchClient {
   setLoopPaused: ResearchClient["setLoopPaused"] = (environmentId, branchId, paused) =>
     setLoopPaused({ branchId, paused }, environmentId);
@@ -195,6 +210,16 @@ export class RpcResearchClient implements ResearchClient {
     activate({ researchProjectId, goal }, environmentId);
   listProjects: ResearchClient["listProjects"] = (environmentId) => listProjects({}, environmentId);
   listBackends: ResearchClient["listBackends"] = (environmentId) => listBackends({}, environmentId);
+  getBackendSetup: ResearchClient["getBackendSetup"] = (environmentId) =>
+    getBackendSetup({}, environmentId);
+  saveBackend: ResearchClient["saveBackend"] = (config, replaceId, environmentId) =>
+    saveBackend(replaceId !== undefined ? { config, replaceId } : { config }, environmentId);
+  removeBackend: ResearchClient["removeBackend"] = (backendId, environmentId) =>
+    removeBackend({ backendId }, environmentId);
+  testBackend: ResearchClient["testBackend"] = (config, environmentId) =>
+    testBackend({ config }, environmentId);
+  reloadBackends: ResearchClient["reloadBackends"] = (environmentId) =>
+    reloadBackends({}, environmentId);
   getSnapshot: ResearchClient["getSnapshot"] = async (researchProjectId, environmentId) =>
     normalizeResearchSnapshot(await snapshot({ researchProjectId }, environmentId));
   subscribe: ResearchClient["subscribe"] = (researchProjectId, fn, environmentId) =>

@@ -40,6 +40,38 @@ export class ComputeBackend implements Backend {
   updateHealth(data: Partial<Pick<BackendDescription, "queueDepth" | "gpusFree" | "healthy">>) {
     this.description = { ...this.description, ...data };
   }
+  async checkConnection() {
+    switch (this.config.description.kind) {
+      case "local":
+      case "ssh":
+        await this.hostRun("hostname", []);
+        break;
+      case "slurm":
+        await this.hostRun("sinfo", ["--version"]);
+        break;
+      case "pbs":
+        await this.hostRun("qstat", ["--version"]);
+        break;
+      case "kubernetes":
+        await this.hostRun("kubectl", ["version", "--client"]);
+        if ((await this.kubectl(["auth", "can-i", "create", "jobs"])).trim() !== "yes")
+          throw Error("Kubernetes job creation is forbidden");
+        break;
+      case "cloud":
+        await this.cloud("check", this.config.workRoot, JSON.stringify(this.config));
+        break;
+    }
+  }
+  async checkWorkRoot() {
+    if (this.config.description.kind === "cloud") return "Skipped for cloud backends";
+    await this.hostRun("sh", [
+      "-c",
+      'set -e; mkdir -p -- "$1"; probe=$(mktemp "$1/.mulagent-probe-XXXXXXXX"); trap \'rm -f -- "$probe"\' EXIT; printf "probe\\n" > "$probe"; rm -- "$probe"; trap - EXIT',
+      "sh",
+      this.config.workRoot,
+    ]);
+    return undefined;
+  }
   private dir(id: JobId) {
     if (!/^[a-f0-9-]{36}$/.test(id)) throw Error("Invalid job id");
     return this.config.workRoot + "/" + id;

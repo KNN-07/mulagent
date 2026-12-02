@@ -3314,6 +3314,120 @@
   "c210903a9a5a47f5": "Autoresearch",
   "4d6329bd569716d0": "No autoresearch loops yet",
   "235c00b37cd5f20d": "Start a hillclimb workflow on any project to run autonomous keep-or-discard experiments against a locked evaluation script.",
+  "066cc30807621940": "設定",
+  "d3bacd280e79ea6d": "接続",
+  "a49623e20e5f1c90": "ワークスペースのパス",
+  "f9998ba76795f490": "リソース容量の確認",
+  "1d386f88506f38a5": "このマシンでジョブを直接実行",
+  "2fbe48e39711da41": "SSH 経由でリモートホスト上のジョブを実行",
+  "f4ab8dcc6934bcd6": "sbatch でバッチジョブを送信",
+  "b3b6e7b9dacc0a06": "qsub でバッチジョブを送信",
+  "7ba55b2e8034c4f8": "Kubernetes のバッチジョブを起動",
+  "fbda595014734e40": "Modal または RunPod でサーバーレスジョブを実行",
+  "0ea5c8151c35f50c": "バックエンド ID を入力してください。",
+  "476bea140b6732ea": "この ID は別のバックエンドで使用されています。",
+  "478585f94708eb8e": "表示名を入力してください。",
+  "2fe9dd744b4fdd61": "英数字と '.'、'_'、'-'、'/' を使用した絶対 POSIX パスを指定してください。'..' は使用できません。",
+  "bfe8098fb417382a": "1 以上の整数を入力してください。",
+  "f170fc38b8d9685f": "0 以上の数値を入力してください。",
+  "05b187c6ee1c1d3c": "0 以上の整数を入力してください。",
+  "c7428853f5a8a76f": "SSH ホストを入力してください（host または user@host）。",
+  "54df65ee9154d715": "host または user@host の形式で、英数字と '.'、'_'、'-' を使用してください。",
+  "8865e7249d50e811": "英数字と '.'、'_'、'-' を使用してください。",
+  "276371f7edd2d542": "Kubernetes バックエンドには、ワークスペースのルートにマウントする共有 PVC の名前が必要です。",
+  "103459d89c3f8119": "クラウドバックエンドには、デフォルトのコンテナイメージが必要です。",
+  "c73abbffbf26141b": "GPU の総数が 0 より大きい場合は、アクセラレータを指定してください。",
+  "904b0b6ec8d2d2dc": "英数字と '_'、'-' を使用して、RunPod エンドポイント ID を入力してください。",
+  "376ff620043c782f": "RunPod エンドポイントで使用できるノードは 1 台です。",
+  "894159277420972d": "バックエンドの容量、ID、またはワークスペースが無効です",
+  "85e16b482bf2d8de": "SSH 接続先が無効です",
+  "0fa59f49345c2d64": "Kubernetes では共有の workspaceClaim を workRoot にマウントする必要があります",
+  "09bb120b26864f36": "クラウドプロバイダーと RunPod エンドポイントを設定してください",
+  "30abb866d3105dbf": "クラウドバックエンドには、ローカルワークスペース、イメージ、設定済みのアクセラレータが必要です",
+  "21f0bafade9d774b": "エンドポイントのワーカーを 1 ノード構成にしてください",
+  "b3c4690c5021cd64": "なし",
+  "6a3da7a020a84b94": "例：ローカルワークステーション",
+  "b1d6cb17b19adf78": "接続テスト",
+  "1ef45e053fb91fd5": "テスト中…",
+  "5963f420970f8b92": "未テスト",
+  "daafcd8343c662a4": "テスト結果が古くなっています",
+  "1032241751c37825": "Healthy",
+  "1c83f2488ecfb7e2": "Checks failed",
+  "3c19380bfa6b6f38": "接続をテスト",
+  "49069d78a20f2073": "未実行",
+  "857d90d7d423d952": "OK",
+  "1168d0b54232a485": "失敗",
+  "29676cf8ae9170cd": "検出されたリソース容量",
+  "9d5c445df7a6f73f": "CPU only",
+  "c0e17290437375f6": [
+    {
+      "i": 1,
+      "k": "_gt_value_1",
+      "v": "v"
+    },
+    " /",
+    " ",
+    {
+      "i": 2,
+      "k": "_gt_value_2",
+      "v": "v"
+    },
+    " GPU が空き"
+  ],
+  "a5cc2e1fb31880eb": [
+    {
+      "i": 1,
+      "k": "_gt_value_1",
+      "v": "v"
+    },
+    " 基の GPU（空き数は不明）"
+  ],
+  "aab032335a3b42ec": [
+    "Queue depth: ",
+    {
+      "i": 1,
+      "k": "_gt_value_1",
+      "v": "v"
+    }
+  ],
+  "2b1389c955fcf69e": "前回のテスト以降に設定が変更されました。再テストするか、そのまま保存してください。",
+  "ff4d7fa244a0aa42": "コンピュートバックエンドを編集",
+  "dae0c98e6215ee75": "コンピュートバックエンドを追加",
+  "3aba56bbd48d9910": "コンピュートバックエンドの設定を更新します。必要に応じて保存前に接続をテストできます。",
+  "646691931a91bc1e": "バックエンドの種類を選び、ワークスペースとリソース容量を設定します。必要に応じて接続をテストできます。",
+  "fbb13e4e703f48a8": "バックエンドの種類",
+  "778af1faf32aed1d": "バックエンド ID",
+  "38e1cd8d2a3a0484": "表示名",
+  "151bfc3b01bc0600": "ワークスペースのルート",
+  "acad070c396e04c5": "SSH ホスト",
+  "f647e3f221879343": "SSH ホスト（任意）",
+  "36045eaffe60f12c": "コンテナランタイム",
+  "a87212dee280b4c9": "なし",
+  "52d73ec465ef015c": "Partition",
+  "daf8daec701f0863": "アカウント",
+  "e9eec629505518a7": "Nodes",
+  "0d3c6c1e57faf80a": "ノードあたりの GPU 数",
+  "408d8119a1d0108e": "Namespace",
+  "bcd75707a38fa301": "ワークスペースの PVC",
+  "66ef3e7ef5f8dcf8": "デフォルトイメージ",
+  "acdb5b87e11fbdbc": "クラウドプロバイダー",
+  "f8249282565033e9": "RunPod エンドポイント ID",
+  "0d9650257df70d74": "GPU の総数",
+  "e01c024d6235aa3e": "最大同時実行ジョブ数",
+  "d421b9a4cceddc35": "利用料金の上限（USD）",
+  "f6ac36391bd88822": "Accelerator",
+  "8c1aefed77c8b284": "GPU 1 時間あたりの料金（USD）",
+  "43dc7c8776d6353b": "中断可能なリソース",
+  "bcf0e570affb53ab": "優先度の高い要求があると、ジョブが中断されたり、リソースが回収されたりすることがあります。",
+  "27b770d3402abfa2": "詳細設定",
+  "095f61cedf4ef2d5": "最大実行時間（時間）",
+  "79c3cb60df076d80": "基本料金（USD／時間）",
+  "6fe92a1c4a1cc7e9": "GPU メモリ（GB）",
+  "664f475539a05320": "ノードあたりの CPU 数",
+  "c6b8dc851c63b81b": "ノードあたりのメモリ（GB）",
+  "c75031b00d60d6dd": "ジョブあたりの予想キュー待ち時間（分）",
+  "ef841a09c79f6899": "許可するコンテナネットワーク",
+  "984c25ffcae69300": "バックエンドを追加",
   "4e7d82c6c733ff8e": "Best {metric} after each run: {best} across {total} runs, {kept} kept, {crashed} crashed.",
   "b85bbb5c5356a8f5": "baseline {value}",
   "499f5b6994ee7e6e": "kept",
@@ -3553,11 +3667,12 @@
     }
   ],
   "1d1078f3d7307303": "? / {total}",
+  "0c816bce39329beb": "{label} を編集",
+  "0a539f726e6982d3": "{label} を削除",
   "c7feafad2b1b147c": "{count, plural, one {{count} backend} other {{count} backends}}",
   "40fac2ef8d40c2f9": "Compute totals",
   "29934cfc8128cfa7": "{count} shown (up to 50)",
   "dc48be30c16a3b75": "Selected backend details",
-  "1032241751c37825": "Healthy",
   "4080d9d089cbe331": "Degraded",
   "e8159d79c81dcd9d": [
     {
@@ -3576,20 +3691,17 @@
     },
     "/GPU-h"
   ],
-  "9d5c445df7a6f73f": "CPU only",
   "6398b21ac3cd20d7": "GPUs busy",
   "09b87ee56f942643": "Free capacity unknown",
   "f222a10f3e43a244": "0 GPUs",
-  "aab032335a3b42ec": [
-    "Queue depth: ",
-    {
-      "i": 1,
-      "k": "_gt_value_1",
-      "v": "v"
-    }
-  ],
+  "f5b66c481aa3e4df": "編集",
+  "111a44209dc6e701": "削除",
   "d5634dc8e611c381": "Compute",
   "893bb44a7b9c9094": "更新",
+  "27fd77592797206a": "コンピュート設定ファイルにエラーがあります",
+  "f5c5c036dc46a7c6": "ファイルを修正して再読み込みするまでは、最後に有効だったバックエンドが引き続き使用されます。",
+  "ec9de4c6b4293b78": "再読み込み中…",
+  "e7c03b7caa32517c": "ファイルから再読み込み",
   "622a159ad0eabdcb": "Running",
   "c47c822e2f54e423": [
     {
@@ -3626,7 +3738,6 @@
   "41f266c75c32ebd6": "GPUs",
   "d3e8bb7d23e4f51a": "State",
   "8f34226efbd18a89": "Started",
-  "f6ac36391bd88822": "Accelerator",
   "c12921fc114fde8d": "Capacity",
   "cd02b6261ef60858": [
     {
@@ -3651,7 +3762,6 @@
     },
     " total · free unknown"
   ],
-  "e9eec629505518a7": "Nodes",
   "e227d0dfe9742ee2": "Max wall time",
   "0aa235b240c4c50a": [
     {
@@ -3668,6 +3778,24 @@
   "e51b558122c93c09": "Queue depth",
   "d03804bf2a17fe46": "Jobs on this backend",
   "d564a91c556dab88": "No jobs listed on this backend.",
+  "5d4ce3c3bc67475d": "コンピュートバックエンドを削除",
+  "3fcbaa165634f8e1": [
+    "",
+    {
+      "i": 1,
+      "k": "_gt_value_1",
+      "v": "v"
+    },
+    "（",
+    {
+      "i": 2,
+      "k": "_gt_value_2",
+      "v": "v"
+    },
+    "）をこの環境から削除しますか？実行中のジョブが完了するまで削除できません。"
+  ],
+  "235f25266f14adb6": "削除中…",
+  "02dc9183b4375165": "バックエンドを削除",
   "109e7655a39c10cf": "Optional note or constraint",
   "c10e27b7eb0535ee": "Decision recorded",
   "868cf870dcb75675": "Answered",
@@ -3719,7 +3847,6 @@
     },
     " ledger runs including discarded, crashed, and failed checks."
   ],
-  "1c83f2488ecfb7e2": "Checks failed",
   "cbf991496dc9d1e9": "No experiment runs recorded for this filter.",
   "8747248ce40d33be": "ブランチ",
   "3177b84b37339a25": "Integrity",
@@ -3951,6 +4078,7 @@
   "820050613b9a586f": "Run {number} · {change}",
   "647ae7ec1b7893ca": "Unassigned records",
   "1385c50bb634b134": "{runs} runs · {claims} claims",
+  "ca0ddcabf235cbf8": "設定が無効なためスキップしました",
   "6b8eeddb155142a6": "research.yaml (full survey, ideas, fan-out, critic, report)",
   "f87a01f882c31e3b": "hillclimb.yaml (fixed-budget autoresearch loop)",
   "33fef31ed54fb9e4": "reproduce.yaml (paper baseline reproduction and audit)",
@@ -3986,12 +4114,13 @@
     },
     " on the left."
   ],
-  "255158b53495f99c": "Filter map nodes",
-  "4edb221535c0abd7": "Research hypothesis and evidence map",
   "f1ed7facac3da4db": "Enter your research question to start research…",
   "f425e82526506536": "このブランチに指示を追加",
   "95ee62a0d6968b89": "メッセージを送信",
+  "255158b53495f99c": "Filter map nodes",
+  "4edb221535c0abd7": "Research hypothesis and evidence map",
   "113d44acde37b09f": "Selected node inspector and project threads",
+  "4b912cc779dfe167": "研究課題またはブランチへの指示",
   "9ec91197ae6c5634": "Research map",
   "cb36abfcaccfac8f": [
     {
@@ -4029,7 +4158,6 @@
   "5f5c1c47786e963d": "planned",
   "9c5e9595e8d63dfd": "claim",
   "8282ec4b0bf71d8a": "ノードを選択して詳細を表示",
-  "4b912cc779dfe167": "研究課題またはブランチへの指示",
   "1c1f9479f494b34b": [
     "Linked runs: ",
     {
@@ -4642,7 +4770,6 @@
     }
   ],
   "ff5f1c260e87ecde": "バックエンドがこのブラウザーから到達可能で、ホスト型クライアント向けに CORS をサポートしていること、また HTTPS のページから開く場合は HTTPS で提供されていることを確認してください。",
-  "984c25ffcae69300": "バックエンドを追加",
   "08570ee0982df89d": "ペアリングしています...",
   "3bbae7c96b6cbfc3": "アプリを開く",
   "49cc06e79f21f85a": "{seconds}秒",
@@ -8950,7 +9077,6 @@
   "f1b3d0634ec035cb": "ラベル (省略可)",
   "b35256ca61016104": "ソースを追加",
   "52814dd6f7d0a15c": "ハブを追加",
-  "27b770d3402abfa2": "詳細設定",
   "584595dfcadab699": "アートワーク",
   "7df1a31c9019f5ff": "Nightly のアートワーク",
   "2f265d02c8753150": "Dev のアートワーク",
@@ -9756,7 +9882,6 @@
   "3b4e21681f58e79f": "SSH オプション",
   "fb6aec30fa6cb71c": "ID ファイル",
   "314f73e9224b0f02": "省略可能。環境ごとに個別に解決されます。",
-  "3c19380bfa6b6f38": "接続をテスト",
   "0b94a344e96fcd76": "ローカルで利用可能",
   "6f07262f55e55748": "接続済み",
   "d0ff3301635f91ab": "エラーを表示",
@@ -9793,7 +9918,6 @@
   "0c99fa183ed512e8": "{platform} は一部で利用可能",
   "e6886a7f77b73a8e": "{platform} は利用不可",
   "b0b7610d9860d18d": "このマシンでは未設定です。",
-  "f5b66c481aa3e4df": "編集",
   "3b20ef0670ae4b0b": "SSH 経由のマシン",
   "121ccffacb6b8c6d": "Expo Simulators",
   "130b55a1410a8030": "Simlock プール (アルファ版)",
@@ -10633,7 +10757,6 @@
   "e749b8ba2ff18f8f": "{name} をプロジェクトに追加",
   "6d08f0285e2bbf34": "フォルダーを追加",
   "b7820a37d8ff1918": "このフォルダー内のリポジトリは、そこに置かれた時点でプロジェクトの一部になります。別の場所にあるリポジトリを取り込むには、フォルダーを追加してください。",
-  "111a44209dc6e701": "削除",
   "daafb41c2b3c066f": "ワークスペースファイルに記載",
   "2c5c798252f91fdc": "追加",
   "7e4d1ce9725c2327": "このプロジェクトのマシン上の任意の場所にあるリポジトリまたはフォルダーを追跡します。",
@@ -11467,7 +11590,6 @@
   "eb91d60b57d46345": "1Password アカウントを入力してください。",
   "67678fd68bb24d27": "名前には英字か数字を 1 文字以上含めてください。",
   "fe6fc15c3bb8022e": "この名前のシークレットプロバイダーはすでに存在します。",
-  "0c816bce39329beb": "{label} を編集",
   "02f531b974fc3dd5": "1Password プロバイダーを追加",
   "acbf0b4710755dc1": "個人",
   "bc714daca44e1826": "変更を保存",
@@ -11479,7 +11601,6 @@
     },
     " のプロバイダー変数は、名前を指定してここから値を読み取れます。値はプロバイダーの起動時に、そのサーバー上の op CLI で読み取られます。"
   ],
-  "daf8daec701f0863": "アカウント",
   "c3d6c8494c7d4b8f": "op account list に表示されるアカウントの短縮名、https:// を除いたサインインアドレス、または ID。",
   "afa8b4a2e025dd36": "値",
   "13f8f1e086293635": "{label} のソース",
@@ -13246,7 +13367,6 @@
   "8ef2b7c62fc504fa": "{label} を複製",
   "885721ab59f2647b": "{label} をエクスポート",
   "161ae90f23219c76": "{collectionLabel} からテーマを削除",
-  "0a539f726e6982d3": "{label} を削除",
   "2d0cbd728e6c2207": "テーマを削除",
   "6abf539210399a50": "テーマを削除",
   "dda989d7e67bc3dd": "ライトとダークに最初のバリエーションを使用",

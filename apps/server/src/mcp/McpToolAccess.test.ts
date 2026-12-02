@@ -23,6 +23,7 @@ import * as PeerForwarding from "../peer/PeerForwarding.ts";
 import * as ThreadManagement from "../orchestration-v2/ThreadManagementService.ts";
 import * as ResearchMcp from "../research/mcp.ts";
 import { ResearchAgentService } from "../research/ResearchAgentService.ts";
+import { ResearchComputeService } from "../research/ResearchComputeService.ts";
 import { ResearchWorkflowService } from "../research/ResearchWorkflowService.ts";
 import * as McpHttpServer from "./McpHttpServer.ts";
 import * as McpInvocationContext from "./McpInvocationContext.ts";
@@ -262,8 +263,14 @@ it.effect(
         }),
       ),
       Layer.provide(
-        Layer.merge(
+        Layer.mergeAll(
           Layer.mock(ResearchAgentService)({}),
+          Layer.mock(ResearchComputeService)({
+            descriptions: () => [],
+            authorize: () => false,
+            resolveGate: () => {},
+            cancelBranch: () => {},
+          }),
           Layer.mock(ResearchWorkflowService)({
             activateCallerProject: (projectId, goal) =>
               Effect.succeed({

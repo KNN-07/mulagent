@@ -3,13 +3,18 @@ import * as NodeChildProcess from "node:child_process";
 import { baseSshArgs, shellSingleQuote } from "@t3tools/ssh/command";
 export const quote = shellSingleQuote;
 export const shell = (argv: readonly string[]) => argv.map(quote).join(" ");
-export type Execute = (program: string, args: readonly string[], stdin?: string) => Promise<string>;
-export const execute: Execute = (program, args, stdin) =>
+export type Execute = (
+  program: string,
+  args: readonly string[],
+  stdin?: string,
+  signal?: AbortSignal,
+) => Promise<string>;
+export const execute: Execute = (program, args, stdin, signal) =>
   new Promise((resolve, reject) => {
     const child = NodeChildProcess.execFile(
       program,
       args,
-      { maxBuffer: 16 * 1024 * 1024 },
+      { maxBuffer: 16 * 1024 * 1024, signal },
       (err, out, stderr) =>
         err ? reject(new Error(stderr.trim() || err.message, { cause: err })) : resolve(out),
     );

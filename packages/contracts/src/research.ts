@@ -300,6 +300,54 @@ export const BackendDescription = Schema.Struct({
 });
 export type BackendDescription = typeof BackendDescription.Type;
 
+export const BackendConfig = Schema.Struct({
+  description: BackendDescription,
+  workRoot: Schema.String,
+  gpusPerNode: Schema.optional(Schema.Int),
+  baseUsdPerHour: Schema.optional(Schema.Number),
+  maxConcurrent: Schema.Int,
+  spendCapUsd: Schema.Number,
+  host: Schema.optional(Schema.String),
+  partition: Schema.optional(Schema.String),
+  account: Schema.optional(Schema.String),
+  qos: Schema.optional(Schema.String),
+  containerRuntime: Schema.optional(Schema.Literals(["docker", "podman"])),
+  networks: Schema.optional(Schema.Array(Schema.String)),
+  gpuMemGb: Schema.optional(Schema.Number),
+  cpusPerNode: Schema.optional(Schema.Int),
+  memGbPerNode: Schema.optional(Schema.Number),
+  queueMinutesPerJob: Schema.optional(Schema.Number),
+  namespace: Schema.optional(Schema.String),
+  workspaceClaim: Schema.optional(Schema.String),
+  defaultImage: Schema.optional(Schema.String),
+  cloudProvider: Schema.optional(Schema.Literals(["modal", "runpod"])),
+  endpoint: Schema.optional(Schema.String),
+});
+export type BackendConfig = typeof BackendConfig.Type;
+
+export const BackendSetup = Schema.Struct({
+  configs: Schema.Array(BackendConfig),
+  /** Set when research-backends.yaml exists but could not be loaded; the last good configs stay active. */
+  configError: Schema.optional(Schema.String),
+});
+export type BackendSetup = typeof BackendSetup.Type;
+
+export const BackendCheckName = Schema.Literals(["config", "connection", "workRoot", "capacity"]);
+export type BackendCheckName = typeof BackendCheckName.Type;
+
+export const BackendTestResult = Schema.Struct({
+  healthy: Schema.Boolean,
+  checks: Schema.Array(
+    Schema.Struct({
+      name: BackendCheckName,
+      ok: Schema.Boolean,
+      detail: Schema.optional(Schema.String),
+    }),
+  ),
+  description: Schema.optional(BackendDescription),
+});
+export type BackendTestResult = typeof BackendTestResult.Type;
+
 export const JobState = Schema.Literals([
   "queued",
   "running",

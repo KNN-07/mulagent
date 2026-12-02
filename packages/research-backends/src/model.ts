@@ -1,6 +1,7 @@
 import {
-  BackendDescription,
+  BackendConfig as ContractBackendConfig,
   ResourceRequest,
+  type BackendDescription,
   type JobId,
   type JobStatus,
   type ResearchRunId,
@@ -10,30 +11,12 @@ import { parse } from "yaml";
 // @effect-diagnostics-next-line nodeBuiltinImport:off -- The backend boundary runs directly on Node and exposes a Promise API.
 import * as NodePath from "node:path";
 
-export const BackendConfig = S.Struct({
-  description: BackendDescription,
-  workRoot: S.String,
-  gpusPerNode: S.optional(S.Int),
-  baseUsdPerHour: S.optional(S.Number),
-  maxConcurrent: S.Int,
-  spendCapUsd: S.Number,
-  host: S.optional(S.String),
-  partition: S.optional(S.String),
-  account: S.optional(S.String),
-  qos: S.optional(S.String),
-  containerRuntime: S.optional(S.Literals(["docker", "podman"])),
-  networks: S.optional(S.Array(S.String)),
-  gpuMemGb: S.optional(S.Number),
-  cpusPerNode: S.optional(S.Int),
-  memGbPerNode: S.optional(S.Number),
-  queueMinutesPerJob: S.optional(S.Number),
-  namespace: S.optional(S.String),
-  workspaceClaim: S.optional(S.String),
-  defaultImage: S.optional(S.String),
-  cloudProvider: S.optional(S.Literals(["modal", "runpod"])),
-  endpoint: S.optional(S.String),
-});
+export const BackendConfig = ContractBackendConfig;
 export type BackendConfig = typeof BackendConfig.Type;
+export class BackendConfigError extends S.TaggedError<BackendConfigError>()("BackendConfigError", {
+  message: S.String,
+}) {}
+
 export function parseConfig(source: string) {
   const configs = S.decodeUnknownSync(S.Struct({ backends: S.Array(BackendConfig) }), {
     onExcessProperty: "error",
@@ -41,7 +24,8 @@ export function parseConfig(source: string) {
   const ids = new Set<string>();
   for (const c of configs) {
     validateConfig(c);
-    if (ids.has(c.description.id)) throw Error("Duplicate backend id");
+    if (ids.has(c.description.id))
+      throw new BackendConfigError({ message: "Duplicate backend id" });
     ids.add(c.description.id);
   }
   return configs;
@@ -65,21 +49,25 @@ export function validateConfig(c: BackendConfig) {
       (v) => Number.isFinite(v) && v >= 0,
     )
   )
-    throw Error("Invalid backend capacity, id or workspace");
-  if (c.host && !/^(?:[\w.]+@)?[a-zA-Z0-9][\w.-]*$/.test(c.host))
-    throw Error("Invalid SSH destination");
+    throw new BackendConfigError({ message: "Invalid backend capacity, id or workspace" });
+  if ((d.kind === "ssh" && !c.host) || (c.host && !/^(?:[\w.]+@)?[a-zA-Z0-9][\w.-]*$/.test(c.host)))
+    throw new BackendConfigError({ message: "Invalid SSH destination" });
   if (d.kind === "kubernetes" && !c.workspaceClaim)
-    throw Error("Kubernetes needs a shared workspaceClaim mounted at workRoot");
+    throw new BackendConfigError({
+      message: "Kubernetes needs a shared workspaceClaim mounted at workRoot",
+    });
   if (
     d.kind === "cloud" &&
     (!c.cloudProvider ||
       (c.cloudProvider === "runpod" && !/^[a-zA-Z0-9_-]+$/.test(c.endpoint ?? "")))
   )
-    throw Error("Configure a cloud provider and RunPod endpoint");
+    throw new BackendConfigError({ message: "Configure a cloud provider and RunPod endpoint" });
   if (d.kind === "cloud" && (c.host || !c.defaultImage || (d.gpusTotal > 0 && !d.accelerator)))
-    throw Error("Cloud requires a local workspace, image and configured accelerator");
+    throw new BackendConfigError({
+      message: "Cloud requires a local workspace, image and configured accelerator",
+    });
   if (d.kind === "cloud" && c.cloudProvider === "runpod" && (d.nodes ?? 1) !== 1)
-    throw Error("Configure the endpoint worker shape as one node");
+    throw new BackendConfigError({ message: "Configure the endpoint worker shape as one node" });
 }
 export function maximumCost(c: BackendConfig, r: ResourceRequest) {
   return (

@@ -1,6 +1,7 @@
 import { useAtomValue } from "@effect/atom-react";
 import type {
   BackendDescription,
+  BackendSetup,
   EnvironmentId,
   ProjectId,
   ResearchActivity,
@@ -52,8 +53,29 @@ const LOADING_BACKENDS: ResearchResource<ReadonlyArray<BackendDescription>> = {
   stale: false,
 };
 
+const LOADING_BACKEND_SETUP: ResearchResource<BackendSetup> = {
+  status: "loading",
+  data: null,
+  error: null,
+  stale: false,
+};
+
+const DISABLED_BACKEND_SETUP: ResearchResource<BackendSetup> = {
+  status: "denied",
+  data: null,
+  error: null,
+  stale: false,
+};
+
 // useSyncExternalStore needs a stable snapshot; translate the message at render time.
 const UNAVAILABLE_BACKENDS: ResearchResource<ReadonlyArray<BackendDescription>> = {
+  status: "disconnected",
+  data: null,
+  error: msg("Research environment unavailable."),
+  stale: false,
+};
+
+const UNAVAILABLE_BACKEND_SETUP: ResearchResource<BackendSetup> = {
   status: "disconnected",
   data: null,
   error: msg("Research environment unavailable."),
@@ -86,7 +108,7 @@ const EMPTY_ACTIVITY_RESULT_ATOM = Atom.make<AsyncResult.AsyncResult<ResearchAct
   AsyncResult.initial(true),
 ).pipe(Atom.withLabel("research:empty-activity-result"));
 
-function errorMessage(error: unknown): string {
+export function errorMessage(error: unknown): string {
   if (error instanceof Error) return error.message;
   if (typeof error === "object" && error !== null && "message" in error) {
     const maybeMessage = (error as { message?: unknown }).message;
@@ -158,6 +180,10 @@ class ScopedResearchCache {
   private readonly backendsListeners = new Map<EnvironmentId, Set<() => void>>();
   private readonly backendsRequestSeq = new Map<EnvironmentId, number>();
 
+  private readonly backendSetupByEnv = new Map<EnvironmentId, ResearchResource<BackendSetup>>();
+  private readonly backendSetupListeners = new Map<EnvironmentId, Set<() => void>>();
+  private readonly backendSetupRequestSeq = new Map<EnvironmentId, number>();
+
   private readonly reportsByKey = new Map<string, ResearchResource<string>>();
   private readonly reportListeners = new Map<string, Set<() => void>>();
   private readonly reportRequestSeq = new Map<string, number>();
@@ -172,6 +198,12 @@ class ScopedResearchCache {
 
   private emitBackends(environmentId: EnvironmentId) {
     const listeners = this.backendsListeners.get(environmentId);
+    if (!listeners) return;
+    for (const listener of listeners) listener();
+  }
+
+  private emitBackendSetup(environmentId: EnvironmentId) {
+    const listeners = this.backendSetupListeners.get(environmentId);
     if (!listeners) return;
     for (const listener of listeners) listener();
   }
@@ -238,6 +270,62 @@ class ScopedResearchCache {
     environmentId: EnvironmentId,
   ): ResearchResource<ReadonlyArray<BackendDescription>> {
     return this.backendsByEnv.get(environmentId) ?? LOADING_BACKENDS;
+  }
+
+  refreshBackendSetup(environmentId: EnvironmentId): void {
+    const nextSeq = (this.backendSetupRequestSeq.get(environmentId) ?? 0) + 1;
+    this.backendSetupRequestSeq.set(environmentId, nextSeq);
+    const previous = this.backendSetupByEnv.get(environmentId);
+    if (!previous) {
+      this.backendSetupByEnv.set(environmentId, LOADING_BACKEND_SETUP);
+    }
+    void this.researchClient.getBackendSetup(environmentId).then(
+      (setup) => {
+        if (this.backendSetupRequestSeq.get(environmentId) !== nextSeq) return;
+        this.backendSetupByEnv.set(environmentId, {
+          status: "ready",
+          data: setup,
+          error: null,
+          stale: false,
+        });
+        this.emitBackendSetup(environmentId);
+      },
+      (error) => {
+        if (this.backendSetupRequestSeq.get(environmentId) !== nextSeq) return;
+        const prior = this.backendSetupByEnv.get(environmentId);
+        this.backendSetupByEnv.set(environmentId, {
+          status: classifyResearchError(error),
+          data: prior?.data ?? null,
+          error: errorMessage(error),
+          stale: prior?.data !== null && prior?.data !== undefined,
+        });
+        this.emitBackendSetup(environmentId);
+      },
+    );
+  }
+
+  subscribeBackendSetup(environmentId: EnvironmentId, listener: () => void): () => void {
+    let listeners = this.backendSetupListeners.get(environmentId);
+    if (!listeners) {
+      listeners = new Set();
+      this.backendSetupListeners.set(environmentId, listeners);
+    }
+    const firstConsumer = listeners.size === 0;
+    listeners.add(listener);
+    if (firstConsumer) {
+      this.refreshBackendSetup(environmentId);
+    }
+    return () => {
+      listeners.delete(listener);
+      if (listeners.size === 0) {
+        this.backendSetupListeners.delete(environmentId);
+        this.backendSetupRequestSeq.delete(environmentId);
+      }
+    };
+  }
+
+  getBackendSetupState(environmentId: EnvironmentId): ResearchResource<BackendSetup> {
+    return this.backendSetupByEnv.get(environmentId) ?? LOADING_BACKEND_SETUP;
   }
 
   refreshReportHtml(environmentId: EnvironmentId, projectId: ResearchProjectId): void {
@@ -315,6 +403,10 @@ export function getResearchClient(): ResearchClient {
 
 export function refreshResearchBackends(environmentId: EnvironmentId): void {
   researchCache.refreshBackends(environmentId);
+}
+
+export function refreshResearchBackendSetup(environmentId: EnvironmentId): void {
+  researchCache.refreshBackendSetup(environmentId);
 }
 
 export function refreshResearchReport(
@@ -524,6 +616,60 @@ export function useResearchBackends(
 
   if (!environmentId) {
     return { ...resource, error: m(UNAVAILABLE_BACKENDS.error!) };
+  }
+
+  if (env !== null && env.connection.phase !== "connected") {
+    return {
+      ...resource,
+      status: "disconnected",
+      stale: resource.data !== null,
+    };
+  }
+  return resource;
+}
+
+export function useResearchBackendSetup(
+  explicitEnvironmentId?: EnvironmentId | null,
+  options?: { readonly enabled?: boolean },
+): ResearchResource<BackendSetup> {
+  const enabled = options?.enabled ?? true;
+  const environmentId = useResolvedResearchEnvironmentId(explicitEnvironmentId);
+  const env = useEnvironment(environmentId);
+  const connectionPhase = env?.connection.phase ?? null;
+  const prevConnectionRef = useRef(connectionPhase);
+
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- refresh backend setup when the environment reconnects
+  useEffect(() => {
+    if (
+      enabled &&
+      environmentId &&
+      connectionPhase === "connected" &&
+      prevConnectionRef.current !== "connected"
+    ) {
+      researchCache.refreshBackendSetup(environmentId);
+    }
+    prevConnectionRef.current = connectionPhase;
+  }, [connectionPhase, enabled, environmentId]);
+
+  const resource = useSyncExternalStore(
+    (listener) =>
+      enabled && environmentId
+        ? researchCache.subscribeBackendSetup(environmentId, listener)
+        : () => undefined,
+    () =>
+      !enabled
+        ? DISABLED_BACKEND_SETUP
+        : environmentId
+          ? researchCache.getBackendSetupState(environmentId)
+          : UNAVAILABLE_BACKEND_SETUP,
+  );
+
+  if (!enabled) {
+    return resource;
+  }
+
+  if (!environmentId) {
+    return { ...resource, error: m(UNAVAILABLE_BACKEND_SETUP.error!) };
   }
 
   if (env !== null && env.connection.phase !== "connected") {

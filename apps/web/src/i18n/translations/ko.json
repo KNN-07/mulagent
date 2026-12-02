@@ -3315,6 +3315,120 @@
   "c210903a9a5a47f5": "Autoresearch",
   "4d6329bd569716d0": "No autoresearch loops yet",
   "235c00b37cd5f20d": "Start a hillclimb workflow on any project to run autonomous keep-or-discard experiments against a locked evaluation script.",
+  "066cc30807621940": "구성",
+  "d3bacd280e79ea6d": "연결",
+  "a49623e20e5f1c90": "작업 영역 경로",
+  "f9998ba76795f490": "리소스 용량 확인",
+  "1d386f88506f38a5": "이 머신에서 작업을 직접 실행",
+  "2fbe48e39711da41": "SSH를 통해 원격 호스트에서 작업 실행",
+  "f4ab8dcc6934bcd6": "sbatch로 배치 작업 제출",
+  "b3b6e7b9dacc0a06": "qsub로 배치 작업 제출",
+  "7ba55b2e8034c4f8": "Kubernetes 배치 작업 시작",
+  "fbda595014734e40": "Modal 또는 RunPod에서 서버리스 작업 실행",
+  "0ea5c8151c35f50c": "백엔드 ID를 입력하세요.",
+  "476bea140b6732ea": "다른 백엔드에서 이미 이 ID를 사용 중입니다.",
+  "478585f94708eb8e": "표시 이름을 입력하세요.",
+  "2fe9dd744b4fdd61": "영문자, 숫자, '.', '_', '-', '/'로 이루어진 절대 POSIX 경로를 사용하세요. '..'는 사용할 수 없습니다.",
+  "bfe8098fb417382a": "1 이상의 정수를 입력하세요.",
+  "f170fc38b8d9685f": "0 이상의 수를 입력하세요.",
+  "05b187c6ee1c1d3c": "0 이상의 정수를 입력하세요.",
+  "c7428853f5a8a76f": "SSH 호스트를 입력하세요(host 또는 user@host).",
+  "54df65ee9154d715": "host 또는 user@host 형식에 영문자, 숫자, '.', '_', '-'를 사용하세요.",
+  "8865e7249d50e811": "영문자, 숫자, '.', '_' 또는 '-'를 사용하세요.",
+  "276371f7edd2d542": "Kubernetes 백엔드에는 작업 영역 루트에 마운트할 공유 PVC의 이름이 필요합니다.",
+  "103459d89c3f8119": "클라우드 백엔드에는 기본 컨테이너 이미지가 필요합니다.",
+  "c73abbffbf26141b": "전체 GPU 수가 0보다 크면 가속기를 지정하세요.",
+  "904b0b6ec8d2d2dc": "영문자, 숫자, '_' 또는 '-'를 사용해 RunPod 엔드포인트 ID를 입력하세요.",
+  "376ff620043c782f": "RunPod 엔드포인트는 노드 1개를 사용해야 합니다.",
+  "894159277420972d": "백엔드 용량, ID 또는 작업 영역이 유효하지 않음",
+  "85e16b482bf2d8de": "잘못된 SSH 접속 대상",
+  "0fa59f49345c2d64": "Kubernetes에서는 공유 workspaceClaim을 workRoot에 마운트해야 합니다",
+  "09bb120b26864f36": "클라우드 제공자와 RunPod 엔드포인트를 구성하세요",
+  "30abb866d3105dbf": "클라우드 백엔드에는 로컬 작업 영역, 이미지, 구성된 가속기가 필요합니다",
+  "21f0bafade9d774b": "엔드포인트 워커가 노드 1개를 사용하도록 구성하세요",
+  "b3c4690c5021cd64": "없음",
+  "6a3da7a020a84b94": "예: 로컬 워크스테이션",
+  "b1d6cb17b19adf78": "연결 테스트",
+  "1ef45e053fb91fd5": "테스트 중…",
+  "5963f420970f8b92": "테스트 안 함",
+  "daafcd8343c662a4": "이전 구성의 결과",
+  "1032241751c37825": "Healthy",
+  "1c83f2488ecfb7e2": "Checks failed",
+  "3c19380bfa6b6f38": "연결 테스트",
+  "49069d78a20f2073": "미실행",
+  "857d90d7d423d952": "OK",
+  "1168d0b54232a485": "실패",
+  "29676cf8ae9170cd": "감지된 용량",
+  "9d5c445df7a6f73f": "CPU only",
+  "c0e17290437375f6": [
+    {
+      "i": 1,
+      "k": "_gt_value_1",
+      "v": "v"
+    },
+    " /",
+    " ",
+    {
+      "i": 2,
+      "k": "_gt_value_2",
+      "v": "v"
+    },
+    " GPU 사용 가능"
+  ],
+  "a5cc2e1fb31880eb": [
+    {
+      "i": 1,
+      "k": "_gt_value_1",
+      "v": "v"
+    },
+    " GPU (사용 가능한 수는 알 수 없음)"
+  ],
+  "aab032335a3b42ec": [
+    "Queue depth: ",
+    {
+      "i": 1,
+      "k": "_gt_value_1",
+      "v": "v"
+    }
+  ],
+  "2b1389c955fcf69e": "마지막 테스트 이후 구성이 변경되었습니다. 다시 테스트하거나 바로 저장하세요.",
+  "ff4d7fa244a0aa42": "컴퓨팅 백엔드 편집",
+  "dae0c98e6215ee75": "컴퓨팅 백엔드 추가",
+  "3aba56bbd48d9910": "컴퓨팅 백엔드 구성을 업데이트합니다. 필요한 경우 저장하기 전에 연결을 테스트할 수 있습니다.",
+  "646691931a91bc1e": "백엔드 유형을 선택하고 작업 영역과 리소스 용량을 설정하세요. 필요하면 연결을 테스트할 수 있습니다.",
+  "fbb13e4e703f48a8": "백엔드 유형",
+  "778af1faf32aed1d": "백엔드 ID",
+  "38e1cd8d2a3a0484": "표시 이름",
+  "151bfc3b01bc0600": "작업 영역 루트",
+  "acad070c396e04c5": "SSH 호스트",
+  "f647e3f221879343": "SSH 호스트(선택 사항)",
+  "36045eaffe60f12c": "컨테이너 런타임",
+  "a87212dee280b4c9": "없음",
+  "52d73ec465ef015c": "Partition",
+  "daf8daec701f0863": "계정",
+  "e9eec629505518a7": "Nodes",
+  "0d3c6c1e57faf80a": "노드당 GPU 수",
+  "408d8119a1d0108e": "Namespace",
+  "bcd75707a38fa301": "작업 영역 PVC",
+  "66ef3e7ef5f8dcf8": "기본 이미지",
+  "acdb5b87e11fbdbc": "클라우드 제공자",
+  "f8249282565033e9": "RunPod 엔드포인트 ID",
+  "0d9650257df70d74": "전체 GPU 수",
+  "e01c024d6235aa3e": "최대 동시 실행 작업 수",
+  "d421b9a4cceddc35": "지출 한도(USD)",
+  "f6ac36391bd88822": "Accelerator",
+  "8c1aefed77c8b284": "GPU 시간당 요금(USD)",
+  "43dc7c8776d6353b": "중단 가능한 리소스",
+  "bcf0e570affb53ab": "우선순위가 높은 요청이 들어오면 작업이 중단되거나 리소스가 회수될 수 있습니다.",
+  "27b770d3402abfa2": "고급",
+  "095f61cedf4ef2d5": "최대 실행 시간(시간)",
+  "79c3cb60df076d80": "기본 시간당 요금(USD)",
+  "6fe92a1c4a1cc7e9": "GPU 메모리(GB)",
+  "664f475539a05320": "노드당 CPU 수",
+  "c6b8dc851c63b81b": "노드당 메모리(GB)",
+  "c75031b00d60d6dd": "작업당 예상 대기 시간(분)",
+  "ef841a09c79f6899": "허용된 컨테이너 네트워크",
+  "984c25ffcae69300": "백엔드 추가",
   "4e7d82c6c733ff8e": "Best {metric} after each run: {best} across {total} runs, {kept} kept, {crashed} crashed.",
   "b85bbb5c5356a8f5": "baseline {value}",
   "499f5b6994ee7e6e": "kept",
@@ -3554,11 +3668,12 @@
     }
   ],
   "1d1078f3d7307303": "? / {total}",
+  "0c816bce39329beb": "{label} 편집",
+  "0a539f726e6982d3": "{label} 제거",
   "c7feafad2b1b147c": "{count, plural, one {{count} backend} other {{count} backends}}",
   "40fac2ef8d40c2f9": "Compute totals",
   "29934cfc8128cfa7": "{count} shown (up to 50)",
   "dc48be30c16a3b75": "Selected backend details",
-  "1032241751c37825": "Healthy",
   "4080d9d089cbe331": "Degraded",
   "e8159d79c81dcd9d": [
     {
@@ -3577,20 +3692,17 @@
     },
     "/GPU-h"
   ],
-  "9d5c445df7a6f73f": "CPU only",
   "6398b21ac3cd20d7": "GPUs busy",
   "09b87ee56f942643": "Free capacity unknown",
   "f222a10f3e43a244": "0 GPUs",
-  "aab032335a3b42ec": [
-    "Queue depth: ",
-    {
-      "i": 1,
-      "k": "_gt_value_1",
-      "v": "v"
-    }
-  ],
+  "f5b66c481aa3e4df": "편집",
+  "111a44209dc6e701": "제거",
   "d5634dc8e611c381": "Compute",
   "893bb44a7b9c9094": "새로 고침",
+  "27fd77592797206a": "컴퓨팅 구성 파일에 오류가 있습니다",
+  "f5c5c036dc46a7c6": "파일을 수정하고 다시 불러올 때까지 마지막으로 유효했던 백엔드가 계속 활성 상태로 유지됩니다.",
+  "ec9de4c6b4293b78": "다시 불러오는 중…",
+  "e7c03b7caa32517c": "파일에서 다시 불러오기",
   "622a159ad0eabdcb": "Running",
   "c47c822e2f54e423": [
     {
@@ -3627,7 +3739,6 @@
   "41f266c75c32ebd6": "GPUs",
   "d3e8bb7d23e4f51a": "State",
   "8f34226efbd18a89": "Started",
-  "f6ac36391bd88822": "Accelerator",
   "c12921fc114fde8d": "Capacity",
   "cd02b6261ef60858": [
     {
@@ -3652,7 +3763,6 @@
     },
     " total · free unknown"
   ],
-  "e9eec629505518a7": "Nodes",
   "e227d0dfe9742ee2": "Max wall time",
   "0aa235b240c4c50a": [
     {
@@ -3669,6 +3779,24 @@
   "e51b558122c93c09": "Queue depth",
   "d03804bf2a17fe46": "Jobs on this backend",
   "d564a91c556dab88": "No jobs listed on this backend.",
+  "5d4ce3c3bc67475d": "컴퓨팅 백엔드 제거",
+  "3fcbaa165634f8e1": [
+    "",
+    {
+      "i": 1,
+      "k": "_gt_value_1",
+      "v": "v"
+    },
+    " (",
+    {
+      "i": 2,
+      "k": "_gt_value_2",
+      "v": "v"
+    },
+    ")을(를) 이 환경에서 제거할까요? 실행 중인 작업이 완료되어야 제거할 수 있습니다."
+  ],
+  "235f25266f14adb6": "제거 중…",
+  "02dc9183b4375165": "백엔드 제거",
   "109e7655a39c10cf": "Optional note or constraint",
   "c10e27b7eb0535ee": "Decision recorded",
   "868cf870dcb75675": "Answered",
@@ -3720,7 +3848,6 @@
     },
     " ledger runs including discarded, crashed, and failed checks."
   ],
-  "1c83f2488ecfb7e2": "Checks failed",
   "cbf991496dc9d1e9": "No experiment runs recorded for this filter.",
   "8747248ce40d33be": "브랜치",
   "3177b84b37339a25": "Integrity",
@@ -3952,6 +4079,7 @@
   "820050613b9a586f": "Run {number} · {change}",
   "647ae7ec1b7893ca": "Unassigned records",
   "1385c50bb634b134": "{runs} runs · {claims} claims",
+  "ca0ddcabf235cbf8": "구성이 유효하지 않아 건너뜀",
   "6b8eeddb155142a6": "research.yaml (full survey, ideas, fan-out, critic, report)",
   "f87a01f882c31e3b": "hillclimb.yaml (fixed-budget autoresearch loop)",
   "33fef31ed54fb9e4": "reproduce.yaml (paper baseline reproduction and audit)",
@@ -3987,12 +4115,13 @@
     },
     " on the left."
   ],
-  "255158b53495f99c": "Filter map nodes",
-  "4edb221535c0abd7": "Research hypothesis and evidence map",
   "f1ed7facac3da4db": "Enter your research question to start research…",
   "f425e82526506536": "이 브랜치에 지침 추가",
   "95ee62a0d6968b89": "메시지 보내기",
+  "255158b53495f99c": "Filter map nodes",
+  "4edb221535c0abd7": "Research hypothesis and evidence map",
   "113d44acde37b09f": "Selected node inspector and project threads",
+  "4b912cc779dfe167": "연구 질문 또는 브랜치 지침",
   "9ec91197ae6c5634": "Research map",
   "cb36abfcaccfac8f": [
     {
@@ -4030,7 +4159,6 @@
   "5f5c1c47786e963d": "planned",
   "9c5e9595e8d63dfd": "claim",
   "8282ec4b0bf71d8a": "노드를 선택하여 세부 정보 보기",
-  "4b912cc779dfe167": "연구 질문 또는 브랜치 지침",
   "1c1f9479f494b34b": [
     "Linked runs: ",
     {
@@ -4643,7 +4771,6 @@
     }
   ],
   "ff5f1c260e87ecde": "이 브라우저에서 백엔드에 접근할 수 있는지, 호스팅된 클라이언트용 CORS를 지원하는지, HTTPS 페이지에서 열 때 HTTPS로 제공되는지 확인하세요.",
-  "984c25ffcae69300": "백엔드 추가",
   "08570ee0982df89d": "페어링하는 중...",
   "3bbae7c96b6cbfc3": "앱 열기",
   "49cc06e79f21f85a": "{seconds}초",
@@ -8951,7 +9078,6 @@
   "f1b3d0634ec035cb": "레이블(선택 사항)",
   "b35256ca61016104": "소스 추가",
   "52814dd6f7d0a15c": "허브 추가",
-  "27b770d3402abfa2": "고급",
   "584595dfcadab699": "아트워크",
   "7df1a31c9019f5ff": "Nightly 아트워크",
   "2f265d02c8753150": "Dev 아트워크",
@@ -9758,7 +9884,6 @@
   "3b4e21681f58e79f": "SSH 옵션",
   "fb6aec30fa6cb71c": "ID 파일",
   "314f73e9224b0f02": "선택 사항입니다. 각 환경에서 따로 확인됩니다.",
-  "3c19380bfa6b6f38": "연결 테스트",
   "0b94a344e96fcd76": "이미 로컬에서 사용 가능",
   "6f07262f55e55748": "연결됨",
   "d0ff3301635f91ab": "오류 표시",
@@ -9795,7 +9920,6 @@
   "0c99fa183ed512e8": "일부에서 {platform} 사용 가능",
   "e6886a7f77b73a8e": "{platform} 사용할 수 없음",
   "b0b7610d9860d18d": "이 머신에 설정되지 않았습니다.",
-  "f5b66c481aa3e4df": "편집",
   "3b20ef0670ae4b0b": "SSH로 연결된 머신",
   "121ccffacb6b8c6d": "Expo Simulators",
   "130b55a1410a8030": "Simlock 풀(알파)",
@@ -10636,7 +10760,6 @@
   "e749b8ba2ff18f8f": "프로젝트에 {name} 추가",
   "6d08f0285e2bbf34": "폴더 추가",
   "b7820a37d8ff1918": "이 폴더 안의 저장소는 그곳에 생기는 즉시 프로젝트에 포함됩니다. 다른 위치의 저장소를 가져오려면 폴더를 추가하세요.",
-  "111a44209dc6e701": "제거",
   "daafb41c2b3c066f": "작업 영역 파일에 있음",
   "2c5c798252f91fdc": "추가",
   "7e4d1ce9725c2327": "이 프로젝트의 컴퓨터 어디에 있든 저장소나 폴더를 추적합니다.",
@@ -11469,7 +11592,6 @@
   "eb91d60b57d46345": "1Password 계정을 입력하세요.",
   "67678fd68bb24d27": "이름에는 문자나 숫자가 하나 이상 필요합니다.",
   "fe6fc15c3bb8022e": "이 이름의 시크릿 제공자가 이미 있습니다.",
-  "0c816bce39329beb": "{label} 편집",
   "02f531b974fc3dd5": "1Password 제공자 추가",
   "acbf0b4710755dc1": "개인",
   "bc714daca44e1826": "변경 사항 저장",
@@ -11481,7 +11603,6 @@
     },
     "의 제공자 변수는 이름으로 이 제공자의 값을 읽을 수 있습니다. 값은 제공자가 시작될 때 해당 서버에서 op CLI로 읽습니다."
   ],
-  "daf8daec701f0863": "계정",
   "c3d6c8494c7d4b8f": "op account list에 표시되는 계정 약칭, https://를 뺀 로그인 주소 또는 ID입니다.",
   "afa8b4a2e025dd36": "값",
   "13f8f1e086293635": "{label} 소스",
@@ -13242,7 +13363,6 @@
   "8ef2b7c62fc504fa": "{label} 복제",
   "885721ab59f2647b": "{label} 내보내기",
   "161ae90f23219c76": "{collectionLabel}에서 테마 제거",
-  "0a539f726e6982d3": "{label} 제거",
   "2d0cbd728e6c2207": "테마 제거",
   "6abf539210399a50": "테마 제거",
   "dda989d7e67bc3dd": "밝은 모드와 어두운 모드에 첫 번째 변형 사용",

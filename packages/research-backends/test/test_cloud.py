@@ -6,13 +6,31 @@ import sys
 import tempfile
 import types
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, call, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 import cloud
 
 
 class CloudTests(unittest.TestCase):
+    def test_checks_provider_without_creating_compute_resources(self):
+        with patch.object(cloud, "api") as api:
+            cloud.check({"cloudProvider": "runpod", "endpoint": "fixture"})
+            api.assert_called_once_with("fixture", "health")
+
+        class NotFoundError(Exception):
+            pass
+
+        modal = types.ModuleType("modal")
+        modal.exception = types.SimpleNamespace(NotFoundError=NotFoundError)
+        modal.App = types.SimpleNamespace(lookup=Mock(side_effect=NotFoundError))
+        config = {"cloudProvider": "modal", "description": {"id": "gpu", "gpusTotal": 2}}
+        with patch.dict(sys.modules, modal=modal), contextlib.redirect_stdout(io.StringIO()) as output:
+            cloud.check(config)
+            cloud.monitor(config)
+        self.assertEqual(modal.App.lookup.call_args_list, [call("mulagent"), call("mulagent")])
+        self.assertEqual(json.loads(output.getvalue()), {"gpusFree": 2, "queueDepth": 0})
+
     def test_runpod_round_trip_and_persistent_cap(self):
         with tempfile.TemporaryDirectory() as tmp, patch.dict(sys.modules, runpod=types.ModuleType("runpod")):
             import runpod_worker

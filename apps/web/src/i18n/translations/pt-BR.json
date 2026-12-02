@@ -3316,6 +3316,120 @@
   "c210903a9a5a47f5": "Autoresearch",
   "4d6329bd569716d0": "No autoresearch loops yet",
   "235c00b37cd5f20d": "Start a hillclimb workflow on any project to run autonomous keep-or-discard experiments against a locked evaluation script.",
+  "066cc30807621940": "Configuração",
+  "d3bacd280e79ea6d": "Conexão",
+  "a49623e20e5f1c90": "Caminho do workspace",
+  "f9998ba76795f490": "Verificação de capacidade",
+  "1d386f88506f38a5": "Executar tarefas diretamente nesta máquina",
+  "2fbe48e39711da41": "Executar tarefas em um host remoto via SSH",
+  "f4ab8dcc6934bcd6": "Enviar tarefas em lote com sbatch",
+  "b3b6e7b9dacc0a06": "Enviar tarefas em lote com qsub",
+  "7ba55b2e8034c4f8": "Iniciar tarefas em lote no Kubernetes",
+  "fbda595014734e40": "Executar tarefas sem servidor no Modal ou no RunPod",
+  "0ea5c8151c35f50c": "Informe um ID de backend.",
+  "476bea140b6732ea": "Outro backend já usa esse ID.",
+  "478585f94708eb8e": "Informe um nome de exibição.",
+  "2fe9dd744b4fdd61": "Use um caminho POSIX absoluto com letras, números, '.', '_', '-' ou '/', sem '..'.",
+  "bfe8098fb417382a": "Informe um número inteiro maior ou igual a 1.",
+  "f170fc38b8d9685f": "Informe um número maior ou igual a 0.",
+  "05b187c6ee1c1d3c": "Informe um número inteiro maior ou igual a 0.",
+  "c7428853f5a8a76f": "Informe um host SSH (host ou user@host).",
+  "54df65ee9154d715": "Use host ou user@host com letras, números, '.', '_' ou '-'.",
+  "8865e7249d50e811": "Use letras, números, '.', '_' ou '-'.",
+  "276371f7edd2d542": "Para backends do Kubernetes, informe o nome de um PVC compartilhado montado na raiz do workspace.",
+  "103459d89c3f8119": "Backends na nuvem exigem uma imagem de contêiner padrão.",
+  "c73abbffbf26141b": "Especifique um acelerador se o total de GPUs for maior que 0.",
+  "904b0b6ec8d2d2dc": "Informe um ID de endpoint do RunPod com letras, números, '_' ou '-'.",
+  "376ff620043c782f": "Os endpoints do RunPod devem usar um único nó.",
+  "894159277420972d": "Capacidade, ID ou workspace do backend inválido",
+  "85e16b482bf2d8de": "Destino SSH inválido",
+  "0fa59f49345c2d64": "O Kubernetes precisa de um workspaceClaim compartilhado montado em workRoot",
+  "09bb120b26864f36": "Configure um provedor de nuvem e um endpoint do RunPod",
+  "30abb866d3105dbf": "Backends na nuvem exigem um workspace local, uma imagem e um acelerador configurado",
+  "21f0bafade9d774b": "Configure o worker do endpoint para usar um único nó",
+  "b3c4690c5021cd64": "Nenhum",
+  "6a3da7a020a84b94": "Ex.: Estação de trabalho local",
+  "b1d6cb17b19adf78": "Teste de conexão",
+  "1ef45e053fb91fd5": "Testando…",
+  "5963f420970f8b92": "Não testado",
+  "daafcd8343c662a4": "Desatualizado",
+  "1032241751c37825": "Healthy",
+  "1c83f2488ecfb7e2": "Checks failed",
+  "3c19380bfa6b6f38": "Testar conexão",
+  "49069d78a20f2073": "Não executado",
+  "857d90d7d423d952": "OK",
+  "1168d0b54232a485": "Falhou",
+  "29676cf8ae9170cd": "Capacidade detectada",
+  "9d5c445df7a6f73f": "CPU only",
+  "c0e17290437375f6": [
+    {
+      "i": 1,
+      "k": "_gt_value_1",
+      "v": "v"
+    },
+    " /",
+    " ",
+    {
+      "i": 2,
+      "k": "_gt_value_2",
+      "v": "v"
+    },
+    " GPUs livres"
+  ],
+  "a5cc2e1fb31880eb": [
+    {
+      "i": 1,
+      "k": "_gt_value_1",
+      "v": "v"
+    },
+    " GPUs no total (quantidade livre desconhecida)"
+  ],
+  "aab032335a3b42ec": [
+    "Queue depth: ",
+    {
+      "i": 1,
+      "k": "_gt_value_1",
+      "v": "v"
+    }
+  ],
+  "2b1389c955fcf69e": "A configuração mudou desde o último teste. Teste novamente ou salve diretamente.",
+  "ff4d7fa244a0aa42": "Editar backend de computação",
+  "dae0c98e6215ee75": "Adicionar backend de computação",
+  "3aba56bbd48d9910": "Atualize a configuração do backend de computação. Você pode testar a conexão antes de salvar.",
+  "646691931a91bc1e": "Escolha um tipo de backend e defina o workspace e a capacidade. Se quiser, teste a conexão.",
+  "fbb13e4e703f48a8": "Tipo de backend",
+  "778af1faf32aed1d": "ID do backend",
+  "38e1cd8d2a3a0484": "Nome de exibição",
+  "151bfc3b01bc0600": "Raiz do workspace",
+  "acad070c396e04c5": "Host SSH",
+  "f647e3f221879343": "Host SSH (opcional)",
+  "36045eaffe60f12c": "Runtime de contêiner",
+  "a87212dee280b4c9": "Nenhum",
+  "52d73ec465ef015c": "Partition",
+  "daf8daec701f0863": "Conta",
+  "e9eec629505518a7": "Nodes",
+  "0d3c6c1e57faf80a": "GPUs por nó",
+  "408d8119a1d0108e": "Namespace",
+  "bcd75707a38fa301": "PVC do workspace",
+  "66ef3e7ef5f8dcf8": "Imagem padrão",
+  "acdb5b87e11fbdbc": "Provedor de nuvem",
+  "f8249282565033e9": "ID do endpoint do RunPod",
+  "0d9650257df70d74": "Total de GPUs",
+  "e01c024d6235aa3e": "Máximo de tarefas simultâneas",
+  "d421b9a4cceddc35": "Limite de gastos (USD)",
+  "f6ac36391bd88822": "Accelerator",
+  "8c1aefed77c8b284": "USD por hora de GPU",
+  "43dc7c8776d6353b": "Capacidade interrompível",
+  "bcf0e570affb53ab": "As tarefas podem ser interrompidas ou perder seus recursos se surgir uma demanda de maior prioridade.",
+  "27b770d3402abfa2": "Avançado",
+  "095f61cedf4ef2d5": "Tempo máximo de execução (horas)",
+  "79c3cb60df076d80": "Tarifa base (USD por hora)",
+  "6fe92a1c4a1cc7e9": "Memória da GPU (GB)",
+  "664f475539a05320": "CPUs por nó",
+  "c6b8dc851c63b81b": "Memória por nó (GB)",
+  "c75031b00d60d6dd": "Tempo estimado na fila por tarefa (minutos)",
+  "ef841a09c79f6899": "Redes de contêiner permitidas",
+  "984c25ffcae69300": "Adicionar backend",
   "4e7d82c6c733ff8e": "Best {metric} after each run: {best} across {total} runs, {kept} kept, {crashed} crashed.",
   "b85bbb5c5356a8f5": "baseline {value}",
   "499f5b6994ee7e6e": "kept",
@@ -3555,11 +3669,12 @@
     }
   ],
   "1d1078f3d7307303": "? / {total}",
+  "0c816bce39329beb": "Editar {label}",
+  "0a539f726e6982d3": "Remover {label}",
   "c7feafad2b1b147c": "{count, plural, one {{count} backend} other {{count} backends}}",
   "40fac2ef8d40c2f9": "Compute totals",
   "29934cfc8128cfa7": "{count} shown (up to 50)",
   "dc48be30c16a3b75": "Selected backend details",
-  "1032241751c37825": "Healthy",
   "4080d9d089cbe331": "Degraded",
   "e8159d79c81dcd9d": [
     {
@@ -3578,20 +3693,17 @@
     },
     "/GPU-h"
   ],
-  "9d5c445df7a6f73f": "CPU only",
   "6398b21ac3cd20d7": "GPUs busy",
   "09b87ee56f942643": "Free capacity unknown",
   "f222a10f3e43a244": "0 GPUs",
-  "aab032335a3b42ec": [
-    "Queue depth: ",
-    {
-      "i": 1,
-      "k": "_gt_value_1",
-      "v": "v"
-    }
-  ],
+  "f5b66c481aa3e4df": "Editar",
+  "111a44209dc6e701": "Remover",
   "d5634dc8e611c381": "Compute",
   "893bb44a7b9c9094": "Atualizar",
+  "27fd77592797206a": "Há um erro no arquivo de configuração de computação",
+  "f5c5c036dc46a7c6": "Os backends da última configuração válida continuam ativos até que o arquivo seja corrigido e recarregado.",
+  "ec9de4c6b4293b78": "Recarregando…",
+  "e7c03b7caa32517c": "Recarregar do arquivo",
   "622a159ad0eabdcb": "Running",
   "c47c822e2f54e423": [
     {
@@ -3628,7 +3740,6 @@
   "41f266c75c32ebd6": "GPUs",
   "d3e8bb7d23e4f51a": "State",
   "8f34226efbd18a89": "Started",
-  "f6ac36391bd88822": "Accelerator",
   "c12921fc114fde8d": "Capacity",
   "cd02b6261ef60858": [
     {
@@ -3653,7 +3764,6 @@
     },
     " total · free unknown"
   ],
-  "e9eec629505518a7": "Nodes",
   "e227d0dfe9742ee2": "Max wall time",
   "0aa235b240c4c50a": [
     {
@@ -3670,6 +3780,24 @@
   "e51b558122c93c09": "Queue depth",
   "d03804bf2a17fe46": "Jobs on this backend",
   "d564a91c556dab88": "No jobs listed on this backend.",
+  "5d4ce3c3bc67475d": "Remover backend de computação",
+  "3fcbaa165634f8e1": [
+    "Remover ",
+    {
+      "i": 1,
+      "k": "_gt_value_1",
+      "v": "v"
+    },
+    " (",
+    {
+      "i": 2,
+      "k": "_gt_value_2",
+      "v": "v"
+    },
+    ") deste ambiente? Aguarde a conclusão das tarefas ativas para removê-lo."
+  ],
+  "235f25266f14adb6": "Removendo…",
+  "02dc9183b4375165": "Remover backend",
   "109e7655a39c10cf": "Optional note or constraint",
   "c10e27b7eb0535ee": "Decision recorded",
   "868cf870dcb75675": "Answered",
@@ -3721,7 +3849,6 @@
     },
     " ledger runs including discarded, crashed, and failed checks."
   ],
-  "1c83f2488ecfb7e2": "Checks failed",
   "cbf991496dc9d1e9": "No experiment runs recorded for this filter.",
   "8747248ce40d33be": "Branch",
   "3177b84b37339a25": "Integrity",
@@ -3953,6 +4080,7 @@
   "820050613b9a586f": "Run {number} · {change}",
   "647ae7ec1b7893ca": "Unassigned records",
   "1385c50bb634b134": "{runs} runs · {claims} claims",
+  "ca0ddcabf235cbf8": "Ignorado devido a uma configuração inválida",
   "6b8eeddb155142a6": "research.yaml (full survey, ideas, fan-out, critic, report)",
   "f87a01f882c31e3b": "hillclimb.yaml (fixed-budget autoresearch loop)",
   "33fef31ed54fb9e4": "reproduce.yaml (paper baseline reproduction and audit)",
@@ -3988,12 +4116,13 @@
     },
     " on the left."
   ],
-  "255158b53495f99c": "Filter map nodes",
-  "4edb221535c0abd7": "Research hypothesis and evidence map",
   "f1ed7facac3da4db": "Enter your research question to start research…",
   "f425e82526506536": "Adicionar orientações para esta ramificação",
   "95ee62a0d6968b89": "Enviar mensagem",
+  "255158b53495f99c": "Filter map nodes",
+  "4edb221535c0abd7": "Research hypothesis and evidence map",
   "113d44acde37b09f": "Selected node inspector and project threads",
+  "4b912cc779dfe167": "Pergunta de pesquisa ou orientações para a ramificação",
   "9ec91197ae6c5634": "Research map",
   "cb36abfcaccfac8f": [
     {
@@ -4031,7 +4160,6 @@
   "5f5c1c47786e963d": "planned",
   "9c5e9595e8d63dfd": "claim",
   "8282ec4b0bf71d8a": "Selecione um nó para ver os detalhes",
-  "4b912cc779dfe167": "Pergunta de pesquisa ou orientações para a ramificação",
   "1c1f9479f494b34b": [
     "Linked runs: ",
     {
@@ -4644,7 +4772,6 @@
     }
   ],
   "ff5f1c260e87ecde": "Verifique se o backend está acessível a partir deste navegador, se permite CORS para clientes hospedados e se é servido por HTTPS quando esta página é aberta via HTTPS.",
-  "984c25ffcae69300": "Adicionar backend",
   "08570ee0982df89d": "Pareando...",
   "3bbae7c96b6cbfc3": "Abrir app",
   "49cc06e79f21f85a": "{seconds}s",
@@ -8985,7 +9112,6 @@
   "f1b3d0634ec035cb": "Rótulo (opcional)",
   "b35256ca61016104": "Adicionar fonte",
   "52814dd6f7d0a15c": "Adicionar hub",
-  "27b770d3402abfa2": "Avançado",
   "584595dfcadab699": "Arte",
   "7df1a31c9019f5ff": "Arte do Nightly",
   "2f265d02c8753150": "Arte do Dev",
@@ -9798,7 +9924,6 @@
   "3b4e21681f58e79f": "Opções SSH",
   "fb6aec30fa6cb71c": "Arquivo de identidade",
   "314f73e9224b0f02": "Opcional. Resolvido separadamente em cada ambiente.",
-  "3c19380bfa6b6f38": "Testar conexão",
   "0b94a344e96fcd76": "Já disponível localmente",
   "6f07262f55e55748": "Conectado",
   "d0ff3301635f91ab": "Mostrar erro",
@@ -9835,7 +9960,6 @@
   "0c99fa183ed512e8": "{platform} disponível em alguns",
   "e6886a7f77b73a8e": "{platform} indisponível",
   "b0b7610d9860d18d": "Não configurado nesta máquina.",
-  "f5b66c481aa3e4df": "Editar",
   "3b20ef0670ae4b0b": "Máquina via SSH",
   "121ccffacb6b8c6d": "Expo Simulators",
   "130b55a1410a8030": "Pool do Simlock (alfa)",
@@ -10677,7 +10801,6 @@
   "e749b8ba2ff18f8f": "Adicionar {name} ao projeto",
   "6d08f0285e2bbf34": "Adicionar pasta",
   "b7820a37d8ff1918": "Os repositórios dentro desta pasta fazem parte do projeto assim que estão lá. Adicione uma pasta para trazer um de outro lugar.",
-  "111a44209dc6e701": "Remover",
   "daafb41c2b3c066f": "No arquivo de workspace",
   "2c5c798252f91fdc": "Adicionar",
   "7e4d1ce9725c2327": "Rastreie um repositório ou uma pasta em qualquer lugar da máquina deste projeto.",
@@ -11512,7 +11635,6 @@
   "eb91d60b57d46345": "Informe a conta do 1Password.",
   "67678fd68bb24d27": "O nome precisa ter pelo menos uma letra ou um dígito.",
   "fe6fc15c3bb8022e": "Já existe um provedor de segredos com este nome.",
-  "0c816bce39329beb": "Editar {label}",
   "02f531b974fc3dd5": "Adicionar um provedor 1Password",
   "acbf0b4710755dc1": "Pessoal",
   "bc714daca44e1826": "Salvar alterações",
@@ -11525,7 +11647,6 @@
     },
     " podem ler valores dele pelo nome. Os valores são lidos com o CLI op nesse servidor quando um provedor inicia."
   ],
-  "daf8daec701f0863": "Conta",
   "c3d6c8494c7d4b8f": "O atalho da conta, o endereço de login sem https:// ou o ID que op account list mostra.",
   "afa8b4a2e025dd36": "Valor",
   "13f8f1e086293635": "Origem de {label}",
@@ -13296,7 +13417,6 @@
   "8ef2b7c62fc504fa": "Duplicar {label}",
   "885721ab59f2647b": "Exportar {label}",
   "161ae90f23219c76": "Remover temas de {collectionLabel}",
-  "0a539f726e6982d3": "Remover {label}",
   "2d0cbd728e6c2207": "Remover temas",
   "6abf539210399a50": "Remover tema",
   "dda989d7e67bc3dd": "Usar as primeiras variantes para claro e escuro",

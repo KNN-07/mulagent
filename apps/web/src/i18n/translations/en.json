@@ -3316,6 +3316,120 @@
   "c210903a9a5a47f5": "Autoresearch",
   "4d6329bd569716d0": "No autoresearch loops yet",
   "235c00b37cd5f20d": "Start a hillclimb workflow on any project to run autonomous keep-or-discard experiments against a locked evaluation script.",
+  "066cc30807621940": "Configuration",
+  "d3bacd280e79ea6d": "Connection",
+  "a49623e20e5f1c90": "Workspace path",
+  "f9998ba76795f490": "Capacity probe",
+  "1d386f88506f38a5": "Run jobs directly on this machine",
+  "2fbe48e39711da41": "Run jobs on a remote host over SSH",
+  "f4ab8dcc6934bcd6": "Submit batch jobs with sbatch",
+  "b3b6e7b9dacc0a06": "Submit batch jobs with qsub",
+  "7ba55b2e8034c4f8": "Launch Kubernetes batch Jobs",
+  "fbda595014734e40": "Run serverless jobs on Modal or RunPod",
+  "0ea5c8151c35f50c": "Enter a backend ID.",
+  "476bea140b6732ea": "Another backend already uses this ID.",
+  "478585f94708eb8e": "Enter a display label.",
+  "2fe9dd744b4fdd61": "Use an absolute POSIX path with letters, numbers, '.', '_', '-', or '/' and no '..'.",
+  "bfe8098fb417382a": "Enter an integer of at least 1.",
+  "f170fc38b8d9685f": "Enter a number of 0 or greater.",
+  "05b187c6ee1c1d3c": "Enter a whole number of 0 or greater.",
+  "c7428853f5a8a76f": "Enter an SSH host (host or user@host).",
+  "54df65ee9154d715": "Use host or user@host with letters, numbers, '.', '_', or '-'.",
+  "8865e7249d50e811": "Use letters, numbers, '.', '_', or '-'.",
+  "276371f7edd2d542": "Kubernetes backends require a shared PVC name mounted at the workspace root.",
+  "103459d89c3f8119": "Cloud backends require a default container image.",
+  "c73abbffbf26141b": "Specify an accelerator when total GPUs is greater than 0.",
+  "904b0b6ec8d2d2dc": "Enter a RunPod endpoint ID using letters, numbers, '_' or '-'.",
+  "376ff620043c782f": "RunPod endpoints must use 1 node.",
+  "894159277420972d": "Invalid backend capacity, id or workspace",
+  "85e16b482bf2d8de": "Invalid SSH destination",
+  "0fa59f49345c2d64": "Kubernetes needs a shared workspaceClaim mounted at workRoot",
+  "09bb120b26864f36": "Configure a cloud provider and RunPod endpoint",
+  "30abb866d3105dbf": "Cloud requires a local workspace, image and configured accelerator",
+  "21f0bafade9d774b": "Configure the endpoint worker shape as one node",
+  "b3c4690c5021cd64": "None",
+  "6a3da7a020a84b94": "e.g. Local workstation",
+  "b1d6cb17b19adf78": "Connection test",
+  "1ef45e053fb91fd5": "Testing…",
+  "5963f420970f8b92": "Not tested",
+  "daafcd8343c662a4": "Outdated",
+  "1032241751c37825": "Healthy",
+  "1c83f2488ecfb7e2": "Checks failed",
+  "3c19380bfa6b6f38": "Test connection",
+  "49069d78a20f2073": "Not run",
+  "857d90d7d423d952": "OK",
+  "1168d0b54232a485": "Failed",
+  "29676cf8ae9170cd": "Detected capacity",
+  "9d5c445df7a6f73f": "CPU only",
+  "c0e17290437375f6": [
+    {
+      "i": 1,
+      "k": "_gt_value_1",
+      "v": "v"
+    },
+    " /",
+    " ",
+    {
+      "i": 2,
+      "k": "_gt_value_2",
+      "v": "v"
+    },
+    " GPUs free"
+  ],
+  "a5cc2e1fb31880eb": [
+    {
+      "i": 1,
+      "k": "_gt_value_1",
+      "v": "v"
+    },
+    " GPUs total (free unknown)"
+  ],
+  "aab032335a3b42ec": [
+    "Queue depth: ",
+    {
+      "i": 1,
+      "k": "_gt_value_1",
+      "v": "v"
+    }
+  ],
+  "2b1389c955fcf69e": "Configuration changed since the last test. Re-test or save directly.",
+  "ff4d7fa244a0aa42": "Edit compute backend",
+  "dae0c98e6215ee75": "Add compute backend",
+  "3aba56bbd48d9910": "Update the compute backend configuration and optionally verify connectivity before saving.",
+  "646691931a91bc1e": "Choose a backend type, set its workspace and capacity, and optionally test connectivity.",
+  "fbb13e4e703f48a8": "Backend type",
+  "778af1faf32aed1d": "Backend ID",
+  "38e1cd8d2a3a0484": "Display label",
+  "151bfc3b01bc0600": "Workspace root",
+  "acad070c396e04c5": "SSH host",
+  "f647e3f221879343": "SSH host (optional)",
+  "36045eaffe60f12c": "Container runtime",
+  "a87212dee280b4c9": "None",
+  "52d73ec465ef015c": "Partition",
+  "daf8daec701f0863": "Account",
+  "e9eec629505518a7": "Nodes",
+  "0d3c6c1e57faf80a": "GPUs per node",
+  "408d8119a1d0108e": "Namespace",
+  "bcd75707a38fa301": "Workspace PVC claim",
+  "66ef3e7ef5f8dcf8": "Default image",
+  "acdb5b87e11fbdbc": "Cloud provider",
+  "f8249282565033e9": "RunPod endpoint ID",
+  "0d9650257df70d74": "Total GPUs",
+  "e01c024d6235aa3e": "Max concurrent",
+  "d421b9a4cceddc35": "Spend cap (USD)",
+  "f6ac36391bd88822": "Accelerator",
+  "8c1aefed77c8b284": "USD / GPU-hour",
+  "43dc7c8776d6353b": "Preemptible capacity",
+  "bcf0e570affb53ab": "Jobs may be interrupted or reclaimed when higher-priority demand arrives.",
+  "27b770d3402abfa2": "Advanced",
+  "095f61cedf4ef2d5": "Max wall time (hours)",
+  "79c3cb60df076d80": "Base USD / hour",
+  "6fe92a1c4a1cc7e9": "GPU memory (GB)",
+  "664f475539a05320": "CPUs per node",
+  "c6b8dc851c63b81b": "Memory per node (GB)",
+  "c75031b00d60d6dd": "Expected queue minutes / job",
+  "ef841a09c79f6899": "Allowed container networks",
+  "984c25ffcae69300": "Add backend",
   "4e7d82c6c733ff8e": "Best {metric} after each run: {best} across {total} runs, {kept} kept, {crashed} crashed.",
   "b85bbb5c5356a8f5": "baseline {value}",
   "499f5b6994ee7e6e": "kept",
@@ -3556,11 +3670,12 @@
     }
   ],
   "1d1078f3d7307303": "? / {total}",
+  "0c816bce39329beb": "Edit {label}",
+  "0a539f726e6982d3": "Remove {label}",
   "c7feafad2b1b147c": "{count, plural, one {{count} backend} other {{count} backends}}",
   "40fac2ef8d40c2f9": "Compute totals",
   "29934cfc8128cfa7": "{count} shown (up to 50)",
   "dc48be30c16a3b75": "Selected backend details",
-  "1032241751c37825": "Healthy",
   "4080d9d089cbe331": "Degraded",
   "e8159d79c81dcd9d": [
     {
@@ -3579,20 +3694,17 @@
     },
     "/GPU-h"
   ],
-  "9d5c445df7a6f73f": "CPU only",
   "6398b21ac3cd20d7": "GPUs busy",
   "09b87ee56f942643": "Free capacity unknown",
   "f222a10f3e43a244": "0 GPUs",
-  "aab032335a3b42ec": [
-    "Queue depth: ",
-    {
-      "i": 1,
-      "k": "_gt_value_1",
-      "v": "v"
-    }
-  ],
+  "f5b66c481aa3e4df": "Edit",
+  "111a44209dc6e701": "Remove",
   "d5634dc8e611c381": "Compute",
   "893bb44a7b9c9094": "Refresh",
+  "27fd77592797206a": "Compute configuration file has an error",
+  "f5c5c036dc46a7c6": "The last valid backends remain active until the file is fixed and reloaded.",
+  "ec9de4c6b4293b78": "Reloading…",
+  "e7c03b7caa32517c": "Reload from file",
   "622a159ad0eabdcb": "Running",
   "c47c822e2f54e423": [
     {
@@ -3629,7 +3741,6 @@
   "41f266c75c32ebd6": "GPUs",
   "d3e8bb7d23e4f51a": "State",
   "8f34226efbd18a89": "Started",
-  "f6ac36391bd88822": "Accelerator",
   "c12921fc114fde8d": "Capacity",
   "cd02b6261ef60858": [
     {
@@ -3654,7 +3765,6 @@
     },
     " total · free unknown"
   ],
-  "e9eec629505518a7": "Nodes",
   "e227d0dfe9742ee2": "Max wall time",
   "0aa235b240c4c50a": [
     {
@@ -3671,6 +3781,24 @@
   "e51b558122c93c09": "Queue depth",
   "d03804bf2a17fe46": "Jobs on this backend",
   "d564a91c556dab88": "No jobs listed on this backend.",
+  "5d4ce3c3bc67475d": "Remove compute backend",
+  "3fcbaa165634f8e1": [
+    "Remove ",
+    {
+      "i": 1,
+      "k": "_gt_value_1",
+      "v": "v"
+    },
+    " (",
+    {
+      "i": 2,
+      "k": "_gt_value_2",
+      "v": "v"
+    },
+    ") from this environment? Active jobs block removal until they finish."
+  ],
+  "235f25266f14adb6": "Removing…",
+  "02dc9183b4375165": "Remove backend",
   "109e7655a39c10cf": "Optional note or constraint",
   "c10e27b7eb0535ee": "Decision recorded",
   "868cf870dcb75675": "Answered",
@@ -3722,7 +3850,6 @@
     },
     " ledger runs including discarded, crashed, and failed checks."
   ],
-  "1c83f2488ecfb7e2": "Checks failed",
   "cbf991496dc9d1e9": "No experiment runs recorded for this filter.",
   "8747248ce40d33be": "Branch",
   "3177b84b37339a25": "Integrity",
@@ -3954,6 +4081,7 @@
   "820050613b9a586f": "Run {number} · {change}",
   "647ae7ec1b7893ca": "Unassigned records",
   "1385c50bb634b134": "{runs} runs · {claims} claims",
+  "ca0ddcabf235cbf8": "Skipped due to invalid configuration",
   "6b8eeddb155142a6": "research.yaml (full survey, ideas, fan-out, critic, report)",
   "f87a01f882c31e3b": "hillclimb.yaml (fixed-budget autoresearch loop)",
   "33fef31ed54fb9e4": "reproduce.yaml (paper baseline reproduction and audit)",
@@ -3989,12 +4117,13 @@
     },
     " on the left."
   ],
-  "255158b53495f99c": "Filter map nodes",
-  "4edb221535c0abd7": "Research hypothesis and evidence map",
   "f1ed7facac3da4db": "Enter your research question to start research…",
   "f425e82526506536": "Add guidance for this branch",
   "95ee62a0d6968b89": "Send message",
+  "255158b53495f99c": "Filter map nodes",
+  "4edb221535c0abd7": "Research hypothesis and evidence map",
   "113d44acde37b09f": "Selected node inspector and project threads",
+  "4b912cc779dfe167": "Research question or branch guidance",
   "9ec91197ae6c5634": "Research map",
   "cb36abfcaccfac8f": [
     {
@@ -4032,7 +4161,6 @@
   "5f5c1c47786e963d": "planned",
   "9c5e9595e8d63dfd": "claim",
   "8282ec4b0bf71d8a": "Select a node to inspect it",
-  "4b912cc779dfe167": "Research question or branch guidance",
   "1c1f9479f494b34b": [
     "Linked runs: ",
     {
@@ -4645,7 +4773,6 @@
     }
   ],
   "ff5f1c260e87ecde": "Verify the backend is reachable from this browser, supports CORS for hosted clients, and is served over HTTPS when opening this page from HTTPS.",
-  "984c25ffcae69300": "Add backend",
   "08570ee0982df89d": "Pairing...",
   "3bbae7c96b6cbfc3": "Open app",
   "49cc06e79f21f85a": "{seconds}s",
@@ -8992,7 +9119,6 @@
   "f1b3d0634ec035cb": "Label (optional)",
   "b35256ca61016104": "Add source",
   "52814dd6f7d0a15c": "Add hub",
-  "27b770d3402abfa2": "Advanced",
   "584595dfcadab699": "Artwork",
   "7df1a31c9019f5ff": "Nightly artwork",
   "2f265d02c8753150": "Dev artwork",
@@ -9806,7 +9932,6 @@
   "3b4e21681f58e79f": "SSH options",
   "fb6aec30fa6cb71c": "Identity file",
   "314f73e9224b0f02": "Optional. Resolved separately on each environment.",
-  "3c19380bfa6b6f38": "Test connection",
   "0b94a344e96fcd76": "Already available locally",
   "6f07262f55e55748": "Connected",
   "d0ff3301635f91ab": "Show error",
@@ -9843,7 +9968,6 @@
   "0c99fa183ed512e8": "{platform} available on some",
   "e6886a7f77b73a8e": "{platform} not available",
   "b0b7610d9860d18d": "Not set up on this machine.",
-  "f5b66c481aa3e4df": "Edit",
   "3b20ef0670ae4b0b": "Machine over SSH",
   "121ccffacb6b8c6d": "Expo Simulators",
   "130b55a1410a8030": "Simlock pool (alpha)",
@@ -10686,7 +10810,6 @@
   "e749b8ba2ff18f8f": "Add {name} to the project",
   "6d08f0285e2bbf34": "Add folder",
   "b7820a37d8ff1918": "Repositories inside this folder are part of the project as soon as they are there. Add a folder to bring in one from somewhere else.",
-  "111a44209dc6e701": "Remove",
   "daafb41c2b3c066f": "In workspace file",
   "2c5c798252f91fdc": "Add",
   "7e4d1ce9725c2327": "Track a repository or folder anywhere on this project's machine.",
@@ -11522,7 +11645,6 @@
   "eb91d60b57d46345": "Enter the 1Password account.",
   "67678fd68bb24d27": "The name needs at least one letter or digit.",
   "fe6fc15c3bb8022e": "A secret provider with this name exists.",
-  "0c816bce39329beb": "Edit {label}",
   "02f531b974fc3dd5": "Add a 1Password provider",
   "acbf0b4710755dc1": "Personal",
   "bc714daca44e1826": "Save changes",
@@ -11535,7 +11657,6 @@
     },
     " can read values from it by name. Values are read with the op CLI on that server when a provider starts."
   ],
-  "daf8daec701f0863": "Account",
   "c3d6c8494c7d4b8f": "The account shorthand, sign-in address without https://, or ID that op account list shows.",
   "afa8b4a2e025dd36": "Value",
   "13f8f1e086293635": "{label} source",
@@ -13306,7 +13427,6 @@
   "8ef2b7c62fc504fa": "Duplicate {label}",
   "885721ab59f2647b": "Export {label}",
   "161ae90f23219c76": "Remove themes from {collectionLabel}",
-  "0a539f726e6982d3": "Remove {label}",
   "2d0cbd728e6c2207": "Remove themes",
   "6abf539210399a50": "Remove theme",
   "dda989d7e67bc3dd": "Use the first variants for light and dark",

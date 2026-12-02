@@ -2063,6 +2063,12 @@ export const layerWsRpc = (
       const handlers = ServerWsRpcGroup.of({
         [WS_METHODS.researchListProjects]: () => projects,
         [WS_METHODS.researchListBackends]: () => Effect.sync(compute.descriptions),
+        [WS_METHODS.researchGetBackendSetup]: () => compute.getBackendSetup(),
+        [WS_METHODS.researchSaveBackend]: ({ config, replaceId }) =>
+          compute.save(config, replaceId),
+        [WS_METHODS.researchRemoveBackend]: ({ backendId }) => compute.remove(backendId),
+        [WS_METHODS.researchTestBackend]: ({ config }) => compute.test(config),
+        [WS_METHODS.researchReloadBackends]: () => compute.reload(),
         [WS_METHODS.researchGetSnapshot]: (i) => snapshot(i.researchProjectId),
         [WS_METHODS.researchSubscribeSnapshot]: (i) =>
           researchStore

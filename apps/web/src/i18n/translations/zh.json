@@ -3320,6 +3320,120 @@
   "c210903a9a5a47f5": "Autoresearch",
   "4d6329bd569716d0": "No autoresearch loops yet",
   "235c00b37cd5f20d": "Start a hillclimb workflow on any project to run autonomous keep-or-discard experiments against a locked evaluation script.",
+  "066cc30807621940": "配置",
+  "d3bacd280e79ea6d": "连接",
+  "a49623e20e5f1c90": "工作区路径",
+  "f9998ba76795f490": "资源容量探测",
+  "1d386f88506f38a5": "直接在此计算机上运行作业",
+  "2fbe48e39711da41": "通过 SSH 在远程主机上运行作业",
+  "f4ab8dcc6934bcd6": "使用 sbatch 提交批处理作业",
+  "b3b6e7b9dacc0a06": "使用 qsub 提交批处理作业",
+  "7ba55b2e8034c4f8": "在 Kubernetes 中启动批处理作业",
+  "fbda595014734e40": "在 Modal 或 RunPod 上运行无服务器作业",
+  "0ea5c8151c35f50c": "请输入后端 ID。",
+  "476bea140b6732ea": "此 ID 已被其他后端使用。",
+  "478585f94708eb8e": "请输入显示名称。",
+  "2fe9dd744b4fdd61": "请使用仅含字母、数字及 '.'、'_'、'-' 或 '/' 的绝对 POSIX 路径，且不得包含 '..'。",
+  "bfe8098fb417382a": "请输入大于或等于 1 的整数。",
+  "f170fc38b8d9685f": "请输入大于或等于 0 的数值。",
+  "05b187c6ee1c1d3c": "请输入大于或等于 0 的整数。",
+  "c7428853f5a8a76f": "请输入 SSH 主机（host 或 user@host）。",
+  "54df65ee9154d715": "请使用 host 或 user@host 格式，名称中只能使用字母、数字及 '.'、'_' 或 '-'。",
+  "8865e7249d50e811": "请使用字母、数字及 '.'、'_' 或 '-'。",
+  "276371f7edd2d542": "Kubernetes 后端需要指定挂载到工作区根目录的共享 PVC 名称。",
+  "103459d89c3f8119": "云后端需要默认容器镜像。",
+  "c73abbffbf26141b": "GPU 总数大于 0 时，请指定加速器。",
+  "904b0b6ec8d2d2dc": "请输入 RunPod 端点 ID，只能使用字母、数字及 '_' 或 '-'。",
+  "376ff620043c782f": "RunPod 端点必须使用 1 个节点。",
+  "894159277420972d": "后端容量、ID 或工作区无效",
+  "85e16b482bf2d8de": "SSH 目标无效",
+  "0fa59f49345c2d64": "Kubernetes 需要将共享的 workspaceClaim 挂载到 workRoot",
+  "09bb120b26864f36": "请配置云服务提供商和 RunPod 端点",
+  "30abb866d3105dbf": "云后端需要本地工作区、镜像和已配置的加速器",
+  "21f0bafade9d774b": "请将端点的工作进程配置为使用单节点",
+  "b3c4690c5021cd64": "无",
+  "6a3da7a020a84b94": "例如：本地工作站",
+  "b1d6cb17b19adf78": "连接测试",
+  "1ef45e053fb91fd5": "正在测试…",
+  "5963f420970f8b92": "尚未测试",
+  "daafcd8343c662a4": "测试结果已过时",
+  "1032241751c37825": "Healthy",
+  "1c83f2488ecfb7e2": "Checks failed",
+  "3c19380bfa6b6f38": "测试连接",
+  "49069d78a20f2073": "未运行",
+  "857d90d7d423d952": "OK",
+  "1168d0b54232a485": "失败",
+  "29676cf8ae9170cd": "检测到的资源容量",
+  "9d5c445df7a6f73f": "CPU only",
+  "c0e17290437375f6": [
+    {
+      "i": 1,
+      "k": "_gt_value_1",
+      "v": "v"
+    },
+    " /",
+    " ",
+    {
+      "i": 2,
+      "k": "_gt_value_2",
+      "v": "v"
+    },
+    "个 GPU 可用"
+  ],
+  "a5cc2e1fb31880eb": [
+    {
+      "i": 1,
+      "k": "_gt_value_1",
+      "v": "v"
+    },
+    "个 GPU（可用数量未知）"
+  ],
+  "aab032335a3b42ec": [
+    "Queue depth: ",
+    {
+      "i": 1,
+      "k": "_gt_value_1",
+      "v": "v"
+    }
+  ],
+  "2b1389c955fcf69e": "配置在上次测试后已更改。请重新测试或直接保存。",
+  "ff4d7fa244a0aa42": "编辑计算后端",
+  "dae0c98e6215ee75": "添加计算后端",
+  "3aba56bbd48d9910": "更新计算后端配置。保存前可以测试连接。",
+  "646691931a91bc1e": "选择后端类型，设置工作区和资源容量。也可以测试连接。",
+  "fbb13e4e703f48a8": "后端类型",
+  "778af1faf32aed1d": "后端 ID",
+  "38e1cd8d2a3a0484": "显示名称",
+  "151bfc3b01bc0600": "工作区根目录",
+  "acad070c396e04c5": "SSH 主机",
+  "f647e3f221879343": "SSH 主机（可选）",
+  "36045eaffe60f12c": "容器运行时",
+  "a87212dee280b4c9": "无",
+  "52d73ec465ef015c": "Partition",
+  "daf8daec701f0863": "账户",
+  "e9eec629505518a7": "Nodes",
+  "0d3c6c1e57faf80a": "每个节点的 GPU 数",
+  "408d8119a1d0108e": "Namespace",
+  "bcd75707a38fa301": "工作区 PVC",
+  "66ef3e7ef5f8dcf8": "默认镜像",
+  "acdb5b87e11fbdbc": "云服务提供商",
+  "f8249282565033e9": "RunPod 端点 ID",
+  "0d9650257df70d74": "GPU 总数",
+  "e01c024d6235aa3e": "最大并行作业数",
+  "d421b9a4cceddc35": "支出上限（USD）",
+  "f6ac36391bd88822": "Accelerator",
+  "8c1aefed77c8b284": "每 GPU 小时费用（USD）",
+  "43dc7c8776d6353b": "可抢占资源",
+  "bcf0e570affb53ab": "出现更高优先级的需求时，作业可能会中断，资源也可能被回收。",
+  "27b770d3402abfa2": "高级",
+  "095f61cedf4ef2d5": "最长运行时间（小时）",
+  "79c3cb60df076d80": "每小时基础费用（USD）",
+  "6fe92a1c4a1cc7e9": "GPU 显存（GB）",
+  "664f475539a05320": "每个节点的 CPU 数",
+  "c6b8dc851c63b81b": "每个节点的内存（GB）",
+  "c75031b00d60d6dd": "每个作业的预计排队时间（分钟）",
+  "ef841a09c79f6899": "允许使用的容器网络",
+  "984c25ffcae69300": "添加后端",
   "4e7d82c6c733ff8e": "Best {metric} after each run: {best} across {total} runs, {kept} kept, {crashed} crashed.",
   "b85bbb5c5356a8f5": "baseline {value}",
   "499f5b6994ee7e6e": "kept",
@@ -3559,11 +3673,12 @@
     }
   ],
   "1d1078f3d7307303": "? / {total}",
+  "0c816bce39329beb": "编辑 {label}",
+  "0a539f726e6982d3": "移除 {label}",
   "c7feafad2b1b147c": "{count, plural, one {{count} backend} other {{count} backends}}",
   "40fac2ef8d40c2f9": "Compute totals",
   "29934cfc8128cfa7": "{count} shown (up to 50)",
   "dc48be30c16a3b75": "Selected backend details",
-  "1032241751c37825": "Healthy",
   "4080d9d089cbe331": "Degraded",
   "e8159d79c81dcd9d": [
     {
@@ -3582,20 +3697,17 @@
     },
     "/GPU-h"
   ],
-  "9d5c445df7a6f73f": "CPU only",
   "6398b21ac3cd20d7": "GPUs busy",
   "09b87ee56f942643": "Free capacity unknown",
   "f222a10f3e43a244": "0 GPUs",
-  "aab032335a3b42ec": [
-    "Queue depth: ",
-    {
-      "i": 1,
-      "k": "_gt_value_1",
-      "v": "v"
-    }
-  ],
+  "f5b66c481aa3e4df": "编辑",
+  "111a44209dc6e701": "移除",
   "d5634dc8e611c381": "Compute",
   "893bb44a7b9c9094": "刷新",
+  "27fd77592797206a": "计算配置文件有误",
+  "f5c5c036dc46a7c6": "上次有效的后端配置会继续生效，直到修正并重新加载该文件。",
+  "ec9de4c6b4293b78": "正在重新加载…",
+  "e7c03b7caa32517c": "从文件重新加载",
   "622a159ad0eabdcb": "Running",
   "c47c822e2f54e423": [
     {
@@ -3632,7 +3744,6 @@
   "41f266c75c32ebd6": "GPUs",
   "d3e8bb7d23e4f51a": "State",
   "8f34226efbd18a89": "Started",
-  "f6ac36391bd88822": "Accelerator",
   "c12921fc114fde8d": "Capacity",
   "cd02b6261ef60858": [
     {
@@ -3657,7 +3768,6 @@
     },
     " total · free unknown"
   ],
-  "e9eec629505518a7": "Nodes",
   "e227d0dfe9742ee2": "Max wall time",
   "0aa235b240c4c50a": [
     {
@@ -3674,6 +3784,24 @@
   "e51b558122c93c09": "Queue depth",
   "d03804bf2a17fe46": "Jobs on this backend",
   "d564a91c556dab88": "No jobs listed on this backend.",
+  "5d4ce3c3bc67475d": "移除计算后端",
+  "3fcbaa165634f8e1": [
+    "要从此环境中移除",
+    {
+      "i": 1,
+      "k": "_gt_value_1",
+      "v": "v"
+    },
+    "（",
+    {
+      "i": 2,
+      "k": "_gt_value_2",
+      "v": "v"
+    },
+    "）吗？请等待运行中的作业完成后再移除。"
+  ],
+  "235f25266f14adb6": "正在移除…",
+  "02dc9183b4375165": "移除后端",
   "109e7655a39c10cf": "Optional note or constraint",
   "c10e27b7eb0535ee": "Decision recorded",
   "868cf870dcb75675": "Answered",
@@ -3725,7 +3853,6 @@
     },
     " ledger runs including discarded, crashed, and failed checks."
   ],
-  "1c83f2488ecfb7e2": "Checks failed",
   "cbf991496dc9d1e9": "No experiment runs recorded for this filter.",
   "8747248ce40d33be": "分支",
   "3177b84b37339a25": "Integrity",
@@ -3957,6 +4084,7 @@
   "820050613b9a586f": "Run {number} · {change}",
   "647ae7ec1b7893ca": "Unassigned records",
   "1385c50bb634b134": "{runs} runs · {claims} claims",
+  "ca0ddcabf235cbf8": "因配置无效而跳过",
   "6b8eeddb155142a6": "research.yaml (full survey, ideas, fan-out, critic, report)",
   "f87a01f882c31e3b": "hillclimb.yaml (fixed-budget autoresearch loop)",
   "33fef31ed54fb9e4": "reproduce.yaml (paper baseline reproduction and audit)",
@@ -3992,12 +4120,13 @@
     },
     " on the left."
   ],
-  "255158b53495f99c": "Filter map nodes",
-  "4edb221535c0abd7": "Research hypothesis and evidence map",
   "f1ed7facac3da4db": "Enter your research question to start research…",
   "f425e82526506536": "为此分支添加指导意见",
   "95ee62a0d6968b89": "发送消息",
+  "255158b53495f99c": "Filter map nodes",
+  "4edb221535c0abd7": "Research hypothesis and evidence map",
   "113d44acde37b09f": "Selected node inspector and project threads",
+  "4b912cc779dfe167": "研究问题或分支指导意见",
   "9ec91197ae6c5634": "Research map",
   "cb36abfcaccfac8f": [
     {
@@ -4035,7 +4164,6 @@
   "5f5c1c47786e963d": "planned",
   "9c5e9595e8d63dfd": "claim",
   "8282ec4b0bf71d8a": "选择节点查看详情",
-  "4b912cc779dfe167": "研究问题或分支指导意见",
   "1c1f9479f494b34b": [
     "Linked runs: ",
     {
@@ -4648,7 +4776,6 @@
     }
   ],
   "ff5f1c260e87ecde": "请确认此浏览器能访问该后端、后端为托管客户端启用了 CORS，并且在通过 HTTPS 打开此页面时后端也使用 HTTPS。",
-  "984c25ffcae69300": "添加后端",
   "08570ee0982df89d": "正在配对…",
   "3bbae7c96b6cbfc3": "打开应用",
   "49cc06e79f21f85a": "{seconds} 秒",
@@ -8998,7 +9125,6 @@
   "f1b3d0634ec035cb": "标签（可选）",
   "b35256ca61016104": "添加来源",
   "52814dd6f7d0a15c": "添加中转站",
-  "27b770d3402abfa2": "高级",
   "584595dfcadab699": "背景图",
   "7df1a31c9019f5ff": "Nightly 背景图",
   "2f265d02c8753150": "开发版背景图",
@@ -9814,7 +9940,6 @@
   "3b4e21681f58e79f": "SSH 选项",
   "fb6aec30fa6cb71c": "身份文件",
   "314f73e9224b0f02": "可选。每个环境分别解析。",
-  "3c19380bfa6b6f38": "测试连接",
   "0b94a344e96fcd76": "本机已可用",
   "6f07262f55e55748": "已连接",
   "d0ff3301635f91ab": "显示错误",
@@ -9851,7 +9976,6 @@
   "0c99fa183ed512e8": "{platform} 在部分环境可用",
   "e6886a7f77b73a8e": "{platform} 不可用",
   "b0b7610d9860d18d": "此机器尚未配置。",
-  "f5b66c481aa3e4df": "编辑",
   "3b20ef0670ae4b0b": "通过 SSH 连接的机器",
   "121ccffacb6b8c6d": "Expo 模拟器",
   "130b55a1410a8030": "Simlock 池（早期测试）",
@@ -10692,7 +10816,6 @@
   "e749b8ba2ff18f8f": "将 {name} 添加到项目",
   "6d08f0285e2bbf34": "添加文件夹",
   "b7820a37d8ff1918": "此文件夹内的仓库一旦存在即属于该项目。添加文件夹可引入其他位置的仓库。",
-  "111a44209dc6e701": "移除",
   "daafb41c2b3c066f": "在工作区文件中",
   "2c5c798252f91fdc": "添加",
   "7e4d1ce9725c2327": "跟踪此项目所在机器上任意位置的仓库或文件夹。",
@@ -11527,7 +11650,6 @@
   "eb91d60b57d46345": "请输入 1Password 账户。",
   "67678fd68bb24d27": "名称至少需要一个英文字母或数字。",
   "fe6fc15c3bb8022e": "已有同名凭据提供方。",
-  "0c816bce39329beb": "编辑 {label}",
   "02f531b974fc3dd5": "添加 1Password 提供方",
   "acbf0b4710755dc1": "个人",
   "bc714daca44e1826": "保存更改",
@@ -11539,7 +11661,6 @@
     },
     " 上的提供方变量可以按名称从中读取值。提供方启动时，会在该服务器上使用 op CLI 读取值。"
   ],
-  "daf8daec701f0863": "账户",
   "c3d6c8494c7d4b8f": "填写 op account list 显示的账户简称、登录地址（不含 https://）或 ID。",
   "afa8b4a2e025dd36": "值",
   "13f8f1e086293635": "{label} 来源",
@@ -13316,7 +13437,6 @@
   "8ef2b7c62fc504fa": "复制 {label}",
   "885721ab59f2647b": "导出 {label}",
   "161ae90f23219c76": "从 {collectionLabel} 中移除主题",
-  "0a539f726e6982d3": "移除 {label}",
   "2d0cbd728e6c2207": "移除主题",
   "6abf539210399a50": "移除主题",
   "dda989d7e67bc3dd": "使用第一个浅色和深色变体",

@@ -8,7 +8,9 @@ New installs group the sidebar by project. To switch an existing install, turn o
 
 ## Configure a compute backend
 
-Place `research-backends.yaml` beside the environment’s `settings.json` and restart the server. A local CPU backend can use this configuration.
+Open **Research → Compute** to add, test, edit, and remove compute backends. **Test** checks the connection, workspace, and available capacity before you save. Edits apply to new jobs. Wait for active jobs to finish before removing a backend or changing its ID.
+
+To configure backends by hand, edit `research-backends.yaml` beside the environment’s `settings.json` and choose **Refresh** in **Compute**. If the file has an error, the last valid configuration stays active. A local CPU backend can use this configuration.
 
 ```yaml
 backends:
