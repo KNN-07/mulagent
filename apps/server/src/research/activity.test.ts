@@ -1,0 +1,139 @@
+import { expect, it } from "@effect/vitest";
+import {
+  BackendId,
+  BranchId,
+  JobId,
+  ProjectId,
+  ResearchRunId,
+  ThreadId,
+  WorkflowNodeId,
+} from "@t3tools/contracts";
+import * as NodeServices from "@effect/platform-node/NodeServices";
+import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
+import { ServerConfig } from "../config.ts";
+import * as Ledger from "./ResearchLedgerService.ts";
+import { makeActivityQuery } from "./activity.ts";
+
+const layer = Ledger.layer.pipe(
+  Layer.provide(ServerConfig.layerTest(".", { prefix: "research-activity-" })),
+  Layer.provide(NodeServices.layer),
+);
+
+it.effect("projects session time and fleet spend and persists review choices", () =>
+  Effect.gen(function* () {
+    const store = yield* Ledger.ResearchLedgerService;
+    const at = "2026-01-01T10:00:00.000Z";
+    const projectId = ProjectId.make("project");
+    const project = store.ledger.ensureProject(projectId, "Project", at).project;
+    const branchId = BranchId.make("branch");
+    const nodeId = WorkflowNodeId.make("node");
+    const threadId = ThreadId.make("thread");
+    const backendId = BackendId.make("gpu");
+    const runId = ResearchRunId.make("run");
+    yield* store.write("seed activity", project.id, () => {
+      store.db.prepare("INSERT INTO research_project_visibility VALUES(?,0)").run(project.id);
+      const branch = {
+        researchProjectId: project.id,
+        id: branchId,
+        label: "A",
+        title: "Experiment",
+        kind: "experiment",
+        status: "running",
+        rung: "toy",
+        budgetGpuHours: 6,
+        spentGpuHours: 2,
+      } as const;
+      store.ledger.putBranch(branch);
+      const spec = store.ledger.putSpec(
+        project.id,
+        branchId,
+        {
+          hypothesis: "Test the effect",
+          metric: "score",
+          higherIsBetter: true,
+          seeds: [1],
+          editable: [],
+          command: "test",
+          resources: { gpus: 1, hours: 2 },
+          stopRule: "Original stop condition",
+        },
+        at,
+      );
+      store.ledger.putBranch({ ...branch, spec });
+      store.ledger.putNode({
+        researchProjectId: project.id,
+        id: nodeId,
+        branchId,
+        key: "experiment",
+        kind: "experiment",
+        parentIds: [],
+        status: "running",
+        title: "Experiment",
+        startedAt: at,
+      });
+      store.db
+        .prepare(
+          "INSERT INTO research_sessions(node,project,thread,workspace,launched,started_at) VALUES(?,?,?,?,1,?)",
+        )
+        .run(nodeId, project.id, threadId, "/branch", at);
+      store.ledger.putRun(
+        {
+          id: runId,
+          researchProjectId: project.id,
+          branchId,
+          nodeId,
+          backendId,
+          number: 1,
+          change: "Run",
+          status: "finished",
+          verdict: "keep",
+          integrity: "trusted",
+          checks: [],
+          trackerUrls: [],
+          createdAt: at,
+          gpuHours: 2,
+          llmUsd: 3,
+        },
+        spec.specHash,
+      );
+      store.ledger.putCost(runId, { tokens: 0, gpuHours: 2, usd: 4 });
+      store.ledger.putJob(project.id, {
+        id: JobId.make("job"),
+        runId,
+        backendId,
+        state: "running",
+        nodes: [],
+      });
+    });
+
+    const activity = makeActivityQuery(store.db);
+    const now = Date.parse(at) + 3_600_000;
+    expect(activity({ threadIds: [], view: "fleet" }, now).fleet).toEqual({
+      sessions: [{ id: "node:node", projectId, title: "Experiment", group: "running", branchId }],
+      runs: 1,
+      gpusInUse: 1,
+      firstRunAt: at,
+      llmUsd: 3,
+      computeUsd: 4,
+      unpricedGpuHours: [],
+    });
+    expect(activity({ threadIds: [threadId] }, now).threads[0]?.workStartedAt).toBeUndefined();
+    expect(
+      activity({ threadIds: [threadId], includeWorked: true }, now).threads[0]?.workStartedAt,
+    ).toBe(at);
+    expect(store.snapshot(project.id).sessions).toEqual([
+      { nodeId, threadId, startedAt: at, workspace: "/branch" },
+    ]);
+
+    yield* store.setKillRule(project.id, branchId, "Revised stop condition");
+    yield* store.setCodeRelease(project.id, "withhold");
+    expect(store.snapshot(project.id).branches[0]?.killRule).toBe("Revised stop condition");
+    expect(store.ledger.runSpec(runId)?.stopRule).toBe("Original stop condition");
+    yield* store.setKillRule(project.id, branchId, null);
+    expect(store.snapshot(project.id).branches[0]?.killRule).toBeUndefined();
+    expect(store.snapshot(project.id).project.codeRelease).toBe("withhold");
+    yield* store.setCodeRelease(project.id, null);
+    expect(store.snapshot(project.id).project.codeRelease).toBeUndefined();
+  }).pipe(Effect.provide(layer)),
+);

@@ -1845,8 +1845,8 @@
   "e9cf5c708ad52a85": "会话的工作树设置完成后可用。",
   "6b1c0d7732da6648": "无法压缩上下文。",
   "bbbce20ad5d6790d": "{count, plural, other {{count} 条已排队}}",
-  "465ba5b80d98eb0e": "Toggle research rail",
-  "1738f499d0c9cf60": "Research",
+  "465ba5b80d98eb0e": "切换研究栏杆",
+  "1738f499d0c9cf60": "研究",
   "2d3ad1215c5d8a52": "此连接无法修改会话。",
   "86860f420c3af36a": "正在准备机器",
   "36232b4aa998700b": "正在回退对话",
@@ -3140,19 +3140,19 @@
   "5e4a0e56a0788d86": "记录的内容（之后）",
   "6d5a8b471a561b9d": "文件资源管理器",
   "83a174f9e78fe2f1": "文件",
-  "4263c7d3606d7208": "Experiment starts per hour: {total} runs across {hours} UTC hours.",
-  "90ad2115d3f3893f": "{hour} UTC: {count} runs",
-  "e6aab6b4a8adebca": "Target project for new thread",
-  "eef2570dbc9efa13": "{count} listed",
-  "8bf95d40e85c2266": "Experiment starts per hour",
+  "4263c7d3606d7208": "试运行时速:{total}运行时速{hours}~UTC小时.",
+  "90ad2115d3f3893f": "{hour} UTC次:{count}次运行",
+  "e6aab6b4a8adebca": "新线程的目标项目",
+  "eef2570dbc9efa13": "{count}份清单",
+  "8bf95d40e85c2266": "每小时开始实验",
   "ee97e006f6fd7323": [
-    "UTC window ",
+    "UTC 窗口 ",
     {
       "i": 1,
       "k": "_gt_value_1",
       "v": "v"
     },
-    "–",
+    " – ",
     {
       "i": 2,
       "k": "_gt_value_2",
@@ -3165,50 +3165,49 @@
       "k": "_gt_value_1",
       "v": "v"
     },
-    " in window"
+    " 在窗口中"
   ],
-  "aaf97e543a857a19": "Hide data",
-  "90013eaf8d5ef73f": "Data",
-  "3a38d8a4f875951a": "Agents",
+  "aaf97e543a857a19": "隐藏数据",
+  "90013eaf8d5ef73f": "数据",
+  "3a38d8a4f875951a": "智能体",
   "0c60e4d663e91c08": [
     {
       "i": 1,
       "k": "_gt_value_1",
       "v": "v"
     },
-    " running"
+    " 运行"
   ],
-  "aed763efb0a6d555": "New thread",
-  "9fada40d47889eb1": "Active and recent agent roles",
-  "1dc2eb828d6ae128": "No research agents are currently running on this environment.",
-  "b47e76da4f1b8a25": "Active run progress",
-  "b4af19a57b0c9893": "Add a constraint or guidance for the next run…",
-  "89ee20ed3607e544": "paused",
-  "f190976b68de20d0": "Send constraint",
-  "75e6ccbd3f34bc5f": "Autoresearch metrics and ledger",
-  "f225d3b295ed6270": "Score",
-  "6e1cf7870eb5af9c": "Paused",
+  "aed763efb0a6d555": "新建会话",
+  "9fada40d47889eb1": "积极和近期的代理角色",
+  "1dc2eb828d6ae128": "目前没有研究人员在这种环境中活动。",
+  "b47e76da4f1b8a25": "活动运行进度",
+  "b4af19a57b0c9893": "为下次运行添加约束或指导...",
+  "89ee20ed3607e544": "已暂停",
+  "f190976b68de20d0": "发送约束",
+  "75e6ccbd3f34bc5f": "自动研究指标和分类账",
+  "f225d3b295ed6270": "得分数",
+  "6e1cf7870eb5af9c": "已暂停",
   "49054e6fd7215267": [
     {
       "i": 1,
       "k": "_gt_value_1",
       "v": "v"
     },
-    " · Run",
-    " ",
+    " —— 运行 ",
     {
       "i": 2,
       "k": "_gt_value_2",
       "v": "v"
     }
   ],
-  "027fb5192a627415": "Resume loop",
-  "daffcac54ff4cdcc": "Pause loop",
+  "027fb5192a627415": "恢复循环",
+  "daffcac54ff4cdcc": "暂停循环",
   "0be6b2546df12f66": "停止",
-  "0f3b6ea2867a3492": "Fork loop",
-  "2aec5cee416aec2f": "Loop is paused: no new runs will be queued. Any already-submitted jobs will finish and log to the ledger.",
+  "0f3b6ea2867a3492": "叉环",
+  "2aec5cee416aec2f": "循环被暂停: 没有新运行会被排队。 任何已经提交的任务都会完成并登录到分类账中 。",
   "df917fa6e4061e35": [
-    "baseline ",
+    "基线",
     {
       "i": 1,
       "k": "_gt_value_1",
@@ -3216,13 +3215,13 @@
     }
   ],
   "02dbda915d7d9ad3": [
-    "Run ",
+    "运行 ",
     {
       "i": 1,
       "k": "_gt_value_1",
       "v": "v"
     },
-    " · ",
+    " ~ ",
     {
       "i": 2,
       "k": "_gt_value_2",
@@ -3230,7 +3229,7 @@
     }
   ],
   "8dff99053e3f7916": [
-    "eta ",
+    "eta 软件 ",
     {
       "i": 1,
       "k": "_gt_value_1",
@@ -3239,7 +3238,7 @@
     "m"
   ],
   "6bc41acb5b61c631": [
-    "step ",
+    "步骤",
     {
       "i": 1,
       "k": "_gt_value_1",
@@ -3260,8 +3259,8 @@
     },
     " GPUs"
   ],
-  "ebcb67363ac2401a": "Job running. Step telemetry not yet reported.",
-  "fe8ece546c77a03e": "No runs recorded on this loop yet.",
+  "ebcb67363ac2401a": "任务运行。 步骤遥测尚未报告 。",
+  "fe8ece546c77a03e": "尚未记录此循环的运行 。",
   "40bfbc8f8b2012e5": [
     {
       "i": 1,
@@ -3270,70 +3269,71 @@
     },
     " GPU-h"
   ],
-  "824580517320d8c9": "Add a constraint or let the loop continue",
+  "824580517320d8c9": "添加约束或让循环继续",
   "10501b844ef7b2ee": [
     {
       "i": 1,
       "k": "_gt_value_1",
       "v": "v"
     },
-    " locked"
+    " 锁定"
   ],
   "fbbef2a2ec9a6a45": [
-    "Best ",
-    {
-      "i": 1,
-      "k": "_gt_value_1",
-      "v": "v"
-    }
-  ],
-  "ad878dd68f58b736": "Best",
-  "c772e3d1cf2e72c7": "vs. baseline",
-  "6abef774960f35a2": "Kept",
-  "4e2e6bd16091fbc8": [
+    "最佳",
     {
       "i": 1,
       "k": "_gt_value_1",
       "v": "v"
     },
-    " of ",
+    "号"
+  ],
+  "ad878dd68f58b736": "最佳( E)",
+  "c772e3d1cf2e72c7": "五. 基线",
+  "6abef774960f35a2": "保持原样",
+  "4e2e6bd16091fbc8": [
     {
       "i": 2,
       "k": "_gt_value_2",
       "v": "v"
-    }
+    },
+    "年中的",
+    {
+      "i": 1,
+      "k": "_gt_value_1",
+      "v": "v"
+    },
+    "个"
   ],
-  "4e87e902dffe3485": "Run",
-  "8536c096408c9e01": "Change",
-  "f078b124742231de": "Verdict",
-  "53cdf4aad282f706": "Stop and prune this autoresearch loop?",
+  "4e87e902dffe3485": "运行",
+  "8536c096408c9e01": "变动",
+  "f078b124742231de": "判决",
+  "53cdf4aad282f706": "停止并剪除这个自动研究循环？",
   "3eef61fce87b3b50": [
-    "Stopping permanently prunes branch ",
+    "永久停止 prunes 分支 ",
     {
       "i": 1,
       "k": "_gt_value_1",
       "v": "v"
     },
-    " so it cannot resume directly. All recorded runs stay in the ledger, and you can fork a new loop from here later."
+    " , 因此无法直接恢复。 所有记录运行都停留在分类账中, 您可以从这里叉出一个新的循环 。"
   ],
-  "4fde48940731c758": "Stop loop",
-  "c210903a9a5a47f5": "Autoresearch",
-  "4d6329bd569716d0": "No autoresearch loops yet",
-  "235c00b37cd5f20d": "Start a hillclimb workflow on any project to run autonomous keep-or-discard experiments against a locked evaluation script.",
-  "4e7d82c6c733ff8e": "Best {metric} after each run: {best} across {total} runs, {kept} kept, {crashed} crashed.",
-  "b85bbb5c5356a8f5": "baseline {value}",
-  "499f5b6994ee7e6e": "kept",
-  "0186bda8705b1304": "discarded",
-  "3962ea64f09d31b9": "crash",
+  "4fde48940731c758": "停止循环",
+  "c210903a9a5a47f5": "自动研究",
+  "4d6329bd569716d0": "还没有自动搜索环路",
+  "235c00b37cd5f20d": "在任何项目上启动一个丘陵爬行工作流程,以对照锁定的评价脚本运行自动保存或丢弃实验.",
+  "4e7d82c6c733ff8e": "每跑后最好的{metric}次:{best}次穿越{total}次跑道,{kept}次保持,{crashed}次坠毁.",
+  "b85bbb5c5356a8f5": "基线{value}",
+  "499f5b6994ee7e6e": "保留",
+  "0186bda8705b1304": "丢弃",
+  "3962ea64f09d31b9": "崩溃",
   "29604fbbb60e45e7": [
-    "Run ",
+    "运行 ",
     {
       "i": 1,
       "k": "_gt_value_1",
       "v": "v"
     },
-    ":",
-    " ",
+    ": ",
     {
       "i": 2,
       "k": "_gt_value_2",
@@ -3341,33 +3341,31 @@
     }
   ],
   "d0d4e15d4981aae5": [
-    "Best ",
+    "最佳 ",
     {
       "i": 1,
       "k": "_gt_value_1",
       "v": "v"
     },
-    " after each run · ",
+    " 每次运行后... ",
     {
       "i": 2,
       "k": "_gt_value_2",
       "v": "v"
     },
-    " runs,",
-    " ",
+    " 运行, ",
     {
       "i": 3,
       "k": "_gt_value_3",
       "v": "v"
     },
-    " kept, ",
+    " 继续, ",
     {
       "i": 4,
       "k": "_gt_value_4",
       "v": "v"
     },
-    " crashed · scope:",
-    " ",
+    " 已坠毁 ^ 范围 : ",
     {
       "i": 5,
       "k": "_gt_value_5",
@@ -3375,71 +3373,75 @@
     }
   ],
   "eec5848ce4440d7e": [
-    "Best ",
+    "每次跑完",
     {
       "i": 1,
       "k": "_gt_value_1",
       "v": "v"
     },
-    " after each run · ",
+    "次 跑完",
     {
       "i": 2,
       "k": "_gt_value_2",
       "v": "v"
     },
-    " runs,",
-    " ",
+    "次 保持",
     {
       "i": 3,
       "k": "_gt_value_3",
       "v": "v"
     },
-    " kept, ",
+    "次 坠毁",
     {
       "i": 4,
       "k": "_gt_value_4",
       "v": "v"
     },
-    " crashed"
+    "次"
   ],
-  "b64f4ae3b0576b83": "Sessions and files",
-  "9822344d1614e368": "File preview is populated from the workspace checkout.",
-  "644655faaee35b35": "Branch agent panel",
-  "1c0cd3ca710ea831": "Add a constraint, or let the loop continue",
-  "ddb4354ee7d8c632": "No branch found for this research project.",
-  "dbd3ef8b36ad1390": "Results",
-  "066217798e6896ad": "Agent",
-  "5745c0bb499d004d": "Sessions & files",
-  "f9d25f824d1751b1": "Branches",
-  "185e29153da33222": "Graph",
-  "cc179544336c9988": "Sessions",
+  "b64f4ae3b0576b83": "会话和文件",
+  "5faf81c6e5b0a9cd": "关闭 {path}",
+  "c7fd5f641015a6b9": "正在加载文件…",
+  "aa106e660c358496": "无法预览文件。",
+  "644655faaee35b35": "分支代理面板",
+  "1c0cd3ca710ea831": "添加约束, 或者让循环继续",
+  "ddb4354ee7d8c632": "没有为这个研究项目找到任何分支.",
+  "dbd3ef8b36ad1390": "结果",
+  "066217798e6896ad": "智能体",
+  "5745c0bb499d004d": "会话文件( F)",
+  "f9d25f824d1751b1": "分支",
+  "185e29153da33222": "图",
+  "cc179544336c9988": "会 议",
   "8002064d08dcf901": [
-    "Active rung: ",
-    {
-      "i": 1,
-      "k": "_gt_value_1",
-      "v": "v"
-    }
-  ],
-  "b3d4d9cba499b048": "spec",
-  "ce6dc3745ca14ec2": "locked",
-  "aae2ffe4742b42de": [
-    "Branch ",
+    "活动运行: ",
     {
       "i": 1,
       "k": "_gt_value_1",
       "v": "v"
     },
-    " · ",
+    "次"
+  ],
+  "b3d4d9cba499b048": "规范",
+  "62d1c692148ba381": "正在装入工作空间文件...",
+  "b49cc14c62ba1cc1": "分支工作区不可用。",
+  "ce6dc3745ca14ec2": "锁定",
+  "aae2ffe4742b42de": [
+    "第",
+    {
+      "i": 1,
+      "k": "_gt_value_1",
+      "v": "v"
+    },
+    "条 − ",
     {
       "i": 2,
       "k": "_gt_value_2",
       "v": "v"
-    }
+    },
+    "条"
   ],
   "178abe9fcc7fd522": [
-    "Edits only",
-    " ",
+    "仅编辑 ",
     {
       "t": "code",
       "i": 1,
@@ -3449,7 +3451,7 @@
         "v": "v"
       }
     },
-    "."
+    " 。"
   ],
   "f1fb3ff677131489": [
     {
@@ -3461,9 +3463,7 @@
         "v": "v"
       }
     },
-    " ",
-    "locked at",
-    " ",
+    "锁在",
     {
       "t": "code",
       "i": 3,
@@ -3472,46 +3472,47 @@
         "k": "_gt_value_4",
         "v": "v"
       }
-    },
-    "."
+    }
   ],
   "e099cbf0dc08fa54": [
-    "Baseline ",
-    {
-      "i": 1,
-      "k": "_gt_value_1",
-      "v": "v"
-    },
-    "."
-  ],
-  "1eed498862a3ecfa": "Show recent runs",
-  "d203f16f2c0dd8f4": [
-    "Show all ",
-    {
-      "i": 1,
-      "k": "_gt_value_1",
-      "v": "v"
-    },
-    " runs"
-  ],
-  "2405038ee966951c": "Best so far",
-  "d459e5c15923ee6a": "Locked by frozen spec",
-  "4264da428576fbe2": [
-    "Thought for ",
+    "基线",
     {
       "i": 1,
       "k": "_gt_value_1",
       "v": "v"
     }
   ],
-  "57b3a5e9009ec417": [
-    "seed ",
+  "1eed498862a3ecfa": "显示最近的运行",
+  "d203f16f2c0dd8f4": [
+    "显示全部 ",
     {
       "i": 1,
       "k": "_gt_value_1",
       "v": "v"
     },
-    "/",
+    " 运行"
+  ],
+  "2405038ee966951c": "目前为止最好的",
+  "d459e5c15923ee6a": "被冰冻的光谱锁定",
+  "bc7e5edbb322fca6": "文件预览已截断。",
+  "328a95b9cc19a1c4": "在聊天中打开",
+  "4264da428576fbe2": [
+    "想到",
+    {
+      "i": 1,
+      "k": "_gt_value_1",
+      "v": "v"
+    },
+    "号"
+  ],
+  "57b3a5e9009ec417": [
+    "种子 ",
+    {
+      "i": 1,
+      "k": "_gt_value_1",
+      "v": "v"
+    },
+    " / ",
     {
       "i": 2,
       "k": "_gt_value_2",
@@ -3526,18 +3527,31 @@
     },
     " GPU"
   ],
-  "64f455c2a2710b82": "Trusted.",
+  "42840715b02f7870": [
+    "运行 ",
+    {
+      "i": 1,
+      "k": "_gt_value_1",
+      "v": "v"
+    },
+    " 完整性： ",
+    {
+      "i": 2,
+      "k": "_gt_value_2",
+      "v": "v"
+    }
+  ],
   "2d09c43c66cac175": [
     {
       "i": 1,
       "k": "_gt_value_1",
       "v": "v"
     },
-    " file changed"
+    " 文件已更改"
   ],
-  "f510356291976f4f": "Undo",
-  "f81370897dcc6703": "Keep",
-  "a111ad961e15972c": "Add a constraint",
+  "f510356291976f4f": "撤销",
+  "f81370897dcc6703": "保留",
+  "a111ad961e15972c": "添加约束",
   "3a920d961a59baa1": [
     "运行 ",
     {
@@ -3559,19 +3573,19 @@
     }
   ],
   "1d1078f3d7307303": "? / {total}",
-  "c7feafad2b1b147c": "{count, plural, one {{count} backend} other {{count} backends}}",
-  "40fac2ef8d40c2f9": "Compute totals",
-  "29934cfc8128cfa7": "{count} shown (up to 50)",
-  "dc48be30c16a3b75": "Selected backend details",
-  "1032241751c37825": "Healthy",
-  "4080d9d089cbe331": "Degraded",
+  "c7feafad2b1b147c": "{count, plural, one {{count}计算后端} other {{count}计算后端}}",
+  "40fac2ef8d40c2f9": "计算总数",
+  "29934cfc8128cfa7": "{count} 显示( 最多 50 )",
+  "dc48be30c16a3b75": "选中的后端细节",
+  "1032241751c37825": "健康( 健康)",
+  "4080d9d089cbe331": "有辱人格",
   "e8159d79c81dcd9d": [
     {
       "i": 1,
       "k": "_gt_value_1",
       "v": "v"
     },
-    " nodes"
+    "个节点"
   ],
   "4f221c2b8279c5e8": [
     "$",
@@ -3582,38 +3596,38 @@
     },
     "/GPU-h"
   ],
-  "9d5c445df7a6f73f": "CPU only",
-  "6398b21ac3cd20d7": "GPUs busy",
-  "09b87ee56f942643": "Free capacity unknown",
+  "9d5c445df7a6f73f": "仅限 CPU",
+  "6398b21ac3cd20d7": "GPUs 忙着呢",
+  "09b87ee56f942643": "闲置容量未知",
   "f222a10f3e43a244": "0 GPUs",
   "aab032335a3b42ec": [
-    "Queue depth: ",
+    "队列深度: ",
     {
       "i": 1,
       "k": "_gt_value_1",
       "v": "v"
     }
   ],
-  "d5634dc8e611c381": "Compute",
+  "d5634dc8e611c381": "计算资源",
   "893bb44a7b9c9094": "刷新",
-  "622a159ad0eabdcb": "Running",
+  "622a159ad0eabdcb": "运行中",
   "c47c822e2f54e423": [
     {
       "i": 1,
       "k": "_gt_value_1",
       "v": "v"
     },
-    " jobs"
+    "个工作"
   ],
-  "3c6c746fd9d96b14": "Queued",
-  "d37aaadf637be72f": "GPUs in use",
+  "3c6c746fd9d96b14": "排队中",
+  "d37aaadf637be72f": "GPUs 正在使用中",
   "fb9a03350bd41e9a": [
     {
       "i": 1,
       "k": "_gt_value_1",
       "v": "v"
     },
-    " known"
+    "名已知人员"
   ],
   "8f018442aa2b8c64": [
     {
@@ -3621,44 +3635,44 @@
       "k": "_gt_value_1",
       "v": "v"
     },
-    " backend(s) do not report free GPUs"
+    " 后端不报告免费 GPUs"
   ],
-  "cd64c436ee4ecdcc": "Backends",
-  "840c3d026b7470d2": "No compute backends configured on this environment.",
-  "ddd088819f44be6f": "Jobs",
-  "0577f4003f5146e1": "No active or recent jobs reported by this environment.",
-  "b79370761ea8968f": "Job / Run",
-  "614ddb432a8aeb97": "Backend",
+  "cd64c436ee4ecdcc": "后端",
+  "840c3d026b7470d2": "在此环境中没有配置计算后端 。",
+  "ddd088819f44be6f": "作业",
+  "0577f4003f5146e1": "这种环境没有报告任何积极或近期的工作。",
+  "b79370761ea8968f": "作业 / 运行",
+  "614ddb432a8aeb97": "后端",
   "41f266c75c32ebd6": "GPUs",
-  "d3e8bb7d23e4f51a": "State",
-  "8f34226efbd18a89": "Started",
-  "f6ac36391bd88822": "Accelerator",
-  "c12921fc114fde8d": "Capacity",
+  "d3e8bb7d23e4f51a": "状态",
+  "8f34226efbd18a89": "开始",
+  "f6ac36391bd88822": "加速器",
+  "c12921fc114fde8d": "能力",
   "cd02b6261ef60858": [
-    {
-      "i": 1,
-      "k": "_gt_value_1",
-      "v": "v"
-    },
-    " of",
-    " ",
     {
       "i": 2,
       "k": "_gt_value_2",
       "v": "v"
     },
-    " free"
-  ],
-  "792c8f0230ae505b": [
+    "年的",
     {
       "i": 1,
       "k": "_gt_value_1",
       "v": "v"
     },
-    " total · free unknown"
+    "个免费"
   ],
-  "e9eec629505518a7": "Nodes",
-  "e227d0dfe9742ee2": "Max wall time",
+  "792c8f0230ae505b": [
+    "总计",
+    {
+      "i": 1,
+      "k": "_gt_value_1",
+      "v": "v"
+    },
+    "人 自由身份不明"
+  ],
+  "e9eec629505518a7": "节点",
+  "e227d0dfe9742ee2": "最大墙壁时间",
   "0aa235b240c4c50a": [
     {
       "i": 1,
@@ -3667,19 +3681,19 @@
     },
     "h"
   ],
-  "00be5908237004f9": "Preemptible",
-  "6488a89429ce671f": "Yes",
-  "3e1c961b12afae84": "No",
-  "42b98ad8917e983d": "Configured rate",
-  "e51b558122c93c09": "Queue depth",
-  "d03804bf2a17fe46": "Jobs on this backend",
-  "d564a91c556dab88": "No jobs listed on this backend.",
-  "109e7655a39c10cf": "Optional note or constraint",
-  "c10e27b7eb0535ee": "Decision recorded",
-  "868cf870dcb75675": "Answered",
+  "00be5908237004f9": "预设",
+  "6488a89429ce671f": "对",
+  "3e1c961b12afae84": "没有",
+  "42b98ad8917e983d": "配置速率",
+  "e51b558122c93c09": "队列长度",
+  "d03804bf2a17fe46": "此后端的工作",
+  "d564a91c556dab88": "此后端没有列出任务 。",
+  "109e7655a39c10cf": "可选说明或限制",
+  "c10e27b7eb0535ee": "记录的决定",
+  "868cf870dcb75675": "已答复",
   "f4baf8deafbb227d": "已跳过",
   "0fe42a21631bfcee": [
-    "Selected: ",
+    "选中数: ",
     {
       "i": 1,
       "k": "_gt_value_1",
@@ -3687,51 +3701,51 @@
     }
   ],
   "e4c374b2541c77b4": [
-    "Note: ",
+    "说明:",
     {
       "i": 1,
       "k": "_gt_value_1",
       "v": "v"
     }
   ],
-  "fd5d4b0133fd36b7": "Agent asks",
-  "b983f6d19fd370e2": "Select one or more",
-  "2901e2de068612af": "recommended",
-  "e4f6bf7dedff01c9": "Optional note for the agent",
-  "025538a612b475ea": "Skip",
+  "fd5d4b0133fd36b7": "探员问",
+  "b983f6d19fd370e2": "选择一个或多个",
+  "2901e2de068612af": "建议",
+  "e4f6bf7dedff01c9": "代理代理的可选说明",
+  "025538a612b475ea": "跳过",
   "7ac4455553fe632a": "继续",
-  "3e7dc8910cfd257f": "Filter by change, run ID, or project…",
-  "4359b267e1e8e7c0": "Filter experiment runs",
-  "aba165f4a44d257c": "Filter by run verdict",
-  "ad579eba7a6ee694": "Filter project runs by verdict",
-  "ca2e8d81bc2c9f73": "Experiment log",
-  "22573fb71940925b": "Most recent 50",
-  "a65ad03dda72be9a": "All",
+  "3e7dc8910cfd257f": "通过更改过滤、 运行 ID 或工程...",
+  "4359b267e1e8e7c0": "过滤实验运行",
+  "aba165f4a44d257c": "通过运行裁决过滤",
+  "ad579eba7a6ee694": "由判定运行的过滤项目",
+  "ca2e8d81bc2c9f73": "实验日志",
+  "22573fb71940925b": "最近的50个",
+  "a65ad03dda72be9a": "全部",
   "97585565390197f6": "放弃",
-  "392c4e35d793d8d6": "Crash",
-  "18dae4ce93f7e45c": "No experiment runs recorded on this environment yet.",
-  "46aed879f994b082": "No runs match the current filter.",
+  "392c4e35d793d8d6": "崩溃",
+  "18dae4ce93f7e45c": "还没有实验记录在这个环境上",
+  "46aed879f994b082": "没有匹配当前过滤器的运行 。",
   "80d58a3fd4e4212a": "项目",
-  "87594c45b64b92a3": "Age",
-  "df089c40fddd4485": "Full log",
-  "afa177900c9d74ac": "Project log",
+  "87594c45b64b92a3": "年龄",
+  "df089c40fddd4485": "完整日志",
+  "afa177900c9d74ac": "项目日志",
   "115c69de3202f664": "打开",
   "b232b59d05fb0d9e": [
-    "All ",
+    "所有",
     {
       "i": 1,
       "k": "_gt_value_1",
       "v": "v"
     },
-    " ledger runs including discarded, crashed, and failed checks."
+    "个分类账,包括丢弃,坠毁和检查失败。"
   ],
-  "1c83f2488ecfb7e2": "Checks failed",
-  "cbf991496dc9d1e9": "No experiment runs recorded for this filter.",
+  "1c83f2488ecfb7e2": "检查失败",
+  "cbf991496dc9d1e9": "没有记录此过滤器的实验运行 。",
   "8747248ce40d33be": "分支",
-  "3177b84b37339a25": "Integrity",
+  "3177b84b37339a25": "完整性",
   "d753cf1c548f618f": "GPU-h",
   "4fd1b7813d0f7d19": [
-    "Run ID: ",
+    "运行 ID: ",
     {
       "i": 1,
       "k": "_gt_value_1",
@@ -3739,15 +3753,16 @@
     }
   ],
   "1196b786f1a0d70d": [
-    "Seed: ",
+    "种子:",
     {
       "i": 1,
       "k": "_gt_value_1",
       "v": "v"
-    }
+    },
+    "个"
   ],
   "67af0ef98b7a06ff": [
-    "Backend: ",
+    "后端: ",
     {
       "i": 1,
       "k": "_gt_value_1",
@@ -3755,28 +3770,66 @@
     }
   ],
   "cbe70d7610ac1219": [
-    "Code: ",
+    "代码:",
     {
       "i": 1,
       "k": "_gt_value_1",
       "v": "v"
     }
   ],
-  "9a8420ffa04ec8ce": "Recorded ledger metrics",
-  "23d2a97b6ec20da0": "No metrics logged for this run.",
-  "b8c487ad005afbd3": "Integrity checks",
-  "174e35c23baf91d0": "{count} options",
-  "86d069b0a0ce13b8": "Claim {label}",
-  "2b33455f2c20a855": "{runs} runs · {landed} attacks landed",
-  "651e66e910fb5867": "run {run}/{total} · eta {eta}m",
-  "933ffa76a20bc029": "{rung} rung · {runs} runs",
-  "1fae137c7ebb5bb2": "{runs} runs · {hours} GPU-h",
-  "6059e2e87c8ed0b6": "Choose a project to open its research overview, map, lineage, and experiment ledger.",
+  "9a8420ffa04ec8ce": "记录的分类账计量标准",
+  "23d2a97b6ec20da0": "本次行动没有记录任何指标。",
+  "b8c487ad005afbd3": "完整性检查",
+  "19fbae4472f4f445": "运行中",
+  "979dbf62511c514a": "等待回答",
+  "e19797bdd47299ac": "待审查",
+  "7f297c7977105204": "完成",
+  "6059e2e87c8ed0b6": "选择一个项目来打开其研究概览,地图,线程,以及实验分类账.",
   "1bb6eb8f0604ec00": "本地环境",
-  "affc05699741f38d": "No projects registered in this environment yet.",
-  "f8be64cf6095d4af": "Ready to start",
-  "2543655df54b5176": "Active",
-  "00c528b54f056a96": "Open this project to set a research question and start experiments.",
+  "629e9477599b2320": [
+    "每小时",
+    {
+      "i": 1,
+      "k": "_gt_value_1",
+      "v": "v"
+    },
+    "次实验"
+  ],
+  "0eb0a84cd5b20f9f": [
+    {
+      "i": 1,
+      "k": "_gt_value_1",
+      "v": "v"
+    },
+    " / ",
+    {
+      "i": 2,
+      "k": "_gt_value_2",
+      "v": "v"
+    },
+    " GPUs 正在使用"
+  ],
+  "4668a7c5ed651d37": [
+    "过去 24 小时支出 ",
+    {
+      "i": 1,
+      "k": "_gt_value_1",
+      "v": "v"
+    }
+  ],
+  "a87212dee280b4c9": "无",
+  "7f7ea4217967fe79": [
+    "结论 ",
+    {
+      "i": 1,
+      "k": "_gt_value_1",
+      "v": "v"
+    }
+  ],
+  "affc05699741f38d": "在此环境中尚未登记任何项目。",
+  "f8be64cf6095d4af": "准备开始",
+  "2543655df54b5176": "活跃",
+  "00c528b54f056a96": "打开这个项目设置一个研究问题并开始实验.",
   "754f2772df55f3b6": [
     {
       "i": 1,
@@ -3792,30 +3845,23 @@
     },
     " GPU-h"
   ],
-  "439348435bf0bdab": "Research projects",
+  "439348435bf0bdab": "研究项目",
   "995747538291c2cd": "开始编程对话",
   "6e242802ae8c454e": "在新项目中开始研究",
-  "300b1f2194007587": "Connect an environment to browse research projects.",
-  "3d0a02e2e7599888": "Add the critic's caveat: {caveat}",
-  "9f6559737f644e40": "Add caveats, scope limits, or follow-up instructions for the writer",
-  "19d4785bc066457f": "Approve with note",
-  "d0264b6329449ec6": "Evidence and venue checklist",
-  "7f7ea4217967fe79": [
-    "Claim ",
-    {
-      "i": 1,
-      "k": "_gt_value_1",
-      "v": "v"
-    }
-  ],
+  "300b1f2194007587": "连接一个环境来浏览研究项目.",
+  "3d0a02e2e7599888": "加上评论家的警告:{caveat}",
+  "9f6559737f644e40": "为作者添加提醒、范围限制或后续指示",
+  "19d4785bc066457f": "核准并加注",
+  "d0264b6329449ec6": "证据和地点核对表",
+  "b67ac61dc269dd31": "代码发布",
   "15bafb2427531a60": [
-    "Here is claim ",
+    "这是",
     {
       "i": 1,
       "k": "_gt_value_1",
       "v": "v"
     },
-    " as the writer would state it. Every number comes from the ledger; nothing was typed by an agent."
+    "号索赔, 编者会说。 每个数字都来自分类账; 没有代理打字。"
   ],
   "105d0f4ec64ad308": [
     {
@@ -3823,10 +3869,10 @@
       "k": "_gt_value_1",
       "v": "v"
     },
-    " runs"
+    "次运行"
   ],
   "a6ed4f9862fdb2bc": [
-    "scope: ",
+    "范围:",
     {
       "i": 1,
       "k": "_gt_value_1",
@@ -3834,7 +3880,7 @@
     }
   ],
   "264d54babe19d12c": [
-    "integrity: ",
+    "integrity:",
     {
       "i": 1,
       "k": "_gt_value_1",
@@ -3842,7 +3888,7 @@
     }
   ],
   "7aa489ace64801a2": [
-    "Critic · fresh context (",
+    "批评 · 新的背景(",
     {
       "i": 1,
       "k": "_gt_value_1",
@@ -3850,291 +3896,293 @@
     },
     ")"
   ],
-  "932e9ba11e301f79": "Critic · fresh context, different model family",
+  "932e9ba11e301f79": "批评 · 新的背景,不同的模范家庭",
   "7a347b7f8aad91e1": [
     {
       "i": 1,
       "k": "_gt_value_1",
       "v": "v"
     },
-    " attacks · ",
+    "次袭击 降落",
     {
       "i": 2,
       "k": "_gt_value_2",
       "v": "v"
     },
-    " landed"
+    "次"
   ],
-  "47aac1fa83812722": "landed",
-  "b70fd46bc571dd5d": "held",
+  "47aac1fa83812722": "着陆",
+  "b70fd46bc571dd5d": "举行",
   "b093225a8dc7fa8c": [
-    "Caveat from the critic: ",
+    "来自评论家的洞穴:",
     {
       "i": 1,
       "k": "_gt_value_1",
       "v": "v"
     }
   ],
-  "adb4b6b523cfe710": "Lean · formal verification",
-  "70d3b1f1e3562604": "Approve with note",
-  "719f44a70a233a9d": "Send back for more runs",
-  "b8cdfff5c128f754": "Reject",
-  "4b63a0423be17f32": "Note to the writer",
-  "650f3f0a61521290": "Note to writer",
+  "adb4b6b523cfe710": "· 正式核查",
+  "70d3b1f1e3562604": "核准并加注",
+  "719f44a70a233a9d": "发回更多运行",
+  "b8cdfff5c128f754": "拒绝",
+  "4b63a0423be17f32": "给作者的说明",
+  "650f3f0a61521290": "给作者的说明",
   "b8f345fb9292959e": [
-    "Evidence · ",
+    "证据 • ",
     {
       "i": 1,
       "k": "_gt_value_1",
       "v": "v"
     },
-    " runs"
+    "次运行"
   ],
-  "bf9817c6a4b41ca5": "ledger",
-  "ace3070cbeb32e31": "Show fewer",
+  "bf9817c6a4b41ca5": "台账",
+  "ace3070cbeb32e31": "收起",
   "45db8733255932bb": [
-    "+ ",
+    "还有 ",
     {
       "i": 1,
       "k": "_gt_value_1",
       "v": "v"
     },
-    " more"
+    " 项"
   ],
-  "ad57f6d2c19cb1d9": "Venue checklist",
-  "5ea6a9568af55e19": "from ledger",
-  "ef97c7e7cd6901a4": "yes",
-  "5ab46634ae3517e2": "your call",
-  "bc9f0c11018eadf5": "missing",
-  "be7f3e31e09d3d58": "No claims are waiting at a review gate for this project yet.",
-  "e9c392f50299543c": "Return to project overview",
-  "ac2766bdb8ecbc34": "Lineage display mode",
-  "a869c06de5d37100": "Selected branch details",
-  "30a1db5673f2a57d": "Scale ladder rungs",
-  "dc6de46021f4f9ec": "List",
-  "2ad2b71192acf5d3": "No workflow nodes recorded in lineage yet.",
-  "e8aaaaf788c44f71": "Review gate",
-  "23483f7a105dbfb5": "waiting",
-  "3b8acdb14b33d855": "Node",
-  "204167c06dc9fb6e": "Status",
-  "c5bd19ddcd8f5347": "No workflow YAML stored on this snapshot.",
-  "55c16b90d148827c": "Runs",
+  "ad57f6d2c19cb1d9": "投稿核对清单",
+  "5ea6a9568af55e19": "来自台账",
+  "31b7fca05a6e4862": "已提供误差条",
+  "ef9e3ef4291fe92a": "已披露计算资源",
+  "9d1dab2ad836f883": "已说明局限性",
+  "ef97c7e7cd6901a4": "对",
+  "bc9f0c11018eadf5": "缺少",
+  "b7c2ae37972b44e9": "代码发布",
+  "ceea5a3fde0ef45a": "未决定",
+  "bd88c7183bd05586": "发布",
+  "e4f53baf6c4e6129": "暂不发布",
+  "be7f3e31e09d3d58": "目前尚未有索赔在该项目的审查门等待。",
+  "e9c392f50299543c": "返回项目概况",
+  "ac2766bdb8ecbc34": "线性显示模式",
+  "a869c06de5d37100": "选定的分支细节",
+  "30a1db5673f2a57d": "缩放阶梯",
+  "8cd6482328389f72": "停止条件",
+  "dc6de46021f4f9ec": "列表",
+  "2ad2b71192acf5d3": "尚未在行中记录工作流程节点 。",
+  "e8aaaaf788c44f71": "审查关卡",
+  "23483f7a105dbfb5": "等待中",
+  "3b8acdb14b33d855": "节点",
+  "204167c06dc9fb6e": "状态",
+  "c5bd19ddcd8f5347": "此快照没有存储工作流程 YAML 。",
+  "55c16b90d148827c": "运行",
   "8564111c8c5f6d97": [
     {
       "i": 1,
       "k": "_gt_value_1",
       "v": "v"
     },
-    " ·",
-    " ",
+    "-",
     {
       "i": 2,
       "k": "_gt_value_2",
       "v": "v"
     },
-    " kept ·",
-    " ",
+    " 保存 ",
     {
       "i": 3,
       "k": "_gt_value_3",
       "v": "v"
     },
-    " discard ·",
-    " ",
+    " 抛弃物 ",
     {
       "i": 4,
       "k": "_gt_value_4",
       "v": "v"
     },
-    " crash"
+    " 坠毁"
   ],
-  "1afc8aaa7cc4022c": "Budget",
-  "05ed0b0856c466ce": "Kill rule",
+  "1afc8aaa7cc4022c": "预算",
+  "05ed0b0856c466ce": "停止条件",
+  "6d49999f19231b80": "重置",
+  "0c486e518be70753": "未设置停止条件",
+  "3b3caae881a59171": "编辑停止条件",
   "ded43a280aed9f20": "打开会话",
-  "86a341a094d78a82": "Open workspace",
-  "686e52be5ecaf910": "Fork a branch from here",
-  "0214eed0bd345bc9": "Prune branch",
-  "820050613b9a586f": "Run {number} · {change}",
-  "647ae7ec1b7893ca": "Unassigned records",
-  "1385c50bb634b134": "{runs} runs · {claims} claims",
-  "6b8eeddb155142a6": "research.yaml (full survey, ideas, fan-out, critic, report)",
-  "f87a01f882c31e3b": "hillclimb.yaml (fixed-budget autoresearch loop)",
-  "33fef31ed54fb9e4": "reproduce.yaml (paper baseline reproduction and audit)",
-  "fa45ca9eb133d216": "survey.yaml (literature synthesis and taxonomy)",
-  "cc364881de25a40f": "prove.yaml (Lean 4 formal verification loop)",
-  "52d1c04d33ff78ec": "Ask at every gate",
-  "a2f1db180e7fd2d7": "Pause before specs, scale promotions, and every finding.",
-  "ffd59b5f22cc789f": "Ask for risky actions",
-  "2a7f4cdeb704d0d0": "Run toy and small rungs automatically; pause at budget and claim gates.",
-  "0f992dac11e2c0cf": "Autonomous within budget",
-  "5d468380f78eb1d6": "Execute until the budget cap or stop rule is reached, then deliver report.",
-  "7d6189ddf818cc67": "e.g. world-model-planning",
-  "b02baf0e14870874": "Describe the hypothesis, benchmark, baseline, or theorem to investigate",
-  "b17f3f21dc385341": "Define the research goal, workflow DAG, approval policy, and compute budget caps.",
-  "3323080ce0901a72": "Project slug (optional)",
-  "938dc64bca7c5283": "Research goal",
-  "28b7ac035bab5c5c": "Workflow preset",
-  "5156cea202c7aafd": "Approval mode",
-  "8dea48b9ead521ee": "GPU-hours cap",
-  "3609aa7c5c92b6ef": "Compute USD cap",
-  "4e2010dab8bdc5de": "LLM USD / week",
-  "9bc28986d9a93431": "Start research loop",
-  "153c3182ba5b2442": "Selected workspace file",
-  "0396c924aacbf051": "Project workspace is unavailable on this environment.",
-  "62d1c692148ba381": "Loading workspace files…",
-  "41a7f241a4009903": "Open any experiment thread in this project to inspect diffs, edit files, or attach this file to a conversation.",
+  "86a341a094d78a82": "打开工作空间",
+  "686e52be5ecaf910": "从这里叉掉一根树枝",
+  "0214eed0bd345bc9": "剪除分支",
+  "820050613b9a586f": "运行 {number} ~ {change}",
+  "86d069b0a0ce13b8": "1. {label}号索赔",
+  "647ae7ec1b7893ca": "未指定记录",
+  "1385c50bb634b134": "{runs}项索赔——{claims}项索赔",
+  "6b8eeddb155142a6": "research.yaml(全面调查,想法,粉丝出局,评论家,报告).",
+  "f87a01f882c31e3b": "hillclimb.yaml(固定预算自动研究环)",
+  "33fef31ed54fb9e4": "reproduce.yaml(文件基线复制和审计)",
+  "fa45ca9eb133d216": "survey.yaml(文学合成与分类学) 维基文库中相关的原始文献: 维基文库中相关的原始文献: 维基文库中相关的原始文献: 维基文库中相关的原始文献: 维基文库中相关的原始文献: 维基语录",
+  "cc364881de25a40f": "prove.yaml(Lean 4 正式核查循环)",
+  "52d1c04d33ff78ec": "在每扇门都问",
+  "a2f1db180e7fd2d7": "暂停前的规格,规模提升, 和每一个发现。",
+  "ffd59b5f22cc789f": "询问有风险的行动",
+  "2a7f4cdeb704d0d0": "自动运行玩具和小跑步; 在预算和索赔门处暂停 。",
+  "0f992dac11e2c0cf": "预算范围内的自主",
+  "5d468380f78eb1d6": "在达到预算上限或停止规则之前执行,然后提交报告。",
+  "7d6189ddf818cc67": "例如,世界模式规划",
+  "b02baf0e14870874": "说明调查的假设、基准、基线或定理",
+  "b17f3f21dc385341": "确定研究目标,工作流程DAG,审批政策,并计算预算上限.",
+  "3323080ce0901a72": "项目 sattle (可选)",
+  "938dc64bca7c5283": "研究目标",
+  "28b7ac035bab5c5c": "工作流程预设",
+  "5156cea202c7aafd": "核准模式",
+  "8dea48b9ead521ee": "GPU小时封顶",
+  "3609aa7c5c92b6ef": "计算美元上限",
+  "4e2010dab8bdc5de": "美元/周",
+  "9bc28986d9a93431": "开始研究循环",
+  "153c3182ba5b2442": "选中的工作空间文件",
+  "0396c924aacbf051": "在这个环境中没有项目工作空间 。",
+  "41a7f241a4009903": "在此工程中打开任何实验线索来检查 diffs, 编辑文件, 或将此文件附加到对话中 。",
   "b3b40de2f6213819": [
-    "Browse workspace files from ",
+    "浏览左侧",
     {
       "i": 1,
       "k": "_gt_value_1",
       "v": "v"
     },
-    " on the left."
+    "的工作空间文件."
   ],
-  "255158b53495f99c": "Filter map nodes",
-  "4edb221535c0abd7": "Research hypothesis and evidence map",
-  "f1ed7facac3da4db": "Enter your research question to start research…",
+  "f1ed7facac3da4db": "输入您的研究问题开始研究...",
   "f425e82526506536": "为此分支添加指导意见",
   "95ee62a0d6968b89": "发送消息",
-  "113d44acde37b09f": "Selected node inspector and project threads",
-  "9ec91197ae6c5634": "Research map",
+  "255158b53495f99c": "过滤地图节点",
+  "4edb221535c0abd7": "研究假设和证据地图",
+  "113d44acde37b09f": "选定的节点检查员和项目线索",
+  "4b912cc779dfe167": "研究问题或分支指导意见",
+  "9ec91197ae6c5634": "研究地图",
   "cb36abfcaccfac8f": [
     {
       "i": 1,
       "k": "_gt_value_1",
       "v": "v"
     },
-    " hypotheses ·",
-    " ",
+    "项假设 ",
     {
       "i": 2,
       "k": "_gt_value_2",
       "v": "v"
     },
-    " claims hold ·",
-    " ",
+    "项索赔持有",
     {
       "i": 3,
       "k": "_gt_value_3",
       "v": "v"
     },
-    " rejected ·",
-    " ",
+    "项被拒绝 ",
     {
       "i": 4,
       "k": "_gt_value_4",
       "v": "v"
     },
-    " running"
+    "项索赔"
   ],
-  "2fb1fbc0628c0e4a": "Claims",
-  "74696498ba5c2610": "supported",
-  "38c413e729772e13": "running",
-  "06619a28e778985c": "rejected",
-  "5f5c1c47786e963d": "planned",
-  "9c5e9595e8d63dfd": "claim",
+  "2fb1fbc0628c0e4a": "结论",
+  "74696498ba5c2610": "已支持",
+  "38c413e729772e13": "运行中",
+  "06619a28e778985c": "拒绝",
+  "5f5c1c47786e963d": "计划",
+  "9c5e9595e8d63dfd": "结论",
   "8282ec4b0bf71d8a": "选择节点查看详情",
-  "4b912cc779dfe167": "研究问题或分支指导意见",
   "1c1f9479f494b34b": [
-    "Linked runs: ",
+    "链接运行时间: ",
     {
       "i": 1,
       "k": "_gt_value_1",
       "v": "v"
     }
   ],
-  "d6d71765b7bc6235": "Open gate review",
+  "d6d71765b7bc6235": "打开大门审查",
   "7165f0256a615abd": "打开分支工作区",
-  "7bc26bc038281cf4": "Threads in this project",
-  "3eb755760d447159": "No threads in this project yet.",
-  "cc03cd955b0bc1b5": "Ready to start",
-  "be0d3f34bed891ca": "At review gate",
-  "c582ab4568bb2621": "Waiting on you",
-  "0f205b4b311c5678": "Running",
-  "b2472014efec8d9e": "Done",
-  "fde459efa54a80b5": "e.g. Does latent planning hold beyond the training horizon?",
+  "7bc26bc038281cf4": "此工程的线索",
+  "3eb755760d447159": "这个项目还没有线索 。",
+  "cc03cd955b0bc1b5": "准备开始",
+  "be0d3f34bed891ca": "在审查门上",
+  "c582ab4568bb2621": "等着你",
+  "0f205b4b311c5678": "运行中",
+  "b2472014efec8d9e": "完成",
+  "fde459efa54a80b5": "例如，潜空间规划在超出训练时域后仍然有效吗？",
   "5ea3612df785efd2": "{count, plural, other {{count} 项}}",
-  "35d08586070a3b5e": "Project metrics summary",
-  "3cfe17d4af9c7b4b": "{count} runs",
-  "7eccaa0b076213b3": "GPU-hour budget spent",
-  "937c5d699709576f": "Research project",
+  "35d08586070a3b5e": "项目衡量标准摘要",
+  "3cfe17d4af9c7b4b": "{count}次运行",
+  "7eccaa0b076213b3": "GPU小时预算支出",
+  "937c5d699709576f": "研究项目",
   "1ddd403683debbfa": [
-    "Cap: ",
+    "顶部 : ",
     {
       "i": 1,
       "k": "_gt_value_1",
       "v": "v"
     },
-    " GPU-h · $",
+    " GPU - h - 美元",
     {
       "i": 2,
       "k": "_gt_value_2",
       "v": "v"
     }
   ],
-  "476cd1ccaac5ffec": "Set your research question",
+  "476cd1ccaac5ffec": "设置您的研究问题",
   "13d5bfc2b5b9dfa7": [
-    "Define what you want to investigate in ",
+    "定义您想要在 ",
     {
       "i": 1,
       "k": "_gt_value_1",
       "v": "v"
     },
-    ". MulAgent will plan hypotheses, lock evaluation specs, and log every experiment run to the ledger."
+    " . MulAgent 中调查的内容,将计划假设,锁定评价规格,并记录每一个运行到分类账的实验."
   ],
-  "36b68bb1f05c4d5e": "Research question",
-  "b3d9cba9ec0fed61": "Read-only session. Operator permission is required to start research.",
+  "36b68bb1f05c4d5e": "研究问题",
+  "b3d9cba9ec0fed61": "只读会话。 启动研究需要操作员许可 。",
   "c1d1a7ce55a628e3": [
-    "Workflow: ",
+    "工作流量:",
     {
       "i": 1,
       "k": "_gt_value_1",
       "v": "v"
     }
   ],
-  "7961ffc7d473e1a0": "Starting research…",
-  "2cef85c19c8686af": "Start research",
+  "7961ffc7d473e1a0": "开始研究...",
+  "2cef85c19c8686af": "开始研究",
   "41a3449c831f2306": [
-    "started",
-    " ",
     {
       "i": 1,
       "k": "_gt_value_1",
       "v": "v"
     },
-    " ago"
+    "年开始"
   ],
   "e971d8afec6759c3": [
-    "Cap ",
     {
       "i": 1,
       "k": "_gt_value_1",
       "v": "v"
     },
-    " GPU-h"
+    " GPU-h号艇长"
   ],
-  "1b7c524fccf06537": "Needs you",
-  "a61c6e3cfbba4fdb": "Nothing waiting for approval or input right now.",
+  "1b7c524fccf06537": "等你处理",
+  "a61c6e3cfbba4fdb": "现在没有等待批准或投入的东西。",
   "8106f4b7e6ade7dd": [
-    "Review gate · claim ",
+    "复议门 . ",
     {
       "i": 1,
       "k": "_gt_value_1",
       "v": "v"
-    }
+    },
+    "号索赔"
   ],
   "e39a57514be028e9": "查看",
-  "74a70575448e22cd": "Answer",
-  "0e7b09ea2d65ee8c": "Best result",
-  "2e8cd9870c4e2999": "No measured runs yet",
+  "74a70575448e22cd": "答复",
+  "0e7b09ea2d65ee8c": "最佳结果",
+  "2e8cd9870c4e2999": "尚未测量运行",
   "afe969356f6079f4": [
     {
       "i": 1,
       "k": "_gt_value_1",
       "v": "v"
     },
-    " holds"
+    " 持有"
   ],
   "2932827d0acb4cca": [
     {
@@ -4142,13 +4190,12 @@
       "k": "_gt_value_1",
       "v": "v"
     },
-    " rejected · ",
+    " 拒绝 门前",
     {
       "i": 2,
       "k": "_gt_value_2",
       "v": "v"
-    },
-    " at the gate"
+    }
   ],
   "e965f1919762efb0": [
     {
@@ -4156,142 +4203,142 @@
       "k": "_gt_value_1",
       "v": "v"
     },
-    " waiting · ",
+    " 等待 —— ",
     {
       "i": 2,
       "k": "_gt_value_2",
       "v": "v"
     },
-    " pruned"
+    " 盘查"
   ],
   "d670226f2d6dbd9a": [
-    "of ",
     {
       "i": 1,
       "k": "_gt_value_1",
       "v": "v"
     },
-    " GPU-h"
+    " GPU-h号楼"
   ],
-  "907711d95e3fdbf7": "Experiment progress",
-  "67b0e45275f232f5": "Charts appear once a branch freezes an evaluation spec and logs runs.",
-  "9f90d63bcad3e2a7": "Manage",
-  "8e76e9b592d9bd84": "No compute usage recorded for runs yet.",
-  "324bc701709b5bca": "Workflow nodes on this project",
-  "d24e9fc4353737da": "No active workflow nodes.",
-  "ba7d4d8b27548fba": "Hypotheses and branches",
-  "d19570d0b256a5fb": "Lineage",
-  "91eefb21bc07f118": "No branches created yet.",
-  "b134f0b607456aad": "Recent activity",
-  "648c6e63e1f2dd84": "No timestamped events recorded yet.",
+  "907711d95e3fdbf7": "实验进展",
+  "67b0e45275f232f5": "一旦分支冻结了评价的光谱和日志运行,图表就会出现.",
+  "9f90d63bcad3e2a7": "管理",
+  "8e76e9b592d9bd84": "尚未记录运行的计算使用量 。",
+  "324bc701709b5bca": "此工程的工作流程节点",
+  "d24e9fc4353737da": "没有活动工作流程节点 。",
+  "ba7d4d8b27548fba": "假设和分支",
+  "d19570d0b256a5fb": "分支沿革",
+  "91eefb21bc07f118": "尚未创建分支.",
+  "b134f0b607456aad": "最近的活动",
+  "648c6e63e1f2dd84": "尚未记录任何时间标记的事件。",
   "0243db508c5b4c8d": "{project} 中所有未归档的对话。",
   "8d221ac383d37183": "此项目中所有未归档的对话。",
-  "7de6cc7b1fe0d9e6": "Threads",
-  "522d0f2d58dfea63": "No threads in this project yet",
-  "ec7ebbe6d08e2425": "Start a thread to run experiments, inspect code, or work with an agent.",
-  "105682e782028eaf": "Start a thread",
-  "35e28e7bd155cd2f": "Research report for {title}",
+  "cf180966ebd1c307": "工作了 {duration}",
+  "7de6cc7b1fe0d9e6": "会话",
+  "522d0f2d58dfea63": "此工程中还没有线索",
+  "ec7ebbe6d08e2425": "启动线程以运行实验,检查代码,或者与代理人合作.",
+  "105682e782028eaf": "启动一条线程",
+  "35e28e7bd155cd2f": "{title}研究报告",
   "173a84b10f7d287d": [
-    "Sandboxed HTML report generated from ",
+    "从",
     {
       "i": 1,
       "k": "_gt_value_1",
       "v": "v"
     },
-    " ledger runs"
+    "个分类账运行生成的沙盒 HTML 报告"
   ],
-  "76ceda83cb063680": "scripts disabled",
-  "d95518df257be572": "Refresh report",
-  "21d204c55597c811": "Ask at every step",
-  "d45b317f4688628a": "Autonomous",
-  "ac557dc5ecf89d30": "Running",
-  "ed4beb48f08e2b30": "Promoted",
-  "ba60a572e55b9547": "Done",
-  "9f17d26561353f96": "Pruned",
-  "40b66b5121fde830": "Failed",
-  "4f087f20a1934431": "Planned",
-  "79427de782b57844": "Running",
-  "40f087b01d69a507": "Ready for review",
-  "2da94e30f8a9e8ec": "Waiting on you",
-  "7b3950fda977d2f7": "Done",
-  "daecf8d2f1c27da4": "Failed",
-  "40720ae0e66f6d47": "Pruned",
-  "b3a7f2c406704135": "Skipped",
-  "df9ad9501a6f3f0c": "Queued",
-  "3c7667072b9d10b0": "Running",
-  "68c2ed8d5308192e": "Succeeded",
-  "9d2e4279796c97da": "Failed",
-  "320d015bbc2a988c": "Cancelled",
-  "54b8f5b2e37f57ac": "Unknown",
-  "ed16c78351db123b": "Local",
-  "98fb85f8613fdd00": "GPU server",
-  "c66f3c38e8955f5a": "Slurm cluster",
-  "e25ac88042c3b4c4": "PBS cluster",
-  "1176db7bb78d99a1": "Kubernetes",
-  "e0bdccd9d0837bc8": "Cloud GPU",
-  "ab23f47b20926153": "toy",
-  "4844b1fc5993821b": "small",
-  "6f33060398c59898": "target",
-  "da9328374e6ae99a": "keep",
-  "c97ada5da8fa7d01": "discard",
-  "897adbfea8b02904": "crash",
-  "6594d4e5940275fa": "checks failed",
-  "9346e95ffccea412": "running",
-  "1690f48181ca40f4": "Draft",
-  "542af812973ebbc5": "Ready for review",
-  "7ccc307c89f2ca2a": "Critic broke claim",
-  "2617910c43a0e80b": "Approved",
-  "97c62d4bcfb77f93": "Rejected",
-  "573e3ed92652e35d": "Sent back",
-  "c2659100a0870903": "trusted",
-  "afd3064c4ed7c6ba": "preliminary",
-  "ba09d26c4aa444ce": "rejected",
-  "1df11854f258f17d": "unchecked",
-  "be864b75a5c3214b": "open",
-  "5bc9953d6fbb5814": "proven",
-  "85cee48d186e59d1": "disproved",
-  "582eea0934d2521e": "rejected",
-  "6b81732d212ce5ab": "Ready for review · {metric}",
+  "76ceda83cb063680": "脚本已禁用",
+  "d95518df257be572": "刷新报告",
+  "21d204c55597c811": "每一步都问",
+  "d45b317f4688628a": "自主",
+  "ac557dc5ecf89d30": "运行中",
+  "ed4beb48f08e2b30": "晋升",
+  "ba60a572e55b9547": "完成",
+  "9f17d26561353f96": "已剪枝",
+  "40b66b5121fde830": "失败",
+  "4f087f20a1934431": "计划",
+  "79427de782b57844": "运行中",
+  "40f087b01d69a507": "待审查",
+  "2da94e30f8a9e8ec": "等着你",
+  "7b3950fda977d2f7": "完成",
+  "daecf8d2f1c27da4": "失败",
+  "40720ae0e66f6d47": "已剪枝",
+  "b3a7f2c406704135": "已跳过",
+  "df9ad9501a6f3f0c": "排队中",
+  "3c7667072b9d10b0": "运行中",
+  "68c2ed8d5308192e": "成功",
+  "9d2e4279796c97da": "失败",
+  "320d015bbc2a988c": "已取消",
+  "54b8f5b2e37f57ac": "未知",
+  "ed16c78351db123b": "本地",
+  "98fb85f8613fdd00": "GPU 服务器",
+  "c66f3c38e8955f5a": "Slurm 集群",
+  "e25ac88042c3b4c4": "PBS 分组",
+  "1176db7bb78d99a1": "库伯涅斯",
+  "e0bdccd9d0837bc8": "云号GPU",
+  "ab23f47b20926153": "最小规模",
+  "4844b1fc5993821b": "小规模",
+  "6f33060398c59898": "目标规模",
+  "da9328374e6ae99a": "保留",
+  "c97ada5da8fa7d01": "丢弃",
+  "897adbfea8b02904": "崩溃",
+  "6594d4e5940275fa": "检查失败",
+  "9346e95ffccea412": "运行中",
+  "1690f48181ca40f4": "草稿",
+  "542af812973ebbc5": "待审查",
+  "7ccc307c89f2ca2a": "C. 批评性索赔",
+  "2617910c43a0e80b": "已批准",
+  "97c62d4bcfb77f93": "被拒绝",
+  "573e3ed92652e35d": "发回",
+  "c2659100a0870903": "信赖",
+  "afd3064c4ed7c6ba": "初步",
+  "ba09d26c4aa444ce": "拒绝",
+  "1df11854f258f17d": "不加限制",
+  "be864b75a5c3214b": "打开",
+  "5bc9953d6fbb5814": "证明",
+  "85cee48d186e59d1": "已反驳",
+  "582eea0934d2521e": "拒绝",
+  "6b81732d212ce5ab": "准备审查 {metric}",
   "12969a434884d7a0": "标记为可审查",
-  "5f97e28659140572": "Waiting · one question for you",
-  "37eb5901403578ec": "Run {number} · {metric}",
-  "364f515237dea67d": "Run {number}",
-  "888a477ea3ddc115": "Environment disconnected. Showing last confirmed ledger state.",
-  "973b38b94f3f6a91": "Showing last confirmed state. Live updates paused.",
+  "5f97e28659140572": "等你问一个问题",
+  "37eb5901403578ec": "运行 {number} ~ {metric}",
+  "364f515237dea67d": "运行 {number}",
+  "888a477ea3ddc115": "环境断开。 显示最后确认的分类账状态 。",
+  "973b38b94f3f6a91": "显示最后确认状态。 直播更新暂停 。",
   "9bbecec926c3b695": "重试",
   "03fd99a38953e532": [
-    "Loading ",
+    "正在装入",
     {
       "i": 1,
       "k": "_gt_value_1",
       "v": "v"
     },
-    "…"
+    "..."
   ],
-  "2420c3ce399c914d": "Loading research state…",
-  "e048eaf6005d33a9": "Access denied",
-  "1ad53b45c47811ee": "Not supported on this server",
-  "e90c1811bbd2c308": "Research project not found",
-  "83e4cf9163690a06": "Environment disconnected",
-  "f26de3f1f52ed3f6": "Could not load research data",
-  "0f74e1102f8620f1": "Your current session does not have permission to read research state on this environment.",
-  "a319d8f1d636014c": "Update the connected MulAgent server to enable this research view.",
-  "15d0620182be1db6": "This research project does not exist or has not been initialized yet.",
-  "1aec608a90ba3a48": "Reconnect to the environment to resume live updates.",
-  "c83fb5e64f34fb1a": "Overview",
-  "ea6e8f215d10fb14": "Map",
-  "105acf5788aa04fa": "Lineage",
-  "7b1b6564a261e668": "Experiment log",
-  "30e39ebb386f0636": "Report",
+  "2420c3ce399c914d": "正在装入研究状态...",
+  "e048eaf6005d33a9": "拒绝访问",
+  "1ad53b45c47811ee": "在此服务器上不支持",
+  "e90c1811bbd2c308": "未找到研究项目",
+  "83e4cf9163690a06": "环境已断开",
+  "f26de3f1f52ed3f6": "无法装入研究数据",
+  "0f74e1102f8620f1": "您的当前会话没有权限读取关于此环境的研究状态 。",
+  "a319d8f1d636014c": "更新连接的MulAgent服务器,以启用此研究视图 。",
+  "15d0620182be1db6": "这一研究项目尚不存在或尚未启动。",
+  "1aec608a90ba3a48": "重新连接环境恢复直播更新.",
+  "c83fb5e64f34fb1a": "概览",
+  "ea6e8f215d10fb14": "地图",
+  "105acf5788aa04fa": "分支沿革",
+  "7b1b6564a261e668": "实验日志",
+  "30e39ebb386f0636": "报告",
   "af63dca2a0714c89": "关卡审核",
   "eec49a41f4b73c3a": "面包屑导航",
-  "f8429e352dd3d0c1": "Project sections",
-  "9e7768aec593ddbf": "Research project views",
-  "a6d5427c15b8a764": "Research",
+  "f8429e352dd3d0c1": "项目部分",
+  "9e7768aec593ddbf": "研究项目意见",
+  "a6d5427c15b8a764": "研究",
   "659303d4c1d2ae49": "关卡审核",
   "6650b507a0235e15": "研究活动",
-  "d0d24bc0d96e0055": "Report",
-  "ce7dcf2c3f8962e2": "Research environment unavailable.",
+  "d0d24bc0d96e0055": "报告",
+  "ce7dcf2c3f8962e2": "研究环境不详。",
   "273cac89350740d0": "项目会话",
   "847d72976aeb9024": [
     "发送至",
@@ -4301,11 +4348,10 @@
       "v": "v"
     }
   ],
-  "328a95b9cc19a1c4": "在聊天中打开",
   "918131714c96a2f7": "未关联会话。",
-  "88293e2afdf64a19": "Research context",
+  "88293e2afdf64a19": "研究背景",
   "4226008fe7749198": [
-    "Worked for ",
+    "工作时长 ",
     {
       "i": 1,
       "k": "_gt_value_1",
@@ -4318,7 +4364,7 @@
       "k": "_gt_value_1",
       "v": "v"
     },
-    " branches"
+    "个分支机构"
   ],
   "1c383546ae7350ec": [
     {
@@ -4326,27 +4372,16 @@
       "k": "_gt_value_1",
       "v": "v"
     },
-    " working"
+    "个在工作"
   ],
-  "3128c600570e4cfa": "Review it",
-  "43327e5f20dcd255": "Edited",
-  "51d8979d0f97d033": "Ran",
-  "0c9edb966e5ca699": "Proved",
-  "d7459d0f4ffbf930": "in Lean",
-  "fe259cdad2f03ccb": "Pruned",
-  "47562cbf33f18e9a": "Horizon",
-  "0aa9439dd189c92a": "Latent",
-  "ed6da36cefa2b790": "Recurrent",
-  "f70e37f0cc8213a5": "Delta (pp)",
-  "a9dc4c41db43b441": [
-    "+",
-    {
-      "i": 1,
-      "k": "_gt_value_1",
-      "v": "v"
-    },
-    " · noise"
-  ],
+  "3128c600570e4cfa": "审查一下",
+  "43327e5f20dcd255": "已编辑",
+  "51d8979d0f97d033": "已运行",
+  "0c9edb966e5ca699": "证明",
+  "d7459d0f4ffbf930": "倾斜中",
+  "fe259cdad2f03ccb": "已剪枝",
+  "dc1c94f11ed9cf6a": "基线",
+  "8013478c42c5e950": "差值",
   "1627fd92880b3b73": [
     {
       "i": 1,
@@ -4361,44 +4396,44 @@
     },
     " GPU"
   ],
-  "c1e474c8f8ed087d": "Ledger",
+  "c1e474c8f8ed087d": "研究台账",
   "a33df1497c9fa65b": [
-    "Lineage · ",
+    "线条 ^ ",
     {
       "i": 1,
       "k": "_gt_value_1",
       "v": "v"
     },
-    " running"
+    " 运行中"
   ],
-  "5f659f53a3820e99": "Open graph",
+  "5f659f53a3820e99": "打开图表",
   "aed960f1fc29dd09": [
-    "Review claim ",
+    "D. 审查索赔 ",
     {
       "i": 1,
       "k": "_gt_value_1",
       "v": "v"
     }
   ],
-  "d47988dbb47e3f71": "Open HTML report",
-  "3c0b08a063aa75d2": "Research rail details",
-  "c6f343a51c928c38": "Research experiment rail",
-  "3890588634e5547c": "Close research rail",
+  "d47988dbb47e3f71": "打开 HTML 报表",
+  "3c0b08a063aa75d2": "铁路细节研究",
+  "c6f343a51c928c38": "研究实验铁路",
+  "3890588634e5547c": "近距离研究铁路",
   "3ea3aeb64ae78c78": "项目概览",
-  "fcbce7a967704a9e": "Diff",
-  "ad137606ab2a5ccc": "Inspect workspace changes",
-  "178e0f62e7514791": "View all",
-  "21a392236b8f4581": "This thread",
-  "9b0a1f349b79836b": "No ledger runs logged for this branch yet.",
-  "c97ee081f265ed75": "Editable files from spec",
-  "7131ad9473b4a300": "No editable file list frozen in this branch spec.",
-  "d2d8c0af4db303f3": "Research question not set yet.",
-  "85f9e9475d0696bb": "Budget spent",
-  "29f0824614831f53": "Overview",
-  "3020e61b3303056d": "Map",
-  "1f8a6c7c0b4a3567": "Log",
-  "c1702ed19e20fed2": "No experiment branch linked to this thread",
-  "f5ac4e7a04e2a4b0": "This is a general thread in this project. Experiment branches started by workflows attach their runs, locked eval specs, and metrics here automatically.",
+  "fcbce7a967704a9e": "差异",
+  "ad137606ab2a5ccc": "检查工作空间的变化",
+  "178e0f62e7514791": "全部查看",
+  "21a392236b8f4581": "此线程",
+  "9b0a1f349b79836b": "这个分行还没有记录账本",
+  "c97ee081f265ed75": "从 spec 编辑文件",
+  "7131ad9473b4a300": "没有在此分支光谱中冻结的可编辑文件列表 。",
+  "d2d8c0af4db303f3": "研究问题尚未确定。",
+  "85f9e9475d0696bb": "预算支出",
+  "29f0824614831f53": "概览",
+  "3020e61b3303056d": "地图",
+  "1f8a6c7c0b4a3567": "日志",
+  "c1702ed19e20fed2": "没有与此线程相连的实验分支",
+  "f5ac4e7a04e2a4b0": "这是此工程中的一般线程。 由工作流程启动的实验分支会自动附加运行, 锁定 eval 光谱, 和这里的度量标准 。",
   "9fee8d9244661fdf": "首页",
   "a1c2e064ead9e88d": "无法新建会话",
   "c9f0735ef91f895b": "项目仍然可用，请再次尝试打开草稿。",
@@ -5277,7 +5312,6 @@
   "a265d829e76c30fb": "已运行 {program}",
   "3b8635b46a63c2f0": "你在 {duration} 后停止了",
   "abebe26bc3e613e8": "你停止了这次回复",
-  "cf180966ebd1c307": "工作了 {duration}",
   "ea45064fb0582c38": "已工作",
   "cbf71f6bf85f65e4": "继续工作了 {duration}",
   "8571e67ea1596019": "继续工作",
@@ -12332,7 +12366,6 @@
   "d2bbafbd1f0b3c3f": "自定义",
   "d09966287c279086": "侧边栏线程行",
   "7d30d1a52baa9b9e": "选择每个线程行显示的内容及位置。",
-  "6d49999f19231b80": "重置",
   "5a0b65cefe9ba43f": "布局 · 拖动项目即可移动",
   "7a867ef413c4517b": "间隔",
   "0f7bd4a3bc5eb8e5": "线程的状态（例如“工作中”或“完成”）显示在时间的位置。隐藏时间后，状态会留在第一行末尾。",
@@ -13643,7 +13676,7 @@
   "e197c4963bacc746": "{count} 个运行中",
   "30544ab9809d2023": "{count, plural, one {{count} loop} other {{count} loops}}",
   "bbc64e9c0deaaf48": "{used}/{total} GPUs",
-  "a8b8ec6e50c6b5ee": "Research navigation",
+  "a8b8ec6e50c6b5ee": "研究导航",
   "586d127c19d362c1": "Compute capacity: {used} of {total} GPUs in use",
   "4823d4360f627d97": "GPU utilization",
   "a805521aeed791f1": [

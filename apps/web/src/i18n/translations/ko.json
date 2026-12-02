@@ -1844,8 +1844,8 @@
   "e9cf5c708ad52a85": "스레드의 워크트리가 설정되면 사용할 수 있습니다.",
   "6b1c0d7732da6648": "컨텍스트를 압축하지 못했습니다.",
   "bbbce20ad5d6790d": "{count, plural, other {{count}개 대기 중}}",
-  "465ba5b80d98eb0e": "Toggle research rail",
-  "1738f499d0c9cf60": "Research",
+  "465ba5b80d98eb0e": "학회소개",
+  "1738f499d0c9cf60": "연구분야",
   "2d3ad1215c5d8a52": "이 연결로는 스레드를 변경할 수 없습니다.",
   "86860f420c3af36a": "머신 준비 중",
   "36232b4aa998700b": "대화 되감는 중",
@@ -3135,19 +3135,19 @@
   "5e4a0e56a0788d86": "변경 후 기록된 내용",
   "6d5a8b471a561b9d": "파일 탐색기",
   "83a174f9e78fe2f1": "파일",
-  "4263c7d3606d7208": "Experiment starts per hour: {total} runs across {hours} UTC hours.",
-  "90ad2115d3f3893f": "{hour} UTC: {count} runs",
-  "e6aab6b4a8adebca": "Target project for new thread",
-  "eef2570dbc9efa13": "{count} listed",
-  "8bf95d40e85c2266": "Experiment starts per hour",
+  "4263c7d3606d7208": "시간당 실험 시작 횟수: UTC 기준 {hours}시간 동안 {total}회 실행.",
+  "90ad2115d3f3893f": "{hour} UTC : {count} 실행",
+  "e6aab6b4a8adebca": "새로운 스레드에 대 한 대상 프로젝트",
+  "eef2570dbc9efa13": "{count} 목록",
+  "8bf95d40e85c2266": "실험은 시간 당 시작",
   "ee97e006f6fd7323": [
-    "UTC window ",
+    "UTC 윈도우 ",
     {
       "i": 1,
       "k": "_gt_value_1",
       "v": "v"
     },
-    "–",
+    " – ",
     {
       "i": 2,
       "k": "_gt_value_2",
@@ -3160,50 +3160,49 @@
       "k": "_gt_value_1",
       "v": "v"
     },
-    " in window"
+    " 창에서"
   ],
-  "aaf97e543a857a19": "Hide data",
-  "90013eaf8d5ef73f": "Data",
-  "3a38d8a4f875951a": "Agents",
+  "aaf97e543a857a19": "데이터 숨기기",
+  "90013eaf8d5ef73f": "(주)디에이터",
+  "3a38d8a4f875951a": "에이전트",
   "0c60e4d663e91c08": [
     {
       "i": 1,
       "k": "_gt_value_1",
       "v": "v"
     },
-    " running"
+    " 실행"
   ],
-  "aed763efb0a6d555": "New thread",
-  "9fada40d47889eb1": "Active and recent agent roles",
-  "1dc2eb828d6ae128": "No research agents are currently running on this environment.",
-  "b47e76da4f1b8a25": "Active run progress",
-  "b4af19a57b0c9893": "Add a constraint or guidance for the next run…",
-  "89ee20ed3607e544": "paused",
-  "f190976b68de20d0": "Send constraint",
-  "75e6ccbd3f34bc5f": "Autoresearch metrics and ledger",
-  "f225d3b295ed6270": "Score",
-  "6e1cf7870eb5af9c": "Paused",
+  "aed763efb0a6d555": "새 스레드",
+  "9fada40d47889eb1": "Active 및 최근 에이전트 역할",
+  "1dc2eb828d6ae128": "연구 에이전트는 현재이 환경에서 실행되지 않습니다.",
+  "b47e76da4f1b8a25": "Active run 진행",
+  "b4af19a57b0c9893": "다음 실행에 대한 constraint 또는 지도를 추가 ...",
+  "89ee20ed3607e544": "일시 중지됨",
+  "f190976b68de20d0": "constraint를 보내십시오",
+  "75e6ccbd3f34bc5f": "Autoresearch 미터 및 ledger",
+  "f225d3b295ed6270": "뚱 베어",
+  "6e1cf7870eb5af9c": "일시 중지됨",
   "49054e6fd7215267": [
     {
       "i": 1,
       "k": "_gt_value_1",
       "v": "v"
     },
-    " · Run",
-    " ",
+    " · 실행 ",
     {
       "i": 2,
       "k": "_gt_value_2",
       "v": "v"
     }
   ],
-  "027fb5192a627415": "Resume loop",
-  "daffcac54ff4cdcc": "Pause loop",
+  "027fb5192a627415": "Resume 반복",
+  "daffcac54ff4cdcc": "Pause 루프",
   "0be6b2546df12f66": "중지",
-  "0f3b6ea2867a3492": "Fork loop",
-  "2aec5cee416aec2f": "Loop is paused: no new runs will be queued. Any already-submitted jobs will finish and log to the ledger.",
+  "0f3b6ea2867a3492": "포크 루프",
+  "2aec5cee416aec2f": "반복은 일시적으로 사용되지 않습니다. 새로운 실행이 제한되지 않습니다. 이미 수행 된 작업은 ledger에 완료하고 로그됩니다.",
   "df917fa6e4061e35": [
-    "baseline ",
+    "기준선 ",
     {
       "i": 1,
       "k": "_gt_value_1",
@@ -3211,7 +3210,7 @@
     }
   ],
   "02dbda915d7d9ad3": [
-    "Run ",
+    "실행 ",
     {
       "i": 1,
       "k": "_gt_value_1",
@@ -3225,16 +3224,16 @@
     }
   ],
   "8dff99053e3f7916": [
-    "eta ",
+    "오타 ",
     {
       "i": 1,
       "k": "_gt_value_1",
       "v": "v"
     },
-    "m"
+    " m"
   ],
   "6bc41acb5b61c631": [
-    "step ",
+    "단계 ",
     {
       "i": 1,
       "k": "_gt_value_1",
@@ -3255,8 +3254,8 @@
     },
     " GPUs"
   ],
-  "ebcb67363ac2401a": "Job running. Step telemetry not yet reported.",
-  "fe8ece546c77a03e": "No runs recorded on this loop yet.",
+  "ebcb67363ac2401a": "작업 실행. 단계 telemetry 아직 보고되지 않았습니다.",
+  "fe8ece546c77a03e": "아직이 루프에 기록되지 않습니다.",
   "40bfbc8f8b2012e5": [
     {
       "i": 1,
@@ -3265,70 +3264,69 @@
     },
     " GPU-h"
   ],
-  "824580517320d8c9": "Add a constraint or let the loop continue",
+  "824580517320d8c9": "constraint를 추가하거나 루프를 계속하자",
   "10501b844ef7b2ee": [
     {
       "i": 1,
       "k": "_gt_value_1",
       "v": "v"
     },
-    " locked"
+    " 잠금"
   ],
   "fbbef2a2ec9a6a45": [
-    "Best ",
+    "최고의 ",
     {
       "i": 1,
       "k": "_gt_value_1",
       "v": "v"
     }
   ],
-  "ad878dd68f58b736": "Best",
-  "c772e3d1cf2e72c7": "vs. baseline",
-  "6abef774960f35a2": "Kept",
+  "ad878dd68f58b736": "뚱 베어",
+  "c772e3d1cf2e72c7": "대. 기본",
+  "6abef774960f35a2": "팟캐스트",
   "4e2e6bd16091fbc8": [
     {
       "i": 1,
       "k": "_gt_value_1",
       "v": "v"
     },
-    " of ",
+    " 의 ",
     {
       "i": 2,
       "k": "_gt_value_2",
       "v": "v"
     }
   ],
-  "4e87e902dffe3485": "Run",
-  "8536c096408c9e01": "Change",
-  "f078b124742231de": "Verdict",
-  "53cdf4aad282f706": "Stop and prune this autoresearch loop?",
+  "4e87e902dffe3485": "실행",
+  "8536c096408c9e01": "(주)",
+  "f078b124742231de": "이름 *",
+  "53cdf4aad282f706": "이 자동 연구 루프를 중단하고 정리할까요?",
   "3eef61fce87b3b50": [
-    "Stopping permanently prunes branch ",
+    "영구적으로 prunes 지점을 중지 ",
     {
       "i": 1,
       "k": "_gt_value_1",
       "v": "v"
     },
-    " so it cannot resume directly. All recorded runs stay in the ledger, and you can fork a new loop from here later."
+    " 그래서 그것은 직접 이력서 할 수 없습니다. 모든 기록 된 실행은 원장에 머물며, 나중에 새로운 루프를 포크 할 수 있습니다."
   ],
-  "4fde48940731c758": "Stop loop",
-  "c210903a9a5a47f5": "Autoresearch",
-  "4d6329bd569716d0": "No autoresearch loops yet",
-  "235c00b37cd5f20d": "Start a hillclimb workflow on any project to run autonomous keep-or-discard experiments against a locked evaluation script.",
-  "4e7d82c6c733ff8e": "Best {metric} after each run: {best} across {total} runs, {kept} kept, {crashed} crashed.",
-  "b85bbb5c5356a8f5": "baseline {value}",
-  "499f5b6994ee7e6e": "kept",
-  "0186bda8705b1304": "discarded",
-  "3962ea64f09d31b9": "crash",
+  "4fde48940731c758": "정지 루프",
+  "c210903a9a5a47f5": "자동 연구",
+  "4d6329bd569716d0": "아직 autoresearch 루프 없음",
+  "235c00b37cd5f20d": "hillclimb 작업 흐름을 시작으로 모든 프로젝트에서 자율적 유지 또는 discard 실험을 잠그는 평가 스크립트.",
+  "4e7d82c6c733ff8e": "실행별 최고 {metric}: {total}회 실행 중 최고값 {best}, 유지 {kept}회, 비정상 종료 {crashed}회.",
+  "b85bbb5c5356a8f5": "기준선 {value}",
+  "499f5b6994ee7e6e": "뚱 베어",
+  "0186bda8705b1304": "뚱 베어",
+  "3962ea64f09d31b9": "기타 제품",
   "29604fbbb60e45e7": [
-    "Run ",
+    "실행 ",
     {
       "i": 1,
       "k": "_gt_value_1",
       "v": "v"
     },
-    ":",
-    " ",
+    " : ",
     {
       "i": 2,
       "k": "_gt_value_2",
@@ -3336,33 +3334,31 @@
     }
   ],
   "d0d4e15d4981aae5": [
-    "Best ",
+    "각 실행 후 최고의 ",
     {
       "i": 1,
       "k": "_gt_value_1",
       "v": "v"
     },
-    " after each run · ",
+    " · ",
     {
       "i": 2,
       "k": "_gt_value_2",
       "v": "v"
     },
-    " runs,",
-    " ",
+    " 실행, ",
     {
       "i": 3,
       "k": "_gt_value_3",
       "v": "v"
     },
-    " kept, ",
+    " 유지, ",
     {
       "i": 4,
       "k": "_gt_value_4",
       "v": "v"
     },
-    " crashed · scope:",
-    " ",
+    " 충돌 · 범위: ",
     {
       "i": 5,
       "k": "_gt_value_5",
@@ -3370,56 +3366,59 @@
     }
   ],
   "eec5848ce4440d7e": [
-    "Best ",
+    "각 실행 후 최고의 ",
     {
       "i": 1,
       "k": "_gt_value_1",
       "v": "v"
     },
-    " after each run · ",
+    " · ",
     {
       "i": 2,
       "k": "_gt_value_2",
       "v": "v"
     },
-    " runs,",
-    " ",
+    " 실행, ",
     {
       "i": 3,
       "k": "_gt_value_3",
       "v": "v"
     },
-    " kept, ",
+    " 유지, ",
     {
       "i": 4,
       "k": "_gt_value_4",
       "v": "v"
     },
-    " crashed"
+    " 추락"
   ],
-  "b64f4ae3b0576b83": "Sessions and files",
-  "9822344d1614e368": "File preview is populated from the workspace checkout.",
-  "644655faaee35b35": "Branch agent panel",
-  "1c0cd3ca710ea831": "Add a constraint, or let the loop continue",
-  "ddb4354ee7d8c632": "No branch found for this research project.",
-  "dbd3ef8b36ad1390": "Results",
-  "066217798e6896ad": "Agent",
-  "5745c0bb499d004d": "Sessions & files",
-  "f9d25f824d1751b1": "Branches",
-  "185e29153da33222": "Graph",
-  "cc179544336c9988": "Sessions",
+  "b64f4ae3b0576b83": "세션 및 파일",
+  "5faf81c6e5b0a9cd": "{path} 닫기",
+  "c7fd5f641015a6b9": "파일 로드 중…",
+  "aa106e660c358496": "파일 미리 보기를 사용할 수 없습니다.",
+  "644655faaee35b35": "지점 에이전트 패널",
+  "1c0cd3ca710ea831": "constraint를 추가하거나 루프를 계속하자",
+  "ddb4354ee7d8c632": "이 연구 프로젝트에 대한 분기가 없습니다.",
+  "dbd3ef8b36ad1390": "제품정보",
+  "066217798e6896ad": "에이전트",
+  "5745c0bb499d004d": "세션 및 파일",
+  "f9d25f824d1751b1": "브랜치",
+  "185e29153da33222": "그라프",
+  "cc179544336c9988": "수업시간",
   "8002064d08dcf901": [
-    "Active rung: ",
+    "활동적인 rung: ",
     {
       "i": 1,
       "k": "_gt_value_1",
       "v": "v"
     }
   ],
-  "b3d4d9cba499b048": "spec",
-  "ce6dc3745ca14ec2": "locked",
+  "b3d4d9cba499b048": "사양",
+  "62d1c692148ba381": "로딩 작업 공간 파일 ...",
+  "b49cc14c62ba1cc1": "브랜치 작업 공간을 사용할 수 없습니다.",
+  "ce6dc3745ca14ec2": "뚱 베어",
   "aae2ffe4742b42de": [
-    "Branch ",
+    "지점 ",
     {
       "i": 1,
       "k": "_gt_value_1",
@@ -3433,8 +3432,6 @@
     }
   ],
   "178abe9fcc7fd522": [
-    "Edits only",
-    " ",
     {
       "t": "code",
       "i": 1,
@@ -3444,7 +3441,7 @@
         "v": "v"
       }
     },
-    "."
+    "만 편집합니다."
   ],
   "f1fb3ff677131489": [
     {
@@ -3456,9 +3453,7 @@
         "v": "v"
       }
     },
-    " ",
-    "locked at",
-    " ",
+    "는 ",
     {
       "t": "code",
       "i": 3,
@@ -3468,45 +3463,47 @@
         "v": "v"
       }
     },
-    "."
+    "에서 잠겼습니다."
   ],
   "e099cbf0dc08fa54": [
-    "Baseline ",
+    "기본 ",
     {
       "i": 1,
       "k": "_gt_value_1",
       "v": "v"
     },
-    "."
+    " ."
   ],
-  "1eed498862a3ecfa": "Show recent runs",
+  "1eed498862a3ecfa": "최근 공연 보기",
   "d203f16f2c0dd8f4": [
-    "Show all ",
+    "모두보기 ",
     {
       "i": 1,
       "k": "_gt_value_1",
       "v": "v"
     },
-    " runs"
+    " 실행"
   ],
-  "2405038ee966951c": "Best so far",
-  "d459e5c15923ee6a": "Locked by frozen spec",
+  "2405038ee966951c": "더 많은 정보",
+  "d459e5c15923ee6a": "냉동 spec에 의해 잠그는",
+  "bc7e5edbb322fca6": "파일 미리 보기가 잘렸습니다.",
+  "328a95b9cc19a1c4": "채팅에서 열기",
   "4264da428576fbe2": [
-    "Thought for ",
     {
       "i": 1,
       "k": "_gt_value_1",
       "v": "v"
-    }
+    },
+    "에 대한 생각"
   ],
   "57b3a5e9009ec417": [
-    "seed ",
+    "시드 ",
     {
       "i": 1,
       "k": "_gt_value_1",
       "v": "v"
     },
-    "/",
+    " / ",
     {
       "i": 2,
       "k": "_gt_value_2",
@@ -3521,18 +3518,31 @@
     },
     " GPU"
   ],
-  "64f455c2a2710b82": "Trusted.",
+  "42840715b02f7870": [
+    "실행 ",
+    {
+      "i": 1,
+      "k": "_gt_value_1",
+      "v": "v"
+    },
+    " 무결성: ",
+    {
+      "i": 2,
+      "k": "_gt_value_2",
+      "v": "v"
+    }
+  ],
   "2d09c43c66cac175": [
     {
       "i": 1,
       "k": "_gt_value_1",
       "v": "v"
     },
-    " file changed"
+    " 파일 변경"
   ],
-  "f510356291976f4f": "Undo",
-  "f81370897dcc6703": "Keep",
-  "a111ad961e15972c": "Add a constraint",
+  "f510356291976f4f": "실행 취소",
+  "f81370897dcc6703": "유지",
+  "a111ad961e15972c": "constraint 추가",
   "3a920d961a59baa1": [
     "실행 ",
     {
@@ -3554,19 +3564,19 @@
     }
   ],
   "1d1078f3d7307303": "? / {total}",
-  "c7feafad2b1b147c": "{count, plural, one {{count} backend} other {{count} backends}}",
-  "40fac2ef8d40c2f9": "Compute totals",
-  "29934cfc8128cfa7": "{count} shown (up to 50)",
-  "dc48be30c16a3b75": "Selected backend details",
-  "1032241751c37825": "Healthy",
-  "4080d9d089cbe331": "Degraded",
+  "c7feafad2b1b147c": "{count, plural, one {{count}백엔드} other {{count}백엔드}}",
+  "40fac2ef8d40c2f9": "Compute 총",
+  "29934cfc8128cfa7": "{count} 보 (최대 50)",
+  "dc48be30c16a3b75": "선택된 backend 세부사항",
+  "1032241751c37825": "뚱뚱 베어",
+  "4080d9d089cbe331": "(주)디지",
   "e8159d79c81dcd9d": [
     {
       "i": 1,
       "k": "_gt_value_1",
       "v": "v"
     },
-    " nodes"
+    " 노드"
   ],
   "4f221c2b8279c5e8": [
     "$",
@@ -3577,38 +3587,38 @@
     },
     "/GPU-h"
   ],
-  "9d5c445df7a6f73f": "CPU only",
-  "6398b21ac3cd20d7": "GPUs busy",
-  "09b87ee56f942643": "Free capacity unknown",
+  "9d5c445df7a6f73f": "CPU 전용",
+  "6398b21ac3cd20d7": "GPUs 바",
+  "09b87ee56f942643": "알 수없는 무료 용량",
   "f222a10f3e43a244": "0 GPUs",
   "aab032335a3b42ec": [
-    "Queue depth: ",
+    "수심: ",
     {
       "i": 1,
       "k": "_gt_value_1",
       "v": "v"
     }
   ],
-  "d5634dc8e611c381": "Compute",
+  "d5634dc8e611c381": "연산 자원",
   "893bb44a7b9c9094": "새로 고침",
-  "622a159ad0eabdcb": "Running",
+  "622a159ad0eabdcb": "실행 중",
   "c47c822e2f54e423": [
     {
       "i": 1,
       "k": "_gt_value_1",
       "v": "v"
     },
-    " jobs"
+    " 일"
   ],
-  "3c6c746fd9d96b14": "Queued",
-  "d37aaadf637be72f": "GPUs in use",
+  "3c6c746fd9d96b14": "대기열에 있음",
+  "d37aaadf637be72f": "GPUs 사용 중",
   "fb9a03350bd41e9a": [
     {
       "i": 1,
       "k": "_gt_value_1",
       "v": "v"
     },
-    " known"
+    " 알려진"
   ],
   "8f018442aa2b8c64": [
     {
@@ -3616,33 +3626,32 @@
       "k": "_gt_value_1",
       "v": "v"
     },
-    " backend(s) do not report free GPUs"
+    " 백엔드 (s) 무료 보고하지 마십시오 GPUs"
   ],
-  "cd64c436ee4ecdcc": "Backends",
-  "840c3d026b7470d2": "No compute backends configured on this environment.",
-  "ddd088819f44be6f": "Jobs",
-  "0577f4003f5146e1": "No active or recent jobs reported by this environment.",
-  "b79370761ea8968f": "Job / Run",
-  "614ddb432a8aeb97": "Backend",
+  "cd64c436ee4ecdcc": "기타 제품",
+  "840c3d026b7470d2": "이 환경에서 구성 된 백엔드가 없습니다.",
+  "ddd088819f44be6f": "작업",
+  "0577f4003f5146e1": "이 환경에 의해 보고된 활동 또는 최근 작업 없음.",
+  "b79370761ea8968f": "작업 / 실행",
+  "614ddb432a8aeb97": "이름 *",
   "41f266c75c32ebd6": "GPUs",
-  "d3e8bb7d23e4f51a": "State",
-  "8f34226efbd18a89": "Started",
-  "f6ac36391bd88822": "Accelerator",
-  "c12921fc114fde8d": "Capacity",
+  "d3e8bb7d23e4f51a": "상태",
+  "8f34226efbd18a89": "시작하다",
+  "f6ac36391bd88822": "Accelerator의 장점",
+  "c12921fc114fde8d": "(주)",
   "cd02b6261ef60858": [
     {
       "i": 1,
       "k": "_gt_value_1",
       "v": "v"
     },
-    " of",
-    " ",
+    " 의 ",
     {
       "i": 2,
       "k": "_gt_value_2",
       "v": "v"
     },
-    " free"
+    " 무료"
   ],
   "792c8f0230ae505b": [
     {
@@ -3650,10 +3659,10 @@
       "k": "_gt_value_1",
       "v": "v"
     },
-    " total · free unknown"
+    " 총 · 무료 알 수없는"
   ],
-  "e9eec629505518a7": "Nodes",
-  "e227d0dfe9742ee2": "Max wall time",
+  "e9eec629505518a7": "팟캐스트",
+  "e227d0dfe9742ee2": "최대 벽 시간",
   "0aa235b240c4c50a": [
     {
       "i": 1,
@@ -3662,19 +3671,19 @@
     },
     "h"
   ],
-  "00be5908237004f9": "Preemptible",
-  "6488a89429ce671f": "Yes",
-  "3e1c961b12afae84": "No",
-  "42b98ad8917e983d": "Configured rate",
-  "e51b558122c93c09": "Queue depth",
-  "d03804bf2a17fe46": "Jobs on this backend",
-  "d564a91c556dab88": "No jobs listed on this backend.",
-  "109e7655a39c10cf": "Optional note or constraint",
-  "c10e27b7eb0535ee": "Decision recorded",
-  "868cf870dcb75675": "Answered",
+  "00be5908237004f9": "자주 묻는 질문",
+  "6488a89429ce671f": "이름 *",
+  "3e1c961b12afae84": "이름 *",
+  "42b98ad8917e983d": "Configured 비율",
+  "e51b558122c93c09": "대기열 길이",
+  "d03804bf2a17fe46": "이 백엔드의 작업",
+  "d564a91c556dab88": "이 백엔드에 나열된 작업이 없습니다.",
+  "109e7655a39c10cf": "선택 사항 또는 제약",
+  "c10e27b7eb0535ee": "Decision 기록",
+  "868cf870dcb75675": "이름 *",
   "f4baf8deafbb227d": "건너뜀",
   "0fe42a21631bfcee": [
-    "Selected: ",
+    "선정: ",
     {
       "i": 1,
       "k": "_gt_value_1",
@@ -3682,51 +3691,51 @@
     }
   ],
   "e4c374b2541c77b4": [
-    "Note: ",
+    "노트: ",
     {
       "i": 1,
       "k": "_gt_value_1",
       "v": "v"
     }
   ],
-  "fd5d4b0133fd36b7": "Agent asks",
-  "b983f6d19fd370e2": "Select one or more",
-  "2901e2de068612af": "recommended",
-  "e4f6bf7dedff01c9": "Optional note for the agent",
-  "025538a612b475ea": "Skip",
+  "fd5d4b0133fd36b7": "에이전트 요청",
+  "b983f6d19fd370e2": "하나 이상의 선택",
+  "2901e2de068612af": ". . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . .",
+  "e4f6bf7dedff01c9": "대리인을 위한 선택적인 주",
+  "025538a612b475ea": "건너뛰기",
   "7ac4455553fe632a": "계속",
-  "3e7dc8910cfd257f": "Filter by change, run ID, or project…",
-  "4359b267e1e8e7c0": "Filter experiment runs",
-  "aba165f4a44d257c": "Filter by run verdict",
-  "ad579eba7a6ee694": "Filter project runs by verdict",
-  "ca2e8d81bc2c9f73": "Experiment log",
-  "22573fb71940925b": "Most recent 50",
-  "a65ad03dda72be9a": "All",
+  "3e7dc8910cfd257f": "변경, 실행 ID 또는 프로젝트로 필터링 ...",
+  "4359b267e1e8e7c0": "필터 실험 실행",
+  "aba165f4a44d257c": "verdict를 실행하여 필터",
+  "ad579eba7a6ee694": "필터 프로젝트는 verdict에 의해 실행",
+  "ca2e8d81bc2c9f73": "실험 로그",
+  "22573fb71940925b": "최근 50",
+  "a65ad03dda72be9a": "전체",
   "97585565390197f6": "취소",
-  "392c4e35d793d8d6": "Crash",
-  "18dae4ce93f7e45c": "No experiment runs recorded on this environment yet.",
-  "46aed879f994b082": "No runs match the current filter.",
+  "392c4e35d793d8d6": "크래쉬",
+  "18dae4ce93f7e45c": "실험은 아직이 환경에 기록되지 않습니다.",
+  "46aed879f994b082": "현재 필터와 일치하지 않습니다.",
   "80d58a3fd4e4212a": "프로젝트",
-  "87594c45b64b92a3": "Age",
-  "df089c40fddd4485": "Full log",
-  "afa177900c9d74ac": "Project log",
+  "87594c45b64b92a3": "이름 *",
+  "df089c40fddd4485": "전체 로그",
+  "afa177900c9d74ac": "프로젝트 로그",
   "115c69de3202f664": "열기",
   "b232b59d05fb0d9e": [
-    "All ",
+    "모든 ",
     {
       "i": 1,
       "k": "_gt_value_1",
       "v": "v"
     },
-    " ledger runs including discarded, crashed, and failed checks."
+    " ledger는 discarded, 추락, 실패한 체크를 포함하여 실행합니다."
   ],
-  "1c83f2488ecfb7e2": "Checks failed",
-  "cbf991496dc9d1e9": "No experiment runs recorded for this filter.",
+  "1c83f2488ecfb7e2": "확인 실패",
+  "cbf991496dc9d1e9": "실험은이 필터에 기록되지 않습니다.",
   "8747248ce40d33be": "브랜치",
-  "3177b84b37339a25": "Integrity",
+  "3177b84b37339a25": "무결성",
   "d753cf1c548f618f": "GPU-h",
   "4fd1b7813d0f7d19": [
-    "Run ID: ",
+    "실행 ID: ",
     {
       "i": 1,
       "k": "_gt_value_1",
@@ -3734,7 +3743,7 @@
     }
   ],
   "1196b786f1a0d70d": [
-    "Seed: ",
+    "씨앗: ",
     {
       "i": 1,
       "k": "_gt_value_1",
@@ -3742,7 +3751,7 @@
     }
   ],
   "67af0ef98b7a06ff": [
-    "Backend: ",
+    "백엔드: ",
     {
       "i": 1,
       "k": "_gt_value_1",
@@ -3750,28 +3759,65 @@
     }
   ],
   "cbe70d7610ac1219": [
-    "Code: ",
+    "코드: ",
     {
       "i": 1,
       "k": "_gt_value_1",
       "v": "v"
     }
   ],
-  "9a8420ffa04ec8ce": "Recorded ledger metrics",
-  "23d2a97b6ec20da0": "No metrics logged for this run.",
-  "b8c487ad005afbd3": "Integrity checks",
-  "174e35c23baf91d0": "{count} options",
-  "86d069b0a0ce13b8": "Claim {label}",
-  "2b33455f2c20a855": "{runs} runs · {landed} attacks landed",
-  "651e66e910fb5867": "run {run}/{total} · eta {eta}m",
-  "933ffa76a20bc029": "{rung} rung · {runs} runs",
-  "1fae137c7ebb5bb2": "{runs} runs · {hours} GPU-h",
-  "6059e2e87c8ed0b6": "Choose a project to open its research overview, map, lineage, and experiment ledger.",
+  "9a8420ffa04ec8ce": "기록된 ledger 미터",
+  "23d2a97b6ec20da0": "이 실행을 위해 로그아웃하지 않습니다.",
+  "b8c487ad005afbd3": "무결성 검사",
+  "19fbae4472f4f445": "실행 중",
+  "979dbf62511c514a": "답변 대기",
+  "e19797bdd47299ac": "검토 대기",
+  "7f297c7977105204": "완료",
+  "6059e2e87c8ed0b6": "연구 개요, 지도, 선량 및 실험 ledger를 열 수있는 프로젝트를 선택하십시오.",
   "1bb6eb8f0604ec00": "로컬 환경",
-  "affc05699741f38d": "No projects registered in this environment yet.",
-  "f8be64cf6095d4af": "Ready to start",
-  "2543655df54b5176": "Active",
-  "00c528b54f056a96": "Open this project to set a research question and start experiments.",
+  "629e9477599b2320": [
+    {
+      "i": 1,
+      "k": "_gt_value_1",
+      "v": "v"
+    },
+    " 시간 당 실험"
+  ],
+  "0eb0a84cd5b20f9f": [
+    {
+      "i": 1,
+      "k": "_gt_value_1",
+      "v": "v"
+    },
+    " / ",
+    {
+      "i": 2,
+      "k": "_gt_value_2",
+      "v": "v"
+    },
+    " GPUs 사용 중"
+  ],
+  "4668a7c5ed651d37": [
+    "지난 24시간 지출 ",
+    {
+      "i": 1,
+      "k": "_gt_value_1",
+      "v": "v"
+    }
+  ],
+  "a87212dee280b4c9": "없음",
+  "7f7ea4217967fe79": [
+    "주장 ",
+    {
+      "i": 1,
+      "k": "_gt_value_1",
+      "v": "v"
+    }
+  ],
+  "affc05699741f38d": "이 환경에서 등록되지 않은 프로젝트는 아직 없습니다.",
+  "f8be64cf6095d4af": "시작하기",
+  "2543655df54b5176": "활성",
+  "00c528b54f056a96": "연구 질문을 설정하고 실험을 시작합니다.",
   "754f2772df55f3b6": [
     {
       "i": 1,
@@ -3787,30 +3833,23 @@
     },
     " GPU-h"
   ],
-  "439348435bf0bdab": "Research projects",
+  "439348435bf0bdab": "연구 프로젝트",
   "995747538291c2cd": "코딩 스레드 시작",
   "6e242802ae8c454e": "새 프로젝트에서 연구 시작",
-  "300b1f2194007587": "Connect an environment to browse research projects.",
-  "3d0a02e2e7599888": "Add the critic's caveat: {caveat}",
-  "9f6559737f644e40": "Add caveats, scope limits, or follow-up instructions for the writer",
-  "19d4785bc066457f": "Approve with note",
-  "d0264b6329449ec6": "Evidence and venue checklist",
-  "7f7ea4217967fe79": [
-    "Claim ",
-    {
-      "i": 1,
-      "k": "_gt_value_1",
-      "v": "v"
-    }
-  ],
+  "300b1f2194007587": "연구 프로젝트를 검색하는 환경을 연결합니다.",
+  "3d0a02e2e7599888": "비평의 동굴 추가 : {caveat}",
+  "9f6559737f644e40": "동굴을 추가, 범위 제한, 또는 작가에 대한 후속 지침",
+  "19d4785bc066457f": "주의 사항",
+  "d0264b6329449ec6": "Evidence 및 장소 체크리스트",
+  "b67ac61dc269dd31": "코드 공개",
   "15bafb2427531a60": [
-    "Here is claim ",
+    "여기에 ",
     {
       "i": 1,
       "k": "_gt_value_1",
       "v": "v"
     },
-    " as the writer would state it. Every number comes from the ledger; nothing was typed by an agent."
+    "이 작가가 그것을 상태 할 것이라고 주장한다. 모든 수는 ledger에서 온다; 아무것도 에이전트에 의해 입력되지 않았다."
   ],
   "105d0f4ec64ad308": [
     {
@@ -3818,10 +3857,10 @@
       "k": "_gt_value_1",
       "v": "v"
     },
-    " runs"
+    " 실행"
   ],
   "a6ed4f9862fdb2bc": [
-    "scope: ",
+    "범위: ",
     {
       "i": 1,
       "k": "_gt_value_1",
@@ -3829,7 +3868,7 @@
     }
   ],
   "264d54babe19d12c": [
-    "integrity: ",
+    "integrity:",
     {
       "i": 1,
       "k": "_gt_value_1",
@@ -3837,271 +3876,273 @@
     }
   ],
   "7aa489ace64801a2": [
-    "Critic · fresh context (",
+    "Critic · 신선한 맥락 (",
     {
       "i": 1,
       "k": "_gt_value_1",
       "v": "v"
     },
-    ")"
+    " )"
   ],
-  "932e9ba11e301f79": "Critic · fresh context, different model family",
+  "932e9ba11e301f79": "Critic · 신선한 컨텍스트, 다른 모델 가족",
   "7a347b7f8aad91e1": [
     {
       "i": 1,
       "k": "_gt_value_1",
       "v": "v"
     },
-    " attacks · ",
+    " 공격 · ",
     {
       "i": 2,
       "k": "_gt_value_2",
       "v": "v"
     },
-    " landed"
+    " 착륙"
   ],
-  "47aac1fa83812722": "landed",
-  "b70fd46bc571dd5d": "held",
+  "47aac1fa83812722": "뚱 베어",
+  "b70fd46bc571dd5d": "(주)",
   "b093225a8dc7fa8c": [
-    "Caveat from the critic: ",
+    "비평가에서 동굴: ",
     {
       "i": 1,
       "k": "_gt_value_1",
       "v": "v"
     }
   ],
-  "adb4b6b523cfe710": "Lean · formal verification",
-  "70d3b1f1e3562604": "Approve with note",
-  "719f44a70a233a9d": "Send back for more runs",
-  "b8cdfff5c128f754": "Reject",
-  "4b63a0423be17f32": "Note to the writer",
-  "650f3f0a61521290": "Note to writer",
+  "adb4b6b523cfe710": "Lean · 공식 검증",
+  "70d3b1f1e3562604": "주의 사항",
+  "719f44a70a233a9d": "더 많은 작업을 위해 다시 보내기",
+  "b8cdfff5c128f754": "관련 제품",
+  "4b63a0423be17f32": "본문 바로가기",
+  "650f3f0a61521290": "본문 바로가기",
   "b8f345fb9292959e": [
-    "Evidence · ",
+    "증거 · ",
     {
       "i": 1,
       "k": "_gt_value_1",
       "v": "v"
     },
-    " runs"
+    " 실행"
   ],
-  "bf9817c6a4b41ca5": "ledger",
-  "ace3070cbeb32e31": "Show fewer",
+  "bf9817c6a4b41ca5": "원장",
+  "ace3070cbeb32e31": "간략히 보기",
   "45db8733255932bb": [
-    "+ ",
+    "+",
     {
       "i": 1,
       "k": "_gt_value_1",
       "v": "v"
     },
-    " more"
+    "개 더"
   ],
-  "ad57f6d2c19cb1d9": "Venue checklist",
-  "5ea6a9568af55e19": "from ledger",
-  "ef97c7e7cd6901a4": "yes",
-  "5ab46634ae3517e2": "your call",
-  "bc9f0c11018eadf5": "missing",
-  "be7f3e31e09d3d58": "No claims are waiting at a review gate for this project yet.",
-  "e9c392f50299543c": "Return to project overview",
-  "ac2766bdb8ecbc34": "Lineage display mode",
-  "a869c06de5d37100": "Selected branch details",
-  "30a1db5673f2a57d": "Scale ladder rungs",
-  "dc6de46021f4f9ec": "List",
-  "2ad2b71192acf5d3": "No workflow nodes recorded in lineage yet.",
-  "e8aaaaf788c44f71": "Review gate",
-  "23483f7a105dbfb5": "waiting",
-  "3b8acdb14b33d855": "Node",
-  "204167c06dc9fb6e": "Status",
-  "c5bd19ddcd8f5347": "No workflow YAML stored on this snapshot.",
-  "55c16b90d148827c": "Runs",
+  "ad57f6d2c19cb1d9": "투고처 체크리스트",
+  "5ea6a9568af55e19": "원장 기반",
+  "31b7fca05a6e4862": "오차 막대 포함",
+  "ef9e3ef4291fe92a": "연산 자원 공개됨",
+  "9d1dab2ad836f883": "한계 명시됨",
+  "ef97c7e7cd6901a4": "이름 *",
+  "bc9f0c11018eadf5": "뚱 베어",
+  "b7c2ae37972b44e9": "코드 공개",
+  "ceea5a3fde0ef45a": "미정",
+  "bd88c7183bd05586": "공개",
+  "e4f53baf6c4e6129": "비공개",
+  "be7f3e31e09d3d58": "이 프로젝트의 검토 게이트에서 아직 기다리지 않습니다.",
+  "e9c392f50299543c": "프로젝트 개요",
+  "ac2766bdb8ecbc34": "Lineage 표시 형태",
+  "a869c06de5d37100": "선택된 지점 상세",
+  "30a1db5673f2a57d": "가늠자 사다리 rungs",
+  "8cd6482328389f72": "중단 조건",
+  "dc6de46021f4f9ec": "목록",
+  "2ad2b71192acf5d3": "아직 선량에 기록된 워크플로우 노드가 없습니다.",
+  "e8aaaaf788c44f71": "검토 단계",
+  "23483f7a105dbfb5": "대기 중",
+  "3b8acdb14b33d855": "이름 *",
+  "204167c06dc9fb6e": "상태",
+  "c5bd19ddcd8f5347": "이 스냅샷에 저장되는 작업 흐름 YAML 없음.",
+  "55c16b90d148827c": "실행",
   "8564111c8c5f6d97": [
     {
       "i": 1,
       "k": "_gt_value_1",
       "v": "v"
     },
-    " ·",
-    " ",
+    " · ",
     {
       "i": 2,
       "k": "_gt_value_2",
       "v": "v"
     },
-    " kept ·",
-    " ",
+    " 유지 · ",
     {
       "i": 3,
       "k": "_gt_value_3",
       "v": "v"
     },
-    " discard ·",
-    " ",
+    " discard · ",
     {
       "i": 4,
       "k": "_gt_value_4",
       "v": "v"
     },
-    " crash"
+    " 충돌"
   ],
-  "1afc8aaa7cc4022c": "Budget",
-  "05ed0b0856c466ce": "Kill rule",
+  "1afc8aaa7cc4022c": "(주)",
+  "05ed0b0856c466ce": "중단 조건",
+  "6d49999f19231b80": "재설정",
+  "0c486e518be70753": "중단 조건이 설정되지 않음",
+  "3b3caae881a59171": "중단 조건 편집",
   "ded43a280aed9f20": "스레드 열기",
-  "86a341a094d78a82": "Open workspace",
-  "686e52be5ecaf910": "Fork a branch from here",
-  "0214eed0bd345bc9": "Prune branch",
-  "820050613b9a586f": "Run {number} · {change}",
-  "647ae7ec1b7893ca": "Unassigned records",
-  "1385c50bb634b134": "{runs} runs · {claims} claims",
-  "6b8eeddb155142a6": "research.yaml (full survey, ideas, fan-out, critic, report)",
-  "f87a01f882c31e3b": "hillclimb.yaml (fixed-budget autoresearch loop)",
-  "33fef31ed54fb9e4": "reproduce.yaml (paper baseline reproduction and audit)",
-  "fa45ca9eb133d216": "survey.yaml (literature synthesis and taxonomy)",
-  "cc364881de25a40f": "prove.yaml (Lean 4 formal verification loop)",
-  "52d1c04d33ff78ec": "Ask at every gate",
-  "a2f1db180e7fd2d7": "Pause before specs, scale promotions, and every finding.",
-  "ffd59b5f22cc789f": "Ask for risky actions",
-  "2a7f4cdeb704d0d0": "Run toy and small rungs automatically; pause at budget and claim gates.",
-  "0f992dac11e2c0cf": "Autonomous within budget",
-  "5d468380f78eb1d6": "Execute until the budget cap or stop rule is reached, then deliver report.",
-  "7d6189ddf818cc67": "e.g. world-model-planning",
-  "b02baf0e14870874": "Describe the hypothesis, benchmark, baseline, or theorem to investigate",
-  "b17f3f21dc385341": "Define the research goal, workflow DAG, approval policy, and compute budget caps.",
-  "3323080ce0901a72": "Project slug (optional)",
-  "938dc64bca7c5283": "Research goal",
-  "28b7ac035bab5c5c": "Workflow preset",
-  "5156cea202c7aafd": "Approval mode",
-  "8dea48b9ead521ee": "GPU-hours cap",
-  "3609aa7c5c92b6ef": "Compute USD cap",
-  "4e2010dab8bdc5de": "LLM USD / week",
-  "9bc28986d9a93431": "Start research loop",
-  "153c3182ba5b2442": "Selected workspace file",
-  "0396c924aacbf051": "Project workspace is unavailable on this environment.",
-  "62d1c692148ba381": "Loading workspace files…",
-  "41a7f241a4009903": "Open any experiment thread in this project to inspect diffs, edit files, or attach this file to a conversation.",
+  "86a341a094d78a82": "열린 workspace",
+  "686e52be5ecaf910": "여기에서 분기 포크",
+  "0214eed0bd345bc9": "브랜치 중단",
+  "820050613b9a586f": "실행 {number} · {change}",
+  "86d069b0a0ce13b8": "창세기 {label}",
+  "647ae7ec1b7893ca": "할당된 기록",
+  "1385c50bb634b134": "{runs} 실행 · {claims} 주장",
+  "6b8eeddb155142a6": "research.yaml (전체 설문 조사, 아이디어, 팬 아웃, 비평가, 보고서)",
+  "f87a01f882c31e3b": "hillclimb.yaml (fixed-budget autoresearch 루프)",
+  "33fef31ed54fb9e4": "reproduce.yaml (서류베이스 라인 재생산 및 감사)",
+  "fa45ca9eb133d216": "survey.yaml (문자 합성과 과세)",
+  "cc364881de25a40f": "prove.yaml (Lean 4 형식 검증 루프)",
+  "52d1c04d33ff78ec": "각 문에 묻기",
+  "a2f1db180e7fd2d7": "specs, Scale Promotions, 그리고 모든 발견의 앞에 일시.",
+  "ffd59b5f22cc789f": "위험한 행동에 대한 질문",
+  "2a7f4cdeb704d0d0": "toy와 작은 rungs를 자동으로 실행; 예산 및 청구 게이트에 일시.",
+  "0f992dac11e2c0cf": "예산 내에서 자율",
+  "5d468380f78eb1d6": "예산 캡 또는 정지 규칙이 도달 할 때까지 실행, 다음 보고서를 제공합니다.",
+  "7d6189ddf818cc67": "e.g. 세계 모델 계획",
+  "b02baf0e14870874": "hypothesis, benchmark, baseline, 또는 theorem에 대해 설명합니다.",
+  "b17f3f21dc385341": "연구 목표, 워크플로우 DAG, 승인 정책 및 예산 캡을 정의합니다.",
+  "3323080ce0901a72": "Project slug (선택 사항)",
+  "938dc64bca7c5283": "연구 목표",
+  "28b7ac035bab5c5c": "작업 흐름 preset",
+  "5156cea202c7aafd": "승인 형태",
+  "8dea48b9ead521ee": "GPU - 시간 모자",
+  "3609aa7c5c92b6ef": "Compute USD 모자",
+  "4e2010dab8bdc5de": "LLM USD / 주",
+  "9bc28986d9a93431": "연구 루프 시작",
+  "153c3182ba5b2442": "선택된 workspace 파일",
+  "0396c924aacbf051": "Project workspace는 이 환경에서 사용할 수 없습니다.",
+  "41a7f241a4009903": "이 프로젝트에서 실험 스레드를 열고 diffs, 편집 파일을 검사하거나 대화에 이 파일을 첨부합니다.",
   "b3b40de2f6213819": [
-    "Browse workspace files from ",
+    "왼쪽에 ",
     {
       "i": 1,
       "k": "_gt_value_1",
       "v": "v"
     },
-    " on the left."
+    "에서 작업 공간 파일을 검색합니다."
   ],
-  "255158b53495f99c": "Filter map nodes",
-  "4edb221535c0abd7": "Research hypothesis and evidence map",
-  "f1ed7facac3da4db": "Enter your research question to start research…",
+  "f1ed7facac3da4db": "연구를 시작하려면 연구 질문을 입력 ...",
   "f425e82526506536": "이 브랜치에 지침 추가",
   "95ee62a0d6968b89": "메시지 보내기",
-  "113d44acde37b09f": "Selected node inspector and project threads",
-  "9ec91197ae6c5634": "Research map",
+  "255158b53495f99c": "필터 맵 노드",
+  "4edb221535c0abd7": "연구 hypothesis 및 증거 지도",
+  "113d44acde37b09f": "선택된 노드 검사기 및 프로젝트 스레드",
+  "4b912cc779dfe167": "연구 질문 또는 브랜치 지침",
+  "9ec91197ae6c5634": "연구 지도",
   "cb36abfcaccfac8f": [
     {
       "i": 1,
       "k": "_gt_value_1",
       "v": "v"
     },
-    " hypotheses ·",
-    " ",
+    " 건 · ",
     {
       "i": 2,
       "k": "_gt_value_2",
       "v": "v"
     },
-    " claims hold ·",
-    " ",
+    " 건 · ",
     {
       "i": 3,
       "k": "_gt_value_3",
       "v": "v"
     },
-    " rejected ·",
-    " ",
+    " 건 · ",
     {
       "i": 4,
       "k": "_gt_value_4",
       "v": "v"
     },
-    " running"
+    " 실행"
   ],
-  "2fb1fbc0628c0e4a": "Claims",
-  "74696498ba5c2610": "supported",
-  "38c413e729772e13": "running",
-  "06619a28e778985c": "rejected",
-  "5f5c1c47786e963d": "planned",
-  "9c5e9595e8d63dfd": "claim",
+  "2fb1fbc0628c0e4a": "주장",
+  "74696498ba5c2610": "지원하다",
+  "38c413e729772e13": "실행 중",
+  "06619a28e778985c": "관련 제품",
+  "5f5c1c47786e963d": "의논하기",
+  "9c5e9595e8d63dfd": "주장",
   "8282ec4b0bf71d8a": "노드를 선택하여 세부 정보 보기",
-  "4b912cc779dfe167": "연구 질문 또는 브랜치 지침",
   "1c1f9479f494b34b": [
-    "Linked runs: ",
+    "연결 실행: ",
     {
       "i": 1,
       "k": "_gt_value_1",
       "v": "v"
     }
   ],
-  "d6d71765b7bc6235": "Open gate review",
+  "d6d71765b7bc6235": "열린 문 검토",
   "7165f0256a615abd": "브랜치 작업 공간 열기",
-  "7bc26bc038281cf4": "Threads in this project",
-  "3eb755760d447159": "No threads in this project yet.",
-  "cc03cd955b0bc1b5": "Ready to start",
-  "be0d3f34bed891ca": "At review gate",
-  "c582ab4568bb2621": "Waiting on you",
-  "0f205b4b311c5678": "Running",
-  "b2472014efec8d9e": "Done",
-  "fde459efa54a80b5": "e.g. Does latent planning hold beyond the training horizon?",
+  "7bc26bc038281cf4": "이 프로젝트의 스레드",
+  "3eb755760d447159": "이 프로젝트의 스레드가 아직 없습니다.",
+  "cc03cd955b0bc1b5": "시작하기",
+  "be0d3f34bed891ca": "리뷰 문",
+  "c582ab4568bb2621": "당신에 게",
+  "0f205b4b311c5678": "실행 중",
+  "b2472014efec8d9e": "완료",
+  "fde459efa54a80b5": "예: 잠재 공간 계획은 학습 지평을 넘어도 유효한가요?",
   "5ea3612df785efd2": "{count, plural, other {항목 {count}개}}",
-  "35d08586070a3b5e": "Project metrics summary",
-  "3cfe17d4af9c7b4b": "{count} runs",
-  "7eccaa0b076213b3": "GPU-hour budget spent",
-  "937c5d699709576f": "Research project",
+  "35d08586070a3b5e": "Project metrics 요약",
+  "3cfe17d4af9c7b4b": "{count} 실행",
+  "7eccaa0b076213b3": "GPU - 시간 예산 지출",
+  "937c5d699709576f": "연구사업",
   "1ddd403683debbfa": [
-    "Cap: ",
+    "모자: ",
     {
       "i": 1,
       "k": "_gt_value_1",
       "v": "v"
     },
-    " GPU-h · $",
+    " GPU-h · $ ",
     {
       "i": 2,
       "k": "_gt_value_2",
       "v": "v"
     }
   ],
-  "476cd1ccaac5ffec": "Set your research question",
+  "476cd1ccaac5ffec": "연구 질문 설정",
   "13d5bfc2b5b9dfa7": [
-    "Define what you want to investigate in ",
     {
       "i": 1,
       "k": "_gt_value_1",
       "v": "v"
     },
-    ". MulAgent will plan hypotheses, lock evaluation specs, and log every experiment run to the ledger."
+    "에서 조사하고 싶은 것을 정의하십시오. MulAgent는 hypotheses, 자물쇠 평가 specs를 계획하고, 각 실험은 ledger에 달립니다."
   ],
-  "36b68bb1f05c4d5e": "Research question",
-  "b3d9cba9ec0fed61": "Read-only session. Operator permission is required to start research.",
+  "36b68bb1f05c4d5e": "연구 질문",
+  "b3d9cba9ec0fed61": "읽기 전용 세션. 운영자 권한은 연구를 시작해야합니다.",
   "c1d1a7ce55a628e3": [
-    "Workflow: ",
+    "워크 플로우: ",
     {
       "i": 1,
       "k": "_gt_value_1",
       "v": "v"
     }
   ],
-  "7961ffc7d473e1a0": "Starting research…",
-  "2cef85c19c8686af": "Start research",
+  "7961ffc7d473e1a0": "연구 시작 ...",
+  "2cef85c19c8686af": "연구 시작",
   "41a3449c831f2306": [
-    "started",
-    " ",
+    "시작 ",
     {
       "i": 1,
       "k": "_gt_value_1",
       "v": "v"
     },
-    " ago"
+    " 전"
   ],
   "e971d8afec6759c3": [
-    "Cap ",
+    "모자 ",
     {
       "i": 1,
       "k": "_gt_value_1",
@@ -4109,10 +4150,10 @@
     },
     " GPU-h"
   ],
-  "1b7c524fccf06537": "Needs you",
-  "a61c6e3cfbba4fdb": "Nothing waiting for approval or input right now.",
+  "1b7c524fccf06537": "확인 필요",
+  "a61c6e3cfbba4fdb": "승인 또는 입력을 기다리지 마십시오.",
   "8106f4b7e6ade7dd": [
-    "Review gate · claim ",
+    "문 검토 · 주장 ",
     {
       "i": 1,
       "k": "_gt_value_1",
@@ -4120,16 +4161,16 @@
     }
   ],
   "e39a57514be028e9": "검토",
-  "74a70575448e22cd": "Answer",
-  "0e7b09ea2d65ee8c": "Best result",
-  "2e8cd9870c4e2999": "No measured runs yet",
+  "74a70575448e22cd": "이름 *",
+  "0e7b09ea2d65ee8c": "가장 좋은 결과",
+  "2e8cd9870c4e2999": "측정된 동작 없음",
   "afe969356f6079f4": [
     {
       "i": 1,
       "k": "_gt_value_1",
       "v": "v"
     },
-    " holds"
+    " 보유"
   ],
   "2932827d0acb4cca": [
     {
@@ -4137,13 +4178,13 @@
       "k": "_gt_value_1",
       "v": "v"
     },
-    " rejected · ",
+    " 거절 · ",
     {
       "i": 2,
       "k": "_gt_value_2",
       "v": "v"
     },
-    " at the gate"
+    " 게이트에서"
   ],
   "e965f1919762efb0": [
     {
@@ -4151,7 +4192,7 @@
       "k": "_gt_value_1",
       "v": "v"
     },
-    " waiting · ",
+    " 대기 · ",
     {
       "i": 2,
       "k": "_gt_value_2",
@@ -4160,133 +4201,133 @@
     " pruned"
   ],
   "d670226f2d6dbd9a": [
-    "of ",
     {
       "i": 1,
       "k": "_gt_value_1",
       "v": "v"
     },
-    " GPU-h"
+    " GPU-h의"
   ],
-  "907711d95e3fdbf7": "Experiment progress",
-  "67b0e45275f232f5": "Charts appear once a branch freezes an evaluation spec and logs runs.",
-  "9f90d63bcad3e2a7": "Manage",
-  "8e76e9b592d9bd84": "No compute usage recorded for runs yet.",
-  "324bc701709b5bca": "Workflow nodes on this project",
-  "d24e9fc4353737da": "No active workflow nodes.",
-  "ba7d4d8b27548fba": "Hypotheses and branches",
-  "d19570d0b256a5fb": "Lineage",
-  "91eefb21bc07f118": "No branches created yet.",
-  "b134f0b607456aad": "Recent activity",
-  "648c6e63e1f2dd84": "No timestamped events recorded yet.",
+  "907711d95e3fdbf7": "Experiment 진행",
+  "67b0e45275f232f5": "차트는 일단 분지가 평가 spec을 동결하고 로그가 실행됩니다.",
+  "9f90d63bcad3e2a7": "제품정보",
+  "8e76e9b592d9bd84": "아직 실행되지 않은 사용 없음.",
+  "324bc701709b5bca": "이 프로젝트의 Workflow 노드",
+  "d24e9fc4353737da": "Activeflow 노드가 없습니다.",
+  "ba7d4d8b27548fba": "Hypotheses와 분지",
+  "d19570d0b256a5fb": "브랜치 계보",
+  "91eefb21bc07f118": "아직 생성되지 않았습니다.",
+  "b134f0b607456aad": "최근 활동",
+  "648c6e63e1f2dd84": "아직 기록되지 않았습니다.",
   "0243db508c5b4c8d": "{project}에서 보관 처리되지 않은 모든 대화입니다.",
   "8d221ac383d37183": "이 프로젝트에서 보관 처리되지 않은 모든 대화입니다.",
-  "7de6cc7b1fe0d9e6": "Threads",
-  "522d0f2d58dfea63": "No threads in this project yet",
-  "ec7ebbe6d08e2425": "Start a thread to run experiments, inspect code, or work with an agent.",
-  "105682e782028eaf": "Start a thread",
-  "35e28e7bd155cd2f": "Research report for {title}",
+  "cf180966ebd1c307": "{duration} 동안 작업함",
+  "7de6cc7b1fe0d9e6": "스레드",
+  "522d0f2d58dfea63": "이 프로젝트의 스레드가 아직 없습니다.",
+  "ec7ebbe6d08e2425": "실험을 실행하기 위해 스레드를 시작, 코드를 검사, 또는 에이전트와 작업.",
+  "105682e782028eaf": "스레드 시작",
+  "35e28e7bd155cd2f": "{title} 연구 보고서",
   "173a84b10f7d287d": [
-    "Sandboxed HTML report generated from ",
+    "Sandboxed HTML 보고서에서 생성 된 ",
     {
       "i": 1,
       "k": "_gt_value_1",
       "v": "v"
     },
-    " ledger runs"
+    " ledger 실행"
   ],
-  "76ceda83cb063680": "scripts disabled",
-  "d95518df257be572": "Refresh report",
-  "21d204c55597c811": "Ask at every step",
-  "d45b317f4688628a": "Autonomous",
-  "ac557dc5ecf89d30": "Running",
-  "ed4beb48f08e2b30": "Promoted",
-  "ba60a572e55b9547": "Done",
-  "9f17d26561353f96": "Pruned",
-  "40b66b5121fde830": "Failed",
-  "4f087f20a1934431": "Planned",
-  "79427de782b57844": "Running",
-  "40f087b01d69a507": "Ready for review",
-  "2da94e30f8a9e8ec": "Waiting on you",
-  "7b3950fda977d2f7": "Done",
-  "daecf8d2f1c27da4": "Failed",
-  "40720ae0e66f6d47": "Pruned",
-  "b3a7f2c406704135": "Skipped",
-  "df9ad9501a6f3f0c": "Queued",
-  "3c7667072b9d10b0": "Running",
-  "68c2ed8d5308192e": "Succeeded",
-  "9d2e4279796c97da": "Failed",
-  "320d015bbc2a988c": "Cancelled",
-  "54b8f5b2e37f57ac": "Unknown",
-  "ed16c78351db123b": "Local",
-  "98fb85f8613fdd00": "GPU server",
-  "c66f3c38e8955f5a": "Slurm cluster",
-  "e25ac88042c3b4c4": "PBS cluster",
-  "1176db7bb78d99a1": "Kubernetes",
-  "e0bdccd9d0837bc8": "Cloud GPU",
-  "ab23f47b20926153": "toy",
-  "4844b1fc5993821b": "small",
-  "6f33060398c59898": "target",
-  "da9328374e6ae99a": "keep",
-  "c97ada5da8fa7d01": "discard",
-  "897adbfea8b02904": "crash",
-  "6594d4e5940275fa": "checks failed",
-  "9346e95ffccea412": "running",
-  "1690f48181ca40f4": "Draft",
-  "542af812973ebbc5": "Ready for review",
-  "7ccc307c89f2ca2a": "Critic broke claim",
-  "2617910c43a0e80b": "Approved",
-  "97c62d4bcfb77f93": "Rejected",
-  "573e3ed92652e35d": "Sent back",
-  "c2659100a0870903": "trusted",
-  "afd3064c4ed7c6ba": "preliminary",
-  "ba09d26c4aa444ce": "rejected",
-  "1df11854f258f17d": "unchecked",
-  "be864b75a5c3214b": "open",
-  "5bc9953d6fbb5814": "proven",
-  "85cee48d186e59d1": "disproved",
-  "582eea0934d2521e": "rejected",
-  "6b81732d212ce5ab": "Ready for review · {metric}",
+  "76ceda83cb063680": "스크립트 비활성화",
+  "d95518df257be572": "새로고침",
+  "21d204c55597c811": "자주 묻는 질문",
+  "d45b317f4688628a": "Autonomous의 특징",
+  "ac557dc5ecf89d30": "실행 중",
+  "ed4beb48f08e2b30": "관련 기사",
+  "ba60a572e55b9547": "완료",
+  "9f17d26561353f96": "중단됨",
+  "40b66b5121fde830": "실패",
+  "4f087f20a1934431": "옵션 정보",
+  "79427de782b57844": "실행 중",
+  "40f087b01d69a507": "검토 대기",
+  "2da94e30f8a9e8ec": "당신에 게",
+  "7b3950fda977d2f7": "완료",
+  "daecf8d2f1c27da4": "실패",
+  "40720ae0e66f6d47": "중단됨",
+  "b3a7f2c406704135": "건너뜀",
+  "df9ad9501a6f3f0c": "대기열에 있음",
+  "3c7667072b9d10b0": "실행 중",
+  "68c2ed8d5308192e": "성공",
+  "9d2e4279796c97da": "실패",
+  "320d015bbc2a988c": "취소됨",
+  "54b8f5b2e37f57ac": "알 수 없음",
+  "ed16c78351db123b": "로컬",
+  "98fb85f8613fdd00": "GPU 서버",
+  "c66f3c38e8955f5a": "Slurm 클러스터",
+  "e25ac88042c3b4c4": "PBS 클러스터",
+  "1176db7bb78d99a1": "쿠버네티스",
+  "e0bdccd9d0837bc8": "클라우드 GPU",
+  "ab23f47b20926153": "최소 규모",
+  "4844b1fc5993821b": "소규모",
+  "6f33060398c59898": "목표 규모",
+  "da9328374e6ae99a": "제품 정보",
+  "c97ada5da8fa7d01": "팟캐스트",
+  "897adbfea8b02904": "기타 제품",
+  "6594d4e5940275fa": "체크 실패",
+  "9346e95ffccea412": "실행 중",
+  "1690f48181ca40f4": "초안",
+  "542af812973ebbc5": "검토 대기",
+  "7ccc307c89f2ca2a": "Critic broke 클레임",
+  "2617910c43a0e80b": "승인됨",
+  "97c62d4bcfb77f93": "관련 상품",
+  "573e3ed92652e35d": "관련 기사",
+  "c2659100a0870903": "이름 *",
+  "afd3064c4ed7c6ba": "예비",
+  "ba09d26c4aa444ce": "관련 제품",
+  "1df11854f258f17d": "뚱 베어",
+  "be864b75a5c3214b": ". ..",
+  "5bc9953d6fbb5814": "인증 및 인증",
+  "85cee48d186e59d1": "뚱 베어",
+  "582eea0934d2521e": "관련 제품",
+  "6b81732d212ce5ab": "검토 준비 · {metric}",
   "12969a434884d7a0": "검토 준비 완료",
-  "5f97e28659140572": "Waiting · one question for you",
-  "37eb5901403578ec": "Run {number} · {metric}",
-  "364f515237dea67d": "Run {number}",
-  "888a477ea3ddc115": "Environment disconnected. Showing last confirmed ledger state.",
-  "973b38b94f3f6a91": "Showing last confirmed state. Live updates paused.",
+  "5f97e28659140572": "대기 · 당신을 위해 한 가지 질문",
+  "37eb5901403578ec": "실행 {number} · {metric}",
+  "364f515237dea67d": "실행 {number}",
+  "888a477ea3ddc115": "환경 분리. 마지막으로 확인 된 ledger 상태를 표시합니다.",
+  "973b38b94f3f6a91": "마지막으로 확인된 상태를 표시합니다. 일시적인 업데이트가 일시 중지되었습니다.",
   "9bbecec926c3b695": "다시 시도",
   "03fd99a38953e532": [
-    "Loading ",
+    "로드 ",
     {
       "i": 1,
       "k": "_gt_value_1",
       "v": "v"
     },
-    "…"
+    " ..."
   ],
-  "2420c3ce399c914d": "Loading research state…",
-  "e048eaf6005d33a9": "Access denied",
-  "1ad53b45c47811ee": "Not supported on this server",
-  "e90c1811bbd2c308": "Research project not found",
-  "83e4cf9163690a06": "Environment disconnected",
-  "f26de3f1f52ed3f6": "Could not load research data",
-  "0f74e1102f8620f1": "Your current session does not have permission to read research state on this environment.",
-  "a319d8f1d636014c": "Update the connected MulAgent server to enable this research view.",
-  "15d0620182be1db6": "This research project does not exist or has not been initialized yet.",
-  "1aec608a90ba3a48": "Reconnect to the environment to resume live updates.",
-  "c83fb5e64f34fb1a": "Overview",
-  "ea6e8f215d10fb14": "Map",
-  "105acf5788aa04fa": "Lineage",
-  "7b1b6564a261e668": "Experiment log",
-  "30e39ebb386f0636": "Report",
+  "2420c3ce399c914d": "선적 연구 국가...",
+  "e048eaf6005d33a9": "접근 거부",
+  "1ad53b45c47811ee": "이 서버에 지원되지 않음",
+  "e90c1811bbd2c308": "연구 프로젝트 찾을 수 없습니다.",
+  "83e4cf9163690a06": "환경 연결 끊김",
+  "f26de3f1f52ed3f6": "연구 자료를 적재하지 않을 수 있었습니다",
+  "0f74e1102f8620f1": "현재 세션은 이 환경에서 연구 상태를 읽는 권한이 없습니다.",
+  "a319d8f1d636014c": "연결된 MulAgent 서버를 업데이트하여 이 연구보기를 활성화하십시오.",
+  "15d0620182be1db6": "이 연구 프로젝트는 존재하지 않거나 아직 초기화되지 않았습니다.",
+  "1aec608a90ba3a48": "라이브 업데이트를 재개하는 환경에 대한 연결.",
+  "c83fb5e64f34fb1a": "개요",
+  "ea6e8f215d10fb14": "지도",
+  "105acf5788aa04fa": "브랜치 계보",
+  "7b1b6564a261e668": "실험 로그",
+  "30e39ebb386f0636": "보고서",
   "af63dca2a0714c89": "게이트 검토",
   "eec49a41f4b73c3a": "탐색 경로",
-  "f8429e352dd3d0c1": "Project sections",
-  "9e7768aec593ddbf": "Research project views",
-  "a6d5427c15b8a764": "Research",
+  "f8429e352dd3d0c1": "프로젝트 섹션",
+  "9e7768aec593ddbf": "연구 프로젝트 전망",
+  "a6d5427c15b8a764": "연구분야",
   "659303d4c1d2ae49": "게이트 검토",
   "6650b507a0235e15": "연구 활동",
-  "d0d24bc0d96e0055": "Report",
-  "ce7dcf2c3f8962e2": "Research environment unavailable.",
+  "d0d24bc0d96e0055": "보고서",
+  "ce7dcf2c3f8962e2": "연구 환경은 사용할 수 없습니다.",
   "273cac89350740d0": "프로젝트 스레드",
   "847d72976aeb9024": [
     "받는 스레드: ",
@@ -4296,11 +4337,10 @@
       "v": "v"
     }
   ],
-  "328a95b9cc19a1c4": "채팅에서 열기",
   "918131714c96a2f7": "연결된 스레드가 없습니다.",
-  "88293e2afdf64a19": "Research context",
+  "88293e2afdf64a19": "연구 문헌",
   "4226008fe7749198": [
-    "Worked for ",
+    "작업 시간 ",
     {
       "i": 1,
       "k": "_gt_value_1",
@@ -4313,7 +4353,7 @@
       "k": "_gt_value_1",
       "v": "v"
     },
-    " branches"
+    "개 지점"
   ],
   "1c383546ae7350ec": [
     {
@@ -4321,27 +4361,16 @@
       "k": "_gt_value_1",
       "v": "v"
     },
-    " working"
+    " 일"
   ],
-  "3128c600570e4cfa": "Review it",
-  "43327e5f20dcd255": "Edited",
-  "51d8979d0f97d033": "Ran",
-  "0c9edb966e5ca699": "Proved",
-  "d7459d0f4ffbf930": "in Lean",
-  "fe259cdad2f03ccb": "Pruned",
-  "47562cbf33f18e9a": "Horizon",
-  "0aa9439dd189c92a": "Latent",
-  "ed6da36cefa2b790": "Recurrent",
-  "f70e37f0cc8213a5": "Delta (pp)",
-  "a9dc4c41db43b441": [
-    "+",
-    {
-      "i": 1,
-      "k": "_gt_value_1",
-      "v": "v"
-    },
-    " · noise"
-  ],
+  "3128c600570e4cfa": "계정 관리",
+  "43327e5f20dcd255": ". . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . .",
+  "51d8979d0f97d033": "실행됨",
+  "0c9edb966e5ca699": "뚱 베어",
+  "d7459d0f4ffbf930": "으로 Lean",
+  "fe259cdad2f03ccb": "중단됨",
+  "dc1c94f11ed9cf6a": "기준값",
+  "8013478c42c5e950": "차이",
   "1627fd92880b3b73": [
     {
       "i": 1,
@@ -4356,7 +4385,7 @@
     },
     " GPU"
   ],
-  "c1e474c8f8ed087d": "Ledger",
+  "c1e474c8f8ed087d": "연구 원장",
   "a33df1497c9fa65b": [
     "Lineage · ",
     {
@@ -4364,36 +4393,36 @@
       "k": "_gt_value_1",
       "v": "v"
     },
-    " running"
+    " 실행"
   ],
-  "5f659f53a3820e99": "Open graph",
+  "5f659f53a3820e99": "열린 그래프",
   "aed960f1fc29dd09": [
-    "Review claim ",
+    "리뷰 청구 ",
     {
       "i": 1,
       "k": "_gt_value_1",
       "v": "v"
     }
   ],
-  "d47988dbb47e3f71": "Open HTML report",
-  "3c0b08a063aa75d2": "Research rail details",
-  "c6f343a51c928c38": "Research experiment rail",
-  "3890588634e5547c": "Close research rail",
+  "d47988dbb47e3f71": "HTML 보고서 열기",
+  "3c0b08a063aa75d2": "연구 철도 세부사항",
+  "c6f343a51c928c38": "연구 실험 레일",
+  "3890588634e5547c": "가까운 연구 가로장",
   "3ea3aeb64ae78c78": "프로젝트 개요",
-  "fcbce7a967704a9e": "Diff",
-  "ad137606ab2a5ccc": "Inspect workspace changes",
-  "178e0f62e7514791": "View all",
-  "21a392236b8f4581": "This thread",
-  "9b0a1f349b79836b": "No ledger runs logged for this branch yet.",
-  "c97ee081f265ed75": "Editable files from spec",
-  "7131ad9473b4a300": "No editable file list frozen in this branch spec.",
-  "d2d8c0af4db303f3": "Research question not set yet.",
-  "85f9e9475d0696bb": "Budget spent",
-  "29f0824614831f53": "Overview",
-  "3020e61b3303056d": "Map",
-  "1f8a6c7c0b4a3567": "Log",
-  "c1702ed19e20fed2": "No experiment branch linked to this thread",
-  "f5ac4e7a04e2a4b0": "This is a general thread in this project. Experiment branches started by workflows attach their runs, locked eval specs, and metrics here automatically.",
+  "fcbce7a967704a9e": "변경 사항",
+  "ad137606ab2a5ccc": "Inspect 작업 공간 변경",
+  "178e0f62e7514791": "모두 보기",
+  "21a392236b8f4581": "이 실",
+  "9b0a1f349b79836b": "아직이 지점에 로그인하지 않습니다.",
+  "c97ee081f265ed75": "spec에서 편집 가능한 파일",
+  "7131ad9473b4a300": "이 분지 spec.에서 냉동된 편집 가능한 파일 목록 없음.",
+  "d2d8c0af4db303f3": "아직 설정하지 않는 연구 질문.",
+  "85f9e9475d0696bb": "자주 묻는 질문",
+  "29f0824614831f53": "개요",
+  "3020e61b3303056d": "지도",
+  "1f8a6c7c0b4a3567": "계정 만들기",
+  "c1702ed19e20fed2": "이 스레드에 연결된 실험 지점 없음",
+  "f5ac4e7a04e2a4b0": "이 프로젝트의 일반적인 스레드입니다. 작업 흐름에 의해 시작된 실험 지점은 실행, 잠금 eval specs, 그리고 미터는 여기에 자동으로.",
   "9fee8d9244661fdf": "홈",
   "a1c2e064ead9e88d": "새 스레드를 시작할 수 없습니다",
   "c9f0735ef91f895b": "프로젝트는 아직 사용할 수 있습니다. 초안을 다시 열어 보세요.",
@@ -5267,7 +5296,6 @@
   "a265d829e76c30fb": "{program} 실행함",
   "3b8635b46a63c2f0": "{duration} 후 중지함",
   "abebe26bc3e613e8": "이 응답을 중지함",
-  "cf180966ebd1c307": "{duration} 동안 작업함",
   "ea45064fb0582c38": "작업함",
   "cbf71f6bf85f65e4": "{duration} 동안 계속함",
   "8571e67ea1596019": "계속함",
@@ -12272,7 +12300,6 @@
   "d2bbafbd1f0b3c3f": "사용자 지정",
   "d09966287c279086": "사이드바 스레드 행",
   "7d30d1a52baa9b9e": "각 스레드 행에 표시할 내용과 위치를 선택하세요.",
-  "6d49999f19231b80": "재설정",
   "5a0b65cefe9ba43f": "레이아웃 · 항목을 드래그해 이동",
   "7a867ef413c4517b": "간격",
   "0f7bd4a3bc5eb8e5": "작업 중, 완료 같은 스레드 상태는 시간 자리에 표시됩니다. 시간을 숨기면 상태는 맨 위 줄 끝에 남습니다.",
@@ -13565,7 +13592,7 @@
   "e197c4963bacc746": "{count}개 실행 중",
   "30544ab9809d2023": "{count, plural, one {{count} loop} other {{count} loops}}",
   "bbc64e9c0deaaf48": "{used}/{total} GPUs",
-  "a8b8ec6e50c6b5ee": "Research navigation",
+  "a8b8ec6e50c6b5ee": "연구 항법",
   "586d127c19d362c1": "Compute capacity: {used} of {total} GPUs in use",
   "4823d4360f627d97": "GPU utilization",
   "a805521aeed791f1": [

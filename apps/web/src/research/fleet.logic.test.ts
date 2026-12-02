@@ -1,69 +1,47 @@
+﻿import { ProjectId, type ResearchActivity } from "@t3tools/contracts";
 import { describe, expect, it } from "vite-plus/test";
 
-import {
-  createInitialSeedSnapshots,
-  createSeedBackends,
-  MOCK_NOW_ISO,
-} from "./fixtures/mockSeedData";
+import { createSeedBackends } from "./fixtures/mockSeedData";
 import { computeFleetMetrics, groupFleetSessions } from "./fleet.logic";
-import { MockResearchClient } from "./mockClient";
 
-describe("fleet.logic", () => {
-  it("groups seeded projects into waiting-question, ready-review, running, and done buckets", () => {
-    const snapshots = createInitialSeedSnapshots();
-    const grouped = groupFleetSessions(snapshots);
-
-    expect(grouped["waiting-question"]).toHaveLength(1);
-    expect(grouped["waiting-question"][0]?.title).toContain("primary endpoint");
-
-    expect(grouped["ready-review"]).toHaveLength(1);
-    expect(grouped["ready-review"][0]?.title).toBe("Claim C1");
-
-    expect(grouped.running.map((entry) => entry.title)).toEqual([
-      "A · latent rollouts",
-      "Lean · error bound",
-    ]);
-
-    expect(grouped.done.map((entry) => entry.projectTitle)).toEqual([
-      "credit-assignment",
-      "rule-worlds",
-    ]);
-  });
-
-  it("computes experiments per hour, GPU utilization with queue depth, and spend today", () => {
-    const snapshots = createInitialSeedSnapshots();
-    const backends = createSeedBackends();
-    const metrics = computeFleetMetrics(snapshots, backends, Date.parse(MOCK_NOW_ISO));
-
-    expect(metrics.totalGpusInUse).toBe(6);
-    expect(metrics.totalGpusCapacity).toBe(13);
-    expect(metrics.experimentsPerHour).toBeGreaterThan(0);
-    expect(metrics.spendTodayUsd).toBeGreaterThan(0);
-    expect(metrics.gpuHoursToday).toBeGreaterThan(0);
-
-    const slurm = metrics.backendUtilization.find((row) => row.kind === "slurm");
-    expect(slurm).toMatchObject({
-      gpusInUse: 4,
-      gpusTotal: 4,
-      queueDepth: 2,
-      activeJobs: 2,
-      healthy: true,
+describe("fleet summaries", () => {
+  it("groups the bounded activity rows by lifecycle state", () => {
+    const projectId = ProjectId.make("project");
+    const rows = [
+      { id: "one", projectId, title: "Question", group: "waiting-question" },
+      { id: "two", projectId, title: "Claim", group: "ready-review" },
+      { id: "three", projectId, title: "Experiment", group: "running" },
+      { id: "four", projectId, title: "Survey", group: "done" },
+    ] as const satisfies NonNullable<ResearchActivity["fleet"]>["sessions"];
+    expect(groupFleetSessions(rows)).toEqual({
+      "waiting-question": [rows[0]],
+      "ready-review": [rows[1]],
+      running: [rows[2]],
+      done: [rows[3]],
     });
   });
 
-  it("moves items out of waiting and review groups after answering a gate and approving a claim", async () => {
-    const client = new MockResearchClient();
-    const projects = await client.listProjects();
-    const worldModel = await client.getSnapshot(projects[0]!.id);
-    const questionGate = worldModel.gates.find((g) => g.kind === "question")!;
-    const finding = worldModel.findings[0]!;
-
-    await client.answerGate(questionGate.id, ["both-holm"], "Use Holm correction");
-    await client.approveFinding(finding.id, "Include flat maze caveat");
-
-    const updatedSnapshots = await Promise.all(projects.map((p) => client.getSnapshot(p.id)));
-    const grouped = groupFleetSessions(updatedSnapshots);
-    expect(grouped["waiting-question"]).toHaveLength(0);
-    expect(grouped["ready-review"]).toHaveLength(0);
+  it("adds recorded and estimated compute spend to LLM spend", () => {
+    const backends = createSeedBackends();
+    const backend = backends.find((row) => row.kind === "slurm")!;
+    const metrics = computeFleetMetrics(
+      {
+        sessions: [],
+        runs: 6,
+        gpusInUse: 6,
+        firstRunAt: "2026-01-01T00:00:00.000Z",
+        computeUsd: 5,
+        llmUsd: 4,
+        unpricedGpuHours: [{ backendId: backend.id, gpuHours: 2 }],
+      },
+      backends,
+      Date.parse("2026-01-01T02:00:00Z"),
+    );
+    expect(metrics).toEqual({
+      experimentsPerHour: 3,
+      totalGpusInUse: 6,
+      totalGpusCapacity: 13,
+      spendTodayUsd: 9 + 2 * backend.usdPerGpuHour,
+    });
   });
 });

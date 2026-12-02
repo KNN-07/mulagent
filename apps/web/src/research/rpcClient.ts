@@ -1,4 +1,5 @@
 import { useAtomValue } from "@effect/atom-react";
+import { formatDuration } from "@t3tools/shared/usageLimitsCopy";
 import { WS_METHODS, type EnvironmentId, type ResearchSnapshot } from "@t3tools/contracts";
 import type {
   EnvironmentUnaryRpcTag,
@@ -16,6 +17,7 @@ import { connectionAtomRuntime } from "../connection/runtime";
 import { appAtomRegistry } from "../rpc/atomRegistry";
 import { primaryEnvironmentIdAtom } from "../state/primaryEnvironment";
 import type { BranchLiveTelemetry, ResearchClient, ResearchWorkspaceSnapshot } from "./client";
+import { comparisonTables, workedDuration } from "./snapshot.logic";
 
 function command<Tag extends EnvironmentUnaryRpcTag>(tag: Tag) {
   const cmd = createEnvironmentRpcCommand(connectionAtomRuntime, { label: tag, tag });
@@ -77,7 +79,61 @@ function subscription<Tag extends EnvironmentSubscriptionRpcTag>(
 }
 
 export function normalizeResearchSnapshot(s: ResearchSnapshot): ResearchWorkspaceSnapshot {
+  const now = Date.now();
+  const branches = new Map(s.branches.map((branch) => [branch.id, branch]));
+  const runs = new Map(s.runs.map((run) => [run.id, run]));
+  const nodes = new Map(s.nodes.map((node) => [node.id, node]));
+  const rungByNode = new Map(
+    s.runs.flatMap((run) => (run.nodeId && run.scope ? [[run.nodeId, run.scope] as const] : [])),
+  );
   const branchLiveTelemetry: Record<string, BranchLiveTelemetry> = {};
+  const branchWorkspaces: Record<string, ResearchWorkspaceSnapshot["branchWorkspaces"][string]> =
+    {};
+  for (const session of s.sessions ?? []) {
+    const node = nodes.get(session.nodeId);
+    const branch = node?.branchId ? branches.get(node.branchId) : undefined;
+    if (!node || !branch) continue;
+    const workspace = branchWorkspaces[branch.id] ?? {
+      docPath: "",
+      docUpdatedLabel: "",
+      agentPrompt: branch.spec?.hypothesis ?? branch.title,
+      thoughtDurationLabel: "",
+      integritySummary: "",
+      sessions: [],
+      files: [],
+      pendingEdit: null,
+      agentNotes: [],
+    };
+    const rung = rungByNode.get(node.id);
+    const start = Date.parse(session.startedAt ?? node.startedAt ?? "");
+    const end = node.endedAt ? Date.parse(node.endedAt) : node.status === "running" ? now : start;
+    branchWorkspaces[branch.id] = {
+      ...workspace,
+      sessions: [
+        ...workspace.sessions,
+        {
+          id: session.threadId,
+          threadId: session.threadId,
+          ...(session.workspace ? { workspace: session.workspace } : {}),
+          title: node.title,
+          status:
+            node.status === "running"
+              ? "running"
+              : node.status.startsWith("waiting")
+                ? "waiting"
+                : "done",
+          detail:
+            rung === "toy" || rung === "small" || rung === "target"
+              ? rung
+              : node.kind === "repro" || node.kind === "preflight"
+                ? "toy"
+                : branch.rung,
+          ageLabel: Number.isFinite(end - start) ? formatDuration(end - start) : "",
+        },
+      ],
+      agentNotes: node.summary ? [...workspace.agentNotes, node.summary] : workspace.agentNotes,
+    };
+  }
   for (const job of s.jobs) {
     if (
       job.state !== "running" ||
@@ -87,8 +143,8 @@ export function normalizeResearchSnapshot(s: ResearchSnapshot): ResearchWorkspac
     ) {
       continue;
     }
-    const run = s.runs.find((r) => r.id === job.runId);
-    const spec = s.branches.find((b) => b.id === run?.branchId)?.spec;
+    const run = job.runId ? runs.get(job.runId) : undefined;
+    const spec = run ? branches.get(run.branchId)?.spec : undefined;
     if (!run || !spec || run.seed === undefined) continue;
     branchLiveTelemetry[run.branchId] = {
       step: job.step,
@@ -98,7 +154,7 @@ export function normalizeResearchSnapshot(s: ResearchSnapshot): ResearchWorkspac
       totalSeeds: job.totalSeeds ?? spec.seeds.length,
       gpus: job.gpus ?? spec.resources.gpus,
       runIndex: run.number,
-      elapsedLabel: "",
+      elapsedLabel: job.startedAt ? formatDuration(now - Date.parse(job.startedAt)) : "",
     };
   }
   const threadEvents: ResearchWorkspaceSnapshot["threadEvents"][number][] = (s.messages ?? []).map(
@@ -111,7 +167,7 @@ export function normalizeResearchSnapshot(s: ResearchSnapshot): ResearchWorkspac
     }
   }
   for (const run of s.runs) {
-    const branch = s.branches.find((b) => b.id === run.branchId);
+    const branch = branches.get(run.branchId);
     if (branch?.spec) {
       threadEvents.push({
         id: run.id,
@@ -119,19 +175,20 @@ export function normalizeResearchSnapshot(s: ResearchSnapshot): ResearchWorkspac
         command: branch.spec.command,
         createdAt: run.createdAt,
         runId: run.id,
-        durationLabel: "",
+        durationLabel: run.endedAt
+          ? formatDuration(Date.parse(run.endedAt) - Date.parse(run.createdAt))
+          : "",
       });
     }
   }
   threadEvents.sort((a, b) => a.createdAt.localeCompare(b.createdAt));
   return {
     ...s,
-    workedDurationLabel: "",
+    workedDurationLabel: formatDuration(workedDuration(s, now)),
     threadEvents,
-    horizonSummary: [],
+    comparisons: comparisonTables(s),
     branchLiveTelemetry,
-    branchWorkspaces: {},
-    venueChecklist: [],
+    branchWorkspaces,
     workflowYaml: s.workflowYaml ?? "",
   };
 }
@@ -182,6 +239,8 @@ const prune = command(methods.researchPruneBranch);
 const fork = command(methods.researchForkBranch);
 const message = command(methods.researchPostMessage);
 const edit = command(methods.researchResolvePendingEdit);
+const killRule = command(methods.researchSetKillRule);
+const codeRelease = command(methods.researchSetCodeRelease);
 
 export function useCanOperateResearch(targetEnvironmentId?: EnvironmentId | null) {
   const primaryEnvironmentId = useAtomValue(primaryEnvironmentIdAtom);
@@ -189,6 +248,10 @@ export function useCanOperateResearch(targetEnvironmentId?: EnvironmentId | null
 }
 
 export class RpcResearchClient implements ResearchClient {
+  setKillRule: ResearchClient["setKillRule"] = (researchProjectId, branchId, rule, environmentId) =>
+    killRule({ researchProjectId, branchId, rule }, environmentId);
+  setCodeRelease: ResearchClient["setCodeRelease"] = (researchProjectId, choice, environmentId) =>
+    codeRelease({ researchProjectId, choice }, environmentId);
   setLoopPaused: ResearchClient["setLoopPaused"] = (environmentId, branchId, paused) =>
     setLoopPaused({ branchId, paused }, environmentId);
   activateProject: ResearchClient["activateProject"] = (environmentId, researchProjectId, goal) =>
