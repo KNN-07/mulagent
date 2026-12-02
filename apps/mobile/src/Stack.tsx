@@ -1,3 +1,4 @@
+import { ResearchDecisionScreen } from "./features/research/ResearchDecisionScreen";
 import { isDraftThreadRoute } from "./features/threads/thread-route-state";
 import { ComponentCatalogScreen } from "./features/development/ComponentCatalogScreen";
 import { PullRequestGuideStopScreen } from "./features/pull-requests/guide/PullRequestGuideScreen";
@@ -666,6 +667,10 @@ const RootStackConfig = createWorkspaceStackNavigator({
       screen: ThreadRouteScreen,
       linking: { path: "threads/:environmentId?/:threadId?", alias: ["new/draft"] },
       options: pageRoute({ duoMinimize: "onScrollUp" }),
+    }),
+    ResearchDecisions: createNativeStackScreen({
+      screen: ResearchDecisionScreen,
+      options: sheetRoute({ detent: 0.85 }),
     }),
     NewTaskProject: createNativeStackScreen({
       screen: NewTaskRouteScreen,

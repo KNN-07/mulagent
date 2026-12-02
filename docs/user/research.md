@@ -8,6 +8,41 @@ New installs group the sidebar by project. To switch an existing install, turn o
 
 In the full research workflow, MulAgent searches for papers, builds a cited survey, and ranks ideas using pairwise comparisons and a search for similar work. At the idea gate, select one to three ideas to plan. Each selected idea gets a frozen experiment spec with a stop rule. Planning stops if no configured backend can meet a spec's resource request.
 
+## Decide from your phone
+
+Open a research thread in the mobile app and choose **Research decisions** in the header. You can submit a ballot, review a claim with its evidence and critic feedback, or approve or cancel a compute hold. The thread list shows whether research is running, waiting on a question, ready for review, or done.
+
+Linked mobile devices receive research alerts through your existing approval, input, completion, and failure notification preferences in T3 Connect.
+
+## Configure research alerts
+
+Set `researchNotifications` in the environment's `settings.json`. Use secret provider references for webhook URLs and bot tokens. Set `appOrigin` to the HTTPS address you use to open this environment's web app from your device. If omitted, links use the hosted app at `https://app.t3.codes`.
+
+```json
+{
+  "researchNotifications": {
+    "appOrigin": "https://mulagent.example",
+    "destinations": [
+      {
+        "kind": "webhook",
+        "url": { "provider": "team", "reference": "op://Research/Automation/webhook" }
+      },
+      {
+        "kind": "slack",
+        "url": { "provider": "team", "reference": "op://Research/Slack/webhook" }
+      },
+      {
+        "kind": "telegram",
+        "botToken": { "provider": "team", "reference": "op://Research/Telegram/token" },
+        "chatId": "-12345678"
+      }
+    ]
+  }
+}
+```
+
+Each destination receives a message when a question, gate, compute hold, or claim review opens and when an experiment run finishes or fails.
+
 ## Configure a compute backend
 
 Place `research-backends.yaml` beside the environment’s `settings.json` and restart the server. A local CPU backend can use this configuration.

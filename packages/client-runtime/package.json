@@ -367,6 +367,14 @@
       "types": "./src/state/review.ts",
       "default": "./src/state/review.ts"
     },
+    "./state/research-rpc": {
+      "types": "./src/state/researchRpc.ts",
+      "default": "./src/state/researchRpc.ts"
+    },
+    "./state/research": {
+      "types": "./src/state/research.ts",
+      "default": "./src/state/research.ts"
+    },
     "./state/runtime": {
       "types": "./src/state/runtime.ts",
       "default": "./src/state/runtime.ts"

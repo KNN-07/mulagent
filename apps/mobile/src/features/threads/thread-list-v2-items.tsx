@@ -1,3 +1,5 @@
+import { researchThreadState } from "@t3tools/client-runtime/state/research";
+import { useResearchThreadActivity, useResearchThreadLabels } from "../research/researchState";
 import { hostedAppUrl } from "../../lib/appLinkingConfig";
 import { useAtomValue } from "@effect/atom-react";
 import * as Dialog from "../../components/ui/Dialog";
@@ -942,6 +944,11 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
     onSetThreadAutoSettle,
     onMoveThread,
   } = props;
+  const researchActivity = useResearchThreadActivity(thread.environmentId, thread.id);
+  const researchLabels = useResearchThreadLabels();
+  const researchLabel = researchActivity
+    ? researchLabels[researchThreadState(researchActivity)]
+    : null;
   const snoozedRow = props.snoozed === true;
   const pinnedRow = props.pinned === true;
   const dormant = useSwipeRowDormant(props.activationKey);
@@ -1566,7 +1573,11 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
         </>
       }
       status={
-        showsWoke ? (
+        researchLabel !== null ? (
+          <Text numberOfLines={1} className={rowItemContent.tone.text}>
+            {researchLabel}
+          </Text>
+        ) : showsWoke ? (
           <ThreadRowStatus
             environmentId={thread.environmentId}
             selected={selected}
