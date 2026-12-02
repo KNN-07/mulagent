@@ -69,6 +69,7 @@ import {
   ChevronRightIcon,
   CornerLeftUpIcon,
   FileSearchIcon,
+  FlaskConicalIcon,
   FolderGit2Icon,
   FolderIcon,
   FolderPlusIcon,
@@ -129,7 +130,12 @@ import { projectEnvironment } from "../state/projects";
 import { useEnvironmentQuery } from "../state/query";
 import { serverEnvironment } from "../state/server";
 import { threadEnvironment } from "../state/threads";
-import { readEnvironmentScope, useEnvironmentScope } from "~/state/session";
+import {
+  readEnvironmentScope,
+  useEnvironmentScope,
+  useEnvironmentsWithScope,
+} from "~/state/session";
+import { NewResearchProjectDialog } from "../research/NewResearchProjectDialog";
 import { sourceControlEnvironment } from "../state/sourceControl";
 import { useAtomCommand } from "../state/use-atom-command";
 import { useOrchestrationCommand } from "../state/use-orchestration-command";
@@ -336,8 +342,18 @@ function openIntentView(
 
 const NEW_THREAD_NO_PROJECT_VALUE = "new-thread-in:no-project";
 
+type OpenResearchProject = (environmentId: EnvironmentId, initialTitle?: string) => void;
+
 export function CommandPalette({ children }: { children: ReactNode }) {
   useCommandPaletteMount();
+  const navigate = useNavigate();
+  const [researchDialog, setResearchDialog] = useState<{
+    environmentId: EnvironmentId;
+    initialTitle: string;
+  } | null>(null);
+  const openResearchProject: OpenResearchProject = (environmentId, initialTitle = "") => {
+    setResearchDialog({ environmentId, initialTitle });
+  };
   const state = useCommandPaletteStore();
   const setOpen = (open: boolean) => dispatchCommandPalette({ _tag: "SetOpen", open });
   const openChildSearch = (mode: "files" | "content", context: CommandPaletteReturnContext) =>
@@ -372,9 +388,29 @@ export function CommandPalette({ children }: { children: ReactNode }) {
           openIntent={state.openIntent}
           setOpen={setOpen}
           openChildSearch={openChildSearch}
+          openResearchProject={openResearchProject}
           initialContext={state.restoredSearch}
         />
       </CommandDialog>
+      {researchDialog && (
+        <NewResearchProjectDialog
+          open
+          environmentId={researchDialog.environmentId}
+          initialTitle={researchDialog.initialTitle}
+          onOpenChange={(open) => {
+            if (!open) setResearchDialog(null);
+          }}
+          onCreated={(created) => {
+            void navigate({
+              to: "/research/env/$environmentId/projects/$projectId",
+              params: {
+                environmentId: researchDialog.environmentId,
+                projectId: created.projectId,
+              },
+            });
+          }}
+        />
+      )}
     </ComposerHandleContext>
   );
 }
@@ -384,6 +420,7 @@ function CommandPaletteDialog(props: {
   readonly session: number;
   readonly openIntent: CommandPaletteOpenIntent | null;
   readonly setOpen: (open: boolean) => void;
+  readonly openResearchProject: OpenResearchProject;
   readonly openChildSearch: (
     mode: "files" | "content",
     context: CommandPaletteReturnContext,
@@ -430,6 +467,7 @@ function CommandPaletteDialog(props: {
           openIntent={props.openIntent}
           setOpen={props.setOpen}
           openChildSearch={props.openChildSearch}
+          openResearchProject={props.openResearchProject}
           initialContext={props.initialContext}
         />
       )}
@@ -440,6 +478,7 @@ function CommandPaletteDialog(props: {
 function OpenCommandPaletteDialog(props: {
   readonly openIntent: CommandPaletteOpenIntent | null;
   readonly setOpen: (open: boolean) => void;
+  readonly openResearchProject: OpenResearchProject;
   readonly openChildSearch: (
     mode: "files" | "content",
     context: CommandPaletteReturnContext,
@@ -1182,6 +1221,27 @@ function OpenCommandPaletteDialog(props: {
     void navigate({ to: "/settings/source-control" });
   };
 
+  const researchEnvironments = useEnvironmentsWithScope(
+    addProjectEnvironmentOptions,
+    AuthOrchestrationOperateScope,
+  );
+  const buildNewResearchProjectItem = (
+    environmentId: EnvironmentId,
+    title: string,
+    description: string,
+    initialTitle?: string,
+  ): CommandPaletteActionItem => ({
+    kind: "action",
+    value: `action:new-research-project:${environmentId}`,
+    searchTerms: ["research", "new research project"],
+    title,
+    description,
+    icon: <FlaskConicalIcon className={ITEM_ICON_CLASS} />,
+    run: async () => {
+      props.openResearchProject(environmentId, initialTitle);
+    },
+  });
+
   const buildAddProjectSourceGroups = (
     environmentId: EnvironmentId,
     readinessBySource: AddProjectRemoteSourceReadiness,
@@ -1214,6 +1274,18 @@ function OpenCommandPaletteDialog(props: {
           startNewProject(environmentId, environmentId);
         },
       });
+    }
+
+    if (newProjectsRootFor(environmentId) !== null && researchEnvironments.has(environmentId)) {
+      sourceItems.splice(
+        1,
+        0,
+        buildNewResearchProjectItem(
+          environmentId,
+          gt("New research project"),
+          gt("Start a new project with a research goal, workflow, and budget"),
+        ),
+      );
     }
 
     const orderedSources: ReadonlyArray<AddProjectRemoteSource> = [
@@ -1720,6 +1792,19 @@ function OpenCommandPaletteDialog(props: {
         openNewProjectFlow();
       },
     });
+  }
+
+  const researchEnvironment = newProjectEnvironmentOptions.find((option) =>
+    researchEnvironments.has(option.environmentId),
+  );
+  if (researchEnvironment) {
+    actionItems.push(
+      buildNewResearchProjectItem(
+        researchEnvironment.environmentId,
+        gt("New research project"),
+        gt("Start a new project with a research goal, workflow, and budget"),
+      ),
+    );
   }
 
   const addProjectAction: CommandPaletteActionItem = {
@@ -2618,6 +2703,16 @@ function OpenCommandPaletteDialog(props: {
           value: "new-project-existing",
           label: "",
           items: [
+            ...(newProjectsRoot !== null && researchEnvironments.has(newProjectFlow.environmentId)
+              ? [
+                  buildNewResearchProjectItem(
+                    newProjectFlow.environmentId,
+                    gt("Create as research project"),
+                    gt("Configure a research goal, workflow, and budget"),
+                    newProjectName,
+                  ),
+                ]
+              : []),
             {
               kind: "action",
               value: "new-project:existing",

@@ -475,6 +475,12 @@ const make = Effect.gen(function* () {
   ) {
     if (!input.goal.trim() || Object.values(input.budget).some((n) => !Number.isFinite(n) || n < 0))
       return yield* new ResearchOperationError({ operation: "invalid project goal or budget" });
+    if (!["research", "survey", "prove", "hillclimb", "reproduce"].includes(input.workflow))
+      return yield* new ResearchOperationError({ operation: "invalid project workflow" });
+    yield* Effect.try({
+      try: () => parseWorkflow(workflowSource(input.workflow)),
+      catch: () => new ResearchOperationError({ operation: "invalid project workflow" }),
+    });
     const title = input.title?.trim() || input.goal.trim().slice(0, 80);
     const folder = yield* folders.createNamedProject({ name: title });
     const project = yield* attachProject(folder.projectId);
@@ -603,6 +609,10 @@ const make = Effect.gen(function* () {
     body: string,
     branchId?: BranchId,
   ) {
+    const researchProject = ledger.project(id);
+    const project = researchProject && (yield* getProject(researchProject.projectId));
+    if (!project || project.archivedAt)
+      return yield* new ResearchOperationError({ operation: "research project is unavailable" });
     const s = ledger.snapshot(id),
       threadId = branchId
         ? s.branches.find((b) => b.id === branchId)?.threadId
@@ -618,22 +628,41 @@ const make = Effect.gen(function* () {
     if (!threadId)
       return yield* new ResearchOperationError({ operation: "locate research thread" });
     const key = NodeCrypto.randomUUID();
-    yield* threads.sendToThread({
-      threadId,
-      projectId: s.project.projectId,
-      commandId: CommandId.make(key),
-      messageId: MessageId.make(key),
-      text: body,
-      attachments: [],
-      mode: "auto",
-      createdBy: "user",
-      creationSource: "web",
-    });
-    yield* store.write("record message", id, () =>
-      db
-        .prepare("INSERT INTO research_messages VALUES(?,?,?,?,?)")
-        .run(key, id, branchId ?? null, body, timestamp()),
-    );
+    yield* Effect.gen(function* () {
+      yield* store.write("record message", id, () =>
+        db
+          .prepare("INSERT INTO research_messages VALUES(?,?,?,?,?)")
+          .run(key, id, branchId ?? null, body, timestamp()),
+      );
+      yield* threads
+        .sendToThread({
+          threadId,
+          projectId: project.projectId,
+          commandId: CommandId.make(key),
+          messageId: MessageId.make(key),
+          text: body,
+          attachments: [],
+          mode: "auto",
+          createdBy: "user",
+          creationSource: "web",
+        })
+        .pipe(
+          Effect.tapError((error) => {
+            // A dispatch or projection failure can follow a committed message.
+            switch (error._tag) {
+              case "OrchestratorDispatchError":
+              case "ThreadManagementThreadNotFoundError":
+              case "ThreadManagementProjectionLoadError":
+              case "ThreadManagementDurableRunProjectionError":
+                return Effect.void;
+              default:
+                return store.write("remove rejected message", id, () =>
+                  db.prepare("DELETE FROM research_messages WHERE id=?").run(key),
+                );
+            }
+          }),
+        );
+    }).pipe(Effect.uninterruptible);
   });
   const resolvePendingEdit = Effect.fn("ResearchWorkflowService.resolvePendingEdit")(function* (
     id: ResearchProjectId,

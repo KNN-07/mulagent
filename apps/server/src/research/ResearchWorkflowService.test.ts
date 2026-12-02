@@ -34,7 +34,10 @@ import * as NodeServices from "@effect/platform-node/NodeServices";
 import { ServerConfig } from "../config.ts";
 import { emptyProjection } from "../orchestration-v2/ProjectionStore.ts";
 import { ThreadLaunchError, ThreadLaunchService } from "../orchestration-v2/ThreadLaunchService.ts";
-import { ThreadManagementService } from "../orchestration-v2/ThreadManagementService.ts";
+import {
+  ThreadManagementService,
+  ThreadManagementThreadArchivedError,
+} from "../orchestration-v2/ThreadManagementService.ts";
 import { ManagedProjectFolders } from "../project/ManagedProjectFolders.ts";
 import { ProjectStoreV2, type ProjectRow } from "../orchestration-v2/ProjectStore.ts";
 import { OrchestrationEventStore } from "../persistence/OrchestrationEventStore.ts";
@@ -99,6 +102,7 @@ it.effect("backfills and follows T3 projects, then activates each draft once", (
         metadata: {},
       }) satisfies ApplicationProjectEvent;
     let failLaunch = true;
+    const sends: ThreadId[] = [];
     const launches: ThreadId[] = [];
     const launch = (input: Parameters<ThreadLaunchService["Service"]["launch"]>[0]) =>
       Effect.gen(function* () {
@@ -153,6 +157,10 @@ it.effect("backfills and follows T3 projects, then activates each draft once", (
         Layer.mergeAll(
           Layer.mock(ThreadManagementService)({
             interruptThread: () => Effect.succeed({ type: "no_active_run" }),
+            sendToThread: ({ threadId }) =>
+              Effect.sync(() => sends.push(threadId)).pipe(
+                Effect.andThen(Effect.fail(new ThreadManagementThreadArchivedError({ threadId }))),
+              ),
           }),
           Layer.mock(ThreadLaunchService)({ launch }),
           Layer.mock(ProjectStoreV2)({
@@ -183,7 +191,7 @@ it.effect("backfills and follows T3 projects, then activates each draft once", (
                 const attached = yield* nextRevision().pipe(
                   Effect.forkChild({ startImmediately: true }),
                 );
-                yield* Queue.offer(committed, eventFor(named, 44));
+                yield* Queue.offer(committed, eventFor(named, 46));
                 yield* Fiber.join(attached);
                 return { projectId: named.projectId, workspaceRoot: root };
               }),
@@ -201,7 +209,7 @@ it.effect("backfills and follows T3 projects, then activates each draft once", (
       nodes: [],
       branches: [],
     });
-    expect(yield* store.listProjects).toHaveLength(2);
+    expect((yield* store.listProjects).map((row) => row.projectId)).toEqual([original.projectId]);
     expect(launches).toEqual([]);
     const archivedDraft = store.ledger.projectByT3Id(archived.projectId)!;
     expect(
@@ -239,6 +247,34 @@ it.effect("backfills and follows T3 projects, then activates each draft once", (
     yield* flow.retryPending();
     const active = store.ledger.project(draft.id)!;
     expect(active.threadId).toBe(launches[0]);
+    const archivedUpdated = { ...updated, archivedAt: updated.updatedAt };
+    const archive = yield* nextRevision().pipe(Effect.forkChild({ startImmediately: true }));
+    projects.set(updated.projectId, archivedUpdated);
+    yield* Queue.offer(committed, eventFor(archivedUpdated, 43));
+    yield* Fiber.join(archive);
+    expect((yield* store.listProjects).map((row) => row.projectId)).not.toContain(
+      updated.projectId,
+    );
+    expect(yield* flow.postMessage(draft.id, "Archived").pipe(Effect.flip)).toMatchObject({
+      operation: "research project is unavailable",
+    });
+    const unarchive = yield* nextRevision().pipe(Effect.forkChild({ startImmediately: true }));
+    projects.set(updated.projectId, updated);
+    yield* Queue.offer(committed, eventFor(updated, 44));
+    yield* Fiber.join(unarchive);
+    expect((yield* store.listProjects).map((row) => row.projectId)).toContain(updated.projectId);
+    store.db.exec(`CREATE TEMP TRIGGER reject_message BEFORE INSERT ON research_messages
+      BEGIN SELECT RAISE(ABORT, 'fixture'); END`);
+    expect(yield* flow.postMessage(draft.id, "Cannot record").pipe(Effect.flip)).toMatchObject({
+      operation: "record message",
+    });
+    expect(sends).toEqual([]);
+    store.db.exec("DROP TRIGGER reject_message");
+    expect(yield* flow.postMessage(draft.id, "Rejected send").pipe(Effect.flip)).toBeInstanceOf(
+      ThreadManagementThreadArchivedError,
+    );
+    expect(sends).toEqual([active.threadId]);
+    expect(store.snapshot(draft.id).messages).toEqual([]);
     expect(
       yield* flow.activateProject(draft.id, "Another question").pipe(Effect.flip),
     ).toMatchObject({ operation: "research goal is already set" });
@@ -248,18 +284,33 @@ it.effect("backfills and follows T3 projects, then activates each draft once", (
 
     const removed = yield* nextRevision().pipe(Effect.forkChild({ startImmediately: true }));
     projects.set(updated.projectId, { ...updated, deletedAt: updated.updatedAt });
-    yield* Queue.offer(committed, eventFor(updated, 43));
+    yield* Queue.offer(committed, eventFor(updated, 45));
     yield* Fiber.join(removed);
     expect((yield* store.listProjects).map((row) => row.id)).not.toContain(draft.id);
     expect(store.snapshot(draft.id).project.threadId).toBe(active.threadId);
+    expect(yield* flow.postMessage(draft.id, "Deleted").pipe(Effect.flip)).toMatchObject({
+      operation: "research project is unavailable",
+    });
 
-    const legacy = yield* flow.startProject({
+    const input = {
       goal: " Legacy question ",
       title: named.title,
       approvalMode: "ask-always",
       workflow: "hillclimb",
       budget: { gpuHours: 2, usd: 1, llmUsdPerWeek: 5 },
-    });
+    } as const;
+    for (const invalid of [
+      { ...input, goal: " " },
+      { ...input, budget: { ...input.budget, usd: -1 } },
+      { ...input, workflow: "unknown" as typeof input.workflow },
+    ]) {
+      expect(yield* flow.startProject(invalid).pipe(Effect.flip)).toBeInstanceOf(
+        ResearchOperationError,
+      );
+      expect(projects.has(named.projectId)).toBe(false);
+    }
+    const legacy = yield* flow.startProject(input);
+    expect(legacy.projectId).toBe(named.projectId);
     yield* store.reconcileProjects([named]);
     expect(store.ledger.projectByT3Id(named.projectId)).toMatchObject({
       id: legacy.id,

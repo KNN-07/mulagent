@@ -1,5 +1,5 @@
 import { useCanOperateResearch } from "./rpcClient";
-import type { ApprovalMode, ResearchProjectId } from "@t3tools/contracts";
+import type { ApprovalMode, EnvironmentId, ResearchProject } from "@t3tools/contracts";
 import { msg, T, useGT, useMessages } from "gt-react";
 import { useState, type FormEvent } from "react";
 
@@ -32,7 +32,9 @@ import { reportMutationError, getResearchClient } from "./researchStore";
 interface NewResearchProjectDialogProps {
   readonly open: boolean;
   readonly onOpenChange: (open: boolean) => void;
-  readonly onCreated: (researchProjectId: ResearchProjectId) => void;
+  readonly environmentId?: EnvironmentId | null;
+  readonly initialTitle?: string;
+  readonly onCreated: (project: ResearchProject) => void;
 }
 
 const WORKFLOW_PRESETS = [
@@ -80,16 +82,22 @@ const APPROVAL_OPTIONS: ReadonlyArray<{
   },
 ];
 
-export function NewResearchProjectDialog({
+export function NewResearchProjectDialog(props: NewResearchProjectDialogProps) {
+  return props.open ? <NewResearchProjectForm {...props} /> : null;
+}
+
+function NewResearchProjectForm({
   open,
   onOpenChange,
   onCreated,
+  environmentId,
+  initialTitle = "",
 }: NewResearchProjectDialogProps) {
   const gt = useGT();
   const m = useMessages();
 
-  const canOperate = useCanOperateResearch();
-  const [title, setTitle] = useState("");
+  const canOperate = useCanOperateResearch(environmentId);
+  const [title, setTitle] = useState(initialTitle);
   const [goal, setGoal] = useState("");
   const [workflow, setWorkflow] = useState<string>("research.yaml");
   const [approvalMode, setApprovalMode] = useState<ApprovalMode>("ask-risky");
@@ -118,14 +126,12 @@ export function NewResearchProjectDialog({
           llmUsdPerWeek: Number(llmUsdPerWeek),
         },
         title.trim() || undefined,
+        environmentId ?? undefined,
       )
       .then(
         (created) => {
-          setTitle("");
-          setGoal("");
           onOpenChange(false);
-          onCreated(created.id);
-          setSubmitting(false);
+          onCreated(created);
         },
         (error) => {
           reportMutationError(error);
@@ -135,7 +141,12 @@ export function NewResearchProjectDialog({
   };
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
+    <Dialog
+      open={open}
+      onOpenChange={(nextOpen) => {
+        if (!submitting) onOpenChange(nextOpen);
+      }}
+    >
       <DialogPopup className="max-h-[calc(100dvh-3rem)]">
         <form className="flex min-h-0 flex-col" onSubmit={handleSubmit}>
           <DialogHeader>
@@ -284,7 +295,7 @@ export function NewResearchProjectDialog({
           </DialogPanel>
 
           <DialogFooter>
-            <DialogClose render={<Button variant="outline" type="button" />}>
+            <DialogClose render={<Button variant="outline" type="button" disabled={submitting} />}>
               <T>Cancel</T>
             </DialogClose>
             <DialogAction

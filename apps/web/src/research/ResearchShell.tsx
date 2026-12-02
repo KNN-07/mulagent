@@ -366,6 +366,7 @@ export function ResearchShell() {
   const [dialogOpen, setDialogOpen] = useState(false);
 
   const scopedEnvId = params.environmentId ? (params.environmentId as EnvironmentId) : null;
+  const researchEnvironmentId = useResolvedResearchEnvironmentId(scopedEnvId);
   const scopedProjectId = params.projectId ? (params.projectId as ProjectId) : null;
   const legacyResearchId = params.researchProjectId
     ? (params.researchProjectId as ResearchProjectId)
@@ -387,20 +388,21 @@ export function ResearchShell() {
         <NewResearchProjectDialog
           open={dialogOpen}
           onOpenChange={setDialogOpen}
-          onCreated={(newResearchProjectId) => {
-            const matched = projects.find(
-              (p) => p.id === (newResearchProjectId as unknown as ProjectId),
-            );
-            if (matched) {
+          environmentId={researchEnvironmentId}
+          onCreated={(created) => {
+            const environmentId =
+              researchEnvironmentId ??
+              projects.find((project) => project.id === created.projectId)?.environmentId;
+            if (environmentId) {
               void navigate({
                 to: "/research/env/$environmentId/projects/$projectId",
-                params: { environmentId: matched.environmentId, projectId: matched.id },
+                params: { environmentId, projectId: created.projectId },
               });
               return;
             }
             void navigate({
               to: "/research/$researchProjectId",
-              params: { researchProjectId: newResearchProjectId },
+              params: { researchProjectId: created.id },
             });
           }}
         />

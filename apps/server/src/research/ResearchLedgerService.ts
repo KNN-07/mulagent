@@ -135,7 +135,7 @@ const make = Effect.gen(function* () {
     try: () =>
       db
         .prepare(`SELECT p.payload FROM projects p JOIN research_project_visibility v
-      ON v.project=p.id ORDER BY p.rowid`)
+      ON v.project=p.id WHERE v.archived = 0 ORDER BY p.rowid`)
         .all()
         .map(
           (row) => JSON.parse(String(row.payload)) as import("@t3tools/contracts").ResearchProject,

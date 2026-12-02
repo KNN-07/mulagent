@@ -1,3 +1,4 @@
+import "~/index.css";
 import { describe, expect, it, vi } from "vite-plus/test";
 import { page, userEvent } from "vite-plus/test/browser";
 import { DEFAULT_RESOLVED_KEYBINDINGS } from "@t3tools/shared/keybindings";
@@ -26,6 +27,7 @@ const createdProject = {
 } as const;
 
 const scopes = vi.hoisted(() => ({
+  startResearch: vi.fn(),
   denied: undefined as string | undefined,
   sourceControl: undefined as unknown,
   isBrowsePending: false,
@@ -155,6 +157,11 @@ vi.mock("../state/queries", async (original) => ({
 vi.mock("../state/session", async (original) => ({
   ...(await original<typeof import("../state/session")>()),
   useEnvironmentScope: (_environmentId: unknown, scope: string) => scope !== scopes.denied,
+  useEnvironmentsWithScope: (
+    environments: ReadonlyArray<{ environmentId: EnvironmentId }>,
+    scope: string,
+  ) =>
+    new Set(scope === scopes.denied ? [] : environments.map(({ environmentId }) => environmentId)),
   readEnvironmentScope: () => true,
 }));
 vi.mock("../state/filesystem", async (original) => ({
@@ -562,3 +569,54 @@ it("looks up a corrected repository name after the pending reply for the old one
     expect.objectContaining({ input: { provider: "github", repository: "example/corrected" } }),
   );
 });
+
+vi.mock("../research/researchStore", () => ({
+  getResearchClient: () => ({ startProject: scopes.startResearch }),
+  reportMutationError: vi.fn(),
+}));
+vi.mock("../research/rpcClient", () => ({
+  useCanOperateResearch: () => scopes.denied !== AuthOrchestrationOperateScope,
+}));
+
+it.each(["source picker", "new project form", "root search"] as const)(
+  "creates a research project from the %s",
+  async (entry) => {
+    setup();
+    scopes.startResearch.mockReset().mockResolvedValue({
+      id: "research-record",
+      projectId: "ordinary-project",
+    });
+    await using screen = await render(<CommandPalette>{null}</CommandPalette>);
+    const navigate = vi.spyOn(screen.router!, "navigate").mockResolvedValue(undefined);
+
+    await act(() =>
+      openCommandPalette(entry === "root search" ? { query: "research" } : { open: "add-project" }),
+    );
+    const title = entry === "new project form" ? "typed-project" : "";
+    if (entry === "new project form") {
+      await page.getByText("New project", { exact: true }).click();
+      await page.getByRole("combobox").fill(title);
+      await page.getByText("Create as research project", { exact: true }).click();
+    } else {
+      await page.getByText("New research project", { exact: true }).click();
+    }
+
+    const dialog = page.getByRole("dialog", { name: "New research project" });
+    await expect.element(dialog.getByLabelText("Project slug (optional)")).toHaveValue(title);
+    await dialog.getByLabelText("Research goal", { exact: true }).fill("Compare the baselines");
+    await dialog.getByRole("button", { name: "Start research loop" }).click();
+    await expect.element(dialog).not.toBeInTheDocument();
+    expect(scopes.startResearch).toHaveBeenCalledWith(
+      "Compare the baselines",
+      "research.yaml",
+      "ask-risky",
+      { gpuHours: 40, usd: 150, llmUsdPerWeek: 45 },
+      title || undefined,
+      "local",
+    );
+    expect(navigate).toHaveBeenCalledWith({
+      to: "/research/env/$environmentId/projects/$projectId",
+      params: { environmentId: "local", projectId: "ordinary-project" },
+    });
+  },
+);
