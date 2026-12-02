@@ -42,6 +42,8 @@ export function DecisionQuestionCard({
   );
   const [note, setNote] = useState(gate.answer?.note ?? "");
   const [submitting, setSubmitting] = useState(false);
+  const selectionFull =
+    gate.selectionLimit !== undefined && selectedIds.length >= gate.selectionLimit;
 
   const headingId = `research-gate-${gate.id}`;
   const noteInputId = `research-gate-note-${gate.id}`;
@@ -161,6 +163,7 @@ export function DecisionQuestionCard({
                 <Checkbox
                   id={controlId}
                   checked={checked}
+                  disabled={!checked && selectionFull}
                   onCheckedChange={(next) => toggleMultiOption(option.id, next === true)}
                 />
                 <span className="min-w-0 flex-1">{option.label}</span>

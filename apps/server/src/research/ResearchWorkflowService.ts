@@ -17,7 +17,7 @@ import {
   ResearchProjectId,
   ThreadId,
   WorkflowNodeId,
-  type RunId,
+  RunId,
   type ApprovalMode,
   type Gate,
   type ResearchBranch,
@@ -39,6 +39,7 @@ import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
+import * as Schema from "effect/Schema";
 import * as Semaphore from "effect/Semaphore";
 import * as Stream from "effect/Stream";
 import * as ResearchLedgerService from "./ResearchLedgerService.ts";
@@ -47,12 +48,14 @@ import * as ThreadManagementService from "../orchestration-v2/ThreadManagementSe
 import * as ManagedProjectFolders from "../project/ManagedProjectFolders.ts";
 import { ProjectStoreV2 } from "../orchestration-v2/ProjectStore.ts";
 import * as OrchestrationEventStore from "../persistence/OrchestrationEventStore.ts";
+import { makeStageDeliverables, ResearchLiteratureSearch } from "./stageDeliverables.ts";
 
 export const runtimeForApproval = {
   autonomous: "full-access",
   "ask-risky": "auto-accept-edits",
   "ask-always": "approval-required",
 } as const satisfies Record<ApprovalMode, string>;
+const isResearchOperationError = Schema.is(ResearchOperationError);
 
 export function nativeModelSelection(route: ModelRoute) {
   const option = { openai: "reasoningEffort", anthropic: "effort", google: "thought_level" }[
@@ -85,6 +88,7 @@ const make = Effect.gen(function* () {
   const compute = yield* Compute.ResearchComputeService;
   const ledger = store.ledger,
     db = store.db;
+  const stages = makeStageDeliverables(store, compute, yield* ResearchLiteratureSearch, timestamp);
   db.exec(
     `CREATE TABLE IF NOT EXISTS research_cursor(seq INTEGER NOT NULL);
      INSERT INTO research_cursor SELECT 0 WHERE NOT EXISTS(SELECT 1 FROM research_cursor);
@@ -143,22 +147,32 @@ const make = Effect.gen(function* () {
             "INSERT OR IGNORE INTO research_sessions(node,project,thread) VALUES(?,?,?)",
           ).run(action.node.id, id, NodeCrypto.randomUUID());
           break;
-        case "open-gate":
+        case "open-gate": {
+          const shortlist =
+            action.kind === "pick-ideas" ? stages.shortlist(action.nodeId) : undefined;
           ledger.openGate({
             id: action.gateId,
             researchProjectId: id,
             nodeId: action.nodeId,
             kind: action.kind,
             title: snapshot.project.title,
-            body: `Review ${action.kind} before continuing.`,
-            multiSelect: false,
-            options: [
+            body: shortlist
+              ? "Choose one to three ideas to plan."
+              : `Review ${action.kind} before continuing.`,
+            multiSelect: shortlist !== undefined,
+            selectionLimit: shortlist ? 3 : undefined,
+            options: shortlist?.map((idea, index) => ({
+              id: idea.id,
+              label: idea.title,
+              recommended: index === 0,
+            })) ?? [
               { id: "proceed", label: "Proceed", recommended: true },
               { id: "stop", label: "Stop", recommended: false },
             ],
             createdAt: timestamp(),
           });
           break;
+        }
         case "skip-gate":
           ledger.answerGate(id, action.gateId, "skip", timestamp());
           break;
@@ -171,7 +185,7 @@ const make = Effect.gen(function* () {
               db.prepare("DELETE FROM research_finished_turns WHERE node=?").run(node.id);
               db.prepare("DELETE FROM research_blocked_turns WHERE node=?").run(node.id);
               db.prepare(
-                "DELETE FROM research_controls WHERE action IN ('resume-node','continue-loop') AND node=?",
+                "DELETE FROM research_controls WHERE action IN ('resume-node','continue-loop','evaluate-ideas') AND node=?",
               ).run(node.id);
             }
           }
@@ -212,10 +226,18 @@ const make = Effect.gen(function* () {
         threadId = ThreadId.make(String(row.thread));
       const commandId = CommandId.make(String(row.id)),
         projectId = snapshot.project.projectId;
-      if (row.action === "resume-node" || row.action === "continue-loop") {
+      if (
+        row.action === "resume-node" ||
+        row.action === "continue-loop" ||
+        row.action === "evaluate-ideas"
+      ) {
         const branch = nodeBranch(snapshot, String(row.node));
+        const node = snapshot.nodes.find((n) => n.id === row.node);
         if (branch?.paused) continue;
-        if (branch?.status === "pruned") {
+        if (
+          branch?.status === "pruned" ||
+          (row.action === "evaluate-ideas" && node?.status !== "running")
+        ) {
           db.prepare("DELETE FROM research_controls WHERE id=?").run(row.id!);
           continue;
         }
@@ -229,18 +251,30 @@ const make = Effect.gen(function* () {
           currentBranch?.status === "pruned"
         )
           continue;
+        const evaluating = node && stages.hasIdeaEvidence(node);
+        const outputSchema = evaluating
+          ? stages.evaluationSchema
+          : node && stages.requirement(node)?.schema;
+        const text = [
+          row.action === "continue-loop"
+            ? "Research has resumed. Continue the experiment step from the current ledger state."
+            : row.action === "resume-node"
+              ? "Continue the research step with the recorded gate decision: " +
+                canonicalJson(gate?.answer ?? null)
+              : "",
+          evaluating ? stages.evaluationPrompt(node) : "",
+        ]
+          .filter(Boolean)
+          .join("\n\n");
         const sent = yield* threads.sendToThread({
           projectId,
           threadId,
           commandId,
           messageId: MessageId.make(String(row.id)),
-          text:
-            row.action === "continue-loop"
-              ? "Research has resumed. Continue the experiment step from the current ledger state."
-              : "Continue the research step with the recorded gate decision: " +
-                canonicalJson(gate?.answer ?? null),
+          text,
           attachments: [],
-          mode: "auto",
+          mode: outputSchema ? "queue" : "auto",
+          ...(outputSchema ? { outputSchema } : {}),
           createdBy: "agent",
           creationSource: "mcp",
         });
@@ -296,6 +330,7 @@ const make = Effect.gen(function* () {
             try: () => rolePrompt(role as Role),
             catch: () => new ResearchOperationError({ operation: "load role prompt" }),
           });
+      const stage = stages.requirement(node);
       const threadId = ThreadId.make(String(row.thread));
       db.prepare("INSERT OR REPLACE INTO research_routes VALUES(?,?,?)").run(
         threadId,
@@ -345,8 +380,11 @@ const make = Effect.gen(function* () {
         createdBy: "agent",
         creationSource: "mcp",
         initialMessage: {
-          text: `${instructions}\n\nResearch role: ${node.agent}. Goal: ${snapshot.project.goal}. Complete workflow step ${node.key}. Use research_snapshot to read the ledger. Submit experiments via research_submit_job and cite run IDs for every result.`,
+          text: stage
+            ? `${instructions}\n\n${stage.prompt({ snapshot, node })}`
+            : `${instructions}\n\nResearch role: ${node.agent}. Goal: ${snapshot.project.goal}. Complete workflow step ${node.key}. Use research_snapshot to read the ledger. Submit experiments via research_submit_job and cite run IDs for every result.`,
           attachments: [],
+          outputSchema: stage?.schema,
         },
       });
       yield* store.write(
@@ -507,7 +545,11 @@ const make = Effect.gen(function* () {
               type: "gate-answered",
               nodeId: gate.nodeId,
               gateId,
-              proceed: response !== "skip" && !response.optionIds.includes("stop"),
+              proceed:
+                response !== "skip" &&
+                (gate.kind === "pick-ideas" && gate.selectionLimit !== undefined
+                  ? response.optionIds.length > 0
+                  : !response.optionIds.includes("stop")),
             },
           ]);
         return gate;
@@ -694,6 +736,7 @@ const make = Effect.gen(function* () {
         .run(branchId, String(row.checkpoint)),
     );
   });
+  const completionLock = yield* Semaphore.make(1);
   const finishTurn = Effect.fn("ResearchWorkflowService.finishTurn")(function* (
     threadId: ThreadId,
     failed: boolean,
@@ -706,17 +749,57 @@ const make = Effect.gen(function* () {
       .get(threadId);
     if (!row) return;
     const id = ResearchProjectId.make(String(row.project));
-    const summary = runId
-      ? (yield* threads.getThreadRecords(threadId, ["messages"])).messages.findLast(
-          (m) => m.runId === runId && m.role === "assistant" && !m.streaming,
-        )?.text
+    const nodeId = WorkflowNodeId.make(String(row.node));
+    const snapshot = ledger.snapshot(id);
+    const node = snapshot.nodes.find((candidate) => candidate.id === nodeId);
+    const requirement = node && stages.requirement(node);
+    const records = runId
+      ? yield* threads.getThreadRecords(threadId, requirement ? ["messages", "runs"] : ["messages"])
       : undefined;
+    const summary = records?.messages.findLast(
+      (m) => m.runId === runId && m.role === "assistant" && !m.streaming,
+    )?.text;
+    const output = records?.runs.find((run) => run.id === runId)?.output;
+    const awaitingEvaluation =
+      node &&
+      stages.hasIdeaEvidence(node) &&
+      db
+        .prepare("SELECT 1 FROM research_controls WHERE node=? AND action='evaluate-ideas'")
+        .get(nodeId);
+    const isDeferred = (state: typeof snapshot) =>
+      nodeBranch(state, nodeId)?.paused ||
+      state.runs.some((r) => r.nodeId === nodeId && !r.endedAt);
+    const prepared =
+      !failed &&
+      node?.status === "running" &&
+      requirement &&
+      !awaitingEvaluation &&
+      !isDeferred(snapshot)
+        ? yield* Effect.tryPromise({
+            try: (signal) =>
+              Promise.resolve(
+                requirement.prepare(
+                  {
+                    snapshot,
+                    node,
+                  },
+                  output?.value,
+                  signal,
+                ),
+              ),
+            catch: (cause) =>
+              isResearchOperationError(cause)
+                ? cause
+                : new ResearchOperationError({
+                    operation: "The stage did not produce a valid ledger deliverable.",
+                  }),
+          }).pipe(Effect.result)
+        : undefined;
     let changed = false;
     yield* store.write(
       "advance workflow",
       () => (changed ? [id] : []),
       () => {
-        const nodeId = WorkflowNodeId.make(String(row.node));
         if (
           deferredOnly &&
           !db.prepare("SELECT 1 FROM research_finished_turns WHERE node=?").get(nodeId)
@@ -725,14 +808,12 @@ const make = Effect.gen(function* () {
         const snapshot = ledger.snapshot(id);
         const node = snapshot.nodes.find((n) => n.id === nodeId);
         const owner = nodeBranch(snapshot, nodeId);
-        if (node?.status === "running" && owner?.status !== "pruned") {
+        if (node?.status === "running" && owner?.status !== "pruned" && !awaitingEvaluation) {
           changed = true;
-          if (summary) ledger.putNode({ ...node, summary: summary.slice(0, 4096) });
-          if (owner?.paused || snapshot.runs.some((r) => r.nodeId === nodeId && !r.endedAt)) {
-            db.prepare("INSERT OR REPLACE INTO research_finished_turns VALUES(?,?)").run(
-              nodeId,
-              Number(failed),
-            );
+          if (isDeferred(snapshot)) {
+            db.prepare(
+              "INSERT OR REPLACE INTO research_finished_turns(node,failed,run) VALUES(?,?,?)",
+            ).run(nodeId, Number(failed), runId ?? null);
           } else {
             db.prepare("DELETE FROM research_finished_turns WHERE node=?").run(nodeId);
             if (db.prepare("DELETE FROM research_blocked_turns WHERE node=?").run(nodeId).changes) {
@@ -740,19 +821,41 @@ const make = Effect.gen(function* () {
                 NodeCrypto.randomUUID(),
                 nodeId,
               );
-            } else advance(id, [{ type: "node-finished", nodeId, failed }]);
+            } else if (prepared?._tag === "Success") {
+              stages.commit({ snapshot, node }, prepared.success);
+              if (prepared.success.followup) {
+                db.prepare("INSERT INTO research_controls VALUES(?,?,'evaluate-ideas')").run(
+                  NodeCrypto.randomUUID(),
+                  nodeId,
+                );
+              } else {
+                ledger.putNode({ ...node, summary: summary?.slice(0, 4096) });
+                advance(id, [{ type: "node-finished", nodeId }]);
+              }
+            } else {
+              const missing = !failed && requirement !== undefined;
+              if (missing || summary)
+                ledger.putNode({
+                  ...node,
+                  summary:
+                    prepared?._tag === "Failure"
+                      ? prepared.failure.operation
+                      : summary?.slice(0, 4096),
+                });
+              advance(id, [{ type: "node-finished", nodeId, failed: failed || missing }]);
+            }
           }
         }
         if (sequence !== undefined) db.prepare("UPDATE research_cursor SET seq=?").run(sequence);
       },
     );
     yield* launchPending(id);
-  });
+  }, completionLock.withPermits(1));
   const resumeFinishedTurns = Effect.fn("ResearchWorkflowService.resumeFinishedTurns")(function* (
     project?: ResearchProjectId,
   ) {
     for (const row of db
-      .prepare(`SELECT s.thread,t.failed
+      .prepare(`SELECT s.thread,t.failed,t.run
       FROM research_finished_turns t JOIN research_sessions s USING(node)
       JOIN workflow_nodes n ON n.project=s.project AND n.id=s.node
       LEFT JOIN branches b ON b.project=s.project AND b.id=coalesce(n.branch,
@@ -767,7 +870,7 @@ const make = Effect.gen(function* () {
         ThreadId.make(String(row.thread)),
         Boolean(row.failed),
         undefined,
-        undefined,
+        row.run ? RunId.make(String(row.run)) : undefined,
         true,
       );
     }

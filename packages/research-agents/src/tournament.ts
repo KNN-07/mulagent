@@ -62,6 +62,18 @@ export interface Match {
   readonly verdict: Verdict;
 }
 
+export function tournamentPairs(ideas: readonly IdeaCard[]) {
+  return ideas.flatMap((first, index) =>
+    ideas
+      .slice(index + 1)
+      .map((second, offset) =>
+        (index + offset) % 2 === 0
+          ? { left: first, right: second }
+          : { left: second, right: first },
+      ),
+  );
+}
+
 export function rankIdeas(ideas: readonly IdeaCard[], matches: readonly Match[]) {
   const ratings = new Map(ideas.map(({ id }) => [id, 1500]));
   if (ratings.size !== ideas.length) throw new Error("Tournament requires unique idea IDs");

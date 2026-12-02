@@ -278,6 +278,7 @@ export const Gate = Schema.Struct({
   ),
   createdAt: IsoDateTime,
   answeredAt: Schema.optional(IsoDateTime),
+  selectionLimit: Schema.optional(Schema.Int.check(Schema.isGreaterThan(0))),
 });
 export type Gate = typeof Gate.Type;
 
@@ -361,6 +362,14 @@ const ResearchPaper = Schema.Struct({
   doi: Schema.optional(Schema.String),
   arxivId: Schema.optional(Schema.String),
   bibtex: Schema.optional(Schema.String),
+  excerpts: Schema.optional(
+    Schema.Array(
+      Schema.Struct({
+        page: Schema.Int.check(Schema.isGreaterThan(0)),
+        text: Schema.NonEmptyString,
+      }),
+    ),
+  ),
 });
 const ResearchSweep = Schema.Struct({
   title: Schema.String,
@@ -420,6 +429,11 @@ export const ResearchSnapshot = Schema.Struct({
   literature: Schema.optional(Schema.Array(ResearchPaper)),
   sweeps: Schema.optional(Schema.Array(ResearchSweep)),
   jobs: Schema.Array(JobStatus),
+  stageArtifacts: Schema.optional(
+    Schema.Array(
+      Schema.Struct({ nodeId: WorkflowNodeId, kind: TrimmedNonEmptyString, output: Schema.Json }),
+    ),
+  ),
 });
 export type ResearchSnapshot = typeof ResearchSnapshot.Type;
 

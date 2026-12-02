@@ -27,7 +27,11 @@ export function literatureHttp(options: LiteratureHttpOptions, intervalMs: numbe
   let queue = Promise.resolve();
   let nextRequest = 0;
 
-  return async (url: URL, headers?: HeadersInit, signal?: AbortSignal): Promise<string> => {
+  return async (
+    url: URL,
+    headers?: RequestInit["headers"],
+    signal?: AbortSignal,
+  ): Promise<string> => {
     const attempt = async (remaining: number): Promise<string> => {
       signal?.throwIfAborted();
       const wait = nextRequest - now();

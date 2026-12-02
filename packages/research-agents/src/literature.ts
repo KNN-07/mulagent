@@ -369,10 +369,15 @@ export function createLiteratureSearch(
   ];
   if (!selected.length) throw new Error("Select at least one literature source");
   return async (query, pageIndex, signal) => {
-    const results = await Promise.all(
+    const results = await Promise.allSettled(
       selected.map((source) => sources[source](query, pageIndex, signal)),
     );
-    return results.flat();
+    signal?.throwIfAborted();
+    const available = results.flatMap((result) =>
+      result.status === "fulfilled" ? [result.value] : [],
+    );
+    if (!available.length) throw new Error("All configured literature sources failed");
+    return available.flat();
   };
 }
 
@@ -389,7 +394,15 @@ export function expandQueries(topic: string, variants: readonly string[] = []): 
 export async function searchUntilSaturated(
   queries: readonly string[],
   search: LiteratureSource,
-  { maxRounds = 8, signal }: { readonly maxRounds?: number; readonly signal?: AbortSignal } = {},
+  {
+    maxRounds = 8,
+    signal,
+    initialPapers = [],
+  }: {
+    readonly maxRounds?: number;
+    readonly signal?: AbortSignal;
+    readonly initialPapers?: readonly Paper[];
+  } = {},
 ) {
   const normalizedQueries = new Set(
     queries.map((query) => query.trim().replace(/\s+/g, " ").toLowerCase()),
@@ -405,8 +418,8 @@ export async function searchUntilSaturated(
   if (!Number.isSafeInteger(maxRounds) || maxRounds < 2)
     throw new Error("Expected at least two search rounds");
   let emptyRounds = 0;
-  let papers: Paper[] = [];
-  const all: Paper[] = [];
+  let papers = mergePapers(initialPapers);
+  const all = [...initialPapers];
   for (let round = 0; round < maxRounds; round += 1) {
     signal?.throwIfAborted();
     const previousIds = new Set(papers.map(({ id }) => id));
