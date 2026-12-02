@@ -18,7 +18,6 @@ import {
   ResearchOperationError,
   ResearchSpendSettings,
   ResearchComputeControl,
-  ResearchProject,
   OrchestratorMcpFailure,
 } from "@t3tools/contracts";
 import { Tool, Toolkit, McpSchema } from "effect/ai";

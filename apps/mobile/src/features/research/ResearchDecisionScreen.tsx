@@ -208,9 +208,7 @@ function GateDecision(props: {
                 accessibilityState={{ checked, disabled: optionDisabled }}
                 disabled={optionDisabled}
                 onPress={() =>
-                  setSelection((selected) =>
-                    toggleResearchOption(selected, option.id, gate.multiSelect),
-                  )
+                  setSelection((selected) => toggleResearchOption(selected, option.id, gate))
                 }
                 className={
                   checked

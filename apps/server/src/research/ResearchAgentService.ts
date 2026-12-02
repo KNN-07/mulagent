@@ -1,5 +1,5 @@
 import { validateFindingEvidence } from "@t3tools/research-agents/roleValidation";
-import type { Paper } from "@t3tools/research-agents/papers";
+import { mergePapers, type Paper } from "@t3tools/research-agents/papers";
 import {
   createLiteratureSearch,
   type LiteratureProvider,

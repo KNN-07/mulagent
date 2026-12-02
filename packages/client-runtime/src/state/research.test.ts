@@ -34,9 +34,11 @@ describe("mobile research decisions", () => {
   });
 
   it("replaces a single choice and toggles a multi-select ballot", () => {
-    expect(toggleResearchOption(["one"], "two", false)).toEqual(["two"]);
-    expect(toggleResearchOption(["one"], "two", true)).toEqual(["one", "two"]);
-    expect(toggleResearchOption(["one", "two"], "one", true)).toEqual(["two"]);
+    const ballot = { multiSelect: true, selectionLimit: 2 };
+    expect(toggleResearchOption(["one"], "two", { multiSelect: false })).toEqual(["two"]);
+    expect(toggleResearchOption(["one"], "two", ballot)).toEqual(["one", "two"]);
+    expect(toggleResearchOption(["one", "two"], "three", ballot)).toEqual(["one", "two"]);
+    expect(toggleResearchOption(["one", "two"], "one", ballot)).toEqual(["two"]);
   });
 
   it("maps compute hold actions to the existing gate answer IDs", () => {

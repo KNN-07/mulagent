@@ -18,10 +18,12 @@ export function researchThreadState(activity: ThreadActivity): ResearchThreadSta
 export function toggleResearchOption(
   selected: readonly string[],
   option: string,
-  multiSelect: boolean,
+  { multiSelect, selectionLimit }: Pick<Gate, "multiSelect" | "selectionLimit">,
 ): readonly string[] {
   if (!multiSelect) return [option];
-  return selected.includes(option) ? selected.filter((id) => id !== option) : [...selected, option];
+  if (selected.includes(option)) return selected.filter((id) => id !== option);
+  if (selectionLimit !== undefined && selected.length >= selectionLimit) return selected;
+  return [...selected, option];
 }
 
 export function canApproveResearchFinding(

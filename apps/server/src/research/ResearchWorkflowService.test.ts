@@ -152,6 +152,7 @@ it.effect("backfills and follows T3 projects, then activates each draft once", (
             workRoot: "/research-test/jobs",
             maxConcurrent: 1,
             spendCapUsd: 0,
+            allowBare: true,
           },
         ],
       }),

@@ -900,7 +900,6 @@ const layerUnusedConfigRpcServices = Layer.mergeAll(
     descriptions: () => [],
     canServe: () => false,
     authorize: () => false,
-    canPlan: () => false,
     resolveGate: () => {},
     cancelBranch: () => {},
   }),
