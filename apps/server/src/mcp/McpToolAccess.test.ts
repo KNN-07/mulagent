@@ -6,6 +6,7 @@ import {
   ProviderInstanceId,
   ProviderInteractionMode,
   ResearchProjectId,
+  ResearchRunId,
   RuntimeMode,
   ThreadId,
 } from "@t3tools/contracts";
@@ -24,6 +25,7 @@ import * as ThreadManagement from "../orchestration-v2/ThreadManagementService.t
 import * as ResearchMcp from "../research/mcp.ts";
 import { ResearchAgentService } from "../research/ResearchAgentService.ts";
 import { ResearchComputeService } from "../research/ResearchComputeService.ts";
+import { ResearchReportService } from "../research/ResearchReportService.ts";
 import { ResearchWorkflowService } from "../research/ResearchWorkflowService.ts";
 import * as McpHttpServer from "./McpHttpServer.ts";
 import * as McpInvocationContext from "./McpInvocationContext.ts";
@@ -332,6 +334,50 @@ const atCeilingClient: McpInvocationContext.McpInvocationScope = {
   },
 };
 const previewOnly = { ...fullAccess, capabilities: new Set(["preview"] as const) };
+
+it.effect(
+  "exposes research reads to outside clients and checks the owner-work cancellation ceiling",
+  () => {
+    const researchProjectId = ResearchProjectId.make("research");
+    const runId = ResearchRunId.make("run");
+    const layer = McpHttpServer.toolkitRegistration(
+      ResearchMcp.projectToolkit,
+      ResearchMcp.projectHandlers,
+    ).pipe(
+      Layer.provideMerge(McpHttpServer.layerInProcessMcpServer),
+      Layer.provide(
+        Layer.mergeAll(
+          Layer.mock(ThreadManagement.ThreadManagementService)({}),
+          Layer.mock(ResearchAgentService)({
+            jobLogs: () => Effect.succeed({ text: "metric receipt", truncated: false }),
+            cancelJob: () => Effect.void,
+          }),
+          Layer.mock(ResearchReportService)({}),
+        ),
+      ),
+    );
+    return Effect.gen(function* () {
+      const server = yield* McpServer.McpServer;
+      const invoke = (name: string, scope: McpInvocationContext.McpInvocationScope) =>
+        server
+          .callTool({ name, arguments: { researchProjectId, runId } })
+          .pipe(
+            Effect.provideService(McpInvocationContext.McpInvocationContext, scope),
+            Effect.provideService(McpSchema.McpServerClient, mcpClient),
+          );
+      expect(yield* invoke("research_job_logs", readOnlyClient)).toMatchObject({
+        content: [{ text: expect.stringContaining("metric receipt") }],
+      });
+      for (const scope of [readOnlyClient, supervisedClient, linkedClient]) {
+        expect(yield* invoke("research_cancel_job", scope)).toMatchObject({
+          content: [{ text: expect.stringContaining('"code":"capability_denied"') }],
+        });
+      }
+      expect((yield* invoke("research_cancel_job", fullAccessClient)).isError).not.toBe(true);
+      expect((yield* invoke("research_cancel_job", atCeilingClient)).isError).not.toBe(true);
+    }).pipe(Effect.provide(layer));
+  },
+);
 
 it.effect.each([
   ["reads", ended, {}, "ran"],

@@ -1,6 +1,5 @@
 import type {
   Finding,
-  Gate,
   LeanClaim,
   ResearchBranch,
   ResearchSnapshot,
@@ -557,15 +556,8 @@ function renderNarrativeSection(
 </section>`;
 }
 
-function findingApprovalStatus(finding: Finding, gates: ReadonlyArray<Gate>): string {
-  if (finding.status === "approved") return "approved";
-  if (finding.status === "rejected") return "rejected";
-  if (finding.status === "sent-back") return "sent back";
-  const openClaimsGate = gates.find((g) => g.kind === "claims" && g.status === "open");
-  if (openClaimsGate) return "awaiting gate approval";
-  const answeredClaimsGate = gates.find((g) => g.kind === "claims" && g.status === "answered");
-  if (answeredClaimsGate) return "gate answered";
-  return finding.status;
+export function listApprovedClaims(findings: readonly Finding[]): readonly Finding[] {
+  return findings.filter((finding) => finding.status === "approved");
 }
 
 function renderFindingsSection(
@@ -574,7 +566,7 @@ function renderFindingsSection(
   opts: RenderReportOptions | undefined,
   precision: number,
 ): string {
-  const { findings, gates, runs } = snapshot;
+  const { findings, runs } = snapshot;
   const runMap = new Map(runs.map((r) => [r.id, r]));
 
   if (findings.length === 0) {
@@ -583,14 +575,17 @@ function renderFindingsSection(
     <h2 class="section-title">Findings</h2>
     <span class="section-sub">0 findings</span>
   </div>
-  <p class="muted">No findings recorded in the ledger yet.</p>
+  <p class="muted">No findings approved for the report.</p>
 </section>`;
   }
 
   const cards = findings
     .map((finding) => {
       const landedCount = finding.critic.filter((c) => c.landed).length;
-      const approvalText = findingApprovalStatus(finding, gates);
+      const claim = resolvePlaceholders(finding.claim, metrics, {
+        knownRunIds: new Set(finding.evidenceRunIds.filter((id) => runMap.has(id))),
+        precision,
+      });
 
       const evidenceChips = finding.evidenceRunIds
         .map((runId) => {
@@ -627,13 +622,13 @@ function renderFindingsSection(
   <div class="finding-head">
     <span class="badge">${escapeHtml(finding.label)}</span>
     <span class="badge ${badgeClassForFindingStatus(finding.status)}">${escapeHtml(finding.status)}</span>
-    <span class="badge">approval: ${escapeHtml(approvalText)}</span>
+    <span class="badge">approval: approved</span>
     <span class="muted">scope: ${escapeHtml(finding.scope)}</span>
     ${finding.preliminary ? '<span class="badge">Preliminary</span>' : ""}
     ${finding.criticModel ? `<span class="muted">critic: ${escapeHtml(finding.criticModel)}</span>` : ""}
     <span class="muted" style="margin-left:auto">${finding.critic.length} attacks · ${landedCount} landed</span>
   </div>
-  <blockquote class="finding-claim">${escapeHtml(finding.claim)}</blockquote>
+  <blockquote class="finding-claim">${claim.html}</blockquote>
   ${evidenceChips ? `<div class="evidence-row"><span>Evidence (${finding.evidenceRunIds.length} runs):</span>${evidenceChips}</div>` : ""}
   ${criticItems ? `<ol class="critic-list">${criticItems}</ol>` : ""}
   ${caveatsHtml}
@@ -1185,6 +1180,7 @@ export function renderReport(
   metrics: ReadonlyArray<RunMetric>,
   opts?: RenderReportOptions,
 ): string {
+  snapshot = { ...snapshot, findings: listApprovedClaims(snapshot.findings) };
   const precision = opts?.precision ?? 3;
   const title = opts?.title ?? snapshot.project.title;
 

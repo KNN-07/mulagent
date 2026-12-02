@@ -1,5 +1,6 @@
 import { ResearchAgentService } from "../research/ResearchAgentService.ts";
 import { ResearchComputeService } from "../research/ResearchComputeService.ts";
+import { ResearchReportService } from "../research/ResearchReportService.ts";
 import { ResearchWorkflowService } from "../research/ResearchWorkflowService.ts";
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
@@ -70,6 +71,7 @@ const toolHandlerServices = Layer.mergeAll(
     resolveGate: () => {},
     cancelBranch: () => {},
   }),
+  Layer.mock(ResearchReportService)({}),
   Layer.mock(ResearchWorkflowService)({}),
   Layer.mock(AnalyticsService)({}),
   Layer.mock(AssetSigner)({}),

@@ -51,7 +51,7 @@ describe("placeholders", () => {
 
   it("renders unresolvable placeholders as visible errors instead of guessing", () => {
     const result = resolvePlaceholders(
-      "Missing run {{metric:run-999:success}}, missing metric {{metric:run-1:loss}}, nan {{metric:run-2:nan_metric}}.",
+      "Missing run {{metric:run-999:success}}, missing metric {{metric:run-1:loss}}, nan {{metric:run-2:nan_metric}}, malformed {{metric:run-1:}}, unclosed {{metric:run-1:loss",
       sampleMetrics,
       { knownRunIds: new Set([r1, r2]) },
     );
@@ -61,11 +61,14 @@ describe("placeholders", () => {
       "missing-run",
       "missing-metric",
       "non-finite",
+      "invalid-placeholder",
+      "invalid-placeholder",
     ]);
     expect(result.html).toContain('class="metric-error"');
     expect(result.html).toContain("MISSING METRIC (unknown run): run-999:success");
     expect(result.html).toContain("MISSING METRIC (missing metric): run-1:loss");
     expect(result.html).toContain("MISSING METRIC (non-finite metric): run-2:nan_metric");
+    expect(result.html).not.toContain("{{metric:");
   });
 
   it("escapes surrounding HTML in writer templates", () => {

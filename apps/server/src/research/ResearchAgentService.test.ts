@@ -1,0 +1,273 @@
+import * as NodeServices from "@effect/platform-node/NodeServices";
+import { expect, it, vi } from "@effect/vitest";
+import {
+  BranchId,
+  FindingId,
+  GateId,
+  ProjectId,
+  ResearchProjectId,
+  ResearchRunId,
+  ThreadId,
+  WorkflowNodeId,
+  type Finding,
+  type ResearchProject,
+  type Run,
+} from "@t3tools/contracts";
+import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
+import { ServerConfig } from "../config.ts";
+import { ThreadManagementService } from "../orchestration-v2/ThreadManagementService.ts";
+import * as Agent from "./ResearchAgentService.ts";
+import * as Compute from "./ResearchComputeService.ts";
+import * as Ledger from "./ResearchLedgerService.ts";
+import * as Report from "./ResearchReportService.ts";
+
+const project = ResearchProjectId.make("test-project");
+const branch = BranchId.make("test-branch");
+const cited = ResearchRunId.make("cited-run");
+const uncited = ResearchRunId.make("uncited-run");
+const now = "2026-01-01T00:00:00.000Z";
+
+const testProject: ResearchProject = {
+  id: project,
+  projectId: ProjectId.make("test"),
+  title: "Test research",
+  goal: "Reproduce a result",
+  workflow: "research",
+  approvalMode: "ask-risky",
+  budget: { gpuHours: 0, usd: 0, llmUsdPerWeek: 0 },
+  spent: { gpuHours: 0, usd: 0, llmUsd: 0 },
+  createdAt: now,
+  updatedAt: now,
+};
+const run: Run = {
+  id: cited,
+  researchProjectId: project,
+  branchId: branch,
+  number: 1,
+  change: "use new baseline",
+  status: "finished",
+  integrity: "preliminary",
+  verdict: "keep",
+  checks: [{ name: "stats", passed: false, detail: "one seed" }],
+  gpuHours: 0,
+  llmUsd: 0,
+  trackerUrls: [],
+  createdAt: now,
+  endedAt: now,
+};
+const draft: Finding = {
+  id: FindingId.make("first-finding"),
+  researchProjectId: project,
+  label: "Main finding",
+  claim: "Observed {{metric:cited-run:accuracy}}.",
+  evidenceRunIds: [cited],
+  scope: "toy",
+  status: "draft",
+  critic: [],
+  caveats: [],
+  authorModelFamily: "openai",
+};
+
+const setup = Effect.gen(function* () {
+  const { ledger, db } = yield* Ledger.ResearchLedgerService;
+  ledger.putProject(testProject);
+  ledger.putBranch({
+    id: branch,
+    researchProjectId: project,
+    label: "Toy evaluation",
+    title: "Evaluation",
+    kind: "experiment",
+    status: "done",
+    rung: "toy",
+    budgetGpuHours: 0,
+    spentGpuHours: 0,
+  });
+  const spec = ledger.putSpec(
+    project,
+    branch,
+    {
+      hypothesis: "Improve baseline accuracy",
+      metric: "accuracy",
+      higherIsBetter: true,
+      command: "python eval.py",
+      resources: { hours: 1, gpus: 0 },
+      editable: [],
+      seeds: [1],
+    },
+    now,
+  );
+  ledger.putRun(run, spec.specHash);
+  ledger.putRun({ ...run, id: uncited, number: 2 });
+  ledger.addMetric({ runId: cited, name: "accuracy", value: 0.8, split: "holdout", step: 1 });
+  ledger.addMetric({ runId: cited, name: "accuracy", value: 0.9, split: "holdout", step: 2 });
+  ledger.addMetric({ runId: uncited, name: "accuracy", value: 0.99 });
+  ledger.putFinding(draft);
+  const installRole = (agent: "critic" | "writer", family: "openai" | "anthropic") => {
+    const id = WorkflowNodeId.make(`${agent}-${family}`);
+    const thread = ThreadId.make(id);
+    ledger.putNode({
+      id,
+      researchProjectId: project,
+      key: agent,
+      kind: agent === "critic" ? "review" : "report",
+      agent,
+      parentIds: [],
+      status: "running",
+      title: agent,
+    });
+    db.prepare("INSERT INTO research_sessions (node,project,thread,launched) VALUES(?,?,?,1)").run(
+      id,
+      project,
+      thread,
+    );
+    db.prepare("INSERT INTO research_routes VALUES(?,?,?)").run(thread, family, "test-model");
+    return thread;
+  };
+  return { db, ledger, spec, installRole };
+});
+
+const computeWithTestLogs = Layer.effect(
+  Compute.ResearchComputeService,
+  Effect.gen(function* () {
+    const compute = yield* Compute.ResearchComputeService;
+    return {
+      ...compute,
+      jobLogs: (_project: ResearchProjectId, id: ResearchRunId) =>
+        Effect.succeed({ text: `raw output from ${id}`, truncated: false }),
+    };
+  }),
+).pipe(Layer.provide(Compute.layer));
+
+const layer = Layer.merge(Agent.layer, Report.layer).pipe(
+  Layer.provide(computeWithTestLogs),
+  Layer.provideMerge(Ledger.layer),
+  Layer.provide(
+    Layer.mergeAll(
+      Layer.mock(ThreadManagementService)({}),
+      ServerConfig.layerTest(".", { prefix: "research-review-test-" }).pipe(
+        Layer.provideMerge(NodeServices.layer),
+      ),
+    ),
+  ),
+);
+
+it.effect("gives an independent critic only the cited finding's evidence", () =>
+  Effect.gen(function* () {
+    const { db, ledger, spec, installRole } = yield* setup;
+    const agent = yield* Agent.ResearchAgentService;
+    const critic = installRole("critic", "anthropic");
+    const sameFamily = installRole("critic", "openai");
+    const otherFinding = FindingId.make("other-finding");
+    ledger.putFinding({
+      ...draft,
+      id: otherFinding,
+      evidenceRunIds: [uncited],
+      authorModelFamily: "anthropic",
+    });
+    const artifact = { name: "trace", path: "out/trace.json", type: "application/json" };
+    db.prepare("INSERT INTO research_job_inputs (run,digest,artifacts) VALUES(?,?,?)").run(
+      cited,
+      "unused",
+      JSON.stringify([artifact]),
+    );
+
+    expect(yield* agent.listFindingsToCritique(critic)).toEqual([draft.id]);
+    expect(yield* agent.findingEvidence(critic, draft.id)).toMatchObject({
+      finding: { id: draft.id },
+      runs: [
+        {
+          run: { id: cited, integrity: "preliminary", checks: run.checks },
+          spec,
+          metrics: [
+            { runId: cited, value: 0.8, step: 1 },
+            { runId: cited, value: 0.9, step: 2 },
+          ],
+          logs: { text: `raw output from ${cited}`, truncated: false },
+          artifacts: [artifact],
+        },
+      ],
+    });
+    expect((yield* Effect.result(agent.findingEvidence(sameFamily, draft.id)))._tag).toBe(
+      "Failure",
+    );
+    expect((yield* Effect.result(agent.snapshot(critic)))._tag).toBe("Failure");
+    const attacks = [{ attack: "Missing seed", response: "Only one seed ran", landed: true }];
+    expect((yield* Effect.result(agent.critique(sameFamily, draft.id, attacks)))._tag).toBe(
+      "Failure",
+    );
+    expect(yield* agent.critique(critic, draft.id, attacks)).toMatchObject({
+      status: "critic-broken",
+    });
+  }).pipe(Effect.provide(layer)),
+);
+
+it.effect("passes the writer only approved findings and renders the narrative after review", () =>
+  Effect.gen(function* () {
+    const { ledger, installRole } = yield* setup;
+    const report = yield* Report.ResearchReportService;
+    const agent = yield* Agent.ResearchAgentService;
+    const writer = installRole("writer", "openai");
+    const rejected = { ...draft, id: FindingId.make("rejected"), claim: "Rejected claim" };
+    ledger.putFinding({ ...rejected, status: "sent-back" });
+    const gateId = GateId.make("review-gate");
+    ledger.openGate({
+      id: gateId,
+      researchProjectId: project,
+      kind: "claims",
+      title: "Review",
+      body: "Review claims",
+      options: [],
+      multiSelect: false,
+      createdAt: now,
+    });
+    const narrative = "Writer observed {{metric:cited-run:accuracy}}.";
+    expect(yield* report.isPublishable(project)).toBe(false);
+    expect((yield* Effect.result(agent.snapshot(writer)))._tag).toBe("Failure");
+    expect(yield* report.html(project, narrative)).not.toContain("Writer observed");
+    expect(yield* agent.gateReview(project, gateId)).toMatchObject({
+      claimReview: { pending: [draft, { id: rejected.id }], publishable: false },
+    });
+
+    ledger.putFinding({ ...draft, status: "approved" });
+    ledger.putFinding({ ...rejected, status: "rejected" });
+    expect(yield* report.isPublishable(project)).toBe(true);
+    expect(yield* report.listApprovedClaims(project)).toEqual([{ ...draft, status: "approved" }]);
+    expect(yield* agent.snapshot(writer)).toMatchObject({
+      findings: [{ id: draft.id }],
+      gates: [],
+    });
+    const node = ledger.snapshot(project).nodes.find((node) => node.agent === "writer")!;
+    ledger.putNode({ ...node, status: "done", summary: narrative });
+    const html = yield* report.html(project);
+    expect(html).toMatch(/Writer observed <a [^>]*data-run-id="cited-run"[^>]*>0\.900<\/a>/);
+    expect(html).not.toContain("Rejected claim");
+    expect(yield* agent.branchReview(project, branch)).toMatchObject([
+      { branch: { id: branch }, runs: [{ id: cited }, { id: uncited }] },
+    ]);
+    expect(yield* agent.jobStatus(project, cited)).toMatchObject({ run: { id: cited } });
+    expect(yield* report.trackerExport(project, "wandb")).toMatchObject([
+      { runId: cited },
+      { runId: uncited },
+    ]);
+  }).pipe(Effect.provide(layer)),
+);
+
+it.effect("searches the selected index and returns decoded papers", () =>
+  Effect.gen(function* () {
+    using fetch = vi
+      .spyOn(globalThis, "fetch")
+      .mockResolvedValue(
+        Response.json({ total: 1, data: [{ paperId: "paper-id", title: "Test paper" }] }),
+      );
+    const agent = yield* Agent.ResearchAgentService;
+    const papers = yield* agent.literatureSearch({
+      query: "world models",
+      source: "semanticScholar",
+    });
+    expect(papers).toMatchObject([{ title: "Test paper" }]);
+    expect(new URL(String(fetch.mock.calls[0]?.[0])).searchParams.get("query")).toBe(
+      "world models",
+    );
+  }).pipe(Effect.provide(layer)),
+);
