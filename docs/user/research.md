@@ -14,6 +14,29 @@ Open a research thread in the mobile app and choose **Research decisions** in th
 
 Linked mobile devices receive research alerts through your existing approval, input, completion, and failure notification preferences in T3 Connect.
 
+## Check a report's provenance
+
+From an authorized research MCP client, call `research_audit_provenance` with the
+`researchProjectId`. Omit `draft` to audit the report's published narrative and
+approved finding text, or pass draft text to check it before publishing. The audit
+returns the percentage of numbers traced to the project's ledger and lists any
+untraced numbers or metric references with their location. The rendered report
+flags the same gaps inline.
+
+Aim for 100%. Insert results with `{{metric:<runId>:<name>}}`. To check a literal
+in an existing draft, cite it as `0.92 [run:<runId>]`. The audit verifies that
+the run recorded that exact value. Percentages are compared as fractions.
+
+From a source checkout, run the deterministic planted-bug suite:
+
+```sh
+vp test run apps/server/src/research/ResearchComputeService.test.ts -t "planted research bug"
+```
+
+The suite reports its catch rate and requires 100%. The optional model-based
+critic eval checks for holdout reuse that can pass the deterministic checks.
+See the [research critic eval instructions](../../evals/research-critic/README.md).
+
 ## Configure research alerts
 
 Set `researchNotifications` in the environment's `settings.json`. Use secret provider references for webhook URLs and bot tokens. Set `appOrigin` to the HTTPS address you use to open this environment's web app from your device. If omitted, links use the hosted app at `https://app.t3.codes`.

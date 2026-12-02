@@ -1,5 +1,6 @@
 import { type Finding, type ResearchProjectId, ResearchOperationError } from "@t3tools/contracts";
 import {
+  auditReportProvenance,
   listApprovedClaims as approvedClaims,
   renderReport,
   mapRunsToWandbPayloads,
@@ -59,6 +60,13 @@ const make = Effect.gen(function* () {
       branchSpecs: Object.fromEntries(s.branches.flatMap((b) => (b.spec ? [[b.id, b.spec]] : []))),
     });
   });
+  const auditProvenance = Effect.fn("ResearchReportService.auditProvenance")(function* (
+    id: ResearchProjectId,
+    draft?: string,
+  ) {
+    const snapshot = yield* read(id);
+    return auditReportProvenance(snapshot, snapshot.metrics, draft);
+  });
   const trackerExport = Effect.fn("ResearchReportService.trackerExport")(function* (
     id: ResearchProjectId,
     sink: "wandb" | "mlflow",
@@ -68,7 +76,14 @@ const make = Effect.gen(function* () {
       ? mapRunsToWandbPayloads(s, s.metrics)
       : mapRunsToMlflowPayloads(s, s.metrics);
   });
-  return { html, trackerExport, getFindingReviewState, listApprovedClaims, isPublishable };
+  return {
+    html,
+    auditProvenance,
+    trackerExport,
+    getFindingReviewState,
+    listApprovedClaims,
+    isPublishable,
+  };
 });
 export class ResearchReportService extends Context.Service<
   ResearchReportService,

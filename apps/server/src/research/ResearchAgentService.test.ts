@@ -221,7 +221,7 @@ it.effect("passes the writer only approved findings and renders the narrative af
       multiSelect: false,
       createdAt: now,
     });
-    const narrative = "Writer observed {{metric:cited-run:accuracy}}.";
+    const narrative = "Writer observed {{metric:cited-run:accuracy}}. Uncited result: 8.5.";
     expect(yield* report.isPublishable(project)).toBe(false);
     expect((yield* Effect.result(agent.snapshot(writer)))._tag).toBe("Failure");
     expect(yield* report.html(project, narrative)).not.toContain("Writer observed");
@@ -242,6 +242,33 @@ it.effect("passes the writer only approved findings and renders the narrative af
     const html = yield* report.html(project);
     expect(html).toMatch(/Writer observed <a [^>]*data-run-id="cited-run"[^>]*>0\.900<\/a>/);
     expect(html).not.toContain("Rejected claim");
+    expect(html).toContain('role="alert">8.5 [untraced]</span>');
+    expect(yield* report.auditProvenance(project)).toEqual({
+      totalNumbers: 3,
+      tracedNumbers: 2,
+      tracedPercentage: (2 / 3) * 100,
+      untracedNumbers: [{ text: "8.5", offset: narrative.indexOf("8.5"), source: "narrative" }],
+    });
+    const draftText =
+      "0.9 [run:cited-run] vs 0.99 [run:cited-run], {{metric:other-project:accuracy}}, and −2e-3% [@paper2026].";
+    expect(yield* report.auditProvenance(project, draftText)).toEqual({
+      totalNumbers: 4,
+      tracedNumbers: 1,
+      tracedPercentage: 25,
+      untracedNumbers: [
+        { text: "0.99 [run:cited-run]", offset: draftText.indexOf("0.99"), source: "draft" },
+        {
+          text: "{{metric:other-project:accuracy}}",
+          offset: draftText.indexOf("{{"),
+          source: "draft",
+        },
+        { text: "−2e-3%", offset: draftText.indexOf("−"), source: "draft" },
+      ],
+    });
+    expect(
+      (yield* report.auditProvenance(project, "{{metric:cited-run:accuracy:holdout}}"))
+        .tracedPercentage,
+    ).toBe(100);
     expect(yield* agent.branchReview(project, branch)).toMatchObject([
       { branch: { id: branch }, runs: [{ id: cited }, { id: uncited }] },
     ]);
