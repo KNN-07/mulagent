@@ -123,6 +123,8 @@ const make = Effect.gen(function* () {
     Config.withDefault(`http://127.0.0.1:${config.port}`),
   );
   const descriptions = () => backends.map((b) => b.describe());
+  const canPlan = (resources: ExperimentSpec["resources"]) =>
+    backends.some((backend) => canServe(backend.config, resources));
   const lookup = (id: ResearchRunId) => {
     const row = store.db.prepare("SELECT payload FROM runs WHERE id=?").get(id);
     if (!row) throw Error("Unknown run");
@@ -523,7 +525,17 @@ const make = Effect.gen(function* () {
       .all(project, id))
       scheduler.cancel(String(row.ticket));
   };
-  return { submit, tick, sample, descriptions, authorize, ingest, resolveGate, cancelBranch };
+  return {
+    submit,
+    tick,
+    sample,
+    descriptions,
+    canPlan,
+    authorize,
+    ingest,
+    resolveGate,
+    cancelBranch,
+  };
 });
 export class ResearchComputeService extends Context.Service<
   ResearchComputeService,

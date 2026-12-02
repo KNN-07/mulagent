@@ -6,6 +6,8 @@ Open **Project threads** to find every non-archived conversation in the project.
 
 New installs group the sidebar by project. To switch an existing install, turn on **Boring sidebar (group by project)** in **Settings → Labs**.
 
+In the full research workflow, MulAgent searches for papers, builds a cited survey, and ranks ideas using pairwise comparisons and a search for similar work. At the idea gate, select one to three ideas to plan. Each selected idea gets a frozen experiment spec with a stop rule. Planning stops if no configured backend can meet a spec's resource request.
+
 ## Configure a compute backend
 
 Place `research-backends.yaml` beside the environment’s `settings.json` and restart the server. A local CPU backend can use this configuration.

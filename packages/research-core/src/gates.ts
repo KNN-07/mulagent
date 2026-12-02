@@ -25,6 +25,8 @@ export function resolveGate(gate: Gate, answer: Gate["answer"] | "skip", answere
     !answer ||
     (!answer.optionIds.length && !answer.note?.trim()) ||
     (!gate.multiSelect && answer.optionIds.length > 1) ||
+    (gate.selectionLimit !== undefined &&
+      (answer.optionIds.length === 0 || answer.optionIds.length > gate.selectionLimit)) ||
     new Set(answer.optionIds).size !== answer.optionIds.length ||
     answer.optionIds.some((id) => !gate.options.some((o) => o.id === id))
   )

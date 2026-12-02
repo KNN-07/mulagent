@@ -1,5 +1,5 @@
 import { validateFindingEvidence } from "@t3tools/research-agents/roleValidation";
-import { Paper, mergePapers } from "@t3tools/research-agents/papers";
+import type { Paper } from "@t3tools/research-agents/papers";
 import {
   ExperimentSpec,
   Finding,
@@ -202,12 +202,7 @@ const make = Effect.gen(function* () {
   ) {
     const ctx = yield* context(thread);
     yield* store.write("record literature", ctx.project, () => {
-      const merged = mergePapers([...(ctx.snapshot.literature ?? []), ...papers]);
-      store.db.prepare("DELETE FROM research_papers WHERE project=?").run(ctx.project);
-      for (const paper of merged)
-        store.db
-          .prepare("INSERT INTO research_papers VALUES(?,?,?)")
-          .run(ctx.project, paper.id, JSON.stringify(paper));
+      store.recordPapers(ctx.project, papers);
     });
   });
   return { snapshot, metrics, question, finding, submit, critique, papers };

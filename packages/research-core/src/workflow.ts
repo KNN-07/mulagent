@@ -263,7 +263,7 @@ export function advanceWorkflow(
           !event.failed &&
           def.gate &&
           def.gate !== "budget" &&
-          needsApproval(project.approvalMode, def.gate)
+          (def.gate === "pick-ideas" || needsApproval(project.approvalMode, def.gate))
         )
           open(n, def.gate);
         else save({ ...n, status: event.failed ? "failed" : "done" });

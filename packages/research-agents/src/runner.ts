@@ -7,7 +7,7 @@ import type { ModelRoute, ModelFamily } from "./modelRouter.ts";
 import { roleValidators } from "./roleValidation.ts";
 import { roleSchemas } from "./roles.ts";
 import type { IdeaCard, Role, RoleInput, RoleOutput } from "./roles.ts";
-import { rankIdeas, shortlistIdeas } from "./tournament.ts";
+import { rankIdeas, shortlistIdeas, tournamentPairs } from "./tournament.ts";
 
 export type Complete = (
   request: { route: ModelRoute; systemPrompt: string; userPrompt: string },
@@ -63,10 +63,15 @@ export function createRoleRunner({
       },
       options.signal,
     );
-    const output = definition.decodeOutput(JSON.parse(text)) as RoleOutput<R>;
-    roleValidators[role]?.(decodedInput, output);
+    const output = validateRoleOutput(role, decodedInput, JSON.parse(text));
     return { output, model: { id: route.model, family: route.family } };
   };
+}
+
+export function validateRoleOutput<R extends Role>(role: R, input: RoleInput<R>, value: unknown) {
+  const output = codecs.get(role)!.decodeOutput(value) as RoleOutput<R>;
+  roleValidators[role]?.(input, output);
+  return output;
 }
 
 export type RoleRunner = ReturnType<typeof createRoleRunner>;
@@ -108,12 +113,9 @@ export async function runTournament(
   if (new Set(ideas.map(({ id }) => id)).size !== ideas.length)
     throw new Error("Tournament requires unique idea IDs");
   const debates = [];
-  for (const [index, first] of ideas.entries()) {
-    for (const [offset, second] of ideas.slice(index + 1).entries()) {
-      const [left, right] = (index + offset) % 2 === 0 ? [first, second] : [second, first];
-      const debate = await run("tournament", { goal, left, right }, options);
-      debates.push({ leftId: left.id, rightId: right.id, verdict: debate.output.verdict, debate });
-    }
+  for (const { left, right } of tournamentPairs(ideas)) {
+    const debate = await run("tournament", { goal, left, right }, options);
+    debates.push({ leftId: left.id, rightId: right.id, verdict: debate.output.verdict, debate });
   }
   const ranked = rankIdeas(ideas, debates);
   return { debates, ranked, topFive: shortlistIdeas(ranked, options.clusterThreshold) };
