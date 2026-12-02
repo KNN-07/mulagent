@@ -33,7 +33,7 @@ A managed policy lets an administrator set defaults, lock settings, and restrict
 
 ## Where the policy goes
 
-Use **one** source per machine (having both a native policy and a policy file prevents T3 Code from starting):
+Use **one** source per machine (having both a native policy and a policy file prevents MulAgent from starting):
 
 | OS          | Native policy                                                                     | Policy file (admin-writable only)                 |
 | ----------- | --------------------------------------------------------------------------------- | ------------------------------------------------- |

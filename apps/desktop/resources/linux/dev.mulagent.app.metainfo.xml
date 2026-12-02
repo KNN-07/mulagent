@@ -5,8 +5,8 @@
   <project_license>MIT</project_license>
   <name>MulAgent</name>
   <summary>Desktop GUI for coding agents</summary>
-  <developer id="com.t3tools">
-    <name>T3 Tools Inc.</name>
+  <developer id="dev.mulagent">
+    <name>MulAgent contributors</name>
   </developer>
   <description>
     <p>
@@ -26,7 +26,7 @@
   <categories>
     <category>Development</category>
   </categories>
-  <url type="homepage">https://t3.codes</url>
-  <url type="bugtracker">https://github.com/pingdotgg/t3code/issues</url>
-  <url type="vcs-browser">https://github.com/pingdotgg/t3code</url>
+  <url type="homepage">https://knn-07.github.io/mulagent/</url>
+  <url type="bugtracker">https://github.com/KNN-07/mulagent/issues</url>
+  <url type="vcs-browser">https://github.com/KNN-07/mulagent</url>
 </component>

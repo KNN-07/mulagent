@@ -12,6 +12,9 @@ are sent only when they appear in a provider's public model list.
 Product events do not include prompts, responses, file contents, authentication tokens, conversation IDs,
 raw provider events, or child-agent output.
 
+T3 Tools publishes the [privacy policy](https://t3.codes/privacy-policy) for its
+upstream services.
+
 ## Relay connection diagnostics
 
 When configured, MulAgent sends relay connection traces to Axiom to diagnose T3 Connect connectivity. These are
@@ -36,10 +39,10 @@ if the server has opted out. The browser app has no relay tracing toggle.
 
 ## Mobile app diagnostics
 
-When the iOS or Android app crashes or hits an error, it sends a report to MulAgent: the error
+When the iOS or Android app crashes or hits an error, it can send a diagnostic report: the error
 message, the stack trace, the app version, and the device model and OS version. Each launch also
-sends startup timings, and every report carries a random ID for the install. Reports go through
-the T3 Connect relay to Axiom. They do not include your threads, prompts, or connection details,
+sends startup timings, and every report carries a random ID for the install. With T3 Connect configured, reports go through
+the relay to Axiom. They do not include your threads, prompts, or connection details,
 but an error message can quote a value the app was handling.
 
 To stop sending them, turn off **Send crash reports** in **Settings > About MulAgent > Diagnostics**.

@@ -64,18 +64,7 @@ update it with `git pull` and a rebuild.
 
 ## Desktop app
 
-Download a release from [GitHub Releases](https://github.com/KNN-07/mulagent/releases),
-or use a package manager:
-
-| Platform           | Install                                                      |
-| ------------------ | ------------------------------------------------------------ |
-| Windows            | `winget install T3Tools.T3Code`                              |
-| Windows (Scoop)    | `scoop install extras/t3code`                                |
-| macOS              | `brew install --cask t3-code`                                |
-| Debian, Ubuntu     | `sudo apt install ./package.deb`                             |
-| Arch Linux         | `yay -S t3code-bin`                                          |
-| Arch Linux nightly | `yay -S t3code-nightly-bin`                                  |
-| Nix                | `nix profile add github:NixOS/nixpkgs/nixos-unstable#t3code` |
+Download a release from [GitHub Releases](https://github.com/KNN-07/mulagent/releases).
 
 ### Linux
 
@@ -96,31 +85,8 @@ The `.deb` updates itself like the other desktop builds. It asks for your
 password to install each update. If your desktop has no password prompt, the
 update fails. Download the new `.deb` and install it the same way.
 
-The AUR packages support x86_64 and ARM64.
-Update AUR installs with your AUR helper, such as `yay -Syu`, instead of the
-in-app updater.
-
-### Nix (nixpkgs)
-
-MulAgent is maintained in [nixpkgs](https://github.com/NixOS/nixpkgs/tree/nixos-unstable/pkgs/by-name/t3/t3code).
-The command above installs from `nixos-unstable` and requires Nix 2.30 or later with
-`nix-command` and `flakes` enabled. Launch the desktop app with `t3code-desktop`;
-the package also includes the `t3` command.
-
-On NixOS, you can instead add the package to your system configuration, using
-a nixpkgs revision that includes `t3code`:
-
-```nix
-environment.systemPackages = [ pkgs.t3code ];
-```
-
-Apply the change with `sudo nixos-rebuild switch`. For Home Manager, add
-`pkgs.t3code` to `home.packages` and run `home-manager switch`.
-
-Update a profile installation with `nix profile upgrade t3code`. For NixOS or
-Home Manager, update your configuration's nixpkgs input or channel and rebuild.
-Nix manages both the desktop app and the bundled
-`t3` command; use Nix to update them instead of the in-app updater or `t3 update`.
+If you installed an older MulAgent `.deb` named `t3code`, remove that package
+before installing `mulagent-desktop`. Both packages use the same executable path.
 
 ### The `t3` command
 
@@ -166,15 +132,31 @@ Build the mobile client from the MulAgent checkout. The phone connects to a serv
 on another machine. Follow [remote access](./remote-access.md) to pair it with a
 MulAgent environment.
 
-### iOS mobile client
+MulAgent uses its own iOS and Android app identifiers. If you installed an older
+build that used the upstream identifiers, install the new build and pair it again.
 
-Build the app on macOS with Xcode. The [mobile build guide](../../apps/mobile/README.md)
-covers native builds and running the client on a device.
+Install the workspace dependencies with `vp i` from the repository root, then
+run the platform command from `apps/mobile`.
 
-### Android mobile client
+| Platform | Prerequisites                         | Build and install    |
+| -------- | ------------------------------------- | -------------------- |
+| iOS      | macOS with Xcode and an iOS simulator | `vp run ios:dev`     |
+| Android  | Android SDK and an Android emulator   | `vp run android:dev` |
 
-Build the app with the Android SDK. See the
-[mobile build guide](../../apps/mobile/README.md) for setup and installation.
+The app uses its own URL schemes for direct links. HTTPS thread links need a
+hosted URL and association files for the signing team and certificates used
+to build MulAgent. The checkout ships empty association files for self-hosted
+deployments to configure with their own credentials.
+
+To enable HTTPS thread links, set `T3CODE_HOSTED_APP_LINKS_ENABLED=1` and
+`T3CODE_HOSTED_APP_URL` to your hosted HTTPS origin before building. On that
+origin, serve an Apple app-site association that matches the signed iOS app
+IDs and Android Digital Asset Links that match the package names and signing
+certificate fingerprints. Both files belong under `/.well-known/`.
+
+For devices hosted on Expo Application Services, choose your Expo project in
+the device host's settings. The mobile build reads its Expo project ID from
+`T3CODE_MOBILE_EAS_PROJECT_ID`.
 
 If the app crashes during launch, open Settings → Diagnostics on the next launch
 that succeeds. It lists startup crashes from the last 7 days with the error and

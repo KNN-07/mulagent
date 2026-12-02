@@ -165,7 +165,7 @@ If MulAgent on the host disappears when SSH closes, see
 ## Report a problem
 
 If none of this helps, open an issue on
-[GitHub](https://github.com/pingdotgg/t3code/issues). Include:
+[MulAgent's GitHub issue tracker](https://github.com/KNN-07/mulagent/issues). Include:
 
 - The text from **Copy diagnostics** in the environment's **Details**.
 - The output of `t3 connect status` on the host.

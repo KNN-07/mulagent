@@ -1,16 +1,22 @@
-import { DEFAULT_HOSTED_APP_URL } from "@t3tools/shared/connectAuth";
-import { afterEach, expect, it, vi } from "vite-plus/test";
-
-import appleAppSiteAssociation from "../web/public/.well-known/apple-app-site-association.json";
-import assetLinks from "../web/public/.well-known/assetlinks.json";
+import { afterEach, beforeEach, expect, it, vi } from "vite-plus/test";
 
 // Keep config parsing independent of local env files and build credentials.
 vi.mock("../../scripts/lib/public-config.ts", () => ({
   loadRepoEnv: () => ({
     APP_VARIANT: process.env.APP_VARIANT,
     T3CODE_HOSTED_APP_LINKS_ENABLED: process.env.T3CODE_HOSTED_APP_LINKS_ENABLED,
+    T3CODE_HOSTED_APP_URL: process.env.T3CODE_HOSTED_APP_URL,
+    T3CODE_MOBILE_EAS_PROJECT_ID: process.env.T3CODE_MOBILE_EAS_PROJECT_ID,
+    T3CODE_MOBILE_UPDATES_ENABLED: process.env.T3CODE_MOBILE_UPDATES_ENABLED,
   }),
 }));
+
+beforeEach(() => {
+  vi.stubEnv("T3CODE_HOSTED_APP_LINKS_ENABLED", undefined);
+  vi.stubEnv("T3CODE_HOSTED_APP_URL", undefined);
+  vi.stubEnv("T3CODE_MOBILE_EAS_PROJECT_ID", undefined);
+  vi.stubEnv("T3CODE_MOBILE_UPDATES_ENABLED", undefined);
+});
 
 afterEach(() => {
   vi.unstubAllEnvs();
@@ -30,31 +36,37 @@ it.each(["prod", ""])("rejects APP_VARIANT=%j before selecting production IDs", 
 
 it("ships without hosted app links or automatic updates", async () => {
   const config = await loadConfig(undefined);
-  expect(config.ios?.associatedDomains).not.toContain(
-    `applinks:${new URL(DEFAULT_HOSTED_APP_URL).host}`,
-  );
+  expect(config.ios?.associatedDomains).toEqual([]);
   expect(config.android?.intentFilters).toEqual([]);
   expect(config.updates?.enabled).toBe(false);
 });
 
 it.each([
-  [undefined, "com.t3tools.t3code"],
-  ["development", "com.t3tools.t3code.dev"],
-  ["preview", "com.t3tools.t3code.preview"],
-  ["production", "com.t3tools.t3code"],
+  ["T3CODE_HOSTED_APP_LINKS_ENABLED", "T3CODE_HOSTED_APP_URL"],
+  ["T3CODE_MOBILE_UPDATES_ENABLED", "T3CODE_MOBILE_EAS_PROJECT_ID"],
+])("requires %s to be configured with %s", async (flag, setting) => {
+  vi.stubEnv(flag, "1");
+  vi.stubEnv(setting, undefined);
+  await expect(loadConfig(undefined)).rejects.toThrow(`${setting} is required`);
+});
+
+it.each([
+  [undefined, "dev.mulagent.mobile"],
+  ["development", "dev.mulagent.mobile.dev"],
+  ["preview", "dev.mulagent.mobile.preview"],
+  ["production", "dev.mulagent.mobile"],
 ])("keeps the iOS and Android identifiers for APP_VARIANT=%j", async (value, identifier) => {
   vi.stubEnv("T3CODE_HOSTED_APP_LINKS_ENABLED", "1");
+  vi.stubEnv("T3CODE_HOSTED_APP_URL", "https://mulagent.example");
   const config = await loadConfig(value);
   expect(config.ios?.bundleIdentifier).toBe(identifier);
   expect(config.android?.package).toBe(identifier);
-  // Copied thread links open this app only while app.t3.codes lists it.
-  const host = new URL(DEFAULT_HOSTED_APP_URL).host;
+  const suffix = value === "development" ? "-dev" : value === "preview" ? "-preview" : "";
+  expect(config.scheme).toBe("mulagent" + suffix);
+  const host = "mulagent.example";
   expect(config.ios?.associatedDomains).toContain(`applinks:${host}`);
-  expect(appleAppSiteAssociation.applinks.details[0]?.appIDs).toContain(
-    `${config.ios?.appleTeamId}.${identifier}`,
-  );
   expect(config.android?.intentFilters?.[0]?.data).toEqual([
     { scheme: "https", host, pathPrefix: "/threads/" },
   ]);
-  expect(assetLinks.map((link) => link.target.package_name)).toContain(identifier);
+  expect(config.extra?.hostedAppUrl).toBe(`https://${host}`);
 });

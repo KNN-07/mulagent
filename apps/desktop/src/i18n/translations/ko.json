@@ -22,9 +22,9 @@
   "e632aac04674913c": "{origin}에서 카메라와 마이크를 사용하려고 합니다",
   "379c230d24c9b5c5": "{origin}에서 마이크를 사용하려고 합니다",
   "576ac67fdb145936": "{origin}에서 카메라를 사용하려고 합니다",
-  "d8d5fbd2529b6bd3": "macOS가 T3 Code의 카메라 및 마이크 사용을 차단했습니다",
-  "65dff766a75b43d5": "macOS가 T3 Code의 마이크 사용을 차단했습니다",
-  "39e3d7326db9af25": "macOS가 T3 Code의 카메라 사용을 차단했습니다",
+  "c4deb3a3d4350291": "macOS가 MulAgent의 카메라 및 마이크 사용을 차단했습니다",
+  "a2517d695813afaa": "macOS가 MulAgent의 마이크 사용을 차단했습니다",
+  "278303b708f8c067": "macOS가 MulAgent의 카메라 사용을 차단했습니다",
   "565970a378986341": "열기",
   "00ad8aeed0a6c461": "취소",
   "2107cc3e7c4ac833": "이 {protocol} 링크를 열까요?",
@@ -42,7 +42,7 @@
   "709219ff9ff49a4f": "{origin}에서 위치 정보에 접근하려고 합니다",
   "8fc0b116123fb50b": "{origin}에서 클립보드에 복사된 텍스트와 이미지를 보려고 합니다",
   "b6e5b31255e011c5": "확인",
-  "fb7c135eaced773b": "시스템 설정 › 개인정보 보호 및 보안에서 T3 Code를 허용한 다음 T3 Code를 다시 시작하세요.",
+  "6d5174d033078d08": "시스템 설정 › 개인정보 보호 및 보안에서 MulAgent를 허용한 다음 MulAgent를 다시 시작하세요.",
   "c0f756221736393f": "미리 보기 · {title}",
   "6994444f4fec4070": "브라우저 미리 보기",
   "49de6209699eb616": "이름 없는 패스키",
@@ -114,7 +114,6 @@
   "a64a943bd3ad7c5e": "버전 {version}. MulAgent가 백그라운드에서 다시 시도합니다. 로그: {logDir}",
   "173f5e0ae96ca63c": "이번 실행에서는 MulAgent가 Windows 백엔드를 사용하고, 다음에 앱을 시작할 때 WSL을 다시 시도합니다.",
   "1b84dd05e53e71c0": "MulAgent를 열 수 있도록 Windows 백엔드로 전환합니다. WSL 배포판을 고친 후 설정 > 공유 및 액세스에서 WSL 백엔드를 다시 켜세요.",
-  "00b7aceeb5017be3": "백그라운드 서비스 같은 다른 MulAgent 서버가 이 데이터 디렉터리를 사용 중이거나, 이 디렉터리에 이전 백그라운드 서비스가 설정되어 있습니다. 해당 서버를 중지하거나 `t3 update`를 실행해 보세요. 이전 실행기를 업데이트할 수 없으면 `t3 service uninstall`을 실행하고, 필요하면 최신 CLI에서 `t3 service install`로 다시 설치하세요. `t3`이 없거나 오래되었으면 `npx t3@latest`를 사용하고, 각 명령에 서비스의 T3 홈과 함께 `--base-dir`을 전달하세요. 그런 다음 MulAgent를 다시 여세요. 별도의 T3CODE_HOME을 설정하고 실행 중인 서버와 페어링할 수도 있습니다.",
   "b59a3a9956262e44": "MulAgent 백그라운드 서비스가 이 T3 홈을 사용 중입니다(PID {pid}, 포트 {port}, 버전 {version}). 이 T3 홈과 함께 `--base-dir`을 전달해 `t3 service uninstall`로 중지한 후 MulAgent를 다시 여세요. 별도의 T3CODE_HOME을 설정하고 실행 중인 서버와 페어링할 수도 있습니다.",
   "4cfc48188cbfb9dc": "MulAgent 백그라운드 서비스가 이 T3 홈을 사용 중입니다(PID {pid}, 포트 {port}). 이 T3 홈과 함께 `--base-dir`을 전달해 `t3 service uninstall`로 중지한 후 MulAgent를 다시 여세요. 별도의 T3CODE_HOME을 설정하고 실행 중인 서버와 페어링할 수도 있습니다.",
   "2ad02ddd64a3af48": "다른 MulAgent 서버(예: `t3 serve` 또는 SSH로 시작한 서버)가 이 T3 홈을 사용 중입니다(PID {pid}, 포트 {port}, 버전 {version}). 다른 머신의 MulAgent 앱이 SSH로 시작했다면 그 앱이 서버를 다시 시작합니다. 그 앱에서 해당 SSH 환경을 제거하거나 연결을 끊거나, 앱을 종료하세요. 그런 다음 서버를 중지하고 MulAgent를 다시 여세요. 별도의 T3CODE_HOME을 설정하고 실행 중인 서버와 페어링할 수도 있습니다.",
@@ -130,5 +129,7 @@
   "d92bd20aca94c8a3": "MulAgent {version}을(를) 이미 다운로드하고 있습니다.",
   "c3088a7ea8e168b1": "새 버전의 MulAgent를 설치할 준비가 되었습니다.",
   "7fafd09f4124af47": "MulAgent {version}을(를) 설치할 준비가 되었습니다.",
-  "5cb48d9070a03b52": "설치하려면 MulAgent가 다시 시작됩니다. 실행 중인 작업은 중단됩니다."
+  "5cb48d9070a03b52": "설치하려면 MulAgent가 다시 시작됩니다. 실행 중인 작업은 중단됩니다.",
+  "f7d9a45dab5a8d26": "다른 MulAgent 서버가 이 배포판의 T3 홈을 사용 중이거나 해당 경로에 이전 백그라운드 서비스가 설정되어 있습니다. 해당 서버를 중지하거나 서버와 페어링하거나 배포판에서 `t3 update`를 실행해 보세요. 이전 실행기를 업데이트할 수 없으면 배포판에서 `t3 service uninstall`을 실행하고, 필요하면 최신 CLI의 `t3 service install`로 서비스를 다시 설치하세요. `t3`이 없거나 오래되었으면 {installGuide}의 MulAgent CLI 설치 가이드를 따르세요. 각 명령에 `--base-dir`로 서비스의 T3 홈을 지정하세요.",
+  "d1645316f08225d4": "백그라운드 서비스 같은 다른 MulAgent 서버가 이 데이터 디렉터리를 사용 중이거나, 이 디렉터리에 이전 백그라운드 서비스가 설정되어 있습니다. 해당 서버를 중지하거나 `t3 update`를 실행해 보세요. 이전 실행기를 업데이트할 수 없으면 `t3 service uninstall`을 실행하고, 필요하면 최신 CLI에서 `t3 service install`로 다시 설치하세요. `t3`이 없거나 오래되었으면 {installGuide}의 MulAgent CLI 설치 가이드를 따르고, 각 명령에 서비스의 T3 홈과 함께 `--base-dir`을 전달하세요. 그런 다음 MulAgent를 다시 여세요. 별도의 T3CODE_HOME을 설정하고 실행 중인 서버와 페어링할 수도 있습니다."
 }

@@ -1,4 +1,3 @@
-import Constants from "expo-constants";
 import * as Dialog from "../../components/ui/Dialog";
 import {
   buildNewThreadLink,
@@ -10,6 +9,7 @@ import { msg } from "gt-react-native";
 import { m } from "../../i18n/messages";
 
 import { tryCopyTextWithHaptic } from "../../lib/copyTextWithHaptic";
+import { appScheme, hostedAppUrl } from "../../lib/appLinkingConfig";
 import {
   getComposerDraftSnapshot,
   setComposerDraftText,
@@ -51,10 +51,9 @@ export async function applyLinkedPromptToThreadDraft(
 }
 
 export async function copyPromptLink(prompt: string): Promise<void> {
-  const link =
-    Constants.expoConfig?.extra?.hostedAppLinksEnabled === true
-      ? buildNewThreadLink({ prompt })
-      : promptLinkDeepLink(`/new?${new URLSearchParams({ prompt })}`);
+  const link = hostedAppUrl
+    ? buildNewThreadLink({ prompt, origin: hostedAppUrl })
+    : promptLinkDeepLink(`/new?${new URLSearchParams({ prompt })}`, appScheme);
   if (!(await tryCopyTextWithHaptic(link, { target: "prompt link" }))) {
     Dialog.alert(m(msg("Could not copy")), m(msg("Try again.")));
   }

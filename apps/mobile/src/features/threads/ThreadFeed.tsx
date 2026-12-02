@@ -1,4 +1,4 @@
-import Constants from "expo-constants";
+import { hostedAppUrl } from "../../lib/appLinkingConfig";
 import { CollapsibleUserMessageBody } from "./CollapsibleUserMessageBody";
 import { msg, T, useGT, useLocale, useMessages } from "gt-react-native";
 import { m } from "../../i18n/messages";
@@ -3608,9 +3608,7 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
         if (actionId === "open-thread") onMarkdownLinkPress(href);
         else if (actionId === "copy-thread-link")
           copyTextWithHaptic(
-            Constants.expoConfig?.extra?.hostedAppLinksEnabled === true
-              ? hostedThreadLink(thread)
-              : formatThreadLink(thread),
+            hostedAppUrl ? hostedThreadLink(thread, hostedAppUrl) : formatThreadLink(thread),
           );
         return;
       }
