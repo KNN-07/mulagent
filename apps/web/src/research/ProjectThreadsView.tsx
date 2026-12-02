@@ -1,5 +1,6 @@
 import { scopeProjectRef } from "@t3tools/client-runtime/environment";
 import type { EnvironmentId, ProjectId } from "@t3tools/contracts";
+import { formatDuration } from "@t3tools/shared/usageLimitsCopy";
 import { Link } from "@tanstack/react-router";
 import { T, useGT, useMessages } from "gt-react";
 import { MessageSquareTextIcon, PlusIcon } from "lucide-react";
@@ -30,7 +31,7 @@ export function ProjectThreadsView({ environmentId, projectId }: ProjectThreadsV
     .sort((a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt));
 
   const threadIds = collectVisibleThreadIdsForEnvironment(visibleThreads, environmentId);
-  const activityResource = useResearchActivity(environmentId, { threadIds });
+  const activityResource = useResearchActivity(environmentId, { threadIds, includeWorked: true });
   const activityByThreadId = new Map(
     (activityResource.data?.threads ?? []).map((entry) => [entry.threadId, entry] as const),
   );
@@ -92,6 +93,12 @@ export function ProjectThreadsView({ environmentId, projectId }: ProjectThreadsV
             {visibleThreads.map((thread) => {
               const activity = activityByThreadId.get(thread.id);
               const subtitle = resolveResearchThreadSubtitle(activity, m);
+              const workStart = Date.parse(activity?.workStartedAt ?? "");
+              const workEnd = activity?.workEndedAt
+                ? Date.parse(activity.workEndedAt)
+                : activity?.status === "running"
+                  ? Date.parse(`${nowMinute}:00.000Z`)
+                  : workStart;
               return (
                 <Link
                   key={thread.id}
@@ -121,6 +128,13 @@ export function ProjectThreadsView({ environmentId, projectId }: ProjectThreadsV
                         }
                       >
                         {subtitle.text}
+                      </div>
+                    ) : null}
+                    {Number.isFinite(workEnd - workStart) ? (
+                      <div className="text-xs text-muted-foreground">
+                        {gt("Worked for {duration}", {
+                          duration: formatDuration(workEnd - workStart, m),
+                        })}
                       </div>
                     ) : null}
                   </div>

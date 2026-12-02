@@ -33,6 +33,8 @@ export const RESEARCH_METHODS = {
   researchForkBranch: "research.forkBranch",
   researchPostMessage: "research.postMessage",
   researchResolvePendingEdit: "research.resolvePendingEdit",
+  researchSetKillRule: "research.setKillRule",
+  researchSetCodeRelease: "research.setCodeRelease",
 } as const;
 export const researchRpcs = [
   Rpc.make(RESEARCH_METHODS.researchListProjects, {
@@ -143,6 +145,23 @@ export const researchRpcs = [
       researchProjectId: R.ResearchProjectId,
       branchId: R.BranchId,
       action: S.Literals(["keep", "undo"]),
+    }),
+    success: S.Void,
+    error,
+  }),
+  Rpc.make(RESEARCH_METHODS.researchSetKillRule, {
+    payload: S.Struct({
+      researchProjectId: R.ResearchProjectId,
+      branchId: R.BranchId,
+      rule: S.NullOr(TrimmedNonEmptyString.check(S.isMaxLength(1000))),
+    }),
+    success: S.Void,
+    error,
+  }),
+  Rpc.make(RESEARCH_METHODS.researchSetCodeRelease, {
+    payload: S.Struct({
+      researchProjectId: R.ResearchProjectId,
+      choice: S.NullOr(S.Literals(["release", "withhold"])),
     }),
     success: S.Void,
     error,

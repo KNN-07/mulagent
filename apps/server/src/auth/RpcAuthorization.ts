@@ -206,6 +206,8 @@ export const RPC_REQUIRED_SCOPES = {
   [WS_METHODS.researchForkBranch]: AuthOrchestrationOperateScope,
   [WS_METHODS.researchPostMessage]: AuthOrchestrationOperateScope,
   [WS_METHODS.researchResolvePendingEdit]: AuthOrchestrationOperateScope,
+  [WS_METHODS.researchSetKillRule]: AuthOrchestrationOperateScope,
+  [WS_METHODS.researchSetCodeRelease]: AuthOrchestrationOperateScope,
   [WS_METHODS.projectsCreateNew]: AuthOrchestrationOperateScope,
   [WS_METHODS.shellOpenInEditor]: AuthOrchestrationOperateScope,
   [WS_METHODS.filesystemBrowse]: AuthFilesystemReadScope,

@@ -2075,6 +2075,10 @@ export const layerWsRpc = (
         [WS_METHODS.researchActivateProject]: (i) =>
           workflow.activateProject(i.researchProjectId, i.goal),
         [WS_METHODS.researchSubscribeActivity]: (i) => researchStore.subscribeActivity(i),
+        [WS_METHODS.researchSetKillRule]: (i) =>
+          researchStore.setKillRule(i.researchProjectId, i.branchId, i.rule),
+        [WS_METHODS.researchSetCodeRelease]: (i) =>
+          researchStore.setCodeRelease(i.researchProjectId, i.choice),
         [WS_METHODS.researchStartProject]: (i) =>
           workflow
             .startProject(i)

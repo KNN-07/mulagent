@@ -14,6 +14,8 @@ import { render } from "../../test/render";
 import type { ResearchWorkspaceSnapshot } from "./client";
 import { createInitialSeedSnapshots, WORLD_MODEL_PROJECT_ID } from "./fixtures/mockSeedData";
 import { BranchWorkspaceView } from "./BranchWorkspaceView";
+import { GateReviewView } from "./GateReviewView";
+import { LineageView } from "./LineageView";
 import { ProjectMapView } from "./ProjectMapView";
 import { ProjectOverviewView } from "./ProjectOverviewView";
 
@@ -25,6 +27,8 @@ const mockState: {
   answerGate: ReturnType<typeof vi.fn>;
   skipGate: ReturnType<typeof vi.fn>;
   postMessage: ReturnType<typeof vi.fn>;
+  setKillRule: ReturnType<typeof vi.fn>;
+  setCodeRelease: ReturnType<typeof vi.fn>;
 } = {
   snapshot: null,
   projects: [],
@@ -33,6 +37,8 @@ const mockState: {
   answerGate: vi.fn(),
   skipGate: vi.fn(),
   postMessage: vi.fn(),
+  setKillRule: vi.fn(),
+  setCodeRelease: vi.fn(),
 };
 
 vi.mock("./researchStore", () => ({
@@ -41,6 +47,8 @@ vi.mock("./researchStore", () => ({
     answerGate: mockState.answerGate,
     skipGate: mockState.skipGate,
     postMessage: mockState.postMessage,
+    setKillRule: mockState.setKillRule,
+    setCodeRelease: mockState.setCodeRelease,
   }),
   reportMutationError: vi.fn(),
   useResearchProjects: () => ({
@@ -79,6 +87,25 @@ vi.mock("~/state/entities", () => ({
   useThreadShellsForProjectRefs: () => [],
 }));
 
+vi.mock("~/components/files/FileBrowserPanel", () => ({
+  default: ({ cwd, onOpenFile }: { cwd: string; onOpenFile: (path: string) => void }) => (
+    <button type="button" onClick={() => onOpenFile("src/experiment.py")}>
+      {cwd}
+    </button>
+  ),
+}));
+
+vi.mock("~/components/files/projectFilesQueryState", () => ({
+  useProjectFileQuery: (
+    _environmentId: EnvironmentId,
+    cwd: string,
+    relativePath: string | null,
+    enabled: boolean,
+  ) => ({
+    data: enabled ? { contents: `${cwd}/${relativePath}` } : null,
+  }),
+}));
+
 function setup(snapshot: ResearchWorkspaceSnapshot) {
   mockState.snapshot = snapshot;
   mockState.projects = [snapshot.project];
@@ -87,6 +114,8 @@ function setup(snapshot: ResearchWorkspaceSnapshot) {
   mockState.answerGate = vi.fn().mockResolvedValue({});
   mockState.skipGate = vi.fn().mockResolvedValue({});
   mockState.postMessage = vi.fn().mockResolvedValue(undefined);
+  mockState.setKillRule = vi.fn().mockResolvedValue(undefined);
+  mockState.setCodeRelease = vi.fn().mockResolvedValue(undefined);
 }
 
 describe("research workspace browser interactions", () => {
@@ -222,6 +251,98 @@ describe("research workspace browser interactions", () => {
       "For B only",
       branches[1]!.id,
       env,
+    );
+  });
+
+  it("edits the kill rule shown from the branch spec", async () => {
+    const base = createInitialSeedSnapshots()[0]!;
+    const branch = base.branches[0]!;
+    const { killRule: _old, ...rest } = branch;
+    setup({
+      ...base,
+      branches: [
+        { ...rest, spec: { ...branch.spec!, stopRule: "Stop after two failed rungs" } },
+        ...base.branches.slice(1),
+      ],
+    });
+    const environmentId = EnvironmentId.make("remote");
+    await using screen = await render(
+      <LineageView environmentId={environmentId} projectId={base.project.projectId} />,
+    );
+    await expect.element(screen.getByText("Stop after two failed rungs")).toBeVisible();
+    await userEvent.click(screen.getByRole("button", { name: "Edit kill rule" }));
+    await userEvent.fill(
+      screen.getByRole("textbox", { name: "Kill rule" }),
+      "Stop at the time limit",
+    );
+    await userEvent.click(screen.getByRole("button", { name: "Save", exact: true }));
+    expect(mockState.setKillRule).toHaveBeenCalledExactlyOnceWith(
+      base.project.id,
+      branch.id,
+      "Stop at the time limit",
+      environmentId,
+    );
+  });
+
+  it("opens and closes files from the branch session's worktree", async () => {
+    const base = createInitialSeedSnapshots()[0]!;
+    const branch = base.branches[0]!;
+    const extras = base.branchWorkspaces[branch.id]!;
+    setup({
+      ...base,
+      branchWorkspaces: {
+        [branch.id]: {
+          ...extras,
+          files: [],
+          sessions: [
+            {
+              id: "branch-session",
+              threadId: ThreadId.make("experiment"),
+              workspace: "/branch-worktree",
+              title: "Toy experiment",
+              status: "running",
+              detail: "toy",
+              ageLabel: "2m",
+            },
+          ],
+        },
+      },
+    });
+    const environmentId = EnvironmentId.make("remote");
+    await using screen = await render(
+      <BranchWorkspaceView
+        environmentId={environmentId}
+        projectId={base.project.projectId}
+        branchId={branch.id}
+      />,
+    );
+    await userEvent.click(screen.getByRole("button", { name: "/branch-worktree" }));
+    await expect.element(screen.getByText("/branch-worktree/src/experiment.py")).toBeVisible();
+    await userEvent.click(screen.getByRole("button", { name: "Close src/experiment.py" }));
+    await expect
+      .element(screen.getByText("/branch-worktree/src/experiment.py"))
+      .not.toBeInTheDocument();
+  });
+
+  it("shows the saved code-release choice and submits a change", async () => {
+    const base = createInitialSeedSnapshots()[0]!;
+    setup({ ...base, project: { ...base.project, codeRelease: "withhold" } });
+    const environmentId = EnvironmentId.make("remote");
+    await using screen = await render(
+      <GateReviewView
+        environmentId={environmentId}
+        projectId={base.project.projectId}
+        findingId={base.findings[0]!.id}
+      />,
+    );
+    const choice = screen.getByRole("combobox", { name: "Code release" });
+    await expect.element(choice).toHaveTextContent("Withhold");
+    await userEvent.click(choice);
+    await userEvent.click(screen.getByRole("option", { name: "Release", exact: true }));
+    expect(mockState.setCodeRelease).toHaveBeenCalledExactlyOnceWith(
+      base.project.id,
+      "release",
+      environmentId,
     );
   });
 

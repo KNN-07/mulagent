@@ -6,6 +6,7 @@ import { useState } from "react";
 
 import { Badge } from "~/components/ui/badge";
 import { Button } from "~/components/ui/button";
+import { Input } from "~/components/ui/input";
 import { Separator } from "~/components/ui/separator";
 import {
   Table,
@@ -86,6 +87,7 @@ function LineageBody({
     snapshot.branches[0]?.id ?? null,
   );
   const [mutating, setMutating] = useState(false);
+  const [ruleDraft, setRuleDraft] = useState<{ branchId: BranchId; value: string } | null>(null);
 
   const nowMinute = useNowMinute();
   const { lanes, rows } = buildLineageGraph(snapshot.nodes, snapshot.branches);
@@ -96,6 +98,8 @@ function LineageBody({
     ? (snapshot.branches.find((candidate) => candidate.id === resolvedBranchId) ?? null)
     : null;
 
+  const killRule = selectedBranch?.killRule ?? selectedBranch?.spec?.stopRule;
+  const editingRule = ruleDraft?.branchId === selectedBranch?.id ? ruleDraft : null;
   const selectedBranchStats = selectedBranch
     ? computeBranchStats(
         selectedBranch,
@@ -112,6 +116,21 @@ function LineageBody({
 
   const gutterWidth = Math.max(44, LANE_START_X * 2 + Math.max(0, lanes.length - 1) * LANE_STEP_X);
   const defaultFindingId = snapshot.findings[0]?.id;
+
+  const saveKillRule = (branchId: BranchId, rule: string | null) => {
+    if (!canOperate || mutating) return;
+    setMutating(true);
+    void client.setKillRule(snapshot.project.id, branchId, rule, environmentId).then(
+      () => {
+        setRuleDraft(null);
+        setMutating(false);
+      },
+      (error) => {
+        reportMutationError(error);
+        setMutating(false);
+      },
+    );
+  };
 
   const handleFork = () => {
     if (!canOperate || !selectedBranch || mutating) return;
@@ -537,14 +556,81 @@ function LineageBody({
                       {selectedBranchStats.backendLabel}
                     </dd>
                   </div>
-                  {selectedBranch.killRule ? (
-                    <div className="flex items-center justify-between gap-2 py-1">
-                      <dt className="text-muted-foreground">
-                        <T>Kill rule</T>
-                      </dt>
-                      <dd className="m-0 text-right text-foreground">{selectedBranch.killRule}</dd>
-                    </div>
-                  ) : null}
+                  <div className="flex flex-col gap-2 py-1">
+                    <dt className="text-muted-foreground">
+                      <T>Kill rule</T>
+                    </dt>
+                    <dd className="m-0 flex flex-wrap items-center justify-between gap-2 text-foreground">
+                      {editingRule ? (
+                        <form
+                          className="flex w-full flex-wrap gap-2"
+                          onSubmit={(event) => {
+                            event.preventDefault();
+                            const rule = editingRule.value.trim();
+                            if (rule) saveKillRule(selectedBranch.id, rule);
+                          }}
+                        >
+                          <Input
+                            aria-label={gt("Kill rule")}
+                            value={editingRule.value}
+                            maxLength={1000}
+                            disabled={mutating}
+                            onChange={(event) =>
+                              setRuleDraft({
+                                branchId: selectedBranch.id,
+                                value: event.target.value,
+                              })
+                            }
+                          />
+                          <Button
+                            type="submit"
+                            size="xs"
+                            disabled={!canOperate || mutating || !editingRule.value.trim()}
+                          >
+                            <T>Save</T>
+                          </Button>
+                          {selectedBranch.killRule ? (
+                            <Button
+                              type="button"
+                              size="xs"
+                              variant="ghost-muted"
+                              disabled={!canOperate || mutating}
+                              onClick={() => saveKillRule(selectedBranch.id, null)}
+                            >
+                              <T>Reset</T>
+                            </Button>
+                          ) : null}
+                          <Button
+                            type="button"
+                            size="xs"
+                            variant="ghost-muted"
+                            disabled={mutating}
+                            onClick={() => setRuleDraft(null)}
+                          >
+                            <T>Cancel</T>
+                          </Button>
+                        </form>
+                      ) : (
+                        <>
+                          <span className="min-w-0 break-words">
+                            {killRule || <T>No kill rule set</T>}
+                          </span>
+                          {canOperate ? (
+                            <Button
+                              size="xs"
+                              variant="ghost-muted"
+                              disabled={mutating}
+                              onClick={() =>
+                                setRuleDraft({ branchId: selectedBranch.id, value: killRule ?? "" })
+                              }
+                            >
+                              <T>Edit kill rule</T>
+                            </Button>
+                          ) : null}
+                        </>
+                      )}
+                    </dd>
+                  </div>
                 </dl>
 
                 <Separator className="my-1.5" />

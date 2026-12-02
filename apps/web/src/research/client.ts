@@ -15,6 +15,7 @@ import type {
   ResearchProjectId,
   ResearchRunId,
   ResearchSnapshot,
+  ThreadId,
 } from "@t3tools/contracts";
 
 export interface ResearchProjectBudget {
@@ -68,14 +69,17 @@ export type ResearchThreadEvent =
       readonly createdAt: IsoDateTime;
     };
 
-export interface HorizonComparisonRow {
-  readonly horizon: number;
-  readonly latentRunId: ResearchRunId;
-  readonly baselineRunId: ResearchRunId;
-  readonly latentValue: number;
+export interface ComparisonRow {
+  readonly axisValue: number;
+  readonly treatmentValue: number;
   readonly baselineValue: number;
-  readonly deltaPp: number;
-  readonly significant: boolean;
+}
+
+export interface ComparisonTable {
+  readonly branchId?: BranchId;
+  readonly axis: string;
+  readonly metric: string;
+  readonly rows: ReadonlyArray<ComparisonRow>;
 }
 
 export interface BranchLiveTelemetry {
@@ -92,6 +96,8 @@ export interface BranchLiveTelemetry {
 
 export interface BranchSessionItem {
   readonly id: string;
+  readonly threadId?: ThreadId;
+  readonly workspace?: string;
   readonly title: string;
   readonly status: "running" | "done" | "waiting";
   readonly detail: string;
@@ -127,22 +133,31 @@ export interface BranchWorkspaceExtras {
 }
 
 export interface VenueChecklistItem {
-  readonly id: string;
-  readonly label: string;
-  readonly status: "yes" | "user-decision" | "missing";
+  readonly id: "error-bars" | "compute" | "limitations";
+  readonly present: boolean;
 }
 
 export interface ResearchWorkspaceSnapshot extends ResearchSnapshot {
   readonly workedDurationLabel: string;
   readonly threadEvents: ReadonlyArray<ResearchThreadEvent>;
-  readonly horizonSummary: ReadonlyArray<HorizonComparisonRow>;
+  readonly comparisons: ReadonlyArray<ComparisonTable>;
   readonly branchLiveTelemetry: Readonly<Record<string, BranchLiveTelemetry>>;
   readonly branchWorkspaces: Readonly<Record<string, BranchWorkspaceExtras>>;
-  readonly venueChecklist: ReadonlyArray<VenueChecklistItem>;
   readonly workflowYaml: string;
 }
 
 export interface ResearchClient {
+  setKillRule(
+    researchProjectId: ResearchProjectId,
+    branchId: BranchId,
+    rule: string | null,
+    environmentId: EnvironmentId,
+  ): Promise<void>;
+  setCodeRelease(
+    researchProjectId: ResearchProjectId,
+    choice: NonNullable<ResearchProject["codeRelease"]> | null,
+    environmentId: EnvironmentId,
+  ): Promise<void>;
   listProjects(environmentId?: EnvironmentId): Promise<ReadonlyArray<ResearchProject>>;
   listBackends(environmentId?: EnvironmentId): Promise<ReadonlyArray<BackendDescription>>;
   getSnapshot(
