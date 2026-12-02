@@ -1,7 +1,8 @@
 name: hillclimb
 nodes:
   plan: { agent: planner }
-  preflight: { agent: experimenter, needs: [plan] }
-  hillclimb: { agent: experimenter, needs: [preflight], mode: fanout }
+  repro: { agent: experimenter, needs: [plan], mode: fanout }
+  preflight: { agent: experimenter, needs: [repro], mode: fanout }
+  hillclimb: { agent: experimenter, needs: [preflight], mode: fanout, controller: hillclimb }
   review: { agent: critic, needs: [hillclimb], mode: join }
   report: { agent: writer, needs: [review], gate: claims }

@@ -124,3 +124,52 @@ it("pauses autonomous work at the GPU threshold and creates fresh nodes for a lo
   expect(r.node("plan").parentIds).toContain(review.id);
   expect(r.node("review").parentIds).toEqual([r.node("plan").id]);
 });
+
+it("schedules a promoted rung before releasing a join that includes the pruned branch", () => {
+  const flow = parseWorkflow(
+    "name: demo\nnodes:\n  experiment: {agent: experimenter, mode: fanout}\n  analyze: {agent: analyst, mode: join, needs: [experiment]}",
+  );
+  const b = BranchId.make("B");
+  const r = runner(flow, { ...snapshot, branches: [branch, { ...branch, id: b }] });
+  r.step();
+  const toy = r.node("experiment", branch.id);
+  r.step({ type: "branch-pruned", branchId: b });
+  expect(r.node("analyze").status).toBe("pending");
+  expect(
+    r.step({
+      type: "evaluate-rung",
+      branchId: branch.id,
+      nodeId: toy.id,
+      results: [{ rung: "toy", integrity: "trusted", lowerGain95: 1 }],
+    }),
+  ).toMatchObject([{ type: "promote-rung", rung: "small" }, { type: "start-node" }]);
+  const small = r.node("experiment", branch.id);
+  expect(small.parentIds).toContain(toy.id);
+  expect(r.node("analyze").status).toBe("pending");
+  r.step({ type: "node-finished", nodeId: small.id });
+  expect(r.node("analyze").status).toBe("running");
+  expect(r.node("analyze").parentIds).toContain(r.node("experiment", b).id);
+});
+
+it("reopens ideation from an all-pruned comparison while keeping prior branch ancestry", () => {
+  const r = runner(loadWorkflow("research"), { ...snapshot, branches: [branch] });
+  r.step();
+  const finish = (key: string) => r.step({ type: "node-finished", nodeId: r.node(key).id });
+  finish("search");
+  finish("survey");
+  finish("ideas");
+  const firstIdeas = r.node("ideas");
+  r.step({ type: "gate-answered", nodeId: firstIdeas.id, gateId: r.gate(), proceed: true });
+  finish("plan");
+  r.step({ type: "branch-pruned", branchId: branch.id });
+  const experiment = r.node("experiment", branch.id);
+  expect(experiment.status).toBe("pruned");
+  finish("analyze");
+  const comparison = r.node("analyze");
+  r.step({ type: "loop-back", nodeId: firstIdeas.id, fromNodeId: comparison.id });
+  expect(r.node("ideas").id).not.toBe(firstIdeas.id);
+  expect(r.node("ideas").parentIds).toContain(comparison.id);
+  expect(r.node("analyze").parentIds).toContain(r.node("plan").id);
+  expect(r.node("analyze").status).toBe("pending");
+  expect(r.node("experiment", branch.id)).toEqual(experiment);
+});

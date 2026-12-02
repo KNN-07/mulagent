@@ -8,6 +8,10 @@ New installs group the sidebar by project. To switch an existing install, turn o
 
 In the full research workflow, MulAgent searches for papers, builds a cited survey, and ranks ideas using pairwise comparisons and a search for similar work. At the idea gate, select one to three ideas to plan. Each selected idea gets a frozen experiment spec with a stop rule. Planning stops if no configured backend can meet a spec's resource request.
 
+MulAgent gives each frozen spec its own branch and a share of the project GPU-hour budget. A fork takes half of its parent's uncommitted budget. Each branch needs passing reproduction and preflight runs before it can try a variant. Analysis waits for every branch to finish and includes pruned branches and their postmortems. A stop rule can combine `minGain=0` and `maxGpuHours=4` to prune on the lower bound of the gain interval or the branch's GPU-hour spend.
+
+Hillclimb requires a pinned evaluation file and an explicit list of editable paths. It restores the best retained files after a discarded or crashed trial and continues up to the budget or trial limit. If the plan includes theoretical claims, review the Lean statements and their back-translations before proof attempts begin. For verification, configure a local Docker or Podman backend whose default image starts in a Lake project with Mathlib already built.
+
 ## Decide from your phone
 
 Open a research thread in the mobile app and choose **Research decisions** in the header. You can submit a ballot, review a claim with its evidence and critic feedback, or approve or cancel a compute hold. The thread list shows whether research is running, waiting on a question, ready for review, or done.
@@ -94,3 +98,5 @@ To override a role, place `research-routes.json` beside the environment’s `set
 Log the frozen metric and its matched baseline on the `holdout` split. Log initial and final `loss` on the `train` split. Record `specHash` from `MULAGENT_SPEC_HASH`, the command actually run as `command`, the seed actually used as `seed`, and the training and test example IDs as `trainIds` and `testIds`. When the spec freezes a split hash, include the measured `splitHash`. A pinned evaluation file must match its Git blob before submission and before and after the command. The server checks the SDK receipt and the process exit before publishing the result. If the job reports LLM usage, pass `llm_tokens` and `llm_usd` to SDK `finish()`.
 
 For a multi-seed comparison, use the same change label for the planned seeds and record the same code and data hashes for the matched runs. The report marks evidence preliminary until the integrity checker has all planned seeds, at least three distinct seeds, and a confidence interval that excludes zero.
+
+The job receives `MULAGENT_WORKFLOW_STEP` and `MULAGENT_RUNG`, so the frozen command can switch between reproduction, preflight and variant runs. For preflight, also record `dumb_baseline` on holdout and log at least two `tiny_batch_loss` observations with step numbers.

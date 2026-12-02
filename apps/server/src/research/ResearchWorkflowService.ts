@@ -22,6 +22,7 @@ import {
   type Gate,
   type ResearchBranch,
   type ResearchProject,
+  type WorkflowNode,
 } from "@t3tools/contracts";
 import { rolePrompt } from "@t3tools/research-agents/prompt";
 import { ServerConfig } from "../config.ts";
@@ -30,7 +31,9 @@ import { roleSchemas, type Role } from "@t3tools/research-agents/roles";
 import {
   advanceWorkflow,
   canonicalJson,
+  evaluateLadder,
   parseWorkflow,
+  parseKillRule,
   workflowSource,
   type DefaultWorkflow,
   type WorkflowEvent,
@@ -48,7 +51,13 @@ import * as ThreadManagementService from "../orchestration-v2/ThreadManagementSe
 import * as ManagedProjectFolders from "../project/ManagedProjectFolders.ts";
 import { ProjectStoreV2 } from "../orchestration-v2/ProjectStore.ts";
 import * as OrchestrationEventStore from "../persistence/OrchestrationEventStore.ts";
-import { makeStageDeliverables, ResearchLiteratureSearch } from "./stageDeliverables.ts";
+import {
+  decodeProofAttempts,
+  makeStageDeliverables,
+  readFrozenSpecs,
+  ResearchLiteratureSearch,
+} from "./stageDeliverables.ts";
+import * as Report from "./ResearchReportService.ts";
 
 export const runtimeForApproval = {
   autonomous: "full-access",
@@ -86,6 +95,7 @@ const make = Effect.gen(function* () {
     : new ModelRouter();
   const cache = new Map<string, ReturnType<typeof parseWorkflow>>();
   const compute = yield* Compute.ResearchComputeService;
+  const reports = yield* Report.ResearchReportService;
   const ledger = store.ledger,
     db = store.db;
   const stages = makeStageDeliverables(store, compute, yield* ResearchLiteratureSearch, timestamp);
@@ -100,12 +110,11 @@ const make = Effect.gen(function* () {
     if (!row) throw Error("Unknown research entity");
     return ResearchProjectId.make(String(row.project));
   };
-  const advance = (
-    id: ResearchProjectId,
-    inputs: readonly WorkflowEvent[],
+  const readFlow = (
+    snapshot: ReturnType<typeof ledger.snapshot>,
     parsed?: ReturnType<typeof parseWorkflow>,
   ) => {
-    const snapshot = ledger.snapshot(id);
+    const id = snapshot.project.id;
     const flow =
       parsed ??
       cache.get(id) ??
@@ -116,7 +125,17 @@ const make = Effect.gen(function* () {
         ),
       );
     if (!parsed) cache.set(id, flow);
+    return flow;
+  };
+  const advance = (
+    id: ResearchProjectId,
+    inputs: readonly WorkflowEvent[],
+    parsed?: ReturnType<typeof parseWorkflow>,
+  ) => {
+    const snapshot = ledger.snapshot(id);
+    const flow = readFlow(snapshot, parsed);
     const result = advanceWorkflow(flow, snapshot, inputs);
+    const skipped: WorkflowEvent[] = [];
     const queueControl = (nodeId: WorkflowNodeId, action: string) =>
       db
         .prepare(
@@ -142,11 +161,26 @@ const make = Effect.gen(function* () {
         case "cancel-node":
           queueControl(action.nodeId, action.type);
           break;
-        case "start-node":
+        case "start-node": {
+          const node = action.node;
+          if (
+            (node.key === "formalize" && !stages.plannedTheorems(node.parentIds[0]!).length) ||
+            (node.key === "prove" &&
+              node.agent === "prover" &&
+              !stages.approvedLeanClaims({ snapshot, node }).length)
+          ) {
+            stages.commit(
+              { snapshot, node },
+              { kind: "lean-outcome", output: { status: "skipped" } },
+            );
+            skipped.push({ type: "node-skipped", nodeId: node.id });
+            break;
+          }
           db.prepare(
             "INSERT OR IGNORE INTO research_sessions(node,project,thread) VALUES(?,?,?)",
-          ).run(action.node.id, id, NodeCrypto.randomUUID());
+          ).run(node.id, id, NodeCrypto.randomUUID());
           break;
+        }
         case "open-gate": {
           const shortlist =
             action.kind === "pick-ideas" ? stages.shortlist(action.nodeId) : undefined;
@@ -156,9 +190,15 @@ const make = Effect.gen(function* () {
             nodeId: action.nodeId,
             kind: action.kind,
             title: snapshot.project.title,
-            body: shortlist
-              ? "Choose one to three ideas to plan."
-              : `Review ${action.kind} before continuing.`,
+            body:
+              action.kind === "lean-statement"
+                ? stages
+                    .readFormalization(action.nodeId)
+                    .map((claim) => `${claim.name}\n${claim.statement}\n${claim.backTranslation}`)
+                    .join("\n\n")
+                : shortlist
+                  ? "Choose one to three ideas to plan."
+                  : `Review ${action.kind} before continuing.`,
             multiSelect: shortlist !== undefined,
             selectionLimit: shortlist ? 3 : undefined,
             options: shortlist?.map((idea, index) => ({
@@ -181,6 +221,21 @@ const make = Effect.gen(function* () {
           const b = snapshot.branches.find((b) => b.id === action.branchId)!;
           if (action.type === "prune-branch") {
             compute.cancelBranch(id, action.branchId);
+            ledger.recordCorrection(
+              id,
+              "Branch postmortem: " + b.id,
+              canonicalJson({
+                reason: action.reason,
+                rung: b.rung,
+                spentGpuHours: b.spentGpuHours,
+                budgetGpuHours: b.budgetGpuHours,
+                killRule: b.killRule ?? b.spec?.stopRule ?? null,
+                runs: snapshot.runs
+                  .filter((run) => run.branchId === b.id)
+                  .map(({ id, verdict, integrity }) => ({ id, verdict, integrity })),
+              }),
+              timestamp(),
+            );
             for (const node of result.nodes.filter((n) => n.status === "pruned")) {
               db.prepare("DELETE FROM research_finished_turns WHERE node=?").run(node.id);
               db.prepare("DELETE FROM research_blocked_turns WHERE node=?").run(node.id);
@@ -198,6 +253,46 @@ const make = Effect.gen(function* () {
         }
       }
     }
+    if (skipped.length) advance(id, skipped);
+  };
+  const allocateBranches = (id: ResearchProjectId, plan: WorkflowNodeId) => {
+    const snapshot = store.snapshot(id);
+    const specs = readFrozenSpecs(snapshot, plan);
+    const flow = readFlow(snapshot);
+    if (
+      !specs.length ||
+      snapshot.project.workflow !== "research" ||
+      flow.nodes.repro?.mode !== "fanout"
+    )
+      return false;
+    const budget = Math.max(
+      0,
+      snapshot.project.budget.gpuHours -
+        snapshot.branches.reduce((total, branch) => total + branch.budgetGpuHours, 0),
+    );
+    let remaining = budget;
+    specs.forEach(({ spec, ideaId }, index) => {
+      const branchId = BranchId.make(NodeCrypto.randomUUID());
+      const slice = index === specs.length - 1 ? remaining : budget / specs.length;
+      remaining -= slice;
+      ledger.putBranch({
+        id: branchId,
+        researchProjectId: id,
+        label: String(snapshot.branches.length + index + 1),
+        title: ideaId,
+        kind:
+          spec.trialLimit || flow.nodes.experiment?.controller === "hillclimb"
+            ? "hillclimb"
+            : "experiment",
+        status: "running",
+        rung: "toy",
+        budgetGpuHours: slice,
+        spentGpuHours: 0,
+      });
+      const branch = ledger.snapshot(id).branches.find((b) => b.id === branchId)!;
+      ledger.putBranch({ ...branch, spec: ledger.putSpec(id, branchId, spec, spec.frozenAt!) });
+    });
+    return true;
   };
   const nodeBranch = (snapshot: ReturnType<typeof ledger.snapshot>, nodeId: string) => {
     const node = snapshot.nodes.find((n) => n.id === nodeId);
@@ -300,11 +395,14 @@ const make = Effect.gen(function* () {
       const snapshot = ledger.snapshot(id);
       const node = snapshot.nodes.find((n) => n.id === row.node);
       if (node?.status !== "running") continue;
-      const branch = snapshot.branches.find((b) => b.id === node.branchId) ?? snapshot.branches[0];
+      const branch =
+        nodeBranch(snapshot, node.id) ??
+        (node.agent === "experimenter" ? snapshot.branches[0] : undefined);
       const owner = nodeBranch(snapshot, node.id);
       if (owner?.paused || owner?.status === "pruned") continue;
       const coding = node.agent === "experimenter" || node.agent === "coder";
       const role = coding ? "coder" : node.agent;
+      if (role === "writer" && !(yield* reports.isPublishable(id))) continue;
       if (!role || !(role === "coder" || Object.hasOwn(roleSchemas, role)))
         throw Error("Unknown workflow agent");
       const parentFamily =
@@ -315,7 +413,7 @@ const make = Effect.gen(function* () {
           )
           .get(canonicalJson(node.parentIds))?.family;
       const author =
-        snapshot.findings.at(-1)?.authorModelFamily ??
+        snapshot.findings.find((finding) => finding.status === "draft")?.authorModelFamily ??
         (parentFamily === "anthropic" || parentFamily === "google" ? parentFamily : "openai");
       const codingRole =
         node.key === "preflight"
@@ -373,6 +471,7 @@ const make = Effect.gen(function* () {
                 type: "worktree",
                 baseRef:
                   snapshot.branches.find((b) => b.id === branch.parentBranchId)?.gitBranch ??
+                  branch.spec?.lockedEval?.commit ??
                   "HEAD",
                 branch: "research/" + branch.id,
               }
@@ -380,9 +479,12 @@ const make = Effect.gen(function* () {
         createdBy: "agent",
         creationSource: "mcp",
         initialMessage: {
-          text: stage
-            ? `${instructions}\n\n${stage.prompt({ snapshot, node })}`
-            : `${instructions}\n\nResearch role: ${node.agent}. Goal: ${snapshot.project.goal}. Complete workflow step ${node.key}. Use research_snapshot to read the ledger. Submit experiments via research_submit_job and cite run IDs for every result.`,
+          text:
+            role === "critic"
+              ? `${instructions}\n\n${stage?.prompt({ snapshot, node, criticFamily: route.family }) ?? ""}`
+              : stage
+                ? `${instructions}\n\n${stage.prompt({ snapshot, node })}`
+                : `${instructions}\n\nResearch role: ${node.agent}. Goal: ${snapshot.project.goal}. Complete workflow step ${node.key}. Use research_snapshot to read the ledger. Submit experiments via research_submit_job and cite run IDs for every result.${branch?.kind === "hillclimb" ? " Submit one trial and make edits only to the frozen editable paths." : ""}${node.summary ? "\nRevision request: " + node.summary : ""}`,
           attachments: [],
           outputSchema: stage?.schema,
         },
@@ -470,22 +572,18 @@ const make = Effect.gen(function* () {
         const title = current.title;
         ledger.putProject({ ...current, ...settings, goal, updatedAt: timestamp() });
         db.prepare("INSERT INTO research_workflows VALUES(?,?)").run(id, source);
-        ledger.putBranch({
-          id: BranchId.make(NodeCrypto.randomUUID()),
-          researchProjectId: id,
-          label: "A",
-          title,
-          kind:
-            settings.workflow === "prove"
-              ? "lean"
-              : settings.workflow === "hillclimb"
-                ? "hillclimb"
-                : "experiment",
-          budgetGpuHours: settings.budget.gpuHours,
-          spentGpuHours: 0,
-          status: "running",
-          rung: "toy",
-        });
+        if (settings.workflow === "hillclimb" || settings.workflow === "reproduce")
+          ledger.putBranch({
+            id: BranchId.make(NodeCrypto.randomUUID()),
+            researchProjectId: id,
+            label: "A",
+            title,
+            kind: settings.workflow === "hillclimb" ? "hillclimb" : "experiment",
+            budgetGpuHours: settings.budget.gpuHours,
+            spentGpuHours: 0,
+            status: "running",
+            rung: "toy",
+          });
         advance(id, [], parsed);
         changed = true;
         return "activated";
@@ -532,12 +630,44 @@ const make = Effect.gen(function* () {
     gateId: GateId,
     response: NonNullable<Gate["answer"]> | "skip",
   ) {
+    const id = yield* Effect.try({
+      try: () => find("gates", gateId),
+      catch: () => new ResearchOperationError({ operation: "Find research gate" }),
+    });
+    const before = ledger.snapshot(id).gates.find((gate) => gate.id === gateId);
+    if (
+      before?.kind === "claims" &&
+      response !== "skip" &&
+      response.optionIds.includes("proceed") &&
+      !(yield* reports.isPublishable(id))
+    )
+      return yield* new ResearchOperationError({
+        operation: "Resolve all finding reviews before publishing",
+      });
     const gate = yield* store.write(
       "answer gate",
       () => find("gates", gateId),
       () => {
         const id = find("gates", gateId);
         const gate = ledger.answerGate(id, gateId, response, timestamp());
+        if (gate.kind === "lean-statement" && gate.nodeId) {
+          const snapshot = ledger.snapshot(id);
+          const node = snapshot.nodes.find((node) => node.id === gate.nodeId)!;
+          for (const claim of stages.readFormalization(gate.nodeId)) {
+            const planned = stages
+              .plannedTheorems(node.parentIds[0]!)
+              .find(({ name }) => name === claim.name)!;
+            ledger.putLeanClaim({
+              name: claim.name,
+              researchProjectId: id,
+              informal: canonicalJson(planned),
+              formalStatement: claim.statement,
+              statementApproved: response !== "skip" && response.optionIds.includes("proceed"),
+              status: "open",
+              axioms: [],
+            });
+          }
+        }
         compute.resolveGate(gateId, response !== "skip" && response.optionIds.includes("proceed"));
         if (gate.nodeId)
           advance(id, [
@@ -563,7 +693,7 @@ const make = Effect.gen(function* () {
     status: "approved" | "sent-back" | "rejected",
     note?: string,
   ) {
-    return yield* store.write(
+    const updated = yield* store.write(
       "review finding",
       () => find("findings", findingId),
       () => {
@@ -588,9 +718,55 @@ const make = Effect.gen(function* () {
         const updated = { ...f, status };
         ledger.putFinding(updated);
         if (note) ledger.recordCorrection(id, f.id, note, timestamp());
+        if (status === "sent-back") {
+          const writer = s.nodes.findLast((node) => node.agent === "writer");
+          const evidence = s.runs.findLast((run) => f.evidenceRunIds.includes(run.id));
+          const branch = s.branches.find((branch) => branch.id === evidence?.branchId);
+          const source =
+            branch &&
+            s.nodes.findLast(
+              (node) =>
+                node.branchId === branch.id &&
+                ["experiment", "hillclimb", "repro"].includes(node.key),
+            );
+          if (
+            source &&
+            branch &&
+            branch.status !== "pruned" &&
+            !/^\s*(writer|revise|revision)\b/i.test(note ?? "")
+          ) {
+            ledger.putBranch({ ...branch, status: "running" });
+            db.prepare("INSERT OR REPLACE INTO research_finding_revisions VALUES(?,?,?)").run(
+              id,
+              branch.id,
+              f.id,
+            );
+            advance(id, [
+              {
+                type: "edit-node",
+                nodeId: source.id,
+                note: note ?? "Run additional evidence for " + f.claim,
+              },
+            ]);
+          } else if (writer) {
+            ledger.putFinding({ ...updated, status: f.status });
+            advance(id, [
+              {
+                type: "edit-node",
+                nodeId: writer.id,
+                note: note ?? "Revise the narrative for " + f.claim,
+              },
+            ]);
+          } else throw Error("No work can be scheduled for this finding");
+        }
         return updated;
       },
     );
+    yield* launchPending(updated.researchProjectId).pipe(
+      Effect.tapError(Effect.logWarning),
+      Effect.ignore,
+    );
+    return ledger.snapshot(updated.researchProjectId).findings.find(({ id }) => id === findingId)!;
   });
   const branch = Effect.fn("ResearchWorkflowService.branch")(function* (
     branchId: BranchId,
@@ -605,6 +781,14 @@ const make = Effect.gen(function* () {
           s = ledger.snapshot(id),
           b = s.branches.find((b) => b.id === branchId)!;
         if (action === "fork") {
+          if (!b.spec?.frozenAt) throw Error("A fork requires a frozen experiment spec");
+          const committed = db
+            .prepare(`SELECT coalesce(sum(r.hours),0) AS hours
+            FROM research_reservations r JOIN runs ON runs.id=r.run
+            WHERE runs.project=? AND runs.branch=? AND json_extract(runs.payload,'$.endedAt') IS NULL`)
+            .get(id, b.id);
+          const reserved = b.spentGpuHours + Number(committed?.hours ?? 0);
+          const slice = Math.max(0, b.budgetGpuHours - reserved) / 2;
           const next: ResearchBranch = {
             ...b,
             id: BranchId.make(NodeCrypto.randomUUID()),
@@ -613,14 +797,17 @@ const make = Effect.gen(function* () {
             gitBranch: undefined,
             status: "running",
             spentGpuHours: 0,
+            budgetGpuHours: slice,
+            rung: "toy",
             paused: undefined,
             label: String(s.branches.length + 1),
             title: text ?? b.title,
           };
+          ledger.putBranch({ ...b, budgetGpuHours: b.budgetGpuHours - slice });
           ledger.putBranch(next);
           if (next.spec) ledger.putSpec(id, next.id, next.spec, next.spec.frozenAt!);
           const source = s.nodes.findLast((n) => n.branchId === b.id);
-          if (source) {
+          if (source && readFlow(s).nodes.repro?.mode !== "fanout") {
             const node = {
               ...source,
               id: WorkflowNodeId.make(NodeCrypto.randomUUID()),
@@ -635,11 +822,15 @@ const make = Effect.gen(function* () {
               NodeCrypto.randomUUID(),
             );
           }
-          advance(id, []);
+          const comparison = s.nodes.findLast(
+            (node) =>
+              node.key === "analyze" ||
+              (s.project.workflow === "hillclimb" && node.key === "review"),
+          );
+          advance(id, comparison ? [{ type: "edit-node", nodeId: comparison.id }] : []);
           return next;
         }
-        advance(id, [{ type: "branch-pruned", branchId }]);
-        if (text) ledger.recordCorrection(id, b.id, text, timestamp());
+        advance(id, [{ type: "branch-pruned", branchId, reason: text }]);
         return ledger.snapshot(id).branches.find((b) => b.id === branchId)!;
       },
     );
@@ -736,6 +927,135 @@ const make = Effect.gen(function* () {
         .run(branchId, String(row.checkpoint)),
     );
   });
+  const completeExperiment = (
+    snapshot: ReturnType<typeof ledger.snapshot>,
+    node: WorkflowNode,
+    owner: ResearchBranch,
+    finished: {
+      trial: boolean;
+      failed: boolean;
+      keep: boolean;
+      prepared: Parameters<typeof stages.commit>[1] | undefined;
+      baselineReady: boolean;
+      checkpoint: string | undefined;
+    },
+  ) => {
+    const id = snapshot.project.id;
+    const nodeId = node.id;
+    const runs = snapshot.runs.filter((run) => run.nodeId === nodeId);
+    const passing = finished.prepared && finished.baselineReady;
+    const rule = parseKillRule(owner.killRule ?? owner.spec?.stopRule);
+    const results = db
+      .prepare(`SELECT g.rung,g.lower FROM research_rungs g
+      JOIN runs r ON r.id=g.run JOIN workflow_nodes n ON n.id=r.node AND n.project=r.project
+      WHERE g.project=? AND g.branch=? AND (g.rung!=? OR r.node=?)
+      AND json_extract(n.payload,'$.key') NOT IN ('repro','preflight') ORDER BY g.rowid`)
+      .all(id, owner.id, owner.rung, nodeId)
+      .map((row) => ({
+        rung: row.rung as ResearchBranch["rung"],
+        lowerGain95: Number(row.lower),
+        integrity: "trusted" as const,
+      }));
+    const decision = evaluateLadder(owner.rung, results, owner.spentGpuHours, rule);
+    const hasBudget =
+      owner.spec &&
+      owner.spentGpuHours + owner.spec.resources.gpus * owner.spec.resources.hours <=
+        owner.budgetGpuHours;
+    const closeRevisions = () => {
+      for (const revision of db
+        .prepare("SELECT finding FROM research_finding_revisions WHERE project=? AND branch=?")
+        .all(id, owner.id)) {
+        const finding = snapshot.findings.find(({ id }) => id === revision.finding);
+        if (finding?.status !== "sent-back") continue;
+        const evidence = runs.filter(
+          (run) => run.status === "finished" && ["trusted", "preliminary"].includes(run.integrity),
+        );
+        ledger.putFinding({
+          ...finding,
+          status: "draft",
+          critic: [],
+          evidenceRunIds: [
+            ...new Set([...finding.evidenceRunIds, ...evidence.map(({ id }) => id)]),
+          ],
+        });
+      }
+      db.prepare("DELETE FROM research_finding_revisions WHERE project=? AND branch=?").run(
+        id,
+        owner.id,
+      );
+    };
+    const prune = (reason: string): WorkflowEvent => {
+      closeRevisions();
+      return { type: "branch-pruned", branchId: owner.id, reason };
+    };
+    const done = (terminal: boolean): WorkflowEvent => {
+      if (terminal) {
+        closeRevisions();
+        ledger.putBranch({ ...owner, status: "done" });
+      }
+      return { type: "node-finished", nodeId };
+    };
+    let event: WorkflowEvent;
+    if (passing && finished.prepared) stages.commit({ snapshot, node }, finished.prepared);
+    if (finished.trial) {
+      const { checkpoint, failed, keep } = finished;
+      const run = runs.at(-1);
+      if (checkpoint && keep)
+        db.prepare("UPDATE research_trial_checkpoints SET best=? WHERE project=? AND branch=?").run(
+          checkpoint,
+          id,
+          owner.id,
+        );
+      if (failed && run?.verdict === "keep") ledger.putRun({ ...run, verdict: "crash" });
+      stages.commit(
+        { snapshot, node },
+        {
+          kind: "trial",
+          output: { runId: run?.id, verdict: failed ? "crash" : (run?.verdict ?? "crash") },
+        },
+      );
+      const attempts = snapshot.nodes.filter(
+        (candidate) => candidate.key === node.key && candidate.branchId === owner.id,
+      ).length;
+      if (!checkpoint) event = prune("Trial checkpoint restoration failed");
+      else if (decision.type === "prune") event = prune(decision.reason);
+      else if (hasBudget && attempts < (owner.spec?.trialLimit ?? 12))
+        event = { type: "retry-branch", nodeId };
+      else {
+        const trialNodes = new Set(
+          snapshot.nodes
+            .filter((candidate) => candidate.key === node.key && candidate.branchId === owner.id)
+            .map(({ id }) => id),
+        );
+        const retained =
+          keep ||
+          snapshot.runs.some(
+            (candidate) =>
+              candidate.nodeId !== nodeId &&
+              candidate.nodeId &&
+              trialNodes.has(candidate.nodeId) &&
+              candidate.verdict === "keep",
+          );
+        event = retained ? done(true) : prune("Hillclimb ended without an improving trial");
+      }
+    } else if (!passing) {
+      event = prune("No passing run for " + node.key);
+    } else if (node.key === "experiment" && decision.type === "prune") {
+      event = prune(decision.reason);
+    } else if (node.key === "experiment" && decision.type === "promote" && hasBudget) {
+      event = { type: "evaluate-rung", branchId: owner.id, nodeId, results, rule };
+    } else {
+      event = done(
+        node.key === "experiment" ||
+          (node.key === "repro" && snapshot.project.workflow === "reproduce"),
+      );
+    }
+    advance(id, [event]);
+    db.prepare("UPDATE research_rungs SET applied=1 WHERE project=? AND branch=?").run(
+      id,
+      owner.id,
+    );
+  };
   const completionLock = yield* Semaphore.make(1);
   const finishTurn = Effect.fn("ResearchWorkflowService.finishTurn")(function* (
     threadId: ThreadId,
@@ -745,7 +1065,7 @@ const make = Effect.gen(function* () {
     deferredOnly = false,
   ) {
     const row = db
-      .prepare("SELECT project,node FROM research_sessions WHERE thread=?")
+      .prepare("SELECT project,node,workspace FROM research_sessions WHERE thread=?")
       .get(threadId);
     if (!row) return;
     const id = ResearchProjectId.make(String(row.project));
@@ -760,6 +1080,10 @@ const make = Effect.gen(function* () {
       (m) => m.runId === runId && m.role === "assistant" && !m.streaming,
     )?.text;
     const output = records?.runs.find((run) => run.id === runId)?.output;
+    const criticFamily =
+      node?.agent === "critic"
+        ? db.prepare("SELECT family FROM research_routes WHERE thread=?").get(threadId)?.family
+        : undefined;
     const awaitingEvaluation =
       node &&
       stages.hasIdeaEvidence(node) &&
@@ -769,12 +1093,21 @@ const make = Effect.gen(function* () {
     const isDeferred = (state: typeof snapshot) =>
       nodeBranch(state, nodeId)?.paused ||
       state.runs.some((r) => r.nodeId === nodeId && !r.endedAt);
+    const deferredAtRead = isDeferred(snapshot);
+    const ready = node?.status === "running" && !deferredAtRead && !awaitingEvaluation;
+    const owner =
+      nodeBranch(snapshot, nodeId) ??
+      (node?.agent === "experimenter" ? snapshot.branches[0] : undefined);
+    const trial =
+      owner?.kind === "hillclimb" &&
+      node?.agent === "experimenter" &&
+      !["repro", "preflight"].includes(node.key);
+    const writer = node?.agent === "writer";
+    const proof = node?.key === "prove" && node.agent === "prover";
+    const nodeRuns = snapshot.runs.filter((run) => run.nodeId === nodeId);
+    const keep = !failed && nodeRuns.at(-1)?.verdict === "keep";
     const prepared =
-      !failed &&
-      node?.status === "running" &&
-      requirement &&
-      !awaitingEvaluation &&
-      !isDeferred(snapshot)
+      !failed && node?.status === "running" && requirement && !awaitingEvaluation && !deferredAtRead
         ? yield* Effect.tryPromise({
             try: (signal) =>
               Promise.resolve(
@@ -782,6 +1115,12 @@ const make = Effect.gen(function* () {
                   {
                     snapshot,
                     node,
+                    criticFamily:
+                      criticFamily === "openai" ||
+                      criticFamily === "anthropic" ||
+                      criticFamily === "google"
+                        ? criticFamily
+                        : undefined,
                   },
                   output?.value,
                   signal,
@@ -795,6 +1134,70 @@ const make = Effect.gen(function* () {
                   }),
           }).pipe(Effect.result)
         : undefined;
+    const workspace = () =>
+      typeof row.workspace === "string"
+        ? Effect.succeed(row.workspace)
+        : threads
+            .getThreadRecords(threadId, [])
+            .pipe(Effect.map((record) => record.thread.worktreePath));
+    const checkpoint =
+      ready && trial
+        ? yield* workspace().pipe(
+            Effect.flatMap((cwd) =>
+              cwd
+                ? compute.settleTrial(cwd, id, owner.id, nodeId, keep)
+                : Effect.fail(new ResearchOperationError({ operation: "Missing trial workspace" })),
+            ),
+            Effect.result,
+          )
+        : undefined;
+    const baseline =
+      ready &&
+      owner?.kind === "hillclimb" &&
+      node.key === "preflight" &&
+      prepared?._tag === "Success"
+        ? yield* workspace().pipe(
+            Effect.flatMap((cwd) =>
+              cwd
+                ? compute.prepareTrial(cwd, id, owner.id)
+                : Effect.fail(
+                    new ResearchOperationError({ operation: "Missing baseline workspace" }),
+                  ),
+            ),
+            Effect.result,
+          )
+        : undefined;
+    const narrative =
+      writer && ready && !failed && summary?.trim() && (yield* reports.isPublishable(id))
+        ? summary
+        : undefined;
+    if (narrative) yield* reports.html(id, narrative);
+    const proofs =
+      proof && ready
+        ? yield* Effect.forEach(stages.approvedLeanClaims({ snapshot, node }), (claim) =>
+            Effect.gen(function* () {
+              const attempt =
+                prepared?._tag === "Success"
+                  ? decodeProofAttempts(output?.value).claims.find(
+                      ({ name }) => name === claim.name,
+                    )
+                  : undefined;
+              const term = attempt?.proof ?? attempt?.counterexample;
+              const counterexample = !attempt?.proof && !!attempt?.counterexample;
+              const audit =
+                term && claim.formalStatement
+                  ? yield* compute.verifyLean(claim.formalStatement, term, counterexample)
+                  : undefined;
+              return {
+                ...claim,
+                status: audit
+                  ? ((counterexample ? "disproved" : "proven") as "disproved" | "proven")
+                  : ("open" as const),
+                axioms: audit?.axioms ?? [],
+              };
+            }),
+          )
+        : undefined;
     let changed = false;
     yield* store.write(
       "advance workflow",
@@ -807,10 +1210,12 @@ const make = Effect.gen(function* () {
           return;
         const snapshot = ledger.snapshot(id);
         const node = snapshot.nodes.find((n) => n.id === nodeId);
-        const owner = nodeBranch(snapshot, nodeId);
+        const owner =
+          nodeBranch(snapshot, nodeId) ??
+          (node?.agent === "experimenter" ? snapshot.branches[0] : undefined);
         if (node?.status === "running" && owner?.status !== "pruned" && !awaitingEvaluation) {
           changed = true;
-          if (isDeferred(snapshot)) {
+          if (deferredAtRead || isDeferred(snapshot)) {
             db.prepare(
               "INSERT OR REPLACE INTO research_finished_turns(node,failed,run) VALUES(?,?,?)",
             ).run(nodeId, Number(failed), runId ?? null);
@@ -821,16 +1226,64 @@ const make = Effect.gen(function* () {
                 NodeCrypto.randomUUID(),
                 nodeId,
               );
+            } else if (proof && proofs) {
+              for (const claim of proofs) ledger.putLeanClaim(claim);
+              stages.commit({ snapshot, node }, { kind: "lean-outcome", output: proofs });
+              advance(id, [{ type: "node-finished", nodeId }]);
+            } else if (writer) {
+              if (narrative && Report.findingReviewState(snapshot.findings).publishable) {
+                stages.commit({ snapshot, node }, { kind: "report", output: { narrative } });
+                ledger.putNode({ ...node, summary: narrative.slice(0, 4096) });
+                advance(id, [{ type: "node-finished", nodeId }]);
+              } else advance(id, [{ type: "node-finished", nodeId, failed: true }]);
+            } else if (
+              owner &&
+              (trial ||
+                node.key === "experiment" ||
+                node.key === "repro" ||
+                node.key === "preflight")
+            ) {
+              completeExperiment(snapshot, node, owner, {
+                trial,
+                failed,
+                keep,
+                prepared: prepared?._tag === "Success" ? prepared.success : undefined,
+                baselineReady: baseline?._tag !== "Failure",
+                checkpoint: checkpoint?._tag === "Success" ? checkpoint.success : undefined,
+              });
             } else if (prepared?._tag === "Success") {
               stages.commit({ snapshot, node }, prepared.success);
-              if (prepared.success.followup) {
+              if (prepared.success.followup && node.agent === "critic") {
+                advance(id, [{ type: "retry-branch", nodeId }]);
+              } else if (prepared.success.followup) {
                 db.prepare("INSERT INTO research_controls VALUES(?,?,'evaluate-ideas')").run(
                   NodeCrypto.randomUUID(),
                   nodeId,
                 );
               } else {
                 ledger.putNode({ ...node, summary: summary?.slice(0, 4096) });
-                advance(id, [{ type: "node-finished", nodeId }]);
+                const cohort = node.key === "plan" && allocateBranches(id, node.id);
+                const analysis =
+                  cohort && snapshot.nodes.findLast((node) => node.key === "analyze");
+                advance(id, [
+                  { type: "node-finished", nodeId },
+                  ...(analysis ? [{ type: "edit-node" as const, nodeId: analysis.id }] : []),
+                ]);
+                if (
+                  node.key === "analyze" &&
+                  snapshot.project.workflow === "research" &&
+                  snapshot.branches.every(
+                    (branch) => branch.status === "pruned" || branch.status === "failed",
+                  ) &&
+                  snapshot.nodes.filter(({ key }) => key === "plan").length === 1
+                ) {
+                  const ideas = snapshot.nodes.findLast(({ key }) => key === "ideas");
+                  if (ideas) {
+                    for (const branch of snapshot.branches)
+                      ledger.putBranch({ ...branch, budgetGpuHours: branch.spentGpuHours });
+                    advance(id, [{ type: "loop-back", nodeId: ideas.id, fromNodeId: node.id }]);
+                  }
+                }
               }
             } else {
               const missing = !failed && requirement !== undefined;
@@ -929,38 +1382,10 @@ const make = Effect.gen(function* () {
       const latest = yield* events.latestApplicationSequence;
       db.prepare("UPDATE research_cursor SET seq=max(seq,?)").run(latest);
     }
+    yield* resumeFinishedTurns();
     yield* retryPending();
     yield* store.changes.pipe(
-      Stream.runForEach(() =>
-        Effect.gen(function* () {
-          for (const row of db
-            .prepare(`SELECT DISTINCT r.project,r.branch FROM research_rungs r JOIN branches b
-              ON b.project=r.project AND b.id=r.branch WHERE r.applied=0
-              AND coalesce(json_extract(b.payload,'$.paused'),0)=0`)
-            .all()) {
-            const id = ResearchProjectId.make(String(row.project)),
-              branchId = BranchId.make(String(row.branch));
-            yield* store.write("evaluate rung", id, () => {
-              const results = db
-                .prepare(
-                  "SELECT rung,lower FROM research_rungs WHERE project=? AND branch=? ORDER BY rowid",
-                )
-                .all(id, branchId)
-                .map((r) => ({
-                  rung: r.rung as ResearchBranch["rung"],
-                  lowerGain95: Number(r.lower),
-                  integrity: "trusted" as const,
-                }));
-              advance(id, [{ type: "evaluate-rung", branchId, results }]);
-              db.prepare("UPDATE research_rungs SET applied=1 WHERE project=? AND branch=?").run(
-                id,
-                branchId,
-              );
-            });
-          }
-          yield* resumeFinishedTurns();
-        }),
-      ),
+      Stream.runForEach(() => resumeFinishedTurns()),
       Effect.forkScoped,
     );
     const cursor = Number(db.prepare("SELECT seq FROM research_cursor").get()!.seq);
@@ -1086,4 +1511,4 @@ export class ResearchWorkflowService extends Context.Service<
   ResearchWorkflowService,
   Effect.Success<typeof make>
 >()("t3/research/ResearchWorkflowService") {}
-export const layer = Layer.effect(ResearchWorkflowService, make);
+export const layer = Layer.effect(ResearchWorkflowService, make).pipe(Layer.provide(Report.layer));

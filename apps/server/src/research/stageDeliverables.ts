@@ -16,7 +16,7 @@ import { mergePapers, Paper } from "@t3tools/research-agents/papers";
 import { IdeaCard, roleSchemas, type Role } from "@t3tools/research-agents/roles";
 import { validateRoleOutput } from "@t3tools/research-agents/runner";
 import { rankIdeas, shortlistIdeas, tournamentPairs } from "@t3tools/research-agents/tournament";
-import { freezeSpec } from "@t3tools/research-core";
+import { freezeSpec, parseKillRule } from "@t3tools/research-core";
 import * as Context from "effect/Context";
 import * as Schema from "effect/Schema";
 import type { ResearchComputeService } from "./ResearchComputeService.ts";
@@ -89,6 +89,27 @@ const decodeRankedIdeas = Schema.decodeUnknownSync(rankedIdeas, strict);
 const decodeSurvey = Schema.decodeUnknownSync(roleSchemas.surveyor.output, strict);
 const decodeFrozenPlan = Schema.decodeUnknownSync(Schema.toCodecJson(frozenPlan), strict);
 const decodeJsonObject = Schema.decodeUnknownSync(Schema.Record(Schema.String, Schema.Json));
+const formalization = Schema.Struct({
+  claims: Schema.Array(
+    Schema.Struct({
+      name: Schema.NonEmptyString,
+      statement: Schema.NonEmptyString,
+      backTranslation: Schema.NonEmptyString,
+    }),
+  ),
+});
+const decodeFormalization = Schema.decodeUnknownSync(formalization, strict);
+const decodeFormalClaims = Schema.decodeUnknownSync(formalization.fields.claims);
+const proofAttempts = Schema.Struct({
+  claims: Schema.Array(
+    Schema.Struct({
+      name: Schema.NonEmptyString,
+      proof: Schema.optional(Schema.NonEmptyString),
+      counterexample: Schema.optional(Schema.NonEmptyString),
+    }),
+  ),
+});
+export const decodeProofAttempts = Schema.decodeUnknownSync(proofAttempts, strict);
 
 export function readFrozenSpecs(
   snapshot: Pick<ResearchSnapshot, "stageArtifacts">,
@@ -124,7 +145,12 @@ export function makeStageDeliverables(
   timestamp: () => string,
 ) {
   type Snapshot = ReturnType<typeof store.ledger.snapshot>;
-  type StageContext = { snapshot: Snapshot; node: WorkflowNode };
+  type StageContext = {
+    snapshot: Snapshot;
+    node: WorkflowNode;
+    criticFamily?: ModelFamily | undefined;
+  };
+  type ModelFamily = NonNullable<Snapshot["findings"][number]["authorModelFamily"]>;
   type Prepared = {
     kind: string;
     output: unknown;
@@ -146,6 +172,28 @@ export function makeStageDeliverables(
       .prepare("SELECT payload FROM research_stage_artifacts WHERE node=? AND kind=?")
       .get(id, kind);
     return row && JSON.parse(String(row.payload));
+  };
+  const plannedTheorems = (nodeId: WorkflowNodeId) => {
+    const plan = read(nodeId, "specs");
+    return plan === undefined ? [] : decodeFrozenPlan(plan).informalTheorems;
+  };
+  const readFormalization = (nodeId: WorkflowNodeId) =>
+    decodeFormalClaims(read(nodeId, "lean-statements") ?? []);
+  const approvedLeanClaims = ({ node, snapshot }: StageContext) => {
+    const formalization = node.parentIds[0];
+    const gate = snapshot.gates.find(
+      (gate) => gate.nodeId === formalization && gate.kind === "lean-statement",
+    );
+    if (!formalization || !gate?.answer?.optionIds.includes("proceed")) return [];
+    const approved = readFormalization(formalization);
+    return snapshot.leanClaims.filter(
+      (claim) =>
+        claim.statementApproved &&
+        approved.some(
+          (statement) =>
+            statement.name === claim.name && statement.statement === claim.formalStatement,
+        ),
+    );
   };
   const parentArtifact = ({ node, snapshot }: StageContext, role: Role, kind: string) => {
     const parent = snapshot.nodes.find((n) => node.parentIds.includes(n.id) && n.agent === role);
@@ -332,6 +380,7 @@ export function makeStageDeliverables(
           ...plannerInput(ctx),
           workflow: ctx.snapshot.project.workflow,
           backends: compute.descriptions(),
+          stopRuleSyntax: "minGain=0, maxGpuHours=4",
         }),
       prepare: (ctx, raw) => {
         const input = plannerInput(ctx);
@@ -358,7 +407,11 @@ export function makeStageDeliverables(
               throw new ResearchOperationError({
                 operation: "No configured compute backend can serve a planned experiment.",
               });
-            if (!stopRule || !splitId || !baselineProtocol.trim())
+            if (!Object.keys(parseKillRule(stopRule)).length)
+              throw new ResearchOperationError({
+                operation: "Use minGain or maxGpuHours to set the experiment kill rule",
+              });
+            if (!splitId || !baselineProtocol.trim())
               throw new Error(
                 "Each experiment requires a split, baseline protocol and kill criteria",
               );
@@ -379,13 +432,151 @@ export function makeStageDeliverables(
         return {
           kind: "specs",
           output: { experiments: planned, informalTheorems },
-          ...(planned.length && !ctx.node.parentIds.length ? { branchSpec: planned[0]!.spec } : {}),
+          ...(planned.length &&
+          ctx.snapshot.branches.length === 1 &&
+          !ctx.snapshot.branches[0]?.spec
+            ? { branchSpec: planned[0]!.spec }
+            : {}),
+        };
+      },
+    },
+  };
+  const experimentStep = (node: WorkflowNode): Requirement => ({
+    prompt: ({ snapshot }) => {
+      const branch = snapshot.branches.find((b) => b.id === node.branchId) ?? snapshot.branches[0];
+      const checks =
+        node.key === "repro"
+          ? "Run the baseline itself and log its reproduced score under the frozen holdout metric."
+          : node.key === "preflight"
+            ? "Overfit a tiny batch, beat the input-independent baseline, and check the initial loss. Log at least two tiny_batch_loss observations, the dumb_baseline holdout score, and the initial and final training loss."
+            : "Run this rung of the scale ladder. Use one change description for all seeds of the same variant.";
+      return [
+        checks,
+        structuredPrompt({
+          spec: branch?.spec,
+          rung: branch?.rung,
+          stopRule: branch?.killRule ?? branch?.spec?.stopRule,
+          revision: node.summary,
+        }),
+      ].join("\n\n");
+    },
+    prepare: ({ snapshot }) => {
+      const branch = snapshot.branches.find((b) => b.id === node.branchId) ?? snapshot.branches[0];
+      const spec = branch?.spec;
+      if (!spec) throw new Error("Missing frozen experiment spec");
+      const runs = snapshot.runs.filter((run) => run.nodeId === node.id);
+      const passing = runs.filter((run) => {
+        if (run.status !== "finished" || !["trusted", "preliminary"].includes(run.integrity))
+          return false;
+        if (!["repro", "preflight"].includes(node.key)) return true;
+        const metrics = store.ledger.metricSeries(run.id);
+        const holdout = (name: string) =>
+          metrics.findLast((metric) => metric.name === name && metric.split === "holdout")?.value;
+        const score = holdout(spec.metric);
+        if (node.key === "repro")
+          return score !== undefined && score === (spec.baseline ?? holdout("baseline"));
+        const dumb = holdout("dumb_baseline");
+        const tiny = metrics.filter(({ name }) => name === "tiny_batch_loss");
+        const initial = metrics.find(({ name, split }) => name === "loss" && split === "train");
+        return (
+          score !== undefined &&
+          dumb !== undefined &&
+          (spec.higherIsBetter ? score > dumb : score < dumb) &&
+          tiny.length >= 2 &&
+          tiny.at(-1)!.value < tiny[0]!.value &&
+          initial !== undefined &&
+          Number.isFinite(initial.value)
+        );
+      });
+      if (!passing.length) throw new Error("The step needs a passing run in the ledger.");
+      return {
+        kind: node.key,
+        output: { runIds: runs.map(({ id }) => id), passing: passing.map(({ id }) => id) },
+      };
+    },
+  });
+  const formalize: Requirement = {
+    schema: outputSchema(formalization),
+    prompt: ({ node }) =>
+      "Return one Lean proposition expression per claim, without a declaration or proof. Provide the English back-translation for approval.\n" +
+      structuredPrompt(plannedTheorems(node.parentIds[0]!)),
+    prepare: ({ node }, raw) => {
+      const planned = plannedTheorems(node.parentIds[0]!);
+      const { claims } = decodeFormalization(raw);
+      if (
+        claims.length !== planned.length ||
+        planned.some(({ name }) => claims.filter((claim) => claim.name === name).length !== 1)
+      )
+        throw new Error("Expected a formal statement for each planned claim");
+      return { kind: "lean-statements", output: claims };
+    },
+  };
+  const proof: Requirement = {
+    schema: outputSchema(proofAttempts),
+    prompt: (ctx) =>
+      "Supply a Lean proof term for the approved proposition or a proof term for its negation as counterexample evidence. Omit both if the claim remains open.\n" +
+      structuredPrompt(approvedLeanClaims(ctx)),
+    prepare: (_ctx, raw) => ({
+      kind: "lean-attempts",
+      output: decodeProofAttempts(raw).claims,
+    }),
+  };
+  const later: Readonly<Partial<Record<string, Requirement>>> = {
+    analyst: {
+      prompt: () =>
+        "Read research_snapshot and compare all branches and runs, including failures and pruned branches. Record findings with research_log_finding.",
+      prepare: ({ snapshot }) => ({
+        kind: "comparison",
+        output: snapshot.branches.map(({ id, status, rung }) => ({
+          branchId: id,
+          status,
+          rung,
+          runs: snapshot.runs
+            .filter((run) => run.branchId === id)
+            .map(({ id, verdict }) => ({ id, verdict })),
+        })),
+      }),
+    },
+    critic: {
+      prompt: ({ snapshot, criticFamily }) =>
+        "Call research_finding_evidence for each listed finding and record your critique with research_critique.\n" +
+        structuredPrompt(
+          snapshot.findings
+            .filter(
+              (finding) =>
+                finding.status === "draft" &&
+                finding.authorModelFamily &&
+                finding.authorModelFamily !== criticFamily,
+            )
+            .map(({ id }) => id),
+        ),
+      prepare: ({ snapshot, criticFamily }) => {
+        const pending = snapshot.findings.filter((finding) => finding.status === "draft");
+        if (
+          snapshot.findings.some((finding) => finding.status === "sent-back") ||
+          pending.some((finding) => finding.authorModelFamily !== criticFamily)
+        )
+          throw new Error("Every finding needs a recorded critique");
+        return {
+          kind: "critique",
+          output: snapshot.findings.map(({ id, status }) => ({ id, status })),
+          followup: pending.length > 0,
         };
       },
     },
   };
   return {
-    requirement: (node: WorkflowNode) => requirements[node.agent ?? ""],
+    requirement: (node: WorkflowNode) =>
+      node.agent === "experimenter" && ["repro", "preflight", "experiment"].includes(node.key)
+        ? experimentStep(node)
+        : node.key === "formalize"
+          ? formalize
+          : node.key === "prove" && node.agent === "prover"
+            ? proof
+            : (requirements[node.agent ?? ""] ?? later[node.agent ?? ""]),
+    readFormalization,
+    approvedLeanClaims,
+    plannedTheorems,
     hasIdeaEvidence: (node: WorkflowNode) =>
       Boolean(
         store.db

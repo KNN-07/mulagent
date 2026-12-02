@@ -971,7 +971,9 @@ const layerMakeRoutes = Layer.mergeAll(
     ResearchAgentService.layer.pipe(
       Layer.provideMerge(
         Layer.merge(ResearchWorkflowService.layer, ResearchReportService.layer).pipe(
-          Layer.provideMerge(ResearchComputeService.layer),
+          Layer.provideMerge(
+            ResearchComputeService.layer.pipe(Layer.provide(layerVcsDriverRegistry)),
+          ),
         ),
       ),
       Layer.provideMerge(ResearchLedgerService.layer),
