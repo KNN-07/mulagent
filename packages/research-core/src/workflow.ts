@@ -21,6 +21,7 @@ const nodeDefinition = S.Struct({
   needs: S.optional(S.Array(nonempty)),
   gate: S.optional(GateKind),
   mode: S.optional(S.Literals(["fanout", "tournament", "join"])),
+  controller: S.optional(S.Literal("hillclimb")),
   k: S.optional(S.Int),
   budget_hours: S.optional(S.Number),
   out: S.optional(nonempty),
@@ -68,12 +69,20 @@ export function loadWorkflow(name: DefaultWorkflow) {
 
 export type WorkflowEvent =
   | { type: "node-finished"; nodeId: WorkflowNodeId; failed?: boolean }
+  | { type: "node-skipped"; nodeId: WorkflowNodeId }
+  | { type: "retry-branch"; nodeId: WorkflowNodeId }
   | { type: "gate-answered"; nodeId: WorkflowNodeId; gateId: GateId; proceed: boolean }
   | { type: "budget-exceeded"; nodeId: WorkflowNodeId; gpuHours: number }
-  | { type: "branch-pruned"; branchId: BranchId }
-  | { type: "edit-node"; nodeId: WorkflowNodeId }
+  | { type: "branch-pruned"; branchId: BranchId; reason?: string | undefined }
+  | { type: "edit-node"; nodeId: WorkflowNodeId; note?: string }
   | { type: "loop-back"; nodeId: WorkflowNodeId; fromNodeId: WorkflowNodeId }
-  | { type: "evaluate-rung"; branchId: BranchId; results: readonly RungResult[]; rule?: KillRule };
+  | {
+      type: "evaluate-rung";
+      branchId: BranchId;
+      nodeId?: WorkflowNodeId;
+      results: readonly RungResult[];
+      rule?: KillRule;
+    };
 
 export type WorkflowAction =
   | {
@@ -102,6 +111,7 @@ export function advanceWorkflow(
   const project = snapshot.project;
   const latest = new Map<string, WorkflowNode>();
   const byId = new Map(snapshot.nodes.map((n) => [n.id, n]));
+  const persisted = new Set(byId.keys());
   for (const n of snapshot.nodes) latest.set(instanceKey(n.key, n.branchId), n);
   const actions: WorkflowAction[] = [];
   const changed = new Map<WorkflowNodeId, WorkflowNode>();
@@ -142,8 +152,6 @@ export function advanceWorkflow(
     const def = flow.nodes[key]!;
     if (def.mode === "fanout") {
       const needs = def.needs ?? [];
-      // Freeze the cohort once upstream work has selected branches, so joins have immutable ancestry.
-      if ([...latest.values()].some((n) => n.key === key)) return;
       if (
         needs.some(
           (need) =>
@@ -154,7 +162,10 @@ export function advanceWorkflow(
       )
         return;
     }
-    const branches = def.mode === "fanout" ? snapshot.branches.map((b) => b.id) : [undefined];
+    const branches =
+      def.mode === "fanout"
+        ? snapshot.branches.filter((b) => b.kind !== "lean").map((b) => b.id)
+        : [undefined];
     for (const branchId of branches) {
       if (latest.has(instanceKey(key, branchId))) continue;
       const parents = (def.needs ?? []).map((need) =>
@@ -198,9 +209,10 @@ export function advanceWorkflow(
       ...(def.out ? { out: def.out } : {}),
     });
   };
-  for (const event of events) {
+  const eventsToApply = [...events];
+  for (const event of eventsToApply) {
     if (event.type === "branch-pruned") {
-      prune(event.branchId, "branch pruned");
+      prune(event.branchId, event.reason ?? "branch pruned");
       continue;
     }
     if (event.type === "evaluate-rung") {
@@ -209,18 +221,24 @@ export function advanceWorkflow(
         continue;
       const decision = evaluateLadder(branch.rung, event.results, branch.spentGpuHours, event.rule);
       if (decision.type === "prune") prune(branch.id, decision.reason);
-      if (decision.type === "promote")
+      if (decision.type === "promote") {
         actions.push({ type: "promote-rung", branchId: branch.id, rung: decision.rung });
+        if (event.nodeId) eventsToApply.push({ type: "retry-branch", nodeId: event.nodeId });
+      }
       continue;
     }
     const n = byId.get(event.nodeId);
     if (!n || latest.get(instanceKey(n.key, n.branchId))?.id !== n.id) continue;
     const def = flow.nodes[n.key]!;
     switch (event.type) {
+      case "retry-branch":
       case "loop-back":
       case "edit-node": {
         const origin = event.type === "loop-back" ? byId.get(event.fromNodeId) : undefined;
-        if (event.type === "loop-back" && (!origin || origin.status !== "done"))
+        if (
+          event.type === "loop-back" &&
+          (!origin || !["done", "failed", "pruned", "skipped"].includes(origin.status))
+        )
           throw new Error("Loop origin must be a completed node");
         const replacements = new Map<WorkflowNodeId, WorkflowNodeId>();
         const replace = (old: WorkflowNode) => {
@@ -231,11 +249,15 @@ export function advanceWorkflow(
               [...byId.values()].filter((v) => v.key === old.key && v.branchId === old.branchId)
                 .length,
           );
-          if (old.status === "running") actions.push({ type: "cancel-node", nodeId: old.id });
+          if (old.status === "running" && event.type !== "retry-branch")
+            actions.push({ type: "cancel-node", nodeId: old.id });
           if (old.status === "waiting-gate" || old.status === "waiting-question")
             closePendingGates(old);
           if (!["done", "failed", "pruned", "skipped"].includes(old.status))
-            save({ ...old, status: "skipped" });
+            save({
+              ...old,
+              status: event.type === "retry-branch" && old.id === n.id ? "done" : "skipped",
+            });
           replacements.set(old.id, id);
           const { summary: _s, verdict: _v, startedAt: _start, endedAt: _end, ...base } = old;
           save({
@@ -243,27 +265,50 @@ export function advanceWorkflow(
             id,
             status: "pending",
             parentIds: old.parentIds.map((p) => replacements.get(p) ?? p),
+            ...(event.type === "edit-node" && old.id === n.id && event.note
+              ? { summary: event.note }
+              : {}),
           });
         };
         const beforeEdit = [...latest.values()].filter((old) => old.id !== n.id);
         replace(n);
-        if (origin) {
+        if (origin || event.type === "retry-branch") {
           const first = byId.get(replacements.get(n.id)!)!;
-          save({ ...first, parentIds: [...new Set([...first.parentIds, origin.id])] });
+          save({ ...first, parentIds: [...new Set([...first.parentIds, (origin ?? n).id])] });
         }
         for (const key of flow.order)
           for (const old of beforeEdit) {
-            if (old.key === key && old.parentIds.some((p) => replacements.has(p))) replace(old);
+            if (old.key !== key) continue;
+            if (event.type === "loop-back" && n.key === "ideas") {
+              if (
+                old.branchId ||
+                !["plan", "formalize", "prove", "analyze", "merge", "review", "report"].includes(
+                  key,
+                )
+              )
+                continue;
+              replace(old);
+              if (key === "analyze") {
+                const plan = latest.get(instanceKey("plan"));
+                const analysis = byId.get(replacements.get(old.id)!)!;
+                if (plan) save({ ...analysis, parentIds: [...analysis.parentIds, plan.id] });
+              }
+            } else if (old.parentIds.some((p) => replacements.has(p))) replace(old);
           }
         break;
       }
+      case "node-skipped":
+        if (n.status === "running") save({ ...n, status: "skipped" });
+        break;
       case "node-finished":
         if (n.status !== "running") break;
         if (
           !event.failed &&
           def.gate &&
           def.gate !== "budget" &&
-          (def.gate === "pick-ideas" || needsApproval(project.approvalMode, def.gate))
+          (def.gate === "pick-ideas" ||
+            def.gate === "lean-statement" ||
+            needsApproval(project.approvalMode, def.gate))
         )
           open(n, def.gate);
         else save({ ...n, status: event.failed ? "failed" : "done" });
@@ -292,7 +337,10 @@ export function advanceWorkflow(
         } else if (event.proceed && current === gateId(n, "budget")) start(n);
         else {
           if (current === gateId(n, "overrun")) actions.push({ type: "cancel-node", nodeId: n.id });
-          save({ ...n, status: event.proceed ? "done" : "pruned" });
+          save({
+            ...n,
+            status: event.proceed || stored?.kind === "lean-statement" ? "done" : "pruned",
+          });
         }
         break;
       }
@@ -300,7 +348,7 @@ export function advanceWorkflow(
   }
   for (const key of flow.order) {
     materialize(key);
-    for (const n of latest.values()) {
+    for (let n of latest.values()) {
       if (n.key !== key || n.status !== "pending") continue;
       const branch = ownedBranch(n);
       if (branch && pruned.has(branch)) {
@@ -309,17 +357,40 @@ export function advanceWorkflow(
       }
       if (snapshot.branches.some((b) => b.id === branch && b.paused)) continue;
       const def = flow.nodes[n.key]!;
+      if (def.mode === "join" && !persisted.has(n.id)) {
+        const needs = new Set(def.needs);
+        const parents = [...latest.values()].filter((node) => needs.has(node.key));
+        const additional = n.parentIds.filter((id) => !needs.has(byId.get(id)!.key));
+        const parentIds = [...new Set([...parents.map((node) => node.id), ...additional])];
+        if (JSON.stringify(parentIds) !== JSON.stringify(n.parentIds)) {
+          n = { ...n, parentIds };
+          save(n);
+        }
+      }
       const statuses = n.parentIds.map((id) => byId.get(id)?.status);
       const required = def.k ?? statuses.length;
       const done = statuses.filter((s) => s === "done" || s === "skipped").length;
       const lost = statuses.filter((s) => s === "failed" || s === "pruned").length;
-      if (statuses.length - lost < required) save({ ...n, status: "pruned" });
-      else if (done >= required) {
+      const terminalJoin = def.mode === "join" && def.k === undefined;
+      if (!terminalJoin && statuses.length - lost < required) save({ ...n, status: "pruned" });
+      else if ((terminalJoin ? done + lost : done) >= required) {
         if (def.gate === "budget" || exceedsGpuBudget(def.budget_hours ?? 0, gpuThreshold))
           open(n, "budget");
         else start(n);
       }
     }
   }
-  return { nodes: [...changed.values()], actions };
+  const nodes: WorkflowNode[] = [];
+  const emitted = new Set<WorkflowNodeId>();
+  const emit = (node: WorkflowNode) => {
+    if (emitted.has(node.id)) return;
+    emitted.add(node.id);
+    for (const id of node.parentIds) {
+      const parent = changed.get(id);
+      if (parent) emit(parent);
+    }
+    nodes.push(node);
+  };
+  for (const node of changed.values()) emit(node);
+  return { nodes, actions };
 }

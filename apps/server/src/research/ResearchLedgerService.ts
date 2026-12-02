@@ -19,7 +19,7 @@ import {
   WorkflowNodeId,
   type ResearchSnapshot,
 } from "@t3tools/contracts";
-import { ResearchLedger } from "@t3tools/research-core";
+import { parseKillRule, ResearchLedger } from "@t3tools/research-core";
 import { mergePapers, type Paper } from "@t3tools/research-agents/papers";
 import { ServerConfig } from "../config.ts";
 import type { ProjectRow } from "../orchestration-v2/ProjectStore.ts";
@@ -47,6 +47,10 @@ const make = Effect.gen(function* () {
  CREATE TABLE IF NOT EXISTS research_reservations(run TEXT PRIMARY KEY REFERENCES runs(id), hours REAL NOT NULL,usd REAL NOT NULL,gate TEXT UNIQUE);
  CREATE TABLE IF NOT EXISTS research_papers(project TEXT REFERENCES projects(id),id TEXT,payload TEXT,PRIMARY KEY(project,id));
  CREATE TABLE IF NOT EXISTS research_stage_artifacts(project TEXT NOT NULL,node TEXT NOT NULL,kind TEXT NOT NULL,payload TEXT NOT NULL CHECK(json_valid(payload)),PRIMARY KEY(node,kind),FOREIGN KEY(project,node) REFERENCES workflow_nodes(project,id));
+ CREATE TABLE IF NOT EXISTS research_trial_checkpoints(project TEXT NOT NULL,branch TEXT NOT NULL,best TEXT NOT NULL,PRIMARY KEY(project,branch),FOREIGN KEY(project,branch) REFERENCES branches(project,id));
+ CREATE TABLE IF NOT EXISTS research_trial_candidates(node TEXT PRIMARY KEY REFERENCES research_sessions(node), checkpoint TEXT NOT NULL);
+ CREATE TABLE IF NOT EXISTS research_trial_sources(run TEXT PRIMARY KEY REFERENCES runs(id));
+ CREATE TABLE IF NOT EXISTS research_finding_revisions(project TEXT NOT NULL,branch TEXT NOT NULL,finding TEXT NOT NULL,PRIMARY KEY(branch,finding));
  CREATE INDEX IF NOT EXISTS research_stage_artifacts_by_project ON research_stage_artifacts(project);
  CREATE TABLE IF NOT EXISTS research_workflows(project TEXT PRIMARY KEY REFERENCES projects(id), source TEXT NOT NULL);
  CREATE TABLE IF NOT EXISTS research_edits(branch TEXT PRIMARY KEY,project TEXT REFERENCES projects(id),thread TEXT,checkpoint TEXT,parent TEXT,summary TEXT);
@@ -253,6 +257,10 @@ const make = Effect.gen(function* () {
     branchId: BranchId,
     rule: string | null,
   ) {
+    if (rule && !Object.keys(parseKillRule(rule)).length)
+      return yield* new ResearchOperationError({
+        operation: "Use minGain or maxGpuHours to set a branch kill rule",
+      });
     yield* write(
       "set branch kill rule",
       id,

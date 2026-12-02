@@ -155,6 +155,7 @@ export const ExperimentSpec = Schema.Struct({
   // Comparisons use named ledger metrics on the same run, with the scalar baseline as a fallback.
   comparisonAxis: Schema.optional(TrimmedNonEmptyString.check(Schema.isMaxLength(160))),
   comparisonBaselineMetric: Schema.optional(TrimmedNonEmptyString.check(Schema.isMaxLength(160))),
+  trialLimit: Schema.optional(PositiveInt),
 });
 export type ExperimentSpec = typeof ExperimentSpec.Type;
 

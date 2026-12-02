@@ -2,11 +2,13 @@ import { it, expect } from "@effect/vitest";
 // @effect-diagnostics-next-line nodeBuiltinImport:off -- The Promise-based backend fixture writes returned artifacts.
 import * as NodeFSP from "node:fs/promises";
 import * as NodeServices from "@effect/platform-node/NodeServices";
+import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import {
   BranchId,
   JobId,
   ProjectId,
   ResearchProjectId,
+  WorkflowNodeId,
   type ExperimentSpec,
 } from "@t3tools/contracts";
 import { ComputeBackend, execute, type Job, type Status } from "@t3tools/research-backends";
@@ -20,9 +22,12 @@ import * as TestClock from "effect/testing/TestClock";
 import { ServerConfig } from "../config.ts";
 import * as Compute from "./ResearchComputeService.ts";
 import * as Ledger from "./ResearchLedgerService.ts";
+import * as VcsProjectConfig from "../vcs/VcsProjectConfig.ts";
+import * as VcsDriverRegistry from "../vcs/VcsDriverRegistry.ts";
+import * as VcsProcess from "../vcs/VcsProcess.ts";
 
 const config = ServerConfig.layerTest(".", { prefix: "research-compute-" }).pipe(
-  Layer.provideMerge(NodeServices.layer),
+  Layer.provideMerge(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer)),
 );
 const spec: ExperimentSpec = {
   hypothesis: "Improves accuracy",
@@ -61,7 +66,17 @@ const fixture = Effect.fn("ResearchComputeTest.fixture")(function* (withBackend:
         ],
       }),
     );
-  const ctx = yield* Layer.build(Compute.layer.pipe(Layer.provideMerge(Ledger.layer)));
+  const ctx = yield* Layer.build(
+    Compute.layer.pipe(
+      Layer.provide(
+        VcsDriverRegistry.layer.pipe(
+          Layer.provide(VcsProjectConfig.layer),
+          Layer.provide(VcsProcess.layer),
+        ),
+      ),
+      Layer.provideMerge(Ledger.layer),
+    ),
+  );
   const compute = Context.get(ctx, Compute.ResearchComputeService);
   const store = Context.get(ctx, Ledger.ResearchLedgerService);
   const t3Project = ProjectId.make("project");
@@ -116,7 +131,7 @@ it.effect(
 
 it.live("rejects a working-tree evaluation file that differs from the pinned Git blob", () =>
   Effect.gen(function* () {
-    const { compute, store, project, branch, fs, path } = yield* fixture(true);
+    const { compute, store, project, branch, t3Project, fs, path } = yield* fixture(true);
     const root = yield* fs.makeTempDirectoryScoped({ prefix: "research-pinned-eval-" });
     const file = path.join(root, "eval.py");
     const git = (...args: string[]) => Effect.promise(() => execute("git", ["-C", root, ...args]));
@@ -147,6 +162,48 @@ it.live("rejects a working-tree evaluation file that differs from the pinned Git
     );
     expect(error.message).toContain("locked evaluation file differs");
     expect(store.snapshot(project).runs).toHaveLength(0);
+    yield* fs.writeFileString(file, "print(1)\n");
+    yield* store.write("open trial", project, () => {
+      const current = store.snapshot(project).branches[0]!;
+      store.ledger.putBranch({ ...current, kind: "hillclimb" });
+      store.ledger.putNode({
+        id: WorkflowNodeId.make("trial"),
+        researchProjectId: project,
+        branchId: branch,
+        kind: "experiment",
+        key: "hillclimb",
+        title: "Trial",
+        agent: "experimenter",
+        status: "running",
+        parentIds: [],
+      });
+    });
+    const trial = WorkflowNodeId.make("trial");
+    yield* compute.prepareTrial(root, project, branch);
+    const disallowed = path.join(root, "outside.py");
+    yield* fs.writeFileString(disallowed, "print(2)\n");
+    const pin = { ...spec, editable: ["train.py"], lockedEval: { path: "eval.py", commit } };
+    const blocked = yield* Effect.flip(
+      compute.submit(project, branch, root, pin, 7, "outside allowlist", trial),
+    );
+    expect(blocked.message).toContain("outside the frozen allowlist");
+    expect(store.snapshot(project).runs).toHaveLength(0);
+    yield* compute.settleTrial(root, project, branch, trial, false);
+    expect(yield* fs.exists(disallowed)).toBe(false);
+    yield* store.write("open trial session", project, () => {
+      store.db
+        .prepare("INSERT INTO research_sessions(node,project,thread) VALUES(?,?,?)")
+        .run(trial, project, "trial-thread");
+    });
+    yield* compute.setSpendSettings(t3Project, { riskGpuHours: 0.5 });
+    yield* fs.writeFileString(path.join(root, "train.py"), "print(3)\n");
+    const run = yield* compute.submit(project, branch, root, pin, 7, "allowed path", trial);
+    const config = yield* ServerConfig;
+    const staged = path.join(config.stateDir, "research-trial-sources", run, "train.py");
+    yield* fs.writeFileString(path.join(root, "train.py"), "print(4)\n");
+    expect(yield* fs.readFileString(staged)).toContain("print(3)");
+    yield* compute.settleTrial(root, project, branch, trial, true);
+    expect(yield* fs.readFileString(path.join(root, "train.py"))).toContain("print(3)");
   }).pipe(Effect.scoped, Effect.provide(config)),
 );
 

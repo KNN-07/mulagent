@@ -77,9 +77,17 @@ interface LakeOptions {
 const run = NodeUtil.promisify(NodeChildProcess.execFile);
 
 async function runLake(projectDir: string, args: string[], options: LakeOptions) {
+  return runCommand(options.lake ?? "lake", args, { ...options, cwd: projectDir });
+}
+
+async function runCommand(
+  program: string,
+  args: string[],
+  options: LakeOptions & { cwd?: string },
+) {
   try {
-    const output = await run(options.lake ?? "lake", args, {
-      cwd: projectDir,
+    const output = await run(program, args, {
+      cwd: options.cwd,
       timeout: options.timeoutMs ?? 300_000,
       maxBuffer: 8 * 1024 * 1024,
       ...(options.signal ? { signal: options.signal } : {}),
@@ -173,4 +181,66 @@ export async function verifyLeanProject(
     build,
     audits,
   };
+}
+
+export async function verifyLeanTerm(
+  sandbox: { runtime: "docker" | "podman"; image: string },
+  statement: string,
+  proof: string,
+  counterexample: boolean,
+  options: LakeOptions = {},
+) {
+  const dir = await NodeFSP.mkdtemp(NodePath.join(NodeOS.tmpdir(), "research-lean-"));
+  const name = NodePath.basename(dir).toLowerCase();
+  try {
+    const proposition = counterexample ? `¬ (${statement})` : statement;
+    await NodeFSP.writeFile(
+      NodePath.join(dir, "ResearchProof.lean"),
+      `import Mathlib\ntheorem researchVerifiedClaim : (${proposition}) := (${proof})\n`,
+    );
+    await NodeFSP.writeFile(
+      NodePath.join(dir, "Audit.lean"),
+      "import ResearchProof\nset_option pp.fullNames true\n#print axioms researchVerifiedClaim\n",
+    );
+    const result = await runCommand(
+      sandbox.runtime,
+      [
+        "run",
+        "--rm",
+        "--name",
+        name,
+        "--pull=never",
+        "--network=none",
+        "--cap-drop=ALL",
+        "--security-opt=no-new-privileges",
+        "--read-only",
+        "--pids-limit=128",
+        "--memory=4g",
+        "--cpus=2",
+        "--tmpfs",
+        "/tmp",
+        "--mount",
+        `type=bind,src=${dir},dst=/claim,readonly`,
+        "--entrypoint",
+        "lake",
+        sandbox.image,
+        "env",
+        "sh",
+        "-ec",
+        "lean --root=/claim -o /tmp/ResearchProof.olean /claim/ResearchProof.lean >/tmp/compile.log\n" +
+          'LEAN_PATH="/tmp:${LEAN_PATH:-}" lean --root=/claim /claim/Audit.lean',
+      ],
+      options,
+    );
+    const audits = parseLeanAxioms(result.stdout);
+    const audit = audits.length === 1 ? audits[0] : undefined;
+    return result.exitCode === 0 && audit?.theorem === "researchVerifiedClaim" && audit.accepted
+      ? audit
+      : undefined;
+  } finally {
+    await runCommand(sandbox.runtime, ["rm", "--force", name], { timeoutMs: 10_000 }).catch(
+      () => {},
+    );
+    await NodeFSP.rm(dir, { recursive: true, force: true });
+  }
 }

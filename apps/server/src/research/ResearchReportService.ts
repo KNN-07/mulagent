@@ -50,8 +50,21 @@ const make = Effect.gen(function* () {
     const s = yield* read(id);
     const review = findingReviewState(s.findings);
     const writer = s.nodes.findLast((node) => node.agent === "writer");
+    const completed =
+      writer?.status === "done"
+        ? store.db
+            .prepare(
+              "SELECT json_extract(payload,'$.narrative') AS narrative FROM research_stage_artifacts WHERE node=? AND kind='report'",
+            )
+            .get(writer.id)?.narrative
+        : undefined;
     const template = review.publishable
-      ? (narrative ?? (writer?.status === "done" ? writer.summary : undefined))
+      ? (narrative ??
+        (typeof completed === "string"
+          ? completed
+          : writer?.status === "done"
+            ? writer.summary
+            : undefined))
       : undefined;
     return renderReport(s, s.metrics, {
       template,

@@ -126,9 +126,9 @@ it.effect("projects session time and fleet spend and persists review choices", (
       { nodeId, threadId, startedAt: at, workspace: "/branch" },
     ]);
 
-    yield* store.setKillRule(project.id, branchId, "Revised stop condition");
+    yield* store.setKillRule(project.id, branchId, "minGain=0.5");
     yield* store.setCodeRelease(project.id, "withhold");
-    expect(store.snapshot(project.id).branches[0]?.killRule).toBe("Revised stop condition");
+    expect(store.snapshot(project.id).branches[0]?.killRule).toBe("minGain=0.5");
     expect(store.ledger.runSpec(runId)?.stopRule).toBe("Original stop condition");
     yield* store.setKillRule(project.id, branchId, null);
     expect(store.snapshot(project.id).branches[0]?.killRule).toBeUndefined();

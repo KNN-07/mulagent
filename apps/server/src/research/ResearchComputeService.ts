@@ -5,12 +5,14 @@ import * as NodeCrypto from "node:crypto";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
 import * as FileSystem from "effect/FileSystem";
 import * as Path from "effect/Path";
 import * as Semaphore from "effect/Semaphore";
 import * as Schema from "effect/Schema";
 import {
   GateId,
+  CheckpointRef,
   JobId,
   Run as RunSchema,
   ResearchRunId,
@@ -29,6 +31,7 @@ import {
   type ProjectId,
 } from "@t3tools/contracts";
 import { canonicalJson, exceedsGpuBudget } from "@t3tools/research-core";
+import { verifyLeanTerm } from "@t3tools/research-agents/lean";
 import {
   ClusterMonitor,
   ComputeBackend,
@@ -43,6 +46,7 @@ import {
 import { ServerConfig } from "../config.ts";
 import * as ResearchLedgerService from "./ResearchLedgerService.ts";
 import { evaluateFinishedRun, seedObservation } from "./runIntegrity.ts";
+import { VcsDriverRegistry } from "../vcs/VcsDriverRegistry.ts";
 
 const decodeRun = Schema.decodeUnknownSync(RunSchema);
 const decodeMetricsBody = Schema.decodeUnknownSync(ResearchMetricsBody);
@@ -137,6 +141,31 @@ const make = Effect.gen(function* () {
     ),
   );
   const backends = configs.map((c) => new ComputeBackend(c));
+  const verifyLean = Effect.fn("ResearchComputeService.verifyLean")(function* (
+    statement: string,
+    term: string,
+    counterexample: boolean,
+  ) {
+    const local = configs.find(
+      (config) =>
+        config.description.kind === "local" &&
+        !config.host &&
+        config.containerRuntime &&
+        config.defaultImage,
+    );
+    if (!local?.containerRuntime || !local.defaultImage) return;
+    return yield* Effect.tryPromise({
+      try: (signal) =>
+        verifyLeanTerm(
+          { runtime: local.containerRuntime!, image: local.defaultImage! },
+          statement,
+          term,
+          counterexample,
+          { signal },
+        ),
+      catch: () => new ResearchOperationError({ operation: "Verify approved Lean statement" }),
+    }).pipe(Effect.orElseSucceed(() => undefined));
+  });
   const monitor = new ClusterMonitor(backends);
   const scheduler = new Scheduler(backends, store.db);
   const tickLock = yield* Semaphore.make(1);
@@ -190,13 +219,29 @@ const make = Effect.gen(function* () {
   ) => {
     const spec = store.ledger.runSpec(run.id);
     if (!spec) throw Error("Missing frozen spec");
-    const best = store.ledger.bestMetric(
-      run.researchProjectId,
-      run.branchId,
-      spec.metric,
-      "holdout",
-      spec.higherIsBetter,
-    );
+    const trial =
+      run.nodeId &&
+      store.db.prepare("SELECT 1 FROM research_trial_candidates WHERE node=?").get(run.nodeId);
+    const checkpoint =
+      trial &&
+      store.db
+        .prepare(`SELECT r.id FROM research_trial_checkpoints b
+      JOIN research_trial_candidates c ON c.checkpoint=b.best
+      JOIN runs r ON r.node=c.node
+      WHERE b.project=? AND b.branch=?`)
+        .get(run.researchProjectId, run.branchId);
+    const best = trial
+      ? checkpoint &&
+        store.ledger
+          .metricSeries(ResearchRunId.make(String(checkpoint.id)), spec.metric)
+          .findLast((metric) => metric.split === "holdout")
+      : store.ledger.bestMetric(
+          run.researchProjectId,
+          run.branchId,
+          spec.metric,
+          "holdout",
+          spec.higherIsBetter,
+        );
     const codeHash = body.codeHash ?? run.codeHash,
       dataHash = body.dataHash ?? run.dataHash;
     const cohort =
@@ -209,6 +254,7 @@ const make = Effect.gen(function* () {
                 peer.status === "finished" &&
                 (peer.integrity === "preliminary" || peer.integrity === "trusted") &&
                 peer.branchId === run.branchId &&
+                peer.nodeId === run.nodeId &&
                 peer.change === run.change &&
                 peer.scope === run.scope &&
                 peer.codeHash === codeHash &&
@@ -235,7 +281,7 @@ const make = Effect.gen(function* () {
       },
       store.ledger.metricSeries(run.id),
       params,
-      best?.value,
+      best ? best.value : undefined,
       peers,
       verifiedLockedEval,
     );
@@ -620,7 +666,105 @@ const make = Effect.gen(function* () {
           });
       });
     }
+    const finishedSources = store.db
+      .prepare(`SELECT s.run FROM research_trial_sources s
+      JOIN runs r ON r.id=s.run WHERE json_extract(r.payload,'$.endedAt') IS NOT NULL`)
+      .all();
+    for (const row of finishedSources) {
+      const id = String(row.run);
+      const removed = yield* removeTrialSource(id).pipe(Effect.result);
+      if (removed._tag === "Success")
+        store.db.prepare("DELETE FROM research_trial_sources WHERE run=?").run(id);
+    }
   }, tickLock.withPermits(1));
+  const registry = yield* Effect.serviceOption(VcsDriverRegistry);
+  const git =
+    registry._tag === "Some" ? yield* registry.value.get("git").pipe(Effect.option) : Option.none();
+  const sourceRoot = path.resolve(config.stateDir, "research-trial-sources");
+  const trialSource = (id: string) => path.join(sourceRoot, id);
+  const removeTrialSource = (id: string) =>
+    /^[a-f0-9-]{36}$/.test(id)
+      ? fs.remove(trialSource(id), { recursive: true, force: true })
+      : Effect.void;
+  const stageTrialSource = Effect.fn("ResearchComputeService.stageTrialSource")(
+    function* (cwd: string, id: ResearchRunId, checkpointRef: CheckpointRef) {
+      const source = trialSource(id);
+      const archive = path.join(sourceRoot, id + ".tar");
+      yield* fs.makeDirectory(source, { recursive: true });
+      yield* Effect.tryPromise({
+        try: async () => {
+          await execute("git", [
+            "-C",
+            cwd,
+            "archive",
+            "--format=tar",
+            "--output=" + archive,
+            checkpointRef,
+          ]);
+          await execute("tar", ["-xf", archive, "-C", source]);
+        },
+        catch: () => new ResearchOperationError({ operation: "Stage frozen hillclimb files" }),
+      }).pipe(Effect.ensuring(fs.remove(archive, { force: true }).pipe(Effect.ignore)));
+      return source;
+    },
+    Effect.mapError((cause) =>
+      cause._tag === "ResearchOperationError"
+        ? cause
+        : new ResearchOperationError({ operation: "Stage frozen hillclimb files" }),
+    ),
+  );
+  const trialCheckpoint = (id: string) => CheckpointRef.make("refs/t3/research/" + id);
+  const prepareTrial = Effect.fn("ResearchComputeService.prepareTrial")(function* (
+    cwd: string,
+    project: ResearchProjectId,
+    branch: BranchId,
+  ) {
+    if (
+      store.db
+        .prepare("SELECT 1 FROM research_trial_checkpoints WHERE project=? AND branch=?")
+        .get(project, branch)
+    )
+      return;
+    if (git._tag === "None")
+      return yield* new ResearchOperationError({ operation: "Capture trial checkpoint" });
+    const checkpointRef = trialCheckpoint(project + "/" + branch);
+    yield* git.value.checkpoints
+      .captureCheckpoint({ cwd, checkpointRef })
+      .pipe(
+        Effect.mapError(
+          () => new ResearchOperationError({ operation: "Capture trial checkpoint" }),
+        ),
+      );
+    store.db
+      .prepare("INSERT OR IGNORE INTO research_trial_checkpoints VALUES(?,?,?)")
+      .run(project, branch, checkpointRef);
+  });
+  const settleTrial = Effect.fn("ResearchComputeService.settleTrial")(function* (
+    cwd: string,
+    project: ResearchProjectId,
+    branch: BranchId,
+    node: WorkflowNodeId,
+    keep: boolean,
+  ) {
+    const row = store.db
+      .prepare("SELECT best FROM research_trial_checkpoints WHERE project=? AND branch=?")
+      .get(project, branch);
+    const candidate = store.db
+      .prepare("SELECT checkpoint FROM research_trial_candidates WHERE node=?")
+      .get(node);
+    const target = keep ? candidate?.checkpoint : row?.best;
+    const failure = new ResearchOperationError({ operation: "Restore trial checkpoint" });
+    if (git._tag === "None" || typeof target !== "string") return yield* failure;
+    const restored = yield* git.value.checkpoints
+      .restoreCheckpoint({
+        cwd,
+        checkpointRef: CheckpointRef.make(target),
+      })
+      .pipe(Effect.mapError(() => failure));
+    if (!restored) return yield* failure;
+    return target;
+  });
+  const submitLock = yield* Semaphore.make(1);
   const submit = Effect.fn("ResearchComputeService.submit")(function* (
     project: ResearchProjectId,
     branchId: BranchId,
@@ -633,10 +777,69 @@ const make = Effect.gen(function* () {
     const backendError = fitFailure(spec);
     const command = backendError ? undefined : yield* jobCommand(cwd, spec);
     const id = ResearchRunId.make(NodeCrypto.randomUUID());
-    const admitted = yield* store.write(
-      "submit job within the configured research budgets",
-      project,
-      () => {
+    const state = store.ledger.snapshot(project);
+    const owner = state.branches.find((branch) => branch.id === branchId);
+    const node = state.nodes.find((node) => node.id === nodeId);
+    if (owner?.kind === "hillclimb" && !owner.paused && !spec.lockedEval)
+      return yield* new ResearchOperationError({
+        operation: "A hillclimb run requires a pinned evaluation",
+      });
+    const trial = owner?.kind === "hillclimb" && node && !["repro", "preflight"].includes(node.key);
+    let candidate: CheckpointRef | undefined;
+    if (trial && !owner.paused && !backendError) {
+      if (!spec.lockedEval || !nodeId || git._tag === "None")
+        return yield* new ResearchOperationError({
+          operation: "A hillclimb trial requires a pinned evaluation and checkpoint",
+        });
+      if (state.runs.some((run) => run.nodeId === nodeId))
+        return yield* new ResearchOperationError({
+          operation: "A hillclimb node accepts one trial",
+        });
+      const base = store.db
+        .prepare("SELECT best FROM research_trial_checkpoints WHERE project=? AND branch=?")
+        .get(project, branchId);
+      if (typeof base?.best !== "string")
+        return yield* new ResearchOperationError({ operation: "Missing baseline checkpoint" });
+      const checkpointRef = trialCheckpoint(id);
+      yield* git.value.checkpoints
+        .captureCheckpoint({ cwd, checkpointRef })
+        .pipe(
+          Effect.mapError(
+            () => new ResearchOperationError({ operation: "Capture candidate checkpoint" }),
+          ),
+        );
+      const changedPaths = (yield* Effect.tryPromise({
+        try: () =>
+          execute("git", [
+            "-C",
+            cwd,
+            "diff",
+            "--no-renames",
+            "--name-only",
+            "-z",
+            String(base.best),
+            checkpointRef,
+            "--",
+          ]),
+        catch: () => new ResearchOperationError({ operation: "Check hillclimb edit paths" }),
+      }))
+        .split("\0")
+        .filter(Boolean);
+      if (
+        changedPaths.some((file) => !spec.editable.includes(file) || file === spec.lockedEval?.path)
+      )
+        return yield* new ResearchOperationError({
+          operation: "Hillclimb edits touched paths outside the frozen allowlist",
+        });
+      candidate = checkpointRef;
+    }
+    const source = candidate
+      ? yield* stageTrialSource(cwd, id, candidate).pipe(
+          Effect.tapError(() => removeTrialSource(id).pipe(Effect.ignore)),
+        )
+      : cwd;
+    const admitted = yield* store
+      .write("submit job within the configured research budgets", project, () => {
         if (stopped()) return "stopped";
         const snapshot = store.snapshot(project);
         if (weeklyLlmUsd(project) >= snapshot.project.budget.llmUsdPerWeek) return "llm-cap";
@@ -647,6 +850,16 @@ const make = Effect.gen(function* () {
           !spec.seeds.includes(seed)
         )
           throw Error("Branch or seed unavailable");
+        if (
+          nodeId &&
+          !snapshot.nodes.some(
+            (node) =>
+              node.id === nodeId &&
+              node.status === "running" &&
+              (!node.branchId || node.branchId === branchId),
+          )
+        )
+          throw Error("Experiment node is no longer active");
         if (
           !store.db
             .prepare("SELECT 1 FROM research_project_visibility WHERE project=? AND archived=0")
@@ -706,7 +919,7 @@ const make = Effect.gen(function* () {
         const ticket = scheduler.enqueue(
           {
             command,
-            cwd,
+            cwd: source,
             resources: frozen.resources,
             runId: id,
             artifacts: [outputDir],
@@ -716,6 +929,8 @@ const make = Effect.gen(function* () {
               MULAGENT_RECEIPT_DIR: outputDir,
               MULAGENT_SEED: String(seed),
               MULAGENT_SPEC_HASH: frozen.specHash!,
+              MULAGENT_RUNG: branch.rung,
+              ...(node ? { MULAGENT_WORKFLOW_STEP: node.key } : {}),
             },
           },
           0,
@@ -768,9 +983,19 @@ const make = Effect.gen(function* () {
           .prepare("INSERT INTO research_job_inputs(run,digest,ticket) VALUES(?,?,?)")
           .run(id, digest(token), ticket);
         if (nodeId) store.db.prepare("DELETE FROM research_blocked_turns WHERE node=?").run(nodeId);
+        if (nodeId && candidate)
+          store.db
+            .prepare("INSERT INTO research_trial_candidates VALUES(?,?)")
+            .run(nodeId, candidate);
+        if (candidate) store.db.prepare("INSERT INTO research_trial_sources VALUES(?)").run(id);
         return "admitted";
-      },
-    );
+      })
+      .pipe(
+        Effect.tapError(() =>
+          candidate ? removeTrialSource(id).pipe(Effect.ignore) : Effect.void,
+        ),
+      );
+    if (candidate && admitted !== "admitted") yield* removeTrialSource(id).pipe(Effect.ignore);
     if (admitted === "backend") return yield* backendError!;
     if (admitted !== "admitted")
       return yield* new ResearchOperationError({
@@ -782,7 +1007,7 @@ const make = Effect.gen(function* () {
       });
     yield* tick().pipe(Effect.tapError(Effect.logWarning), Effect.ignore);
     return id;
-  });
+  }, submitLock.withPermits(1));
   const sample = Effect.fn("ResearchComputeService.sample")(function* () {
     yield* Effect.tryPromise({
       try: () => monitor.sample(),
@@ -901,6 +1126,9 @@ const make = Effect.gen(function* () {
   );
   return {
     submit,
+    prepareTrial,
+    settleTrial,
+    verifyLean,
     tick,
     sample,
     descriptions,

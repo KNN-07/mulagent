@@ -1,5 +1,6 @@
 name: prove
 nodes:
-  plan: { agent: planner, gate: lean-statement }
-  prove: { agent: prover, needs: [plan] }
+  plan: { agent: planner }
+  formalize: { agent: prover, needs: [plan], gate: lean-statement }
+  prove: { agent: prover, needs: [formalize] }
   review: { agent: critic, needs: [prove] }
