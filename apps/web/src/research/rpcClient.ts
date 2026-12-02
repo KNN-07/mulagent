@@ -1,80 +1,10 @@
 import { useAtomValue } from "@effect/atom-react";
-import { WS_METHODS, type EnvironmentId, type ResearchSnapshot } from "@t3tools/contracts";
-import type {
-  EnvironmentUnaryRpcTag,
-  EnvironmentRpcInput,
-  EnvironmentSubscriptionRpcTag,
-  EnvironmentRpcStreamValue,
-} from "@t3tools/client-runtime/rpc";
-import {
-  createEnvironmentRpcCommand,
-  createEnvironmentRpcSubscriptionAtomFamily,
-  runAtomCommand,
-  squashAtomCommandFailure,
-} from "@t3tools/client-runtime/state/runtime";
+import type { EnvironmentId, ResearchSnapshot } from "@t3tools/contracts";
+import { createResearchRpcClient } from "@t3tools/client-runtime/state/research-rpc";
 import { connectionAtomRuntime } from "../connection/runtime";
 import { appAtomRegistry } from "../rpc/atomRegistry";
 import { primaryEnvironmentIdAtom } from "../state/primaryEnvironment";
 import type { BranchLiveTelemetry, ResearchClient, ResearchWorkspaceSnapshot } from "./client";
-
-function command<Tag extends EnvironmentUnaryRpcTag>(tag: Tag) {
-  const cmd = createEnvironmentRpcCommand(connectionAtomRuntime, { label: tag, tag });
-  const run = async (
-    input: EnvironmentRpcInput<Tag>,
-    environmentId = appAtomRegistry.get(primaryEnvironmentIdAtom),
-  ) => {
-    if (!environmentId) throw Error("Research environment unavailable.");
-    const result = await runAtomCommand(appAtomRegistry, cmd, { environmentId, input });
-    if (result._tag === "Failure") throw squashAtomCommandFailure(result);
-    return result.value;
-  };
-  return Object.assign(run, { permissionAtom: cmd.permissionAtom });
-}
-
-function subscription<Tag extends EnvironmentSubscriptionRpcTag>(
-  tag: Tag,
-  family = createEnvironmentRpcSubscriptionAtomFamily(connectionAtomRuntime, {
-    label: tag,
-    tag,
-    idleTtlMs: 0,
-  }),
-) {
-  return (
-    input: EnvironmentRpcInput<Tag>,
-    onValue: (v: EnvironmentRpcStreamValue<Tag>) => void,
-    explicitEnvironmentId?: EnvironmentId,
-  ) => {
-    if (explicitEnvironmentId) {
-      return appAtomRegistry.subscribe(
-        family({ environmentId: explicitEnvironmentId, input }),
-        (state) => {
-          if (state._tag === "Success") onValue(state.value);
-        },
-        { immediate: true },
-      );
-    }
-    let detach: (() => void) | undefined;
-    const stop = appAtomRegistry.subscribe(
-      primaryEnvironmentIdAtom,
-      (environmentId: EnvironmentId | null) => {
-        detach?.();
-        if (!environmentId) return;
-        detach = appAtomRegistry.subscribe(
-          family({ environmentId, input }),
-          (state) => {
-            if (state._tag === "Success") onValue(state.value);
-          },
-          { immediate: true },
-        );
-      },
-      { immediate: true },
-    );
-    return () => {
-      stop();
-      detach?.();
-    };
-  };
-}
 
 export function normalizeResearchSnapshot(s: ResearchSnapshot): ResearchWorkspaceSnapshot {
   const branchLiveTelemetry: Record<string, BranchLiveTelemetry> = {};
@@ -136,52 +66,31 @@ export function normalizeResearchSnapshot(s: ResearchSnapshot): ResearchWorkspac
   };
 }
 
-export const researchActivityAtomFamily = createEnvironmentRpcSubscriptionAtomFamily(
-  connectionAtomRuntime,
-  {
-    label: WS_METHODS.researchSubscribeActivity,
-    tag: WS_METHODS.researchSubscribeActivity,
-    idleTtlMs: 0,
-  },
-);
+const {
+  researchActivityAtomFamily,
+  researchProjectsAtomFamily,
+  researchSnapshotAtomFamily,
+  setLoopPaused,
+  activate,
+  listProjects,
+  listBackends,
+  snapshot,
+  streamSnapshot,
+  projects,
+  report,
+  start,
+  answer,
+  skip,
+  approve,
+  sendBack,
+  reject,
+  prune,
+  fork,
+  message,
+  edit,
+} = createResearchRpcClient(connectionAtomRuntime, appAtomRegistry, primaryEnvironmentIdAtom);
 
-export const researchProjectsAtomFamily = createEnvironmentRpcSubscriptionAtomFamily(
-  connectionAtomRuntime,
-  {
-    label: WS_METHODS.researchSubscribeProjects,
-    tag: WS_METHODS.researchSubscribeProjects,
-    idleTtlMs: 0,
-  },
-);
-
-export const researchSnapshotAtomFamily = createEnvironmentRpcSubscriptionAtomFamily(
-  connectionAtomRuntime,
-  {
-    label: WS_METHODS.researchSubscribeSnapshot,
-    tag: WS_METHODS.researchSubscribeSnapshot,
-    idleTtlMs: 0,
-  },
-);
-
-const methods = WS_METHODS;
-const setLoopPaused = command(methods.researchSetLoopPaused);
-const activate = command(methods.researchActivateProject);
-const listProjects = command(methods.researchListProjects);
-const listBackends = command(methods.researchListBackends);
-const snapshot = command(methods.researchGetSnapshot);
-const streamSnapshot = subscription(methods.researchSubscribeSnapshot, researchSnapshotAtomFamily);
-const projects = subscription(methods.researchSubscribeProjects, researchProjectsAtomFamily);
-const report = command(methods.researchGetReportHtml);
-const start = command(methods.researchStartProject);
-const answer = command(methods.researchAnswerGate);
-const skip = command(methods.researchSkipGate);
-const approve = command(methods.researchApproveFinding);
-const sendBack = command(methods.researchSendBackFinding);
-const reject = command(methods.researchRejectFinding);
-const prune = command(methods.researchPruneBranch);
-const fork = command(methods.researchForkBranch);
-const message = command(methods.researchPostMessage);
-const edit = command(methods.researchResolvePendingEdit);
+export { researchActivityAtomFamily, researchProjectsAtomFamily, researchSnapshotAtomFamily };
 
 export function useCanOperateResearch(targetEnvironmentId?: EnvironmentId | null) {
   const primaryEnvironmentId = useAtomValue(primaryEnvironmentIdAtom);

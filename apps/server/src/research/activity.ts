@@ -17,7 +17,11 @@ const runningLoop = (alias: string) =>
 
 const details = `
   SELECT owner.project AS researchProjectId, owner.thread AS threadId, owner.node AS nodeId,
-    owner.branch AS branchId, owner.status, g.id AS gateId, json_extract(g.payload,'$.kind') AS gateKind,
+    owner.branch AS branchId, owner.status, g.id AS gateId, coalesce(json_extract(g.payload,'$.kind'),
+      CASE WHEN owner.root=1 AND EXISTS(
+        SELECT 1 FROM findings f WHERE f.project=owner.project
+          AND json_extract(f.payload,'$.status') IN ('critic-passed','critic-broken')
+      ) THEN 'claims' END) AS gateKind,
     (SELECT json_extract(r.payload,'$.number') FROM runs r
       WHERE r.project=owner.project AND r.branch=owner.branch
       ORDER BY json_extract(r.payload,'$.number') DESC,r.id DESC LIMIT 1) AS runNumber`;
@@ -26,7 +30,7 @@ const joinGate = `LEFT JOIN gates g ON g.project=owner.project AND g.id=(
   LEFT JOIN research_reservations res ON res.gate=candidate.id
   LEFT JOIN runs r ON r.id=res.run AND r.project=candidate.project
   WHERE candidate.project=owner.project AND ${status("candidate")}='open'
-    AND (candidate.node=owner.node OR
+    AND (owner.root=1 OR candidate.node=owner.node OR
       (candidate.node IS NULL AND r.branch=owner.branch AND (owner.node IS NULL OR r.node IS NULL OR r.node=owner.node)))
   ORDER BY ${created("candidate")},candidate.id LIMIT 1)`;
 
@@ -45,6 +49,7 @@ function omitNulls(row: Record<string, unknown>) {
 export function makeActivityQuery(db: NodeSqlite.DatabaseSync) {
   db.exec(`
     CREATE INDEX IF NOT EXISTS activity_sessions_launched ON research_sessions(launched,project,node);
+    CREATE INDEX IF NOT EXISTS activity_project_thread ON projects(json_extract(payload,'$.threadId'));
     CREATE INDEX IF NOT EXISTS activity_branch_thread ON branches(json_extract(payload,'$.threadId'), project);
     CREATE INDEX IF NOT EXISTS activity_loops ON branches(json_extract(payload,'$.kind'), json_extract(payload,'$.status'));
     CREATE INDEX IF NOT EXISTS activity_job_state ON jobs(json_extract(payload,'$.state'), project);
@@ -61,17 +66,33 @@ export function makeActivityQuery(db: NodeSqlite.DatabaseSync) {
     (SELECT count(*) FROM jobs j WHERE ${state("j")}='queued' AND ${eligible("j.project")}) AS queuedJobs`);
   const threads = db.prepare(`
     WITH requested AS (SELECT DISTINCT value AS thread FROM json_each(?)),
+    roots AS (
+      SELECT q.thread,p.id AS project FROM requested q
+      JOIN projects p ON json_extract(p.payload,'$.threadId')=q.thread
+      WHERE ${eligible("p.id")}
+    ),
     owners AS (
+      SELECT root.thread,root.project,NULL AS node,NULL AS branch,
+        CASE WHEN EXISTS(SELECT 1 FROM workflow_nodes n WHERE n.project=root.project
+          AND ${status("n")} IN ('pending','running','waiting-gate','waiting-question'))
+          OR EXISTS(SELECT 1 FROM branches b WHERE b.project=root.project AND ${runningLoop("b")})
+        THEN 'running' ELSE 'done' END AS status,1 AS root
+      FROM roots root
+      WHERE NOT EXISTS(SELECT 1 FROM research_sessions s WHERE s.thread=root.thread)
+        AND NOT EXISTS(SELECT 1 FROM branches b
+          WHERE json_extract(b.payload,'$.threadId')=root.thread AND ${eligible("b.project")})
+      UNION ALL
       SELECT s.thread,s.project,s.node,coalesce(n.branch,(
         SELECT b.id FROM branches b WHERE b.project=s.project AND json_extract(b.payload,'$.threadId')=s.thread
         ORDER BY b.id LIMIT 1
-      )) AS branch,${status("n")} AS status
+      )) AS branch,${status("n")} AS status,EXISTS(SELECT 1 FROM roots WHERE thread=s.thread AND project=s.project) AS root
       FROM requested q JOIN research_sessions s ON s.thread=q.thread
       JOIN workflow_nodes n ON n.project=s.project AND n.id=s.node
       WHERE ${eligible("s.project")}
       UNION ALL
       SELECT q.thread,b.project,NULL,b.id,
-        CASE ${status("b")} WHEN 'running' THEN 'running' WHEN 'pruned' THEN 'pruned' ELSE 'done' END
+        CASE ${status("b")} WHEN 'running' THEN 'running' WHEN 'pruned' THEN 'pruned' ELSE 'done' END,
+        EXISTS(SELECT 1 FROM roots WHERE thread=q.thread AND project=b.project) AS root
       FROM requested q JOIN branches b ON json_extract(b.payload,'$.threadId')=q.thread
       WHERE ${eligible("b.project")} AND NOT EXISTS(SELECT 1 FROM research_sessions s WHERE s.thread=q.thread)
         AND b.rowid=(SELECT preferred.rowid FROM branches preferred
@@ -97,6 +118,7 @@ export function makeActivityQuery(db: NodeSqlite.DatabaseSync) {
     WITH owners AS MATERIALIZED (
       SELECT s.project,s.thread,s.node,n.branch,${status("n")} AS status,
         substr(coalesce(json_extract(n.payload,'$.agent'),''),1,160) AS role,
+        0 AS root,
         substr(json_extract(n.payload,'$.title'),1,160) AS task,
         coalesce(s.started_at,json_extract(n.payload,'$.startedAt')) AS startedAt,
         coalesce(json_extract(n.payload,'$.endedAt'),s.started_at,json_extract(n.payload,'$.startedAt')) AS updatedAt

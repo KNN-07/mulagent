@@ -26,6 +26,7 @@ import { UsageLimitSourceId } from "./usageLimitSourceId.ts";
 import { UsageModelFilter } from "./usage.ts";
 import { SecretProviderId, SecretProviderSlug } from "./secretReference.ts";
 import { containsSecretReference, SettingsSecretValue } from "./settingsSecretValue.ts";
+import { SecretReference } from "./secretReference.ts";
 import { EnvironmentMachineKind, ThreadEnvMode, WorktreeSubmodules } from "./environment.ts";
 import { KeybindingShortcut } from "./keybindings.ts";
 import {
@@ -1430,7 +1431,25 @@ export const CloudSpeechCredentials = Schema.Struct({
   openrouter: CloudSpeechCredential,
 });
 
+const ResearchNotificationDestination = Schema.Union([
+  Schema.Struct({
+    kind: Schema.Literals(["webhook", "slack"]),
+    url: SecretReference,
+  }),
+  Schema.Struct({
+    kind: Schema.Literal("telegram"),
+    botToken: SecretReference,
+    chatId: TrimmedNonEmptyString,
+  }),
+]);
+
 export const ServerSettings = Schema.Struct({
+  researchNotifications: Schema.optionalKey(
+    Schema.Struct({
+      appOrigin: Schema.optionalKey(TrimmedNonEmptyString),
+      destinations: Schema.Array(ResearchNotificationDestination).check(Schema.isMaxLength(10)),
+    }),
+  ),
   // Null means unmigrated; empty is authoritative and must not resurrect cleared preferences.
   favorites: Schema.NullOr(ModelFavorites).pipe(Schema.withDecodingDefault(Effect.succeed(null))),
   providerModelPreferences: Schema.NullOr(ProviderModelPreferences).pipe(

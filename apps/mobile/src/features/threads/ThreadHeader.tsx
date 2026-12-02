@@ -18,6 +18,7 @@ export function ThreadHeader(props: {
   readonly title: string;
   readonly subtitle: string;
   readonly gitControls: ThreadGitControlsProps;
+  readonly onOpenResearch?: (() => void) | undefined;
   readonly onReturnToThread?: () => void;
   readonly draft?: boolean;
   readonly hasThreadCwd: boolean;
@@ -44,6 +45,13 @@ export function ThreadHeader(props: {
         },
       ]
     : [];
+  if (props.onOpenResearch) {
+    actions.unshift({
+      accessibilityLabel: gt("Research decisions"),
+      icon: "checkmark",
+      onPress: props.onOpenResearch,
+    });
+  }
   const menus = [gitMenu, terminalMenu].filter((menu): menu is AppBarMenu => menu !== null);
 
   return (

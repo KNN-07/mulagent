@@ -340,6 +340,22 @@ const makeTestRelay = Effect.fnUntraced(function* (
 });
 
 describe("AgentAwarenessRelay", () => {
+  it.effect("publishes a research gate through the linked mobile relay", () =>
+    Effect.gen(function* () {
+      const { relay, publications } = yield* makeTestRelay();
+      yield* relay.publishResearchActivity(THREAD_ID, {
+        headline: "Research gate needs a decision",
+        phase: "waiting_for_approval",
+        updatedAt: NOW,
+      });
+      yield* relay.drain;
+      assert.equal(publications.length, 1);
+      assert.equal(publications[0]?.state?.headline, "Research gate needs a decision");
+      assert.equal(publications[0]?.state?.phase, "waiting_for_approval");
+      assert.equal(publications[0]?.state?.deepLink, `/threads/relay-environment/${THREAD_ID}`);
+    }),
+  );
+
   it.effect("publishes the parent as needing approval while its subagent waits", () =>
     Effect.gen(function* () {
       const shells = yield* Ref.make(
