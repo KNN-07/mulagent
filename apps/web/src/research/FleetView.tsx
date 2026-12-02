@@ -1,6 +1,6 @@
 import type { EnvironmentId } from "@t3tools/contracts";
 import { Link } from "@tanstack/react-router";
-import { T, useGT, Var } from "gt-react";
+import { msg, T, useGT, useMessages, Var } from "gt-react";
 import {
   CpuIcon,
   FileSpreadsheetIcon,
@@ -21,12 +21,20 @@ import { useProjects } from "~/state/entities";
 import { useEnvironments, usePrimaryEnvironmentId } from "~/state/environments";
 
 import { isDormantResearchProject } from "./overview.logic";
+import { computeFleetMetrics, groupFleetSessions } from "./fleet.logic";
 import { formatShortRelativeAge } from "./researchPresentation";
-import { useResearchProjects } from "./researchStore";
+import { useResearchActivity, useResearchBackends, useResearchProjects } from "./researchStore";
 
 interface FleetViewProps {
   readonly onOpenNewProject: () => void;
 }
+
+const FLEET_GROUPS = [
+  ["running", msg("Running", { $context: "research session state" })],
+  ["waiting-question", msg("Waiting on a question")],
+  ["ready-review", msg("Ready for review", { $context: "research session state" })],
+  ["done", msg("Done", { $context: "research session state" })],
+] as const;
 
 function EnvironmentProjectSection({
   environmentId,
@@ -36,12 +44,18 @@ function EnvironmentProjectSection({
   readonly environmentLabel: string;
 }) {
   const allProjects = useProjects();
+  const m = useMessages();
   const envProjects = allProjects.filter(
     (project) => project.environmentId === environmentId && project.archivedAt == null,
   );
   const researchProjects = useResearchProjects(environmentId);
+  const activity = useResearchActivity(environmentId, { threadIds: [], view: "fleet" });
+  const backends = useResearchBackends(environmentId);
+  const fleet = activity.data?.fleet;
+  const grouped = fleet ? groupFleetSessions(fleet.sessions) : null;
   const nowMinute = useNowMinute();
   const referenceMs = Date.parse(`${nowMinute}:00.000Z`);
+  const metrics = fleet ? computeFleetMetrics(fleet, backends.data ?? [], referenceMs) : null;
 
   return (
     <section className="flex flex-col gap-3">
@@ -92,6 +106,84 @@ function EnvironmentProjectSection({
           </Button>
         </div>
       </div>
+
+      {metrics ? (
+        <div className="flex flex-wrap gap-x-5 gap-y-1 text-xs text-muted-foreground tabular-nums">
+          <span>
+            <T>
+              <Var>{metrics.experimentsPerHour.toFixed(1)}</Var> experiments per hour
+            </T>
+          </span>
+          <span>
+            <T>
+              <Var>{metrics.totalGpusInUse}</Var> / <Var>{metrics.totalGpusCapacity}</Var> GPUs in
+              use
+            </T>
+          </span>
+          <span>
+            <T>
+              Spend in the last 24 hours{" "}
+              <Var>
+                {new Intl.NumberFormat(undefined, { style: "currency", currency: "USD" }).format(
+                  metrics.spendTodayUsd,
+                )}
+              </Var>
+            </T>
+          </span>
+        </div>
+      ) : null}
+
+      {grouped ? (
+        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+          {FLEET_GROUPS.map(([group, label]) => (
+            <section key={group} className="min-w-0 rounded-xl border border-border bg-card p-3">
+              <h3 className="mb-2 text-xs font-semibold">{m(label)}</h3>
+              {grouped[group].length === 0 ? (
+                <span className="text-xs text-muted-foreground">
+                  <T>None</T>
+                </span>
+              ) : (
+                <ul className="flex flex-col gap-1.5 text-xs">
+                  {grouped[group].map((session) => {
+                    const params = { environmentId, projectId: session.projectId };
+                    return (
+                      <li key={`${session.projectId}:${session.id}`} className="truncate">
+                        {session.findingId ? (
+                          <Link
+                            className="hover:underline"
+                            to="/research/env/$environmentId/projects/$projectId/gates/$findingId"
+                            params={{ ...params, findingId: session.findingId }}
+                          >
+                            <T>
+                              Claim <Var>{session.title}</Var>
+                            </T>
+                          </Link>
+                        ) : session.branchId ? (
+                          <Link
+                            className="hover:underline"
+                            to="/research/env/$environmentId/projects/$projectId/branches/$branchId"
+                            params={{ ...params, branchId: session.branchId }}
+                          >
+                            {session.title}
+                          </Link>
+                        ) : (
+                          <Link
+                            className="hover:underline"
+                            to="/research/env/$environmentId/projects/$projectId"
+                            params={params}
+                          >
+                            {session.title}
+                          </Link>
+                        )}
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
+            </section>
+          ))}
+        </div>
+      ) : null}
 
       {envProjects.length === 0 ? (
         <p className="rounded-xl border border-border bg-card px-4 py-3 text-xs text-muted-foreground">

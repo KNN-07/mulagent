@@ -1,10 +1,76 @@
 # Running a research project
 
-Every project is a research project. Add a folder and MulAgent opens its research overview, with tabs for the map, lineage, threads, files and experiment log. Only **Add Project** in a draft’s own project picker moves the draft to the new project and keeps it open. The global command palette opens the new overview even when a draft is visible. Nothing runs until you enter a research question and choose **Start research**; the question is then fixed for that project. Each branch runs its experiments in a Git worktree. Open a gate to answer a question or approve a job. The sidebar's **Agents**, **Autoresearch**, **Compute** and **Experiment log** pages show work across every project, and you can pause or stop an autoresearch loop from its page; jobs already submitted still finish. The report links measured values to their runs and includes their integrity verdicts.
+Every project is a research project. Add a folder and MulAgent opens its research overview, with tabs for the map, lineage, threads, files and experiment log. Only **Add Project** in a draft’s own project picker moves the draft to the new project and keeps it open. The global command palette opens the new overview even when a draft is visible. Nothing runs until you enter a research question and choose **Start research**; the question is then fixed for that project. Each branch runs its experiments in a Git worktree. Open a gate to answer a question or approve a job. The sidebar's **Agents**, **Autoresearch**, **Compute** and **Experiment log** pages show work across every project, and you can pause or stop an autoresearch loop from its page; jobs already submitted still finish. The report includes claims approved at Gate 3 and links measured values to their runs and integrity verdicts. Finish reviewing every claim to include the writer’s narrative.
 
 Open **Project threads** to find every non-archived conversation in the project. Read the transcript and send follow-ups in chat. A branch with a linked thread shows the recipient for guidance and offers **Open in chat**. Select the project name above a conversation to return to its threads, or use the research rail to open the branch workspace or project overview.
 
 New installs group the sidebar by project. To switch an existing install, turn on **Boring sidebar (group by project)** in **Settings → Labs**.
+
+In the full research workflow, MulAgent searches for papers, builds a cited survey, and ranks ideas using pairwise comparisons and a search for similar work. At the idea gate, select one to three ideas to plan. Each selected idea gets a frozen experiment spec with a stop rule. Planning stops if no configured backend can meet a spec's resource request.
+
+MulAgent gives each frozen spec its own branch and a share of the project GPU-hour budget. A fork takes half of its parent's uncommitted budget. Each branch needs passing reproduction and preflight runs before it can try a variant. Analysis waits for every branch to finish and includes pruned branches and their postmortems. A stop rule can combine `minGain=0` and `maxGpuHours=4` to prune on the lower bound of the gain interval or the branch's GPU-hour spend.
+
+Hillclimb requires a pinned evaluation file and an explicit list of editable paths. It restores the best retained files after a discarded or crashed trial and continues up to the budget or trial limit. If the plan includes theoretical claims, review the Lean statements and their back-translations before proof attempts begin. For verification, configure a local Docker or Podman backend whose default image starts in a Lake project with Mathlib already built.
+
+At Gate 3, you can approve a claim that passed the critic, send a claim back for more evidence, or reject it. Claims the critic broke stay in review until you send them back or reject them.
+
+## Decide from your phone
+
+Open a research thread in the mobile app and choose **Research decisions** in the header. You can submit a ballot, review a claim with its evidence and critic feedback, or approve or cancel a compute hold. The thread list shows whether research is running, waiting on a question, ready for review, or done.
+
+Linked mobile devices receive research alerts through your existing approval, input, completion, and failure notification preferences in T3 Connect.
+
+## Check a report's provenance
+
+From an authorized research MCP client, call `research_audit_provenance` with the
+`researchProjectId`. Omit `draft` to audit the report's published narrative and
+approved finding text, or pass draft text to check it before publishing. The audit
+returns the percentage of numbers traced to the project's ledger and lists any
+untraced numbers or metric references with their location. The rendered report
+flags the same gaps inline.
+
+Aim for 100%. Insert results with `{{metric:<runId>:<name>}}`. To check a literal
+in an existing draft, cite it as `0.92 [run:<runId>]`. The audit verifies that
+the run recorded that exact value. Percentages are compared as fractions.
+
+From a source checkout, run the deterministic planted-bug suite:
+
+```sh
+vp test run apps/server/src/research/ResearchComputeService.test.ts -t "planted research bug"
+```
+
+The suite reports its catch rate and requires 100%. The optional model-based
+critic eval checks for holdout reuse that can pass the deterministic checks.
+See the [research critic eval instructions](../../evals/research-critic/README.md).
+
+## Configure research alerts
+
+Set `researchNotifications` in the environment's `settings.json`. Use secret provider references for webhook URLs and bot tokens. Set `appOrigin` to the HTTPS address you use to open this environment's web app from your device. If omitted, links use the hosted app at `https://app.t3.codes`.
+
+```json
+{
+  "researchNotifications": {
+    "appOrigin": "https://mulagent.example",
+    "destinations": [
+      {
+        "kind": "webhook",
+        "url": { "provider": "team", "reference": "op://Research/Automation/webhook" }
+      },
+      {
+        "kind": "slack",
+        "url": { "provider": "team", "reference": "op://Research/Slack/webhook" }
+      },
+      {
+        "kind": "telegram",
+        "botToken": { "provider": "team", "reference": "op://Research/Telegram/token" },
+        "chatId": "-12345678"
+      }
+    ]
+  }
+}
+```
+
+Each destination receives a message when a question, gate, compute hold, or claim review opens and when an experiment run finishes or fails.
 
 ## Configure a compute backend
 
@@ -23,9 +89,15 @@ backends:
     workRoot: /var/tmp/mulagent-jobs
     maxConcurrent: 2
     spendCapUsd: 0
+    containerRuntime: docker
+    defaultImage: my-research-image:1
 ```
 
-Choose an absolute, writable `workRoot` outside the project checkout. Local jobs use `rsync` to stage the workspace. Install Python and the MulAgent SDK in the job environment. For workers on another host or inside a container, set `MULAGENT_LEDGER_URL` in the server environment to an HTTP(S) origin the worker can reach. The default uses the server’s loopback address and port. The server supplies each job with this URL, its run ID, its seed and a run-specific bearer token.
+Choose an absolute, writable `workRoot` outside the project checkout. Local jobs use `rsync` to stage the workspace. Install Python and the MulAgent SDK in your image. The SDK writes authenticated receipts and declared artifacts into the job workspace for the server to collect. Docker and Podman jobs disable container networking by default. A backend can select a configured network by adding its name to `networks` and setting `network` to that name. On Kubernetes and RunPod, set `isolatedNetwork: true` after configuring egress isolation at the cluster or endpoint. For jobs that you want to run directly on a host, set `allowBare: true` and omit the image.
+
+Preemptible backends retry once by default and pass the previous attempt’s `MULAGENT_CHECKPOINT_DIR` to the retry. Set `preemptionRetries` to change the retry limit.
+
+Under ask-risky, Gate 2 opens when a job requests more than 20 GPU-hours by default. From an authorized research thread, `research_set_spend_settings` adjusts that threshold and the project’s rolling seven-day LLM spend cap. The cap blocks submissions and holds queued jobs once reported LLM spend reaches it. `research_set_compute_stopped` stops admissions and cancels queued and running research jobs across the environment.
 
 ## Configure role models
 
@@ -48,6 +120,8 @@ To override a role, place `research-routes.json` beside the environment’s `set
 
 ## Record evidence
 
-Log the frozen metric and its matched baseline on the `holdout` split. Log initial and final `loss` on the `train` split and record the training and test example IDs as `trainIds` and `testIds` parameters. When the spec freezes a split hash, include the measured `splitHash`. A pinned evaluation file must match its Git blob before and after the command. The server checks the SDK receipt and the process exit before publishing the result.
+Log the frozen metric and its matched baseline on the `holdout` split. Log initial and final `loss` on the `train` split. Record `specHash` from `MULAGENT_SPEC_HASH`, the command actually run as `command`, the seed actually used as `seed`, and the training and test example IDs as `trainIds` and `testIds`. When the spec freezes a split hash, include the measured `splitHash`. A pinned evaluation file must match its Git blob before submission and before and after the command. The server checks the SDK receipt and the process exit before publishing the result. If the job reports LLM usage, pass `llm_tokens` and `llm_usd` to SDK `finish()`.
 
 For a multi-seed comparison, use the same change label for the planned seeds and record the same code and data hashes for the matched runs. The report marks evidence preliminary until the integrity checker has all planned seeds, at least three distinct seeds, and a confidence interval that excludes zero.
+
+The job receives `MULAGENT_WORKFLOW_STEP` and `MULAGENT_RUNG`, so the frozen command can switch between reproduction, preflight and variant runs. For preflight, also record `dumb_baseline` on holdout and log at least two `tiny_batch_loss` observations with step numbers.

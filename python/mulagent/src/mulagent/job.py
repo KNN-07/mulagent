@@ -11,7 +11,7 @@ from pathlib import Path
 from typing import Sequence
 
 from .hashing import hash_code_tree, hash_data_paths
-from .run import HttpSender, MulagentRun, _default_http_post
+from .run import HttpSender, MulagentRun, _default_http_post, _write_receipt
 
 _METRIC_LINE_RE = re.compile(r"^METRIC\s+([^\s=]+)=([^\s]+)\s*$")
 
@@ -25,6 +25,10 @@ def _post_status(
     payload: dict[str, object],
     http_post: HttpSender,
 ) -> bool:
+    receipt_dir = os.environ.get("MULAGENT_RECEIPT_DIR")
+    if receipt_dir and token:
+        _write_receipt(Path(receipt_dir), token, run_id, endpoint, payload)
+        return True
     if not ledger_url:
         return False
     url = f"{ledger_url.rstrip('/')}{endpoint}"

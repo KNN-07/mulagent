@@ -536,6 +536,30 @@ export class MockResearchClient implements ResearchClient {
     return branch;
   }
 
+  setKillRule: ResearchClient["setKillRule"] = async (id, branchId, rule) => {
+    const snapshot = this.snapshots.get(id);
+    if (!snapshot?.branches.some((branch) => branch.id === branchId))
+      throw new Error("Unknown branch.");
+    this.emitSnapshot({
+      ...snapshot,
+      branches: snapshot.branches.map((branch) => {
+        if (branch.id !== branchId) return branch;
+        const { killRule: _previous, ...rest } = branch;
+        return rule ? { ...rest, killRule: rule } : rest;
+      }),
+    });
+  };
+
+  setCodeRelease: ResearchClient["setCodeRelease"] = async (id, choice) => {
+    const snapshot = this.snapshots.get(id);
+    if (!snapshot) throw new Error("Unknown research project.");
+    const { codeRelease: _previous, ...project } = snapshot.project;
+    this.emitSnapshot({
+      ...snapshot,
+      project: choice ? { ...project, codeRelease: choice } : project,
+    });
+  };
+
   async setLoopPaused(_environmentId: EnvironmentId, branchId: BranchId, paused: boolean) {
     const snapshot = this.findSnapshotByBranch(branchId);
     const branch = snapshot?.branches.find((b) => b.id === branchId);

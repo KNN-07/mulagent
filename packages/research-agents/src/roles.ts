@@ -5,6 +5,7 @@ import {
   ResearchRunId,
   Run,
   RunMetric,
+  TrimmedNonEmptyString,
 } from "@t3tools/contracts";
 import * as Schema from "effect/Schema";
 import * as Struct from "effect/Struct";
@@ -18,7 +19,7 @@ const overlap = nonnegative.check(Schema.isLessThanOrEqualTo(1));
 const metricRef = RunMetric.mapFields(Struct.pick(["runId", "name"]));
 
 export const IdeaCard = Schema.Struct({
-  id: text,
+  id: TrimmedNonEmptyString,
   title: text,
   hypothesis: text,
   rationale: text,
@@ -36,12 +37,13 @@ const paperWithExcerpts = Schema.Struct({ paper: Paper, excerpts: Schema.Array(e
 const experimentDraft = Schema.Struct({
   ideaId: text,
   spec: ExperimentSpec.mapFields((fields) => ({
-    ...Struct.omit(fields, ["frozenAt", "specHash", "baseline"]),
+    ...Struct.omit(fields, ["frozenAt", "specHash"]),
     stopRule: text,
   })),
   dataSplit: text,
   baselineProtocol: text,
   risk: text,
+  riskPriority: Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 5 })),
   orderingRationale: text,
 });
 const evidence = Schema.Struct({ runs: Schema.Array(Run), metrics: Schema.Array(RunMetric) });

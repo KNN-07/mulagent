@@ -10,6 +10,19 @@ export interface KillRule {
   minGain?: number;
 }
 
+export function parseKillRule(rule: string | undefined): KillRule {
+  const limits: KillRule = {};
+  for (const clause of rule?.split(/[;,]/) ?? []) {
+    const match = /^\s*(minGain|maxGpuHours)\s*=\s*(-?(?:\d+(?:\.\d+)?|\.\d+))\s*$/i.exec(clause);
+    const value = Number(match?.[2]);
+    if (Number.isFinite(value) && match?.[1]?.toLowerCase() === "mingain") limits.minGain = value;
+    if (Number.isFinite(value) && value >= 0 && match?.[1]?.toLowerCase() === "maxgpuhours")
+      limits.maxGpuHours = value;
+    if (/below baseline|no gain over seed noise/i.test(clause)) limits.minGain = 0;
+  }
+  return limits;
+}
+
 export function evaluateLadder(
   rung: ScaleRung,
   results: readonly RungResult[],

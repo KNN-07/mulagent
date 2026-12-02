@@ -1,5 +1,6 @@
 import { ProjectThreadsLink } from "./ResearchThreadLinks";
 import type { BranchId, EnvironmentId, ResearchProjectId } from "@t3tools/contracts";
+import { formatDuration } from "@t3tools/shared/usageLimitsCopy";
 import { Link } from "@tanstack/react-router";
 import { T, useGT, useMessages, Var } from "gt-react";
 import {
@@ -23,11 +24,13 @@ import {
   TableRow,
 } from "~/components/ui/table";
 import { cn } from "~/lib/utils";
+import { useNowMinute } from "~/hooks/useNowMinute";
 
 import type { ResearchWorkspaceSnapshot } from "./client";
 import { DecisionQuestionCard } from "./DecisionQuestionCard";
 import { BRANCH_STATUS_LABELS, formatShortRelativeAge } from "./researchPresentation";
 import { ResearchStaleBanner, ResearchStatePanel } from "./ResearchResourceState";
+import { workedDuration } from "./snapshot.logic";
 import {
   getResearchClient,
   useResearchSnapshot,
@@ -58,6 +61,10 @@ function ThreadBody({
   const client = getResearchClient();
   const projectId = snapshot.project.projectId;
   const referenceMs = Date.parse(snapshot.project.updatedAt);
+  const nowMinute = useNowMinute();
+  const workedLabel = snapshot.sessions
+    ? formatDuration(workedDuration(snapshot, Date.parse(`${nowMinute}:00.000Z`)), m)
+    : snapshot.workedDurationLabel;
 
   const activeBranches = snapshot.branches.filter((branch) => branch.status === "running");
   const primaryBackend = snapshot.backends[0];
@@ -79,7 +86,7 @@ function ThreadBody({
           <div className="flex flex-col gap-4">
             <div className="flex items-center gap-2 border-b border-border pb-2.5 text-xs text-muted-foreground">
               <T>
-                Worked for <Var>{snapshot.workedDurationLabel}</Var>
+                Worked for <Var>{workedLabel}</Var>
               </T>
               <ChevronRightIcon aria-hidden="true" className="size-3.5" />
             </div>
@@ -215,55 +222,53 @@ function ThreadBody({
               })}
             </div>
 
-            {snapshot.horizonSummary.length > 0 ? (
-              <div className="rounded-xl border border-border bg-card p-3">
+            {snapshot.comparisons.map((comparison) => (
+              <div
+                key={comparison.branchId ?? comparison.axis}
+                className="rounded-xl border border-border bg-card p-3"
+              >
+                <p className="px-2 text-xs text-muted-foreground">
+                  {snapshot.branches.find((branch) => branch.id === comparison.branchId)?.title}
+                </p>
                 <Table>
                   <TableHeader>
                     <TableRow>
-                      <TableHead>
-                        <T>Horizon</T>
+                      <TableHead>{comparison.axis}</TableHead>
+                      <TableHead className="text-right">{comparison.metric}</TableHead>
+                      <TableHead className="text-right">
+                        <T>Baseline</T>
                       </TableHead>
                       <TableHead className="text-right">
-                        <T>Latent</T>
-                      </TableHead>
-                      <TableHead className="text-right">
-                        <T>Recurrent</T>
-                      </TableHead>
-                      <TableHead className="text-right">
-                        <T>Delta (pp)</T>
+                        <T>Difference</T>
                       </TableHead>
                     </TableRow>
                   </TableHeader>
                   <TableBody>
-                    {snapshot.horizonSummary.map((row) => (
-                      <TableRow key={row.horizon}>
+                    {comparison.rows.map((row) => (
+                      <TableRow key={row.axisValue}>
                         <TableCell>
-                          <span className="font-mono tabular-nums">{row.horizon}</span>
+                          <span className="font-mono tabular-nums">{row.axisValue}</span>
                         </TableCell>
                         <TableCell className="text-right">
                           <span className="font-mono tabular-nums">
-                            {row.latentValue.toFixed(1)}
+                            {row.treatmentValue.toLocaleString(undefined, {
+                              maximumFractionDigits: 4,
+                            })}
                           </span>
                         </TableCell>
                         <TableCell className="text-right">
                           <span className="font-mono tabular-nums">
-                            {row.baselineValue.toFixed(1)}
+                            {row.baselineValue.toLocaleString(undefined, {
+                              maximumFractionDigits: 4,
+                            })}
                           </span>
                         </TableCell>
                         <TableCell className="text-right">
-                          <span
-                            className={cn(
-                              "font-mono tabular-nums",
-                              row.significant ? "text-success-foreground" : "text-muted-foreground",
-                            )}
-                          >
-                            {row.significant ? (
-                              `+${row.deltaPp.toFixed(1)}`
-                            ) : (
-                              <T>
-                                +<Var>{row.deltaPp.toFixed(1)}</Var> · noise
-                              </T>
-                            )}
+                          <span className="font-mono tabular-nums">
+                            {(row.treatmentValue - row.baselineValue).toLocaleString(undefined, {
+                              maximumFractionDigits: 4,
+                              signDisplay: "exceptZero",
+                            })}
                           </span>
                         </TableCell>
                       </TableRow>
@@ -271,7 +276,7 @@ function ThreadBody({
                   </TableBody>
                 </Table>
               </div>
-            ) : null}
+            ))}
 
             {questionGates.map((gate) => (
               <DecisionQuestionCard

@@ -1620,6 +1620,7 @@ export const layerTools = Layer.mergeAll(
   layerPullRequestsToolkit,
   layerIssuesToolkit,
   toolkitRegistration(ResearchMcp.toolkit, ResearchMcp.handlers),
+  toolkitRegistration(ResearchMcp.projectToolkit, ResearchMcp.projectHandlers),
   layerDeviceToolkit,
   layerHtmlToolkit,
   layerMessageToolkit,

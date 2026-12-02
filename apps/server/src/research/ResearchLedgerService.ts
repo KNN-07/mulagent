@@ -4,18 +4,28 @@ import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Path from "effect/Path";
+import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import * as SubscriptionRef from "effect/SubscriptionRef";
 import {
   ResearchOperationError,
+  ResearchBranch,
+  type BranchId,
   type ProjectId,
   type ResearchActivityQuery,
   type ResearchProjectId,
+  type ResearchProject,
+  ThreadId,
+  WorkflowNodeId,
+  type ResearchSnapshot,
 } from "@t3tools/contracts";
-import { ResearchLedger } from "@t3tools/research-core";
+import { parseKillRule, ResearchLedger } from "@t3tools/research-core";
+import { mergePapers, type Paper } from "@t3tools/research-agents/papers";
 import { ServerConfig } from "../config.ts";
 import type { ProjectRow } from "../orchestration-v2/ProjectStore.ts";
 import { activityHourMs, makeActivityQuery } from "./activity.ts";
+
+const decodeBranch = Schema.decodeUnknownSync(ResearchBranch);
 
 const make = Effect.gen(function* () {
   const config = yield* ServerConfig;
@@ -36,6 +46,12 @@ const make = Effect.gen(function* () {
  CREATE TABLE IF NOT EXISTS research_routes(thread TEXT PRIMARY KEY, family TEXT NOT NULL, model TEXT NOT NULL);
  CREATE TABLE IF NOT EXISTS research_reservations(run TEXT PRIMARY KEY REFERENCES runs(id), hours REAL NOT NULL,usd REAL NOT NULL,gate TEXT UNIQUE);
  CREATE TABLE IF NOT EXISTS research_papers(project TEXT REFERENCES projects(id),id TEXT,payload TEXT,PRIMARY KEY(project,id));
+ CREATE TABLE IF NOT EXISTS research_stage_artifacts(project TEXT NOT NULL,node TEXT NOT NULL,kind TEXT NOT NULL,payload TEXT NOT NULL CHECK(json_valid(payload)),PRIMARY KEY(node,kind),FOREIGN KEY(project,node) REFERENCES workflow_nodes(project,id));
+ CREATE TABLE IF NOT EXISTS research_trial_checkpoints(project TEXT NOT NULL,branch TEXT NOT NULL,best TEXT NOT NULL,PRIMARY KEY(project,branch),FOREIGN KEY(project,branch) REFERENCES branches(project,id));
+ CREATE TABLE IF NOT EXISTS research_trial_candidates(node TEXT PRIMARY KEY REFERENCES research_sessions(node), checkpoint TEXT NOT NULL);
+ CREATE TABLE IF NOT EXISTS research_trial_sources(run TEXT PRIMARY KEY REFERENCES runs(id));
+ CREATE TABLE IF NOT EXISTS research_finding_revisions(project TEXT NOT NULL,branch TEXT NOT NULL,finding TEXT NOT NULL,PRIMARY KEY(branch,finding));
+ CREATE INDEX IF NOT EXISTS research_stage_artifacts_by_project ON research_stage_artifacts(project);
  CREATE TABLE IF NOT EXISTS research_workflows(project TEXT PRIMARY KEY REFERENCES projects(id), source TEXT NOT NULL);
  CREATE TABLE IF NOT EXISTS research_edits(branch TEXT PRIMARY KEY,project TEXT REFERENCES projects(id),thread TEXT,checkpoint TEXT,parent TEXT,summary TEXT);
  CREATE TABLE IF NOT EXISTS research_finished_turns(node TEXT PRIMARY KEY, failed INTEGER NOT NULL);
@@ -50,11 +66,22 @@ const make = Effect.gen(function* () {
       .some((column) => column.name === "started_at")
   )
     db.exec("ALTER TABLE research_sessions ADD COLUMN started_at TEXT");
+  if (
+    !db
+      .prepare("PRAGMA table_info(research_finished_turns)")
+      .all()
+      .some(({ name }) => name === "run")
+  )
+    db.exec("ALTER TABLE research_finished_turns ADD COLUMN run TEXT");
   const revisions = yield* SubscriptionRef.make<ReadonlyMap<ResearchProjectId, number>>(new Map());
   const projectsRevision = yield* SubscriptionRef.make(0);
   const activityRevision = yield* SubscriptionRef.make(0);
   const clock = yield* Clock.Clock;
   const activity = makeActivityQuery(db);
+  const projectSessions = db.prepare(`
+    SELECT node,thread,started_at,workspace FROM research_sessions
+    WHERE project=? AND launched=1 ORDER BY started_at DESC,node LIMIT 100
+  `);
   const write = Effect.fn("ResearchLedgerService.write")(function* <T>(
     operation: string,
     project: ResearchProjectId | (() => ResearchProjectId | readonly ResearchProjectId[]),
@@ -148,7 +175,7 @@ const make = Effect.gen(function* () {
     ),
   );
   const subscribeActivity = (query: ResearchActivityQuery) =>
-    (query.view === "agents"
+    (query.view === "agents" || query.view === "fleet"
       ? SubscriptionRef.changes(activityRevision).pipe(Stream.merge(hourChanges))
       : SubscriptionRef.changes(activityRevision)
     ).pipe(
@@ -163,17 +190,38 @@ const make = Effect.gen(function* () {
       }),
       Stream.changesWith((a, b) => JSON.stringify(a) === JSON.stringify(b)),
     );
-  const snapshot = (id: ResearchProjectId) => ({
-    ...ledger.snapshot(id),
-    literature: db
+  const papers = (id: ResearchProjectId): Paper[] =>
+    db
       .prepare("SELECT payload FROM research_papers WHERE project=? ORDER BY rowid")
       .all(id)
-      .map(
-        (row) =>
-          JSON.parse(String(row.payload)) as NonNullable<
-            import("@t3tools/contracts").ResearchSnapshot["literature"]
-          >[number],
-      ),
+      .map((row) => JSON.parse(String(row.payload)) as Paper);
+  const recordPapers = (id: ResearchProjectId, additions: readonly Paper[]) => {
+    const merged = mergePapers([...papers(id), ...additions]);
+    const put = db.prepare(
+      "INSERT INTO research_papers VALUES(?,?,?) ON CONFLICT(project,id) DO UPDATE SET payload=excluded.payload",
+    );
+    for (const paper of merged) put.run(id, paper.id, JSON.stringify(paper));
+    return merged;
+  };
+  const snapshot = (id: ResearchProjectId): ResearchSnapshot => ({
+    ...ledger.snapshot(id),
+    sessions: projectSessions.all(id).map((row) => ({
+      nodeId: WorkflowNodeId.make(String(row.node)),
+      threadId: ThreadId.make(String(row.thread)),
+      ...(typeof row.started_at === "string" ? { startedAt: row.started_at } : {}),
+      ...(typeof row.workspace === "string" && row.workspace ? { workspace: row.workspace } : {}),
+    })),
+    literature: papers(id),
+    stageArtifacts: db
+      .prepare(
+        "SELECT node,kind,payload FROM research_stage_artifacts WHERE project=? AND kind!='idea-evidence' ORDER BY rowid",
+      )
+      .all(id)
+      .map((row) => ({
+        nodeId: WorkflowNodeId.make(String(row.node)),
+        kind: String(row.kind),
+        output: JSON.parse(String(row.payload)) as import("effect/Schema").Json,
+      })),
     workflowYaml: String(
       db.prepare("SELECT source FROM research_workflows WHERE project=?").get(id)?.source ?? "",
     ),
@@ -204,14 +252,71 @@ const make = Effect.gen(function* () {
         ...(row.branch ? { branchId: String(row.branch) } : {}),
       })),
   });
+  const setKillRule = Effect.fn("ResearchLedgerService.setKillRule")(function* (
+    id: ResearchProjectId,
+    branchId: BranchId,
+    rule: string | null,
+  ) {
+    if (rule && !Object.keys(parseKillRule(rule)).length)
+      return yield* new ResearchOperationError({
+        operation: "Use minGain or maxGpuHours to set a branch kill rule",
+      });
+    yield* write(
+      "set branch kill rule",
+      id,
+      () => {
+        if (
+          !db
+            .prepare("SELECT 1 FROM research_project_visibility WHERE project=? AND archived=0")
+            .get(id)
+        )
+          throw new Error("Research project is unavailable");
+        const row = db
+          .prepare("SELECT payload FROM branches WHERE project=? AND id=?")
+          .get(id, branchId);
+        if (!row) throw new Error("Research branch is unavailable");
+        const branch = decodeBranch(JSON.parse(String(row.payload)));
+        // Existing runs retain their frozen protocols when the branch's stop condition changes.
+        const { killRule: _previous, ...rest } = branch;
+        ledger.putBranch(rule ? { ...rest, killRule: rule } : rest);
+      },
+      { activity: false },
+    );
+  });
+  const setCodeRelease = Effect.fn("ResearchLedgerService.setCodeRelease")(function* (
+    id: ResearchProjectId,
+    choice: NonNullable<ResearchProject["codeRelease"]> | null,
+  ) {
+    yield* write(
+      "set code release",
+      id,
+      () => {
+        const project = ledger.project(id);
+        if (
+          !project ||
+          !db
+            .prepare("SELECT 1 FROM research_project_visibility WHERE project=? AND archived=0")
+            .get(id)
+        )
+          throw new Error("Research project is unavailable");
+        const { codeRelease: _previous, ...rest } = project;
+        ledger.putProject(choice ? { ...rest, codeRelease: choice } : rest);
+      },
+      { activity: false, projectChanged: () => true },
+    );
+  });
   return {
     ledger,
     db,
     write,
+    papers,
+    recordPapers,
     reconcileProjects,
     listProjects,
     subscribeActivity,
     snapshot,
+    setKillRule,
+    setCodeRelease,
     changes: SubscriptionRef.changes(revisions),
     projectChanges: SubscriptionRef.changes(projectsRevision),
     snapshotChanges: (id: ResearchProjectId) =>

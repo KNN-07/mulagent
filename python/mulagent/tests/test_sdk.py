@@ -131,3 +131,23 @@ def test_retries_succeed_on_transient_failure(tmp_path: Path) -> None:
     assert summary["metrics_flushed"] == 1
     assert summary["fallback_written"] == 0
     assert not fallback.exists()
+def test_offline_receipts_capture_protocol_artifact_and_finish(tmp_path, monkeypatch):
+    import json
+    from mulagent import init
+
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("MULAGENT_RECEIPT_DIR", ".mulagent-output")
+    artifact = tmp_path / "result.txt"
+    artifact.write_text("experiment result")
+    run = init(run_id="run-1", token="run-token", sinks=[])
+    run.log_params({"seed": 7})
+    run.log_metric("score", 9, split="holdout")
+    run.log_artifact(artifact)
+    run.finish(llm_tokens=50, llm_usd=0.5)
+    output = tmp_path / ".mulagent-output"
+    records = [json.loads(line) for line in (output / "receipt.jsonl").read_text().splitlines()]
+    assert {record["operation"] for record in records} == {"params", "metrics", "artifacts", "finish"}
+    assert all(record["runId"] == "run-1" and record["token"] == "run-token" for record in records)
+    ref = next(record["body"]["artifact"] for record in records if record["operation"] == "artifacts")
+    assert (output / ref["path"]).read_text() == "experiment result"
+    assert records[-1]["body"]["llmUsd"] == 0.5

@@ -40,8 +40,14 @@ describe("overview.logic", () => {
   });
 
   it("derives Needs You items, stats, and branch best result with lower-is-better and missing metrics", () => {
-    const needsYou = deriveNeedsYouItems(snapshot);
-    expect(needsYou.some((item) => item.kind === "finding-review")).toBe(true);
+    const finding = { ...snapshot.findings[0]!, status: "critic-broken" } as const;
+    const review = { ...snapshot, findings: [finding], gates: [] };
+    expect(resolveProjectStatus(review)).toBe("review-gate");
+    expect(deriveNeedsYouItems(review)).toMatchObject([{ kind: "finding-review", finding }]);
+    expect(deriveProjectOverviewStats(review)).toMatchObject({
+      claimsRejected: 0,
+      claimsAtGate: 1,
+    });
 
     const stats = deriveProjectOverviewStats(snapshot);
     expect(stats.branchesTotal).toBe(snapshot.branches.length);

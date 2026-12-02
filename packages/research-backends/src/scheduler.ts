@@ -2,7 +2,7 @@
 import * as NodeCrypto from "node:crypto";
 import * as NodeSqlite from "node:sqlite";
 import { type BackendId, JobId } from "@t3tools/contracts";
-import { maximumCost, checkJob, type Backend, type Job } from "./model.ts";
+import { maximumCost, checkJob, type Backend, type Job, type Status } from "./model.ts";
 
 interface Ticket {
   id: string;
@@ -20,7 +20,8 @@ export class Scheduler {
     this.backends = backends;
     this.db = db;
     db.exec(`CREATE TABLE IF NOT EXISTS backend_queue(id TEXT PRIMARY KEY,job TEXT NOT NULL,priority INTEGER NOT NULL,retries INTEGER NOT NULL,phase TEXT NOT NULL,backend TEXT,native TEXT);
-    CREATE TABLE IF NOT EXISTS backend_attempt(ticket TEXT NOT NULL,backend TEXT NOT NULL,usd REAL NOT NULL,native TEXT,outcome TEXT);`);
+    CREATE TABLE IF NOT EXISTS backend_attempt(ticket TEXT NOT NULL,backend TEXT NOT NULL,usd REAL NOT NULL,native TEXT,outcome TEXT);
+    CREATE TABLE IF NOT EXISTS research_attempt_usage(native TEXT PRIMARY KEY,started REAL,seconds REAL,gpuHours REAL,usd REAL);`);
   }
   enqueue(job: Job, priority = 0, retries = 1, hold = false) {
     if (!Number.isFinite(priority) || !Number.isSafeInteger(retries) || retries < 0)
@@ -40,7 +41,8 @@ export class Scheduler {
       return false;
     }
     const usage = this.db
-      .prepare("SELECT coalesce(sum(usd),0) AS reserved FROM backend_attempt WHERE backend=?")
+      .prepare(`SELECT coalesce(sum(coalesce(u.usd,a.usd)),0) AS reserved FROM backend_attempt a
+        LEFT JOIN research_attempt_usage u ON u.native=a.native WHERE a.backend=?`)
       .get(b.describe().id)!;
     return Number(usage.reserved) + cost(b, j) <= b.config.spendCapUsd;
   }
@@ -115,7 +117,37 @@ export class Scheduler {
       )
       .run(ticket);
   }
-  async tick(canDispatch: (ticket: string) => boolean = () => true) {
+  private recordUsage(row: Ticket, b: Backend, status: Status, terminal: boolean, now: number) {
+    const job: Job = JSON.parse(row.job);
+    if (!job.runId || !row.native) return;
+    const started = status.startedAt ? Date.parse(status.startedAt) : NaN;
+    if (Number.isFinite(started) || status.state === "running")
+      this.db
+        .prepare(`INSERT OR IGNORE INTO research_attempt_usage(native,started) VALUES(?,?)`)
+        .run(row.native, Number.isFinite(started) ? started : now);
+    if (!terminal) return;
+    const first = this.db
+      .prepare("SELECT started FROM research_attempt_usage WHERE native=?")
+      .get(row.native);
+    const ended = status.endedAt ? Date.parse(status.endedAt) : now;
+    const seconds =
+      status.elapsedSeconds ??
+      (first?.started != null ? Math.max(0, ended - Number(first.started)) / 1000 : undefined);
+    if (seconds === undefined || !Number.isFinite(seconds) || seconds < 0) return;
+    const hours = seconds / 3600;
+    this.db
+      .prepare(`INSERT INTO research_attempt_usage(native,seconds,gpuHours,usd) VALUES(?,?,?,?)
+      ON CONFLICT(native) DO UPDATE SET seconds=excluded.seconds,gpuHours=excluded.gpuHours,usd=excluded.usd`)
+      .run(
+        row.native,
+        seconds,
+        hours * job.resources.gpus,
+        hours *
+          (job.resources.gpus * b.config.description.usdPerGpuHour +
+            (b.config.baseUsdPerHour ?? 0)),
+      );
+  }
+  async tick(canDispatch: (ticket: string) => boolean = () => true, now = Date.now) {
     const failures: unknown[] = [];
     for (const row of this.db
       .prepare("SELECT * FROM backend_queue WHERE phase='cancel-requested'")
@@ -123,7 +155,26 @@ export class Scheduler {
       const backend = this.backends.find((b) => b.describe().id === row.backend);
       if (!row.native || !backend) continue;
       try {
+        const previous = await backend.status(row.native).catch(() => undefined);
         await backend.cancel(row.native);
+        const status = await backend.status(row.native).catch(() => previous);
+        if (status)
+          this.recordUsage(
+            row,
+            backend,
+            {
+              ...status,
+              elapsedSeconds: status.elapsedSeconds ?? previous?.elapsedSeconds,
+              startedAt: status.startedAt ?? previous?.startedAt,
+            },
+            true,
+            now(),
+          );
+        this.db
+          .prepare(
+            "UPDATE backend_attempt SET outcome='cancelled' WHERE ticket=? AND native=? AND outcome IS NULL",
+          )
+          .run(row.id, row.native);
         this.db.prepare("UPDATE backend_queue SET phase='cancelled' WHERE id=?").run(row.id);
       } catch (error) {
         failures.push(error);
@@ -149,10 +200,20 @@ export class Scheduler {
           )
           .run(row.id, row.native);
       }
-      if (!["succeeded", "failed", "cancelled"].includes(s.state)) continue;
-      const retry = s.preempted && row.retries > 0;
+      const terminal = ["succeeded", "failed", "cancelled"].includes(s.state);
+      if (!terminal) {
+        this.recordUsage(row, b, s, false, now());
+        continue;
+      }
+      const job: Job = JSON.parse(row.job);
+      const attempts = this.attempts(row.id).length;
+      const retry =
+        s.preempted &&
+        row.retries > 0 &&
+        (!job.runId || (b.config.preemptionRetries ?? 1) >= attempts);
       this.db.exec("BEGIN IMMEDIATE");
       try {
+        this.recordUsage(row, b, s, true, now());
         this.db
           .prepare("UPDATE backend_attempt SET outcome=? WHERE ticket=? AND native=?")
           .run(s.preempted ? "preempted" : s.state, row.id, row.native);
@@ -199,7 +260,9 @@ export class Scheduler {
   attempts(ticket: string) {
     return this.db
       .prepare(
-        "SELECT backend,usd AS reservedUsd,native,outcome FROM backend_attempt WHERE ticket=? ORDER BY rowid",
+        `SELECT a.backend,a.usd AS reservedUsd,a.native,a.outcome,u.gpuHours,u.usd
+          FROM backend_attempt a LEFT JOIN research_attempt_usage u ON u.native=a.native
+          WHERE a.ticket=? ORDER BY a.rowid`,
       )
       .all(ticket);
   }

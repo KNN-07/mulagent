@@ -171,10 +171,11 @@ const snapshot: ResearchSnapshot = {
       id: "f-1" as FindingId,
       researchProjectId: rpId,
       label: "C1",
-      claim: "Latent rollouts raise OOD maze success at horizon 32.",
+      claim:
+        "Latent rollouts reached {{metric:r-003:success_32}}; unchecked {{metric:r-004:success_32}}.",
       evidenceRunIds: [r1, r3],
       scope: "small scale only",
-      status: "critic-passed",
+      status: "approved",
       critic: [
         {
           attack: "Cherry-picked seeds?",
@@ -232,27 +233,44 @@ const metrics: RunMetric[] = [
 
 describe("renderReport", () => {
   it("renders a self-contained HTML report with all sections, anchors, themes, and template resolution", () => {
-    const html = renderReport(snapshot, metrics, {
-      primaryMetric: "success_32",
-      higherIsBetter: true,
-      baseline: 0.654,
-      template:
-        "Curriculum reached {{metric:r-003:success_32}} vs baseline {{metric:r-004:success_32}} (bad ref {{metric:r-999:success_32}}).",
-      sweeps: [
-        {
-          title: "Horizon 32 comparison",
-          metric: "success_32",
-          higherIsBetter: true,
-          rows: [
-            {
-              label: "h = 32",
-              treatmentRunIds: [r1, r3],
-              baselineRunIds: [r4],
-            },
-          ],
-        },
-      ],
-    });
+    const approved = snapshot.findings[0]!;
+    const html = renderReport(
+      {
+        ...snapshot,
+        findings: [
+          approved,
+          ...(["draft", "critic-passed", "critic-broken", "rejected", "sent-back"] as const).map(
+            (status) => ({
+              ...approved,
+              id: `unapproved-${status}` as FindingId,
+              status,
+            }),
+          ),
+        ],
+      },
+      metrics,
+      {
+        primaryMetric: "success_32",
+        higherIsBetter: true,
+        baseline: 0.654,
+        template:
+          "Curriculum reached {{metric:r-003:success_32}} vs baseline {{metric:r-004:success_32}} (bad ref {{metric:r-999:success_32}}).",
+        sweeps: [
+          {
+            title: "Horizon 32 comparison",
+            metric: "success_32",
+            higherIsBetter: true,
+            rows: [
+              {
+                label: "h = 32",
+                treatmentRunIds: [r1, r3],
+                baselineRunIds: [r4],
+              },
+            ],
+          },
+        ],
+      },
+    );
 
     // Self-contained: no external scripts or external stylesheets
     expect(html).toContain("<!doctype html>");
@@ -279,7 +297,13 @@ describe("renderReport", () => {
     expect(html).toContain("small scale only");
     expect(html).toContain("Cherry-picked seeds?");
     expect(html).toContain("Flat maze family shows no gain.");
-    expect(html).toContain("awaiting gate approval");
+    expect(html).toContain("approval: approved");
+    expect(html).toMatch(
+      /<blockquote class="finding-claim">Latent rollouts reached <a [^>]*data-run-id="r-003"[^>]*>0\.776<\/a>/,
+    );
+    expect(html).toContain("MISSING METRIC (unknown run): r-004:success_32");
+    expect(html).not.toContain("finding-unapproved-");
+    expect(html).not.toContain("{{metric:");
 
     // Branch run tables (including crashed run r-002) and SVG chart
     expect(html).toContain('id="run-r-002"');

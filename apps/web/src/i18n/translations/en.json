@@ -3399,7 +3399,9 @@
     " crashed"
   ],
   "b64f4ae3b0576b83": "Sessions and files",
-  "9822344d1614e368": "File preview is populated from the workspace checkout.",
+  "5faf81c6e5b0a9cd": "Close {path}",
+  "c7fd5f641015a6b9": "Loading file…",
+  "aa106e660c358496": "File preview unavailable.",
   "644655faaee35b35": "Branch agent panel",
   "1c0cd3ca710ea831": "Add a constraint, or let the loop continue",
   "ddb4354ee7d8c632": "No branch found for this research project.",
@@ -3418,6 +3420,8 @@
     }
   ],
   "b3d4d9cba499b048": "spec",
+  "62d1c692148ba381": "Loading workspace files…",
+  "b49cc14c62ba1cc1": "Branch workspace is unavailable.",
   "ce6dc3745ca14ec2": "locked",
   "aae2ffe4742b42de": [
     "Branch ",
@@ -3492,6 +3496,8 @@
   ],
   "2405038ee966951c": "Best so far",
   "d459e5c15923ee6a": "Locked by frozen spec",
+  "bc7e5edbb322fca6": "File preview truncated.",
+  "328a95b9cc19a1c4": "Open in chat",
   "4264da428576fbe2": [
     "Thought for ",
     {
@@ -3522,7 +3528,21 @@
     },
     " GPU"
   ],
-  "64f455c2a2710b82": "Trusted.",
+  "42840715b02f7870": [
+    "Run ",
+    {
+      "i": 1,
+      "k": "_gt_value_1",
+      "v": "v"
+    },
+    " integrity:",
+    " ",
+    {
+      "i": 2,
+      "k": "_gt_value_2",
+      "v": "v"
+    }
+  ],
   "2d09c43c66cac175": [
     {
       "i": 1,
@@ -3762,14 +3782,52 @@
   "9a8420ffa04ec8ce": "Recorded ledger metrics",
   "23d2a97b6ec20da0": "No metrics logged for this run.",
   "b8c487ad005afbd3": "Integrity checks",
-  "174e35c23baf91d0": "{count} options",
-  "86d069b0a0ce13b8": "Claim {label}",
-  "2b33455f2c20a855": "{runs} runs · {landed} attacks landed",
-  "651e66e910fb5867": "run {run}/{total} · eta {eta}m",
-  "933ffa76a20bc029": "{rung} rung · {runs} runs",
-  "1fae137c7ebb5bb2": "{runs} runs · {hours} GPU-h",
+  "19fbae4472f4f445": "Running",
+  "979dbf62511c514a": "Waiting on a question",
+  "e19797bdd47299ac": "Ready for review",
+  "7f297c7977105204": "Done",
   "6059e2e87c8ed0b6": "Choose a project to open its research overview, map, lineage, and experiment ledger.",
   "1bb6eb8f0604ec00": "Local environment",
+  "629e9477599b2320": [
+    {
+      "i": 1,
+      "k": "_gt_value_1",
+      "v": "v"
+    },
+    " experiments per hour"
+  ],
+  "0eb0a84cd5b20f9f": [
+    {
+      "i": 1,
+      "k": "_gt_value_1",
+      "v": "v"
+    },
+    " / ",
+    {
+      "i": 2,
+      "k": "_gt_value_2",
+      "v": "v"
+    },
+    " GPUs in use"
+  ],
+  "4668a7c5ed651d37": [
+    "Spend in the last 24 hours",
+    " ",
+    {
+      "i": 1,
+      "k": "_gt_value_1",
+      "v": "v"
+    }
+  ],
+  "a87212dee280b4c9": "None",
+  "7f7ea4217967fe79": [
+    "Claim ",
+    {
+      "i": 1,
+      "k": "_gt_value_1",
+      "v": "v"
+    }
+  ],
   "affc05699741f38d": "No projects registered in this environment yet.",
   "f8be64cf6095d4af": "Ready to start",
   "2543655df54b5176": "Active",
@@ -3797,14 +3855,7 @@
   "9f6559737f644e40": "Add caveats, scope limits, or follow-up instructions for the writer",
   "19d4785bc066457f": "Approve with note",
   "d0264b6329449ec6": "Evidence and venue checklist",
-  "7f7ea4217967fe79": [
-    "Claim ",
-    {
-      "i": 1,
-      "k": "_gt_value_1",
-      "v": "v"
-    }
-  ],
+  "b67ac61dc269dd31": "Code release",
   "15bafb2427531a60": [
     "Here is claim ",
     {
@@ -3900,14 +3951,21 @@
   ],
   "ad57f6d2c19cb1d9": "Venue checklist",
   "5ea6a9568af55e19": "from ledger",
+  "31b7fca05a6e4862": "Error bars present",
+  "ef9e3ef4291fe92a": "Compute disclosed",
+  "9d1dab2ad836f883": "Limitations stated",
   "ef97c7e7cd6901a4": "yes",
-  "5ab46634ae3517e2": "your call",
   "bc9f0c11018eadf5": "missing",
+  "b7c2ae37972b44e9": "Code release",
+  "ceea5a3fde0ef45a": "Undecided",
+  "bd88c7183bd05586": "Release",
+  "e4f53baf6c4e6129": "Withhold",
   "be7f3e31e09d3d58": "No claims are waiting at a review gate for this project yet.",
   "e9c392f50299543c": "Return to project overview",
   "ac2766bdb8ecbc34": "Lineage display mode",
   "a869c06de5d37100": "Selected branch details",
   "30a1db5673f2a57d": "Scale ladder rungs",
+  "8cd6482328389f72": "Kill rule",
   "dc6de46021f4f9ec": "List",
   "2ad2b71192acf5d3": "No workflow nodes recorded in lineage yet.",
   "e8aaaaf788c44f71": "Review gate",
@@ -3947,11 +4005,15 @@
   ],
   "1afc8aaa7cc4022c": "Budget",
   "05ed0b0856c466ce": "Kill rule",
+  "6d49999f19231b80": "Reset",
+  "0c486e518be70753": "No kill rule set",
+  "3b3caae881a59171": "Edit kill rule",
   "ded43a280aed9f20": "Open thread",
   "86a341a094d78a82": "Open workspace",
   "686e52be5ecaf910": "Fork a branch from here",
   "0214eed0bd345bc9": "Prune branch",
   "820050613b9a586f": "Run {number} · {change}",
+  "86d069b0a0ce13b8": "Claim {label}",
   "647ae7ec1b7893ca": "Unassigned records",
   "1385c50bb634b134": "{runs} runs · {claims} claims",
   "6b8eeddb155142a6": "research.yaml (full survey, ideas, fan-out, critic, report)",
@@ -3978,7 +4040,6 @@
   "9bc28986d9a93431": "Start research loop",
   "153c3182ba5b2442": "Selected workspace file",
   "0396c924aacbf051": "Project workspace is unavailable on this environment.",
-  "62d1c692148ba381": "Loading workspace files…",
   "41a7f241a4009903": "Open any experiment thread in this project to inspect diffs, edit files, or attach this file to a conversation.",
   "b3b40de2f6213819": [
     "Browse workspace files from ",
@@ -3989,12 +4050,13 @@
     },
     " on the left."
   ],
-  "255158b53495f99c": "Filter map nodes",
-  "4edb221535c0abd7": "Research hypothesis and evidence map",
   "f1ed7facac3da4db": "Enter your research question to start research…",
   "f425e82526506536": "Add guidance for this branch",
   "95ee62a0d6968b89": "Send message",
+  "255158b53495f99c": "Filter map nodes",
+  "4edb221535c0abd7": "Research hypothesis and evidence map",
   "113d44acde37b09f": "Selected node inspector and project threads",
+  "4b912cc779dfe167": "Research question or branch guidance",
   "9ec91197ae6c5634": "Research map",
   "cb36abfcaccfac8f": [
     {
@@ -4032,7 +4094,6 @@
   "5f5c1c47786e963d": "planned",
   "9c5e9595e8d63dfd": "claim",
   "8282ec4b0bf71d8a": "Select a node to inspect it",
-  "4b912cc779dfe167": "Research question or branch guidance",
   "1c1f9479f494b34b": [
     "Linked runs: ",
     {
@@ -4183,6 +4244,7 @@
   "648c6e63e1f2dd84": "No timestamped events recorded yet.",
   "0243db508c5b4c8d": "All non-archived conversations in {project}.",
   "8d221ac383d37183": "All non-archived conversations in this project.",
+  "cf180966ebd1c307": "Worked for {duration}",
   "7de6cc7b1fe0d9e6": "Threads",
   "522d0f2d58dfea63": "No threads in this project yet",
   "ec7ebbe6d08e2425": "Start a thread to run experiments, inspect code, or work with an agent.",
@@ -4298,7 +4360,6 @@
       "v": "v"
     }
   ],
-  "328a95b9cc19a1c4": "Open in chat",
   "918131714c96a2f7": "No linked thread.",
   "88293e2afdf64a19": "Research context",
   "4226008fe7749198": [
@@ -4331,19 +4392,8 @@
   "0c9edb966e5ca699": "Proved",
   "d7459d0f4ffbf930": "in Lean",
   "fe259cdad2f03ccb": "Pruned",
-  "47562cbf33f18e9a": "Horizon",
-  "0aa9439dd189c92a": "Latent",
-  "ed6da36cefa2b790": "Recurrent",
-  "f70e37f0cc8213a5": "Delta (pp)",
-  "a9dc4c41db43b441": [
-    "+",
-    {
-      "i": 1,
-      "k": "_gt_value_1",
-      "v": "v"
-    },
-    " · noise"
-  ],
+  "dc1c94f11ed9cf6a": "Baseline",
+  "8013478c42c5e950": "Difference",
   "1627fd92880b3b73": [
     {
       "i": 1,
@@ -5277,7 +5327,6 @@
   "a265d829e76c30fb": "Ran {program}",
   "3b8635b46a63c2f0": "You stopped after {duration}",
   "abebe26bc3e613e8": "You stopped this response",
-  "cf180966ebd1c307": "Worked for {duration}",
   "ea45064fb0582c38": "Worked",
   "cbf71f6bf85f65e4": "Continued for {duration}",
   "8571e67ea1596019": "Continued",
@@ -12328,7 +12377,6 @@
   "d2bbafbd1f0b3c3f": "Customize",
   "d09966287c279086": "Sidebar thread rows",
   "7d30d1a52baa9b9e": "Choose what each thread row shows, and where.",
-  "6d49999f19231b80": "Reset",
   "5a0b65cefe9ba43f": "Layout · drag items to move them",
   "7a867ef413c4517b": "Spacer",
   "0f7bd4a3bc5eb8e5": "A thread's status, such as Working or Done, shows in place of its time. With the time hidden, the status stays at the end of the top line.",

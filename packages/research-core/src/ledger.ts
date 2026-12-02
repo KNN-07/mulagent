@@ -307,6 +307,28 @@ export class ResearchLedger {
       row && { tokens: Number(row.tokens), gpuHours: Number(row.gpuHours), usd: Number(row.usd) }
     );
   }
+  recordCompletedRunSpend(run: Run) {
+    this.transaction(() => {
+      const project = this.project(run.researchProjectId);
+      const branch = this.#get("branches", run.researchProjectId, run.branchId);
+      if (!project || !branch) throw new Error("Run project or branch unavailable");
+      const computeUsd = run.computeUsd ?? 0;
+      this.putCost(run.id, {
+        tokens: run.llmTokens ?? 0,
+        gpuHours: run.gpuHours,
+        usd: computeUsd + run.llmUsd,
+      });
+      this.putProject({
+        ...project,
+        spent: {
+          gpuHours: project.spent.gpuHours + run.gpuHours,
+          usd: project.spent.usd + computeUsd,
+          llmUsd: project.spent.llmUsd + run.llmUsd,
+        },
+      });
+      this.putBranch({ ...branch, spentGpuHours: branch.spentGpuHours + run.gpuHours });
+    });
+  }
   snapshot(project: Project): ResearchSnapshot {
     return this.transaction(() => {
       const row = this.#db.prepare("SELECT payload FROM projects WHERE id=?").get(project);

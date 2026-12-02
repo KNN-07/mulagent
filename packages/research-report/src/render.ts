@@ -1,6 +1,5 @@
 import type {
   Finding,
-  Gate,
   LeanClaim,
   ResearchBranch,
   ResearchSnapshot,
@@ -542,11 +541,15 @@ function renderNarrativeSection(
   precision: number,
 ): string {
   const knownRunIds = new Set(snapshot.runs.map((r) => r.id));
-  const resolved = resolvePlaceholders(template, metrics, { knownRunIds, precision });
+  const resolved = resolvePlaceholders(template, metrics, {
+    knownRunIds,
+    precision,
+    auditNumbers: true,
+  });
   const statusBadge =
-    resolved.missing.length > 0
-      ? `<span class="badge badge-red">${resolved.missing.length} unresolved metric${resolved.missing.length === 1 ? "" : "s"}</span>`
-      : `<span class="badge badge-green">${resolved.resolved.length} ledger-verified metric${resolved.resolved.length === 1 ? "" : "s"}</span>`;
+    resolved.untracedNumbers.length > 0
+      ? `<span class="badge badge-red">${resolved.untracedNumbers.length} untraced</span>`
+      : `<span class="badge badge-green">${resolved.tracedNumbers} ledger-verified</span>`;
 
   return `<section class="section" id="narrative">
   <div class="section-head">
@@ -557,15 +560,8 @@ function renderNarrativeSection(
 </section>`;
 }
 
-function findingApprovalStatus(finding: Finding, gates: ReadonlyArray<Gate>): string {
-  if (finding.status === "approved") return "approved";
-  if (finding.status === "rejected") return "rejected";
-  if (finding.status === "sent-back") return "sent back";
-  const openClaimsGate = gates.find((g) => g.kind === "claims" && g.status === "open");
-  if (openClaimsGate) return "awaiting gate approval";
-  const answeredClaimsGate = gates.find((g) => g.kind === "claims" && g.status === "answered");
-  if (answeredClaimsGate) return "gate answered";
-  return finding.status;
+export function listApprovedClaims(findings: readonly Finding[]): readonly Finding[] {
+  return findings.filter((finding) => finding.status === "approved");
 }
 
 function renderFindingsSection(
@@ -574,7 +570,7 @@ function renderFindingsSection(
   opts: RenderReportOptions | undefined,
   precision: number,
 ): string {
-  const { findings, gates, runs } = snapshot;
+  const { findings, runs } = snapshot;
   const runMap = new Map(runs.map((r) => [r.id, r]));
 
   if (findings.length === 0) {
@@ -583,14 +579,19 @@ function renderFindingsSection(
     <h2 class="section-title">Findings</h2>
     <span class="section-sub">0 findings</span>
   </div>
-  <p class="muted">No findings recorded in the ledger yet.</p>
+  <p class="muted">No findings approved for the report.</p>
 </section>`;
   }
 
   const cards = findings
     .map((finding) => {
       const landedCount = finding.critic.filter((c) => c.landed).length;
-      const approvalText = findingApprovalStatus(finding, gates);
+      const proseOptions = {
+        knownRunIds: new Set(finding.evidenceRunIds.filter((id) => runMap.has(id))),
+        precision,
+        auditNumbers: true,
+      };
+      const renderProse = (text: string) => resolvePlaceholders(text, metrics, proseOptions).html;
 
       const evidenceChips = finding.evidenceRunIds
         .map((runId) => {
@@ -614,26 +615,26 @@ function renderFindingsSection(
             : `<span class="badge badge-green">defended</span>`;
           return `<li class="critic-item">
   <span class="critic-num">${idx + 1}</span>
-  <span><strong style="color:var(--fg);font-weight:500">${escapeHtml(entry.attack)}</strong> ${landedTag} ${escapeHtml(entry.response)}</span>
+  <span><strong style="color:var(--fg);font-weight:500">${renderProse(entry.attack)}</strong> ${landedTag} ${renderProse(entry.response)}</span>
 </li>`;
         })
         .join("");
 
       const caveatsHtml = finding.caveats
-        .map((c) => `<p class="caveat-line">Caveat: ${escapeHtml(c)}</p>`)
+        .map((c) => `<p class="caveat-line">Caveat: ${renderProse(c)}</p>`)
         .join("");
 
       return `<article class="finding-card" id="finding-${escapeAttr(finding.id)}">
   <div class="finding-head">
     <span class="badge">${escapeHtml(finding.label)}</span>
     <span class="badge ${badgeClassForFindingStatus(finding.status)}">${escapeHtml(finding.status)}</span>
-    <span class="badge">approval: ${escapeHtml(approvalText)}</span>
-    <span class="muted">scope: ${escapeHtml(finding.scope)}</span>
+    <span class="badge">approval: approved</span>
+    <span class="muted">scope: ${renderProse(finding.scope)}</span>
     ${finding.preliminary ? '<span class="badge">Preliminary</span>' : ""}
     ${finding.criticModel ? `<span class="muted">critic: ${escapeHtml(finding.criticModel)}</span>` : ""}
     <span class="muted" style="margin-left:auto">${finding.critic.length} attacks · ${landedCount} landed</span>
   </div>
-  <blockquote class="finding-claim">${escapeHtml(finding.claim)}</blockquote>
+  <blockquote class="finding-claim">${renderProse(finding.claim)}</blockquote>
   ${evidenceChips ? `<div class="evidence-row"><span>Evidence (${finding.evidenceRunIds.length} runs):</span>${evidenceChips}</div>` : ""}
   ${criticItems ? `<ol class="critic-list">${criticItems}</ol>` : ""}
   ${caveatsHtml}
@@ -1180,11 +1181,56 @@ function renderCostsSection(snapshot: ResearchSnapshot): string {
 </section>`;
 }
 
+export function auditReportProvenance(
+  snapshot: ResearchSnapshot,
+  metrics: ReadonlyArray<RunMetric>,
+  { draft, narrative }: { draft?: string | undefined; narrative?: string | undefined } = {},
+) {
+  const knownRunIds = new Set<string>(snapshot.runs.map((run) => run.id));
+  const untracedNumbers: { text: string; offset: number; source: string }[] = [];
+  let tracedNumbers = 0;
+  const audit = (text: string, source: string, allowedRunIds = knownRunIds) => {
+    const result = resolvePlaceholders(text, metrics, {
+      knownRunIds: allowedRunIds,
+      auditNumbers: true,
+    });
+    tracedNumbers += result.tracedNumbers;
+    for (const number of result.untracedNumbers) untracedNumbers.push({ ...number, source });
+  };
+  if (draft !== undefined) {
+    audit(draft, "draft");
+  } else {
+    if (narrative !== undefined) audit(narrative, "narrative");
+    for (const finding of listApprovedClaims(snapshot.findings)) {
+      const allowedRunIds = new Set<string>(
+        finding.evidenceRunIds.filter((id) => knownRunIds.has(id)),
+      );
+      audit(finding.claim, `finding ${finding.id} claim`, allowedRunIds);
+      audit(finding.scope, `finding ${finding.id} scope`, allowedRunIds);
+      finding.caveats.forEach((caveat, index) =>
+        audit(caveat, `finding ${finding.id} caveat ${index + 1}`, allowedRunIds),
+      );
+      finding.critic.forEach((entry, index) => {
+        audit(entry.attack, `finding ${finding.id} attack ${index + 1}`, allowedRunIds);
+        audit(entry.response, `finding ${finding.id} response ${index + 1}`, allowedRunIds);
+      });
+    }
+  }
+  const totalNumbers = tracedNumbers + untracedNumbers.length;
+  return {
+    totalNumbers,
+    tracedNumbers,
+    tracedPercentage: totalNumbers === 0 ? 100 : (tracedNumbers / totalNumbers) * 100,
+    untracedNumbers,
+  };
+}
+
 export function renderReport(
   snapshot: ResearchSnapshot,
   metrics: ReadonlyArray<RunMetric>,
   opts?: RenderReportOptions,
 ): string {
+  snapshot = { ...snapshot, findings: listApprovedClaims(snapshot.findings) };
   const precision = opts?.precision ?? 3;
   const title = opts?.title ?? snapshot.project.title;
 
@@ -1204,8 +1250,8 @@ export function renderReport(
     .join("\n");
 
   const footer = opts?.generatedAt
-    ? `<footer class="muted" style="font-size:12px;border-top:1px solid var(--border);padding-top:16px">Generated at ${escapeHtml(opts.generatedAt)} · every number sourced from ledger RunMetric rows</footer>`
-    : `<footer class="muted" style="font-size:12px;border-top:1px solid var(--border);padding-top:16px">Every number sourced from ledger RunMetric rows</footer>`;
+    ? `<footer class="muted" style="font-size:12px;border-top:1px solid var(--border);padding-top:16px">Generated at ${escapeHtml(opts.generatedAt)} · measured values link to ledger evidence</footer>`
+    : `<footer class="muted" style="font-size:12px;border-top:1px solid var(--border);padding-top:16px">Measured values link to ledger evidence</footer>`;
 
   return `<!doctype html>
 <html lang="en">

@@ -1,4 +1,5 @@
 import { BranchRecipient } from "./ResearchThreadLinks";
+import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import { useCanOperateResearch } from "./rpcClient";
 import type { BranchId, EnvironmentId, ProjectId, ResearchProjectId } from "@t3tools/contracts";
 import { Link } from "@tanstack/react-router";
@@ -10,9 +11,11 @@ import {
   FolderIcon,
   LockIcon,
   TerminalIcon,
+  XIcon,
 } from "lucide-react";
-import { useState, type FormEvent } from "react";
+import { lazy, Suspense, useState, type FormEvent } from "react";
 
+import { useProjectFileQuery } from "~/components/files/projectFilesQueryState";
 import { Badge } from "~/components/ui/badge";
 import { Button } from "~/components/ui/button";
 import { Label } from "~/components/ui/label";
@@ -28,6 +31,7 @@ import {
 import { Textarea } from "~/components/ui/textarea";
 import { Toggle, ToggleGroup } from "~/components/ui/toggle-group";
 import { cn } from "~/lib/utils";
+import { useQuietThreadShell } from "~/state/entities";
 
 import { BestSoFarChart } from "./BestSoFarChart";
 import { latestMetricValueByRun } from "./chart.logic";
@@ -37,8 +41,10 @@ import {
   BRANCH_STATUS_LABELS,
   branchStatusBadgeVariant,
   formatMetricValue,
+  INTEGRITY_VERDICT_LABELS,
   RUN_VERDICT_LABELS,
   runVerdictBadgeVariant,
+  SCALE_RUNG_LABELS,
 } from "./researchPresentation";
 import { ResearchStaleBanner, ResearchStatePanel } from "./ResearchResourceState";
 import {
@@ -57,6 +63,7 @@ interface BranchWorkspaceViewProps {
 }
 
 type MobilePane = "doc" | "agent" | "files";
+const FileBrowserPanel = lazy(() => import("~/components/files/FileBrowserPanel"));
 
 function defaultWorkspaceExtras(branchTitle: string): BranchWorkspaceExtras {
   return {
@@ -95,18 +102,32 @@ function BranchWorkspaceBody({
   const telemetry = snapshot.branchLiveTelemetry[branchId];
 
   const [activeFilePath, setActiveFilePath] = useState(extras.docPath);
+  const [openFiles, setOpenFiles] = useState<readonly string[]>([]);
   const [selectedSessionId, setSelectedSessionId] = useState(extras.sessions[0]?.id ?? "");
   const [showAllRuns, setShowAllRuns] = useState(false);
   const [constraintText, setConstraintText] = useState("");
   const [mobilePane, setMobilePane] = useState<MobilePane>("doc");
+  const selectedSession =
+    extras.sessions.find((session) => session.id === selectedSessionId) ?? extras.sessions[0];
+  const threadId = selectedSession?.threadId ?? branch?.threadId;
+  const thread = useQuietThreadShell(threadId ? scopeThreadRef(environmentId, threadId) : null);
+  const cwd = selectedSession?.workspace ?? thread?.worktreePath ?? null;
+  const isResultsDoc = activeFilePath === extras.docPath;
+  const fileQuery = useProjectFileQuery(
+    environmentId,
+    cwd ?? "",
+    isResultsDoc ? null : activeFilePath,
+    cwd !== null && !isResultsDoc,
+    m,
+  );
 
   const metricValues = latestMetricValueByRun(snapshot.metrics, spec?.metric ?? "");
   const allBranchRuns = snapshot.runs
     .filter((run) => run.branchId === branchId)
     .sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt) || b.number - a.number);
   const visibleTableRuns = showAllRuns ? allBranchRuns : allBranchRuns.slice(0, 6);
-  const activeFile = extras.files.find((file) => file.path === activeFilePath) ?? extras.files[0];
-  const isResultsDoc = activeFilePath === extras.docPath;
+  const activeFile = extras.files.find((file) => file.path === activeFilePath);
+  const latestFinished = allBranchRuns.find((run) => run.endedAt);
 
   const folders = new Map<string, Array<(typeof extras.files)[number]>>();
   for (const file of extras.files) {
@@ -200,7 +221,7 @@ function BranchWorkspaceBody({
                 <span className="truncate">
                   {candidate.label} · {candidate.title}
                 </span>
-                <span className="shrink-0">{candidate.rung}</span>
+                <span className="shrink-0">{m(SCALE_RUNG_LABELS[candidate.rung])}</span>
               </Link>
             ))}
           </div>
@@ -218,7 +239,13 @@ function BranchWorkspaceBody({
                 <button
                   key={session.id}
                   type="button"
-                  onClick={() => setSelectedSessionId(session.id)}
+                  onClick={() => {
+                    setSelectedSessionId(session.id);
+                    if (session.workspace !== selectedSession?.workspace) {
+                      setOpenFiles([]);
+                      setActiveFilePath(extras.docPath);
+                    }
+                  }}
                   className={cn(
                     "flex flex-col rounded-lg px-2.5 py-2 text-left transition-colors",
                     selectedSessionId === session.id
@@ -238,14 +265,18 @@ function BranchWorkspaceBody({
                         : "text-muted-foreground",
                     )}
                   >
-                    {session.detail}
+                    {session.detail === "toy" ||
+                    session.detail === "small" ||
+                    session.detail === "target"
+                      ? m(SCALE_RUNG_LABELS[session.detail])
+                      : session.detail}
                   </span>
                 </button>
               ))
             ) : (
               <p className="px-2 py-1 text-xs text-muted-foreground">
                 <T>
-                  Active rung: <Var>{branch.rung}</Var>
+                  Active rung: <Var>{m(SCALE_RUNG_LABELS[branch.rung])}</Var>
                 </T>
               </p>
             )}
@@ -261,6 +292,29 @@ function BranchWorkspaceBody({
               <T>spec</T>
             </Badge>
           </div>
+          {cwd ? (
+            <div className="mt-1 flex h-80 min-h-0 flex-col">
+              <Suspense fallback={<T>Loading workspace files…</T>}>
+                <FileBrowserPanel
+                  environmentId={environmentId}
+                  cwd={cwd}
+                  projectName={branch.title}
+                  selectedPath={isResultsDoc ? null : activeFilePath}
+                  selectedPathRevealId={0}
+                  workspaceMutationId={snapshot.pendingEdits?.[branchId]?.checkpointId ?? null}
+                  onOpenFile={(path) => {
+                    setOpenFiles((files) => (files.includes(path) ? files : [...files, path]));
+                    setActiveFilePath(path);
+                    setMobilePane("doc");
+                  }}
+                />
+              </Suspense>
+            </div>
+          ) : extras.files.length === 0 ? (
+            <p className="px-2 py-1 text-xs text-muted-foreground">
+              <T>Branch workspace is unavailable.</T>
+            </p>
+          ) : null}
           <div className="mt-1 flex flex-col gap-1 text-xs">
             {[...folders.entries()].map(([folder, files]) => (
               <div key={folder} className="flex flex-col gap-0.5">
@@ -315,6 +369,40 @@ function BranchWorkspaceBody({
           )}
         >
           <div className="flex items-center gap-1 overflow-x-auto border-b border-border px-3 py-2 text-xs">
+            {cwd ? (
+              <Button
+                size="xs"
+                variant={isResultsDoc ? "secondary" : "ghost-muted"}
+                onClick={() => setActiveFilePath(extras.docPath)}
+              >
+                <T>Results</T>
+              </Button>
+            ) : null}
+            {cwd
+              ? openFiles.map((path) => (
+                  <div key={path} className="flex shrink-0 items-center">
+                    <Button
+                      size="xs"
+                      variant={activeFilePath === path ? "secondary" : "ghost-muted"}
+                      title={path}
+                      onClick={() => setActiveFilePath(path)}
+                    >
+                      {path.split("/").at(-1)}
+                    </Button>
+                    <Button
+                      size="icon-xs"
+                      variant="ghost-muted"
+                      aria-label={gt("Close {path}", { path })}
+                      onClick={() => {
+                        setOpenFiles((files) => files.filter((file) => file !== path));
+                        if (activeFilePath === path) setActiveFilePath(extras.docPath);
+                      }}
+                    >
+                      <XIcon aria-hidden="true" />
+                    </Button>
+                  </div>
+                ))
+              : null}
             {extras.files.slice(0, 4).map((file) => (
               <button
                 key={file.path}
@@ -336,9 +424,11 @@ function BranchWorkspaceBody({
             {isResultsDoc ? (
               <article className="flex max-w-3xl flex-col gap-5">
                 <div>
-                  <p className="text-xs text-muted-foreground">
-                    {extras.docPath} · {extras.docUpdatedLabel}
-                  </p>
+                  {extras.docPath ? (
+                    <p className="text-xs text-muted-foreground">
+                      {extras.docPath} · {extras.docUpdatedLabel}
+                    </p>
+                  ) : null}
                   <div className="mt-1.5 flex flex-wrap items-center gap-2">
                     <h1 className="text-xl font-semibold text-foreground">
                       <T>
@@ -374,7 +464,7 @@ function BranchWorkspaceBody({
                         Baseline <Var>{formatMetricValue(spec.baseline)}</Var>.
                       </T>
                     ) : null}{" "}
-                    {spec?.stopRule ? spec.stopRule : null}
+                    {branch.killRule ?? spec?.stopRule}
                   </p>
                 </div>
 
@@ -458,17 +548,24 @@ function BranchWorkspaceBody({
             ) : (
               <div className="flex max-w-3xl flex-col gap-3">
                 <div className="flex items-center justify-between gap-2">
-                  <code className="font-mono text-xs text-foreground">{activeFile?.path}</code>
-                  {activeFile?.locked ? (
+                  <code className="font-mono text-xs text-foreground">{activeFilePath}</code>
+                  {activeFile?.locked || activeFilePath === spec?.lockedEval?.path ? (
                     <Badge size="sm" variant="warning">
                       <T>Locked by frozen spec</T>
                     </Badge>
                   ) : null}
                 </div>
                 <pre className="overflow-x-auto rounded-xl border border-border bg-code p-4 font-mono text-xs leading-relaxed text-foreground">
-                  {activeFile?.preview ??
-                    gt("File preview is populated from the workspace checkout.")}
+                  {fileQuery.data?.contents ??
+                    fileQuery.error ??
+                    activeFile?.preview ??
+                    (fileQuery.isPending ? gt("Loading file…") : gt("File preview unavailable."))}
                 </pre>
+                {fileQuery.data?.truncated ? (
+                  <p className="text-xs text-muted-foreground">
+                    <T>File preview truncated.</T>
+                  </p>
+                ) : null}
               </div>
             )}
           </div>
@@ -489,7 +586,16 @@ function BranchWorkspaceBody({
                 branch.status === "running" ? "bg-info" : "bg-muted-foreground",
               )}
             />
-            <span>{extras.sessions[0]?.title ?? branch.title}</span>
+            <span>{selectedSession?.title ?? branch.title}</span>
+            {selectedSession?.threadId ? (
+              <Link
+                className="text-xs underline underline-offset-4"
+                to="/$environmentId/$threadId"
+                params={{ environmentId, threadId: selectedSession.threadId }}
+              >
+                <T>Open in chat</T>
+              </Link>
+            ) : null}
             <span className="ml-auto font-mono text-xs text-muted-foreground">
               {branch.gitBranch ?? branch.label}
             </span>
@@ -500,11 +606,13 @@ function BranchWorkspaceBody({
               {extras.agentPrompt}
             </div>
 
-            <p className="text-muted-foreground">
-              <T>
-                Thought for <Var>{extras.thoughtDurationLabel}</Var>
-              </T>
-            </p>
+            {extras.thoughtDurationLabel ? (
+              <p className="text-muted-foreground">
+                <T>
+                  Thought for <Var>{extras.thoughtDurationLabel}</Var>
+                </T>
+              </p>
+            ) : null}
 
             <div className="flex flex-col gap-2 text-muted-foreground">
               {allBranchRuns.slice(0, 3).map((run) => {
@@ -564,12 +672,16 @@ function BranchWorkspaceBody({
               </div>
             ) : null}
 
-            <p className="text-muted-foreground">
-              {extras.integritySummary}{" "}
-              <span className="font-medium text-success-foreground">
-                <T>Trusted.</T>
-              </span>
-            </p>
+            {latestFinished ? (
+              <p className="text-muted-foreground">
+                <T>
+                  Run <Var>{latestFinished.number}</Var> integrity:{" "}
+                  <Var>{m(INTEGRITY_VERDICT_LABELS[latestFinished.integrity])}</Var>
+                </T>
+              </p>
+            ) : extras.integritySummary ? (
+              <p className="text-muted-foreground">{extras.integritySummary}</p>
+            ) : null}
 
             {extras.agentNotes.map((note, idx) => (
               <div

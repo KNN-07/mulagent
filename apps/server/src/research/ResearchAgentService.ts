@@ -1,6 +1,13 @@
 import { validateFindingEvidence } from "@t3tools/research-agents/roleValidation";
-import { Paper, mergePapers } from "@t3tools/research-agents/papers";
+import { mergePapers, type Paper } from "@t3tools/research-agents/papers";
 import {
+  createLiteratureSearch,
+  type LiteratureProvider,
+  type LiteratureSource,
+} from "@t3tools/research-agents/literature";
+import { listApprovedClaims } from "@t3tools/research-report";
+import {
+  type BranchId,
   ExperimentSpec,
   Finding,
   FindingId,
@@ -8,6 +15,10 @@ import {
   GateId,
   ResearchOperationError,
   ResearchProjectId,
+  ResearchArtifactsBody,
+  Run,
+  RunMetric,
+  WorkflowNode,
   type ResearchRunId,
   type ThreadId,
 } from "@t3tools/contracts";
@@ -20,6 +31,7 @@ import { randomUuidV4 } from "@t3tools/provider-core/server/randomUuid";
 import { ThreadManagementService } from "../orchestration-v2/ThreadManagementService.ts";
 import * as ResearchLedgerService from "./ResearchLedgerService.ts";
 import * as ResearchComputeService from "./ResearchComputeService.ts";
+import { findingReviewState } from "./ResearchReportService.ts";
 
 export const FindingDraft = Schema.Struct({
   preliminary: Schema.optional(Schema.Boolean),
@@ -41,38 +53,99 @@ export const JobRequest = Schema.Struct({
   seed: Schema.Int,
   change: Schema.String,
 });
+export const JobLogs = Schema.Struct({ text: Schema.String, truncated: Schema.Boolean });
+export const FindingEvidence = Schema.Struct({
+  finding: Finding,
+  runs: Schema.Array(
+    Schema.Struct({
+      run: Run,
+      spec: Schema.optional(ExperimentSpec),
+      metrics: Schema.Array(RunMetric),
+      logs: Schema.optional(JobLogs),
+      artifacts: Schema.Array(ResearchArtifactsBody.fields.artifact),
+    }),
+  ),
+});
+export const LiteratureQuery = Schema.Struct({
+  query: Schema.NonEmptyString.check(Schema.isMaxLength(512)),
+  source: Schema.optional(Schema.Literals(["arxiv", "semanticScholar", "openAlex"])),
+});
 const decodeFamily = Schema.decodeUnknownEffect(Schema.Literals(["openai", "anthropic", "google"]));
+const decodeNode = Schema.decodeUnknownSync(Schema.fromJsonString(WorkflowNode));
+const decodeFinding = Schema.decodeUnknownSync(Schema.fromJsonString(Finding));
+const decodeRun = Schema.decodeUnknownSync(Schema.fromJsonString(Run));
+const decodeArtifacts = Schema.decodeUnknownSync(
+  Schema.fromJsonString(Schema.Array(ResearchArtifactsBody.fields.artifact)),
+);
+
 const make = Effect.gen(function* () {
   const store = yield* ResearchLedgerService.ResearchLedgerService;
   const threads = yield* ThreadManagementService;
   const compute = yield* ResearchComputeService.ResearchComputeService;
+  const literatureSources = new Map<LiteratureProvider, LiteratureSource>();
   const context = Effect.fn("ResearchAgentService.context")(function* (thread: ThreadId) {
     const row = store.db
       .prepare(
-        "SELECT node,project,workspace,model,family FROM research_sessions JOIN research_routes USING(thread) WHERE thread=? AND launched=1",
+        `SELECT s.project,s.workspace,r.model,r.family,n.payload FROM research_sessions s
+         JOIN research_routes r USING(thread) JOIN workflow_nodes n ON n.id=s.node AND n.project=s.project
+         WHERE s.thread=? AND s.launched=1`,
       )
       .get(thread);
     if (!row) return yield* new ResearchOperationError({ operation: "identify research thread" });
-    const project = ResearchProjectId.make(String(row.project)),
-      snapshot = store.snapshot(project);
-    const node = snapshot.nodes.find((n) => n.id === row.node);
-    if (!node || node.status !== "running")
+    const project = ResearchProjectId.make(String(row.project));
+    const node = decodeNode(row.payload);
+    if (node.status !== "running")
       return yield* new ResearchOperationError({ operation: "resolve active research node" });
     const family = yield* decodeFamily(row.family).pipe(
       Effect.mapError(() => new ResearchOperationError({ operation: "read model route" })),
     );
-    return { snapshot, node, workspace: row.workspace, project, family, model: String(row.model) };
+    return { node, workspace: row.workspace, project, family, model: String(row.model) };
   });
-  const snapshot = Effect.fn("ResearchAgentService.snapshot")(function* (thread: ThreadId) {
+
+  const read = Effect.fn("ResearchAgentService.read")(function* (id: ResearchProjectId) {
+    return yield* Effect.try({
+      try: () => store.snapshot(id),
+      catch: () => new ResearchOperationError({ operation: "read research project" }),
+    });
+  });
+
+  const contextWithSnapshot = Effect.fn("ResearchAgentService.contextWithSnapshot")(function* (
+    thread: ThreadId,
+  ) {
     const ctx = yield* context(thread);
-    return { ...ctx.snapshot, backends: compute.descriptions() };
+    if (ctx.node.agent === "critic")
+      return yield* new ResearchOperationError({ operation: "use finding evidence for critique" });
+    return { ...ctx, snapshot: yield* read(ctx.project) };
+  });
+
+  const snapshot = Effect.fn("ResearchAgentService.snapshot")(function* (thread: ThreadId) {
+    const ctx = yield* contextWithSnapshot(thread);
+    const data = ctx.snapshot;
+    if (ctx.node.agent !== "writer") return { ...data, backends: compute.descriptions() };
+    if (!findingReviewState(data.findings).publishable)
+      return yield* new ResearchOperationError({ operation: "wait for all claim reviews" });
+    return {
+      project: data.project,
+      findings: listApprovedClaims(data.findings),
+      runs: data.runs,
+      metrics: data.metrics,
+      literature: data.literature,
+      branches: [],
+      nodes: [],
+      gates: [],
+      leanClaims: [],
+      jobs: [],
+      backends: [],
+      workflowStepTotal: data.workflowStepTotal,
+      workflowStepCompleted: data.workflowStepCompleted,
+    };
   });
   const metrics = Effect.fn("ResearchAgentService.metrics")(function* (
     thread: ThreadId,
     id: ResearchRunId,
     name?: string,
   ) {
-    const ctx = yield* context(thread);
+    const ctx = yield* contextWithSnapshot(thread);
     if (!ctx.snapshot.runs.some((r) => r.id === id))
       return yield* new ResearchOperationError({ operation: "read run metrics" });
     return store.ledger.metricSeries(id, name);
@@ -81,7 +154,7 @@ const make = Effect.gen(function* () {
     thread: ThreadId,
     draft: typeof FindingDraft.Type,
   ) {
-    const ctx = yield* context(thread),
+    const ctx = yield* contextWithSnapshot(thread),
       id = FindingId.make(yield* randomUuidV4);
     return yield* store.write("log finding", ctx.project, () => {
       if (
@@ -141,7 +214,7 @@ const make = Effect.gen(function* () {
     thread: ThreadId,
     input: typeof JobRequest.Type,
   ) {
-    const ctx = yield* context(thread);
+    const ctx = yield* contextWithSnapshot(thread);
     const branchId = ctx.node.branchId ?? ctx.snapshot.branches[0]?.id;
     if (ctx.node.agent !== "experimenter" || !branchId)
       return yield* new ResearchOperationError({ operation: "resolve experiment workspace" });
@@ -170,21 +243,84 @@ const make = Effect.gen(function* () {
       ctx.node.id,
     );
   });
+  const criticContext = Effect.fn("ResearchAgentService.criticContext")(function* (
+    thread: ThreadId,
+  ) {
+    const ctx = yield* context(thread);
+    if (ctx.node.agent !== "critic")
+      return yield* new ResearchOperationError({ operation: "identify independent critic" });
+    return ctx;
+  });
+  const isReviewable = (finding: Finding, family: string) =>
+    finding.authorModelFamily !== undefined &&
+    finding.authorModelFamily !== family &&
+    ["draft", "critic-passed", "critic-broken"].includes(finding.status);
+  const findClaim = (project: ResearchProjectId, id: FindingId) => {
+    const row = store.db
+      .prepare("SELECT payload FROM findings WHERE project=? AND id=?")
+      .get(project, id);
+    return row && decodeFinding(row.payload);
+  };
+  const listFindingsToCritique = Effect.fn("ResearchAgentService.listFindingsToCritique")(
+    function* (thread: ThreadId) {
+      const ctx = yield* criticContext(thread);
+      return store.db
+        .prepare("SELECT payload FROM findings WHERE project=? ORDER BY rowid")
+        .all(ctx.project)
+        .map((row) => decodeFinding(row.payload))
+        .filter((finding) => finding.status === "draft" && isReviewable(finding, ctx.family))
+        .map((finding) => finding.id);
+    },
+  );
+  const findingEvidence = Effect.fn("ResearchAgentService.findingEvidence")(function* (
+    thread: ThreadId,
+    id: FindingId,
+  ) {
+    const ctx = yield* criticContext(thread);
+    const evidence = yield* Effect.try({
+      try: () =>
+        store.ledger.transaction(() => {
+          const finding = findClaim(ctx.project, id);
+          if (!finding || !isReviewable(finding, ctx.family))
+            throw Error("Independent critic required");
+          const runs = store.db.prepare(`SELECT r.payload,i.artifacts FROM runs r
+          LEFT JOIN research_job_inputs i ON i.run=r.id WHERE r.project=? AND r.id=?`);
+          return {
+            finding,
+            runs: [...new Set(finding.evidenceRunIds)].map((runId) => {
+              const row = runs.get(ctx.project, runId);
+              if (!row) throw Error("Missing evidence run");
+              return {
+                run: decodeRun(row.payload),
+                spec: store.ledger.runSpec(runId),
+                metrics: store.ledger.metricSeries(runId),
+                artifacts: decodeArtifacts(row.artifacts ?? "[]"),
+              };
+            }),
+          };
+        }),
+      catch: () => new ResearchOperationError({ operation: "read finding evidence" }),
+    });
+    const runs = yield* Effect.forEach(
+      evidence.runs,
+      (entry) =>
+        compute.jobLogs(ctx.project, entry.run.id).pipe(
+          Effect.orElseSucceed(() => undefined),
+          Effect.map((logs) => ({ ...entry, logs })),
+        ),
+      { concurrency: 3 },
+    );
+    return { finding: evidence.finding, runs };
+  });
   const critique = Effect.fn("ResearchAgentService.critique")(function* (
     thread: ThreadId,
     id: FindingId,
     critic: Finding["critic"],
   ) {
-    const ctx = yield* context(thread);
+    const ctx = yield* criticContext(thread);
     return yield* store.write("review evidence", ctx.project, () => {
-      const f = ctx.snapshot.findings.find((f) => f.id === id);
-      if (
-        !f ||
-        !f.authorModelFamily ||
-        ctx.node.agent !== "critic" ||
-        ctx.family === f.authorModelFamily ||
-        !critic.length
-      )
+      const f = findClaim(ctx.project, id);
+      if (!f || !isReviewable(f, ctx.family) || !critic.length)
         throw Error("Independent critic required");
       const reviewed: Finding = {
         ...f,
@@ -200,17 +336,80 @@ const make = Effect.gen(function* () {
     thread: ThreadId,
     papers: readonly Paper[],
   ) {
-    const ctx = yield* context(thread);
+    const ctx = yield* contextWithSnapshot(thread);
     yield* store.write("record literature", ctx.project, () => {
-      const merged = mergePapers([...(ctx.snapshot.literature ?? []), ...papers]);
-      store.db.prepare("DELETE FROM research_papers WHERE project=?").run(ctx.project);
-      for (const paper of merged)
-        store.db
-          .prepare("INSERT INTO research_papers VALUES(?,?,?)")
-          .run(ctx.project, paper.id, JSON.stringify(paper));
+      store.recordPapers(ctx.project, papers);
     });
   });
-  return { snapshot, metrics, question, finding, submit, critique, papers };
+  const literatureSearch = Effect.fn("ResearchAgentService.literatureSearch")(function* (
+    input: typeof LiteratureQuery.Type,
+  ) {
+    const query = input.query.trim();
+    if (!query) return yield* new ResearchOperationError({ operation: "search literature" });
+    const source = input.source ?? "arxiv";
+    const search = literatureSources.get(source) ?? createLiteratureSearch({ sources: [source] });
+    literatureSources.set(source, search);
+    return yield* Effect.tryPromise({
+      try: async (signal) => mergePapers(await search(query, 0, signal)),
+      catch: () => new ResearchOperationError({ operation: "search literature" }),
+    });
+  });
+  const branchReview = Effect.fn("ResearchAgentService.branchReview")(function* (
+    project: ResearchProjectId,
+    branchId?: BranchId,
+  ) {
+    const { branches, runs, nodes } = yield* read(project);
+    const selected = branchId ? branches.filter((branch) => branch.id === branchId) : branches;
+    if (branchId && !selected.length)
+      return yield* new ResearchOperationError({ operation: "read branch review" });
+    return selected.map((branch) => ({
+      branch,
+      runs: runs.filter((run) => run.branchId === branch.id),
+      nodes: nodes.filter((node) => node.branchId === branch.id),
+    }));
+  });
+  const gateReview = Effect.fn("ResearchAgentService.gateReview")(function* (
+    project: ResearchProjectId,
+    gateId?: GateId,
+  ) {
+    const { gates, findings } = yield* read(project);
+    const selected = gateId ? gates.filter((gate) => gate.id === gateId) : gates;
+    if (gateId && !selected.length)
+      return yield* new ResearchOperationError({ operation: "read gate review" });
+    return {
+      gates: selected,
+      claimReview: selected.some((gate) => gate.kind === "claims")
+        ? findingReviewState(findings)
+        : undefined,
+    };
+  });
+  const jobStatus = Effect.fn("ResearchAgentService.jobStatus")(function* (
+    project: ResearchProjectId,
+    runId: ResearchRunId,
+  ) {
+    const { runs, jobs } = yield* read(project);
+    const run = runs.find((run) => run.id === runId);
+    if (!run) return yield* new ResearchOperationError({ operation: "read job status" });
+    return { run, job: jobs.find((job) => job.id === run.jobId && job.runId === runId) };
+  });
+  return {
+    snapshot,
+    metrics,
+    question,
+    finding,
+    submit,
+    critique,
+    papers,
+    listFindingsToCritique,
+    findingEvidence,
+    literatureSearch,
+    branchReview,
+    gateReview,
+    jobStatus,
+    listProjects: store.listProjects,
+    jobLogs: compute.jobLogs,
+    cancelJob: compute.cancelJob,
+  };
 });
 export class ResearchAgentService extends Context.Service<
   ResearchAgentService,

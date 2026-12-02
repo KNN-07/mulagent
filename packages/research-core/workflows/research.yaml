@@ -4,11 +4,12 @@ nodes:
   survey: { agent: surveyor, needs: [search], out: survey }
   ideas: { agent: ideator, needs: [survey], mode: tournament, gate: pick-ideas, out: ranked-ideas }
   plan: { agent: planner, needs: [ideas], out: specs }
-  repro: { agent: experimenter, needs: [plan] }
-  preflight: { agent: experimenter, needs: [repro] }
+  repro: { agent: experimenter, needs: [plan], mode: fanout }
+  preflight: { agent: experimenter, needs: [repro], mode: fanout }
   experiment: { agent: experimenter, needs: [preflight], mode: fanout }
-  prove: { agent: prover, needs: [plan] }
-  analyze: { agent: analyst, needs: [experiment], mode: join, k: 1 }
-  merge: { agent: analyst, needs: [analyze, prove], mode: join }
+  formalize: { agent: prover, needs: [plan], gate: lean-statement }
+  prove: { agent: prover, needs: [formalize] }
+  analyze: { agent: analyst, needs: [experiment], mode: join }
+  merge: { agent: analyst, needs: [analyze, prove] }
   review: { agent: critic, needs: [merge] }
-  report: { agent: writer, needs: [review], gate: claims, out: report }
+  report: { agent: writer, needs: [review], out: report }

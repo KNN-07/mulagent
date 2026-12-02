@@ -11,6 +11,14 @@ export const Paper = Schema.Struct({
   doi: Schema.optional(Schema.String),
   arxivId: Schema.optional(Schema.String),
   bibtex: Schema.optional(Schema.String),
+  excerpts: Schema.optional(
+    Schema.Array(
+      Schema.Struct({
+        page: Schema.Int.check(Schema.isGreaterThan(0)),
+        text: Schema.NonEmptyString,
+      }),
+    ),
+  ),
 });
 
 export type Paper = typeof Paper.Type;
@@ -59,10 +67,18 @@ function mergePaper(first: Paper, next: Paper): Paper {
     doi: first.doi ?? next.doi,
     arxivId: first.arxivId ?? next.arxivId,
     bibtex: first.bibtex ?? next.bibtex,
+    excerpts:
+      first.excerpts && next.excerpts
+        ? [
+            ...new Map(
+              [...first.excerpts, ...next.excerpts].map((excerpt) => [excerpt.page, excerpt]),
+            ).values(),
+          ]
+        : (first.excerpts ?? next.excerpts),
   };
 }
 
-export function mergePapers(papers: readonly Paper[]): Paper[] {
+export function mergePapers(papers: readonly Paper[], aliases?: Map<string, Paper>): Paper[] {
   const groups = new Map<Paper, Paper>();
   const identities = new Map<string, Paper>();
   const root = (paper: Paper): Paper => {
@@ -93,6 +109,9 @@ export function mergePapers(papers: readonly Paper[]): Paper[] {
     const group = root(paper);
     const first = merged.get(group);
     merged.set(group, first ? mergePaper(first, paper) : paper);
+  }
+  if (aliases) {
+    for (const paper of papers) aliases.set(paper.id, merged.get(root(paper))!);
   }
   return [...merged.values()];
 }

@@ -28,6 +28,7 @@ import { cn } from "~/lib/utils";
 import { useProject, useProjects, useThreadShellsForProjectRefs } from "~/state/entities";
 
 import { NewResearchProjectDialog } from "./NewResearchProjectDialog";
+import { isFindingReadyForReview } from "./overview.logic";
 import { projectMonogram } from "./researchPresentation";
 import {
   useResearchProjects,
@@ -102,9 +103,7 @@ function ScopedProjectHeader({
   const snapshotResource = useResearchSnapshot(environmentId, researchProject?.id ?? null);
 
   const snapshot = snapshotResource.data;
-  const reviewableFindings = (snapshot?.findings ?? []).filter(
-    (finding) => finding.status === "critic-passed",
-  );
+  const reviewableFindings = (snapshot?.findings ?? []).filter(isFindingReadyForReview);
   const gateFindingId = params.findingId ?? reviewableFindings[0]?.id;
   const isGatePage = params.findingId !== undefined;
   const activeThreadsCount = projectThreads.filter((thread) => thread.archivedAt == null).length;

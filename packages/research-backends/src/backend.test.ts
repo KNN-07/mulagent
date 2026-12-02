@@ -2,12 +2,13 @@ import * as NodeSqlite from "node:sqlite";
 // @effect-diagnostics-next-line nodeBuiltinImport:off -- Tests use private, disposable OS directories.
 import * as NodeFSP from "node:fs/promises";
 import * as NodeOS from "node:os";
-import { BackendId, JobId } from "@t3tools/contracts";
+import { BackendId, JobId, ResearchRunId } from "@t3tools/contracts";
 import { it, expect } from "vite-plus/test";
 import { ComputeBackend } from "./backend.ts";
 import { batchScript, batchStatus, parsePbs } from "./batch.ts";
 import {
   canServe,
+  checkJob,
   parseConfig,
   type BackendConfig,
   type Job,
@@ -44,6 +45,35 @@ const job: Job = {
   artifacts: ["out"],
   resources: { gpus: 8, nodes: 2, hours: 1.5, cpus: 4, memGb: 16, preemptibleOk: true },
 };
+
+it("requires a research sandbox or explicit bare opt-in and forwards the selected network", async () => {
+  const research = {
+    ...job,
+    resources: { ...job.resources, nodes: 1, gpus: 4 },
+    runId: ResearchRunId.make("research-run"),
+  };
+  const c = config();
+  expect(() => checkJob(c, research)).toThrow("research sandbox");
+  expect(() => checkJob({ ...c, allowBare: true }, research)).not.toThrow();
+  const scripts: string[] = [];
+  const execute = async (program: string, _args: readonly string[], input?: string) => {
+    if (program === "sbatch") {
+      scripts.push(input!);
+      return "123";
+    }
+    return "";
+  };
+  const container = { ...c, containerRuntime: "docker" as const, defaultImage: "research:test" };
+  await new ComputeBackend(container, execute).submit(research);
+  await new ComputeBackend(
+    { ...container, networks: ["receipts"], network: "receipts" },
+    execute,
+  ).submit(research);
+  expect(scripts[0]).toContain("'docker' 'run' '--rm' '--network' 'none'");
+  expect(scripts[0]).toContain("research:test");
+  expect(scripts[1]).toContain("'docker' 'run' '--rm' '--network' 'receipts'");
+  expect(() => checkJob(container, { ...research, network: "unapproved" })).toThrow("allowlist");
+});
 
 it("quotes experiment arguments and requests per-node resources and a shared rendezvous", () => {
   const c = {

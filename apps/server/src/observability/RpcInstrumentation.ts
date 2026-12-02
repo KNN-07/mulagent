@@ -218,6 +218,8 @@ const RPC_AGGREGATES = {
   [WS_METHODS.researchForkBranch]: "orchestration",
   [WS_METHODS.researchPostMessage]: "orchestration",
   [WS_METHODS.researchResolvePendingEdit]: "orchestration",
+  [WS_METHODS.researchSetKillRule]: "orchestration",
+  [WS_METHODS.researchSetCodeRelease]: "orchestration",
   [WS_METHODS.projectsCreateNew]: "orchestration",
   [WS_METHODS.projectsCreateFromThread]: "orchestration",
   [WS_METHODS.shellOpenInEditor]: "workspace",

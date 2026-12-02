@@ -1,3 +1,4 @@
+import { useResearchThreadActivity } from "../research/researchState";
 import * as Dialog from "../../components/ui/Dialog";
 import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
 import { useRememberThreadProject } from "./useRememberThreadProject";
@@ -1019,6 +1020,20 @@ function ThreadRouteContent(
       {...props.inspectorPresentation}
     />
   ) : null;
+  const researchActivity = useResearchThreadActivity(
+    selectedThread?.environmentId,
+    selectedThread?.id,
+  );
+  const openResearchDecisions =
+    researchActivity && selectedThread
+      ? () =>
+          navigation.dispatch(
+            StackActions.push("ResearchDecisions", {
+              environmentId: selectedThread.environmentId,
+              researchProjectId: researchActivity.researchProjectId,
+            }),
+          )
+      : undefined;
   if (!environmentId || !threadId || !selectedThread) {
     return (
       <>
@@ -1052,6 +1067,7 @@ function ThreadRouteContent(
         header={
           props.inspectorPresentation ? null : (
             <ThreadHeader
+              onOpenResearch={openResearchDecisions}
               title={selectedThread.title}
               subtitle={threadStatusLabel ?? headerSubtitle}
               gitControls={threadGitControlProps}

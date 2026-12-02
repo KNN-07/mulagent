@@ -1,19 +1,22 @@
 import { ModelRouter } from "@t3tools/research-agents/modelRouter";
-import { ComputeBackend, parseConfig, execute } from "@t3tools/research-backends";
+import { createLiteratureSearch } from "@t3tools/research-agents/literature";
 import { it, expect } from "@effect/vitest";
 import {
   BranchId,
   EventId,
   GateId,
   JobId,
+  MessageId,
   BackendId,
   ProjectId,
   ResearchRunId,
+  RunId,
   ThreadId,
   WorkflowNodeId,
   ResearchOperationError,
   type ApplicationProjectEvent,
   type ExperimentSpec,
+  type OrchestrationV2Run,
   type ResearchActivity,
 } from "@t3tools/contracts";
 import * as DateTime from "effect/DateTime";
@@ -28,11 +31,11 @@ import * as Option from "effect/Option";
 import * as Queue from "effect/Queue";
 import * as Stream from "effect/Stream";
 import * as TestClock from "effect/testing/TestClock";
-import { HttpRouter, HttpServer } from "effect/http";
-import * as NodeHttpServer from "@effect/platform-node/NodeHttpServer";
+import type * as Schema from "effect/Schema";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { ServerConfig } from "../config.ts";
 import { emptyProjection } from "../orchestration-v2/ProjectionStore.ts";
+import { checkOutput } from "../orchestration-v2/runOutput.ts";
 import { ThreadLaunchError, ThreadLaunchService } from "../orchestration-v2/ThreadLaunchService.ts";
 import {
   ThreadManagementService,
@@ -46,7 +49,7 @@ import * as Ledger from "./ResearchLedgerService.ts";
 import * as Workflow from "./ResearchWorkflowService.ts";
 import * as Report from "./ResearchReportService.ts";
 import * as Agent from "./ResearchAgentService.ts";
-import * as Http from "./http.ts";
+import { readFrozenSpecs, ResearchLiteratureSearch } from "./stageDeliverables.ts";
 
 const projectRow = (id: string, workspaceRoot: string, title = "Research"): ProjectRow => ({
   projectId: ProjectId.make(id),
@@ -71,11 +74,85 @@ const testConfig = ServerConfig.layerTest(".", { prefix: "research-state-" }).pi
   Layer.provideMerge(NodeServices.layer),
 );
 
+function providerRun(
+  thread: ReturnType<typeof emptyProjection>["thread"],
+  ordinal: number,
+  value?: Schema.Json,
+): OrchestrationV2Run {
+  return {
+    id: RunId.make(`${thread.id}-${ordinal}`),
+    threadId: thread.id,
+    ordinal,
+    providerInstanceId: thread.providerInstanceId,
+    modelSelection: thread.modelSelection,
+    providerThreadId: null,
+    userMessageId: MessageId.make(`${thread.id}-message-${ordinal}`),
+    rootNodeId: null,
+    activeAttemptId: null,
+    status: "completed",
+    requestedAt: thread.createdAt,
+    startedAt: thread.createdAt,
+    completedAt: thread.createdAt,
+    checkpointId: null,
+    contextHandoffId: null,
+    ...(value === undefined
+      ? {}
+      : {
+          output: { value, submittedAt: DateTime.formatIso(thread.createdAt) },
+        }),
+  };
+}
+
+const plannerDraft = (ideaId: string, spec: Schema.Json, riskPriority = 5) => ({
+  ideaId,
+  spec,
+  dataSplit: "holdout",
+  baselineProtocol: "Use the same held-out examples and seeds.",
+  risk: "The baseline might fail to reproduce.",
+  riskPriority,
+  orderingRationale: "Check reproducibility with a short run.",
+});
+
+const cpuSpec = {
+  hypothesis: "test",
+  metric: "score",
+  higherIsBetter: true,
+  seeds: [1],
+  command: "python3 trial.py",
+  resources: { gpus: 0, hours: 0.02 },
+  editable: [],
+  lockedEval: { path: "trial.py", commit: "abc123" },
+  stopRule: "Stop if the score falls below baseline.",
+};
+
 it.effect("backfills and follows T3 projects, then activates each draft once", () =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
     const path = yield* Path.Path;
     const root = yield* fs.makeTempDirectoryScoped({ prefix: "research-lifecycle-" });
+    const config = yield* ServerConfig;
+    yield* fs.writeFileString(
+      path.join(path.dirname(config.settingsPath), "research-backends.yaml"),
+      JSON.stringify({
+        backends: [
+          {
+            description: {
+              id: "cpu",
+              label: "CPU",
+              kind: "local",
+              healthy: true,
+              preemptible: false,
+              gpusTotal: 0,
+              usdPerGpuHour: 0,
+            },
+            workRoot: "/research-test/jobs",
+            maxConcurrent: 1,
+            spendCapUsd: 0,
+            allowBare: true,
+          },
+        ],
+      }),
+    );
     const original = projectRow("existing", root);
     const archived = { ...projectRow("archived", root), archivedAt: original.createdAt };
     const added = projectRow("new", root);
@@ -104,6 +181,7 @@ it.effect("backfills and follows T3 projects, then activates each draft once", (
     let failLaunch = true;
     const sends: ThreadId[] = [];
     const launches: ThreadId[] = [];
+    const projections = new Map<ThreadId, ReturnType<typeof emptyProjection>>();
     const launch = (input: Parameters<ThreadLaunchService["Service"]["launch"]>[0]) =>
       Effect.gen(function* () {
         const threadId = input.threadId!;
@@ -116,39 +194,37 @@ it.effect("backfills and follows T3 projects, then activates each draft once", (
             cause: "fixture",
           });
         const at = yield* DateTime.now;
-        return {
+        const projection = emptyProjection({
+          id: EventId.make(threadId),
           threadId,
-          resumed: false,
-          projection: emptyProjection({
-            id: EventId.make(threadId),
-            threadId,
-            type: "thread.created",
-            occurredAt: at,
-            payload: {
-              id: threadId,
-              title: input.title,
-              projectId: input.projectId,
-              createdBy: input.createdBy,
-              creationSource: input.creationSource,
-              providerInstanceId: input.modelSelection.instanceId,
-              modelSelection: input.modelSelection,
-              runtimeMode: input.runtimeMode,
-              interactionMode: input.interactionMode,
-              branch: "research",
-              worktreePath: root,
-              activeProviderThreadId: null,
-              lineage: { parentThreadId: null, relationshipToParent: null, rootThreadId: threadId },
-              forkedFrom: null,
-              createdAt: at,
-              updatedAt: at,
-              archivedAt: null,
-              settledOverride: null,
-              settledAt: null,
-              lastVisitedAt: null,
-              deletedAt: null,
-            },
-          }),
-        };
+          type: "thread.created",
+          occurredAt: at,
+          payload: {
+            id: threadId,
+            title: input.title,
+            projectId: input.projectId,
+            createdBy: input.createdBy,
+            creationSource: input.creationSource,
+            providerInstanceId: input.modelSelection.instanceId,
+            modelSelection: input.modelSelection,
+            runtimeMode: input.runtimeMode,
+            interactionMode: input.interactionMode,
+            branch: "research",
+            worktreePath: root,
+            activeProviderThreadId: null,
+            lineage: { parentThreadId: null, relationshipToParent: null, rootThreadId: threadId },
+            forkedFrom: null,
+            createdAt: at,
+            updatedAt: at,
+            archivedAt: null,
+            settledOverride: null,
+            settledAt: null,
+            lastVisitedAt: null,
+            deletedAt: null,
+          },
+        });
+        projections.set(threadId, projection);
+        return { threadId, resumed: false, projection };
       });
     const services = Workflow.layer.pipe(
       Layer.provideMerge(Compute.layer),
@@ -156,6 +232,7 @@ it.effect("backfills and follows T3 projects, then activates each draft once", (
       Layer.provide(
         Layer.mergeAll(
           Layer.mock(ThreadManagementService)({
+            getThreadRecords: (id) => Effect.succeed(projections.get(id)!),
             interruptThread: () => Effect.succeed({ type: "no_active_run" }),
             sendToThread: ({ threadId }) =>
               Effect.sync(() => sends.push(threadId)).pipe(
@@ -241,7 +318,7 @@ it.effect("backfills and follows T3 projects, then activates each draft once", (
     );
     expect(first.id).toBe(second.id);
     expect(first.goal).toBe("Question");
-    expect(store.snapshot(draft.id).branches).toHaveLength(1);
+    expect(store.snapshot(draft.id).branches).toHaveLength(0);
     expect(new Set(launches).size).toBe(1);
     failLaunch = false;
     yield* flow.retryPending();
@@ -322,9 +399,15 @@ it.effect("backfills and follows T3 projects, then activates each draft once", (
     const launchCount = launches.length;
     yield* flow.setLoopPaused(loop.id, true);
     yield* flow.setLoopPaused(loop.id, true);
-    yield* flow.finishTurn(legacy.threadId!, false);
+    const projection = projections.get(legacy.threadId!)!;
+    const run = providerRun(projection.thread, 1, {
+      experiments: [plannerDraft("goal", cpuSpec)],
+      informalTheorems: [],
+    });
+    projections.set(legacy.threadId!, { ...projection, runs: [run] });
+    yield* flow.finishTurn(legacy.threadId!, false, undefined, run.id);
     expect(launches).toHaveLength(launchCount);
-    expect(store.snapshot(legacy.id).nodes.find((node) => node.key === "preflight")?.status).toBe(
+    expect(store.snapshot(legacy.id).nodes.find((node) => node.key === "repro")?.status).toBe(
       "pending",
     );
     const restarted = Context.get(yield* Layer.build(services), Workflow.ResearchWorkflowService);
@@ -334,7 +417,7 @@ it.effect("backfills and follows T3 projects, then activates each draft once", (
     yield* restarted.setLoopPaused(loop.id, false);
     yield* restarted.setLoopPaused(loop.id, false);
     expect(launches).toHaveLength(launchCount + 1);
-    const preflight = store.snapshot(legacy.id).nodes.find((node) => node.key === "preflight")!;
+    const preflight = store.snapshot(legacy.id).nodes.find((node) => node.key === "repro")!;
     const preflightThread = launches.at(-1)!;
     yield* flow.setLoopPaused(loop.id, true);
     const compute = Context.get(ctx, Compute.ResearchComputeService);
@@ -587,136 +670,142 @@ it.each([
   ]);
 });
 
-it.live(
-  "records both SDK hillclimb jobs, checks their evidence, and renders their linked results",
+it.effect(
+  "runs two frozen specs through branch execution, independent critique, revision and report",
   () =>
     Effect.gen(function* () {
-      const fs = yield* FileSystem.FileSystem,
-        path = yield* Path.Path;
-      const root = yield* fs.makeTempDirectoryScoped({ prefix: "research-e2e-" });
-      const workspace = path.join(root, "workspace");
-      yield* fs.makeDirectory(workspace);
-      const sdk = path.fromFileUrl(
-        new URL("../../../../python/mulagent/src/mulagent", import.meta.url),
-      );
-      yield* fs.copy(yield* sdk, path.join(workspace, "mulagent"));
-      yield* fs.writeFileString(
-        path.join(workspace, "trial.py"),
-        `import os
-import mulagent
-import urllib.error
-import urllib.request
-url = os.environ["MULAGENT_LEDGER_URL"] + "/api/research/runs/" + os.environ["MULAGENT_RUN_ID"] + "/metrics"
-try:
-    urllib.request.urlopen(urllib.request.Request(url, data=b'{}', headers={"Authorization":"Bearer invalid"}))
-except urllib.error.HTTPError as error:
-    assert error.code == 401
-else:
-    raise RuntimeError("Unexpected SDK authentication success")
-seed = int(os.environ["MULAGENT_SEED"])
-with mulagent.init(sinks=[]) as run:
-    run.log_params({"trainIds":["train-1"], "testIds":["test-1"]})
-    run.log_metric("baseline", 1, split="holdout")
-    run.log_metric("loss", 3, step=0, split="train")
-    run.log_metric("loss", 2, step=1, split="train")
-    run.log_metric("score", seed + 10, split="holdout")
-`,
-      );
-      const git = (...args: string[]) =>
-        Effect.promise(() => execute("git", ["-C", workspace, ...args]));
-      yield* git("init", "--quiet");
-      yield* git("add", "trial.py");
-      yield* git(
-        "-c",
-        "user.name=Research",
-        "-c",
-        "user.email=research@localhost",
-        "commit",
-        "--no-gpg-sign",
-        "-qm",
-        "Pin evaluation",
-      );
-      const revision = (yield* git("rev-parse", "HEAD")).trim();
-      const net = yield* Layer.build(NodeHttpServer.layerTest);
-      const server = Context.get(net, HttpServer.HttpServer);
-      if (server.address._tag === "UnixPathAddress") throw Error("Expected TCP listener");
-      const config = yield* ServerConfig;
-      yield* fs.writeFileString(
-        path.join(config.stateDir, "research-backends.yaml"),
-        JSON.stringify({
-          backends: [
-            {
-              description: {
-                id: "local",
-                label: "CPU",
-                kind: "local",
-                gpusTotal: 0,
-                healthy: true,
-                preemptible: false,
-                usdPerGpuHour: 0,
-              },
-              workRoot: path.join(root, "jobs"),
-              maxConcurrent: 2,
-              spendCapUsd: 0,
-            },
-          ],
-        }),
-      );
-      const backend = new ComputeBackend(
-        parseConfig(
-          yield* fs.readFileString(path.join(config.stateDir, "research-backends.yaml")),
-        )[0]!,
-      );
+      const fs = yield* FileSystem.FileSystem;
+      const root = yield* fs.makeTempDirectoryScoped({ prefix: "research-stages-" });
       const projections = new Map<ThreadId, ReturnType<typeof emptyProjection>>();
-      const services = Layer.mergeAll(Agent.layer, Workflow.layer, Report.layer).pipe(
-        Layer.provideMerge(Compute.layer),
+      const schemas = new Map<ThreadId, Readonly<Record<string, Schema.Json>>>();
+      const initialMessages = new Map<ThreadId, string>();
+      const settled: boolean[] = [];
+      const requests: string[] = [];
+      const search = createLiteratureSearch({
+        sources: ["semanticScholar"],
+        intervalMs: 0,
+        retries: 0,
+        fetch: async (url) => {
+          requests.push(String(url));
+          if (new URL(String(url)).searchParams.get("query")?.startsWith("empty"))
+            return Response.json({ total: 0, data: [] });
+          return Response.json({
+            total: 1,
+            data: [
+              {
+                paperId: "paper",
+                title: "Matched baselines",
+                authors: [],
+                externalIds: { DOI: "10.1000/example" },
+              },
+            ],
+          });
+        },
+      });
+      let projectIndex = 0;
+      const services = Layer.mergeAll(Workflow.layer, Agent.layer, Report.layer).pipe(
         Layer.provideMerge(Ledger.layer),
-        Layer.provide(Layer.succeed(ServerConfig, { ...config, port: server.address.port })),
-        Layer.provide(
+        Layer.provideMerge(
           Layer.mergeAll(
+            Layer.succeed(ResearchLiteratureSearch, search),
+            Layer.mock(Compute.ResearchComputeService)({
+              canServe: ({ resources }) => resources.gpus === 0,
+              authorize: () => false,
+              descriptions: () => [],
+              resolveGate: () => {},
+              cancelBranch: () => {},
+              prepareTrial: () => Effect.undefined,
+              settleTrial: (_cwd, _project, _branch, _node, keep) =>
+                Effect.sync(() => {
+                  settled.push(keep);
+                  return "checkpoint";
+                }),
+              jobLogs: () => Effect.succeed({ text: "checked run log", truncated: false }),
+              verifyLean: (statement, term, counterexample) => {
+                expect([statement, term, counterexample]).toEqual(["True", "True.intro", false]);
+                return Effect.succeed({
+                  theorem: "researchVerifiedClaim",
+                  axioms: [],
+                  disallowed: [],
+                  accepted: true,
+                });
+              },
+            }),
             Layer.mock(ThreadManagementService)({
               getThreadRecords: (id) => Effect.succeed(projections.get(id)!),
+              interruptThread: () => Effect.succeed({ type: "no_active_run" }),
+              sendToThread: (input) =>
+                Effect.sync(() => {
+                  const projection = projections.get(input.threadId)!;
+                  schemas.set(input.threadId, input.outputSchema!);
+                  const run = providerRun(projection.thread, 2);
+                  return {
+                    dispatch: { sequence: 0, storedEvents: [] },
+                    projection,
+                    run,
+                    message: {
+                      id: input.messageId,
+                      threadId: input.threadId,
+                      runId: run.id,
+                      nodeId: null,
+                      role: "user",
+                      text: input.text,
+                      attachments: [],
+                      streaming: false,
+                      createdBy: "agent",
+                      creationSource: "mcp",
+                      createdAt: projection.thread.createdAt,
+                      updatedAt: projection.thread.createdAt,
+                    },
+                    turnItem: null,
+                    delivery: "queued",
+                  };
+                }),
             }),
             Layer.mock(OrchestrationEventStore)({}),
             Layer.mock(ProjectStoreV2)({
-              get: () =>
-                Effect.succeedSome(projectRow("t3-project", workspace, "Test local hillclimb")),
+              get: (id) => Effect.succeedSome(projectRow(id, root)),
             }),
             Layer.mock(ManagedProjectFolders)({
               namedProjectsRoot: root,
               createNamedProject: () =>
-                Effect.succeed({
-                  projectId: ProjectId.make("t3-project"),
-                  workspaceRoot: workspace,
-                }),
+                Effect.sync(() => ({
+                  projectId: ProjectId.make(`research-${++projectIndex}`),
+                  workspaceRoot: root,
+                })),
             }),
             Layer.mock(ThreadLaunchService)({
-              launch: (i) =>
+              launch: (input) =>
                 Effect.gen(function* () {
-                  const t = i.threadId!,
-                    at = yield* DateTime.now;
+                  const threadId = input.threadId!;
+                  const at = yield* DateTime.now;
                   const projection = emptyProjection({
-                    id: EventId.make(t),
-                    threadId: t,
+                    id: EventId.make(threadId),
+                    threadId,
                     type: "thread.created",
                     occurredAt: at,
                     payload: {
-                      id: t,
-                      createdBy: i.createdBy,
-                      creationSource: i.creationSource,
-                      projectId: i.projectId,
-                      title: i.title,
-                      providerInstanceId: i.modelSelection.instanceId,
-                      modelSelection: i.modelSelection,
-                      runtimeMode: i.runtimeMode,
-                      interactionMode: i.interactionMode,
-                      branch: "trial",
-                      worktreePath: workspace,
+                      id: threadId,
+                      title: input.title,
+                      projectId: input.projectId,
+                      createdBy: input.createdBy,
+                      creationSource: input.creationSource,
+                      providerInstanceId: input.modelSelection.instanceId,
+                      modelSelection: input.modelSelection,
+                      runtimeMode: input.runtimeMode,
+                      interactionMode: input.interactionMode,
+                      branch: "research",
+                      worktreePath:
+                        input.workspaceStrategy?.type === "existing_worktree"
+                          ? input.workspaceStrategy.worktreePath
+                          : input.workspaceStrategy?.type === "worktree"
+                            ? root + "/" + threadId
+                            : null,
                       activeProviderThreadId: null,
                       lineage: {
                         parentThreadId: null,
                         relationshipToParent: null,
-                        rootThreadId: t,
+                        rootThreadId: threadId,
                       },
                       forkedFrom: null,
                       createdAt: at,
@@ -728,108 +817,410 @@ with mulagent.init(sinks=[]) as run:
                       deletedAt: null,
                     },
                   });
-                  projections.set(t, projection);
-                  return {
-                    threadId: t,
-                    projection: {
-                      ...projection,
-                      thread: { ...projection.thread, branch: null, worktreePath: null },
-                    },
-                    resumed: false,
-                  };
+                  if (input.initialMessage?.outputSchema)
+                    schemas.set(threadId, input.initialMessage.outputSchema);
+                  if (input.initialMessage)
+                    initialMessages.set(threadId, input.initialMessage.text);
+                  projections.set(threadId, projection);
+                  return { threadId, resumed: false, projection };
                 }),
             }),
           ),
         ),
       );
       const ctx = yield* Layer.build(services);
-      yield* Layer.build(
-        HttpRouter.serve(Http.layer, { disableListenLog: true }).pipe(
-          Layer.provide(Layer.succeedContext(Context.merge(net, ctx))),
-        ),
-      );
-      const flow = Context.get(ctx, Workflow.ResearchWorkflowService),
-        store = Context.get(ctx, Ledger.ResearchLedgerService),
-        agent = Context.get(ctx, Agent.ResearchAgentService);
-      const p = yield* flow.startProject({
-        goal: "Test local hillclimb",
-        workflow: "hillclimb",
-        approvalMode: "autonomous",
-        budget: { usd: 0, gpuHours: 0, llmUsdPerWeek: 0 },
+      const flow = Context.get(ctx, Workflow.ResearchWorkflowService);
+      const store = Context.get(ctx, Ledger.ResearchLedgerService);
+      const start = (workflow: "research" | "reproduce" | "prove" = "research") =>
+        flow.startProject({
+          goal: "Test the effects of matched baselines",
+          workflow,
+          approvalMode: "autonomous",
+          budget: { gpuHours: 4, usd: 0, llmUsdPerWeek: 0 },
+        });
+      const finish = Effect.fnUntraced(function* (
+        threadId: ThreadId,
+        value?: Schema.Json,
+        ordinal = 1,
+        narrative?: string,
+      ) {
+        if (value !== undefined) {
+          expect((yield* checkOutput(schemas.get(threadId)!, JSON.stringify(value)))._tag).toBe(
+            "Success",
+          );
+        }
+        const projection = projections.get(threadId)!;
+        const run = providerRun(projection.thread, ordinal, value);
+        projections.set(threadId, {
+          ...projection,
+          runs: [...projection.runs, run],
+          messages: narrative
+            ? [
+                {
+                  id: MessageId.make(run.id),
+                  threadId,
+                  runId: run.id,
+                  nodeId: null,
+                  role: "assistant",
+                  text: narrative,
+                  attachments: [],
+                  streaming: false,
+                  createdBy: "agent",
+                  creationSource: "mcp",
+                  createdAt: projection.thread.createdAt,
+                  updatedAt: projection.thread.createdAt,
+                },
+              ]
+            : projection.messages,
+        });
+        yield* flow.finishTurn(threadId, false, undefined, run.id);
       });
-      expect(projections.get(p.threadId!)?.thread).toMatchObject({
-        providerInstanceId: "codex",
-        modelSelection: {
-          instanceId: "codex",
-          model: "gpt-6.2-astra",
-          options: [{ id: "reasoningEffort", value: "high" }],
-        },
-        runtimeMode: "full-access",
+      const project = yield* start();
+      const snapshot = () => store.snapshot(project.id);
+      const node = (key: string, branchId?: BranchId) =>
+        snapshot().nodes.findLast(
+          (candidate) => candidate.key === key && (!branchId || candidate.branchId === branchId),
+        )!;
+      const thread = (key: string, branchId?: BranchId) =>
+        ThreadId.make(
+          String(
+            store.db
+              .prepare("SELECT thread FROM research_sessions WHERE node=?")
+              .get(node(key, branchId).id)?.thread,
+          ),
+        );
+      const queries = ["matched baselines", "evaluation protocols"];
+      yield* finish(thread("search"), { queries });
+      expect(requests).toHaveLength(6);
+      expect(snapshot().literature).toHaveLength(1);
+      expect(snapshot().stageArtifacts).toContainEqual({
+        nodeId: node("search").id,
+        kind: "sources",
+        output: { queries, saturated: true, rounds: 3, paperCount: 1 },
       });
-      yield* flow.finishTurn(p.threadId!, false);
-      const preflight = store.db
-        .prepare("SELECT thread FROM research_sessions WHERE project=? ORDER BY rowid DESC LIMIT 1")
-        .get(p.id)!;
-      yield* flow.finishTurn(ThreadId.make(String(preflight.thread)), false);
-      const branch = store.snapshot(p.id).branches[0]!;
-      expect(projections.get(branch.threadId!)?.thread).toMatchObject({
-        providerInstanceId: "antigravity",
-        modelSelection: {
-          instanceId: "antigravity",
-          model: "gemini-4-neon",
-          options: [{ id: "thought_level", value: "high" }],
-        },
-        runtimeMode: "full-access",
+      const paper = snapshot().literature![0]!;
+      yield* store.write("seed paged excerpt", project.id, () => {
+        store.recordPapers(project.id, [
+          { ...paper, excerpts: [{ page: 3, text: "Accuracy was 0.5." }] },
+        ]);
       });
-      const spec: ExperimentSpec = {
-        hypothesis: "test",
-        metric: "score",
-        higherIsBetter: true,
-        baseline: 1,
-        seeds: [1, 2],
-        command: "python3 trial.py",
-        resources: { gpus: 0, hours: 0.02 },
-        editable: [],
-        lockedEval: { path: "trial.py", commit: revision },
+      const survey = {
+        taxonomy: [
+          {
+            label: "Evaluation",
+            claims: [{ claim: "Results depend on the split.", paperIds: [paper.id] }],
+          },
+        ],
+        baselines: [
+          {
+            method: "Baseline",
+            dataset: "Benchmark",
+            metric: "Accuracy",
+            result: "0.5",
+            citation: { paperId: paper.id, page: 3 },
+          },
+        ],
+        openProblems: [{ claim: "Split sensitivity is unknown.", paperIds: [paper.id] }],
       };
-      const ids: ResearchRunId[] = [];
-      for (const seed of spec.seeds) {
-        const id = yield* agent.submit(branch.threadId!, { spec, seed, change: "seed " + seed });
-        ids.push(id);
-        const job = store.snapshot(p.id).runs.find((r) => r.id === id)!.jobId!;
-        yield* Stream.fromAsyncIterable(
-          backend.logs(job, { follow: true }),
-          () => new ResearchOperationError({ operation: "read test job output" }),
-        ).pipe(Stream.runDrain);
-        yield* Context.get(ctx, Compute.ResearchComputeService).tick();
+      yield* finish(thread("survey"), survey);
+      expect(snapshot().stageArtifacts).toContainEqual({
+        nodeId: node("survey").id,
+        kind: "survey",
+        output: survey,
+      });
+      const ideas = ["one", "two", "three", "four", "overlap"].map((id) => ({
+        id,
+        title: id,
+        hypothesis: `Test ${id}`,
+        rationale: "Fill a gap",
+        falsifyingExperiment: "Run a matched baseline",
+        computeEstimateGpuHours: 1,
+        closestPriorWork: [{ paperId: paper.id, difference: "Different split" }],
+      }));
+      yield* finish(thread("ideas"), {
+        ideas,
+        noveltyQueries: Object.fromEntries(
+          ideas.map(({ id }) => [
+            id,
+            Array.from({ length: 10 }, (_, index) => `${id} topic ${index}`),
+          ]),
+        ),
+      });
+      expect(requests).toHaveLength(56);
+      expect(snapshot().gates).toEqual([]);
+      expect(node("ideas").status).toBe("running");
+      yield* finish(
+        thread("ideas"),
+        {
+          debates: ideas.flatMap((first, index) =>
+            ideas.slice(index + 1).map((second, offset) => ({
+              leftId: (index + offset) % 2 === 0 ? first.id : second.id,
+              rightId: (index + offset) % 2 === 0 ? second.id : first.id,
+              leftArgument: "Known protocol",
+              rightArgument: "Cheaper test",
+              verdict: "left",
+              rationale: "Clearer falsification",
+            })),
+          ),
+          novelty: Object.fromEntries(
+            ideas.map(({ id }) => [
+              id,
+              {
+                overlap: id === "overlap" ? 0.9 : 0.2,
+                closestPriorWork: [
+                  { paperId: paper.id, overlap: 0.1, evidence: "Different split" },
+                ],
+                caveats: [],
+              },
+            ]),
+          ),
+        },
+        2,
+      );
+      const gate = snapshot().gates.find(({ kind }) => kind === "pick-ideas")!;
+      expect(gate).toMatchObject({ multiSelect: true, selectionLimit: 3 });
+      expect(gate.options.map(({ id }) => id)).toEqual(
+        expect.arrayContaining(["one", "two", "three", "four"]),
+      );
+      expect(gate.options).toHaveLength(4);
+      yield* flow.answer(gate.id, { optionIds: [], note: "Try everything" }).pipe(Effect.flip);
+      yield* flow.answer(gate.id, { optionIds: ["one", "two", "three", "four"] }).pipe(Effect.flip);
+      yield* flow.answer(gate.id, { optionIds: ["one", "two"] });
+      expect(snapshot().gates.find(({ id }) => id === gate.id)?.answer?.optionIds).toEqual([
+        "one",
+        "two",
+      ]);
+      yield* finish(thread("plan"), {
+        experiments: [
+          plannerDraft("one", { ...cpuSpec, trialLimit: 2 }, 1),
+          plannerDraft("two", { ...cpuSpec, resources: { gpus: 0, hours: 0.01 } }),
+        ],
+        informalTheorems: [],
+      });
+      expect(node("plan").status).toBe("done");
+      const specs = readFrozenSpecs(snapshot(), node("plan").id);
+      expect(specs.map(({ ideaId }) => ideaId)).toEqual(["two", "one"]);
+      expect(specs[0]?.spec).toMatchObject({
+        specHash: expect.any(String),
+        frozenAt: expect.any(String),
+        stopRule: cpuSpec.stopRule,
+        splitId: "holdout",
+      });
+      const [loser, winner] = snapshot().branches;
+      expect(snapshot().branches.map((branch) => [branch.title, branch.budgetGpuHours])).toEqual([
+        ["two", 2],
+        ["one", 2],
+      ]);
+      expect(projections.get(thread("repro", winner!.id))?.thread.worktreePath).not.toEqual(
+        projections.get(thread("repro", loser!.id))?.thread.worktreePath,
+      );
+      const run = Effect.fnUntraced(function* (
+        key: string,
+        branchId: BranchId,
+        verdict: "keep" | "discard" = "keep",
+        lower?: number,
+      ) {
+        const id = ResearchRunId.make("test-run-" + (snapshot().runs.length + 1));
+        const branch = snapshot().branches.find((branch) => branch.id === branchId)!;
+        const now = DateTime.formatIso(yield* DateTime.now);
+        yield* store.write("finish stubbed compute job", project.id, () => {
+          store.ledger.putRun(
+            {
+              id,
+              researchProjectId: project.id,
+              branchId,
+              nodeId: node(key, branchId).id,
+              number: snapshot().runs.filter((run) => run.branchId === branchId).length + 1,
+              change: key,
+              seed: 1,
+              status: "finished",
+              verdict,
+              integrity: lower === undefined ? "preliminary" : "trusted",
+              checks: [],
+              scope: branch.rung,
+              trackerUrls: [],
+              createdAt: now,
+              endedAt: now,
+              gpuHours: 0,
+              llmUsd: 0,
+            },
+            branch.spec!.specHash,
+          );
+          (
+            [
+              { runId: id, name: "score", value: key === "repro" ? 1 : 2, split: "holdout" },
+              { runId: id, name: "baseline", value: 1, split: "holdout" },
+              { runId: id, name: "dumb_baseline", value: 1, split: "holdout" },
+              { runId: id, name: "tiny_batch_loss", value: 2, step: 0 },
+              { runId: id, name: "tiny_batch_loss", value: 1, step: 1 },
+              { runId: id, name: "loss", value: 1, split: "train" },
+            ] as const
+          ).forEach((metric) => store.ledger.addMetric(metric));
+          if (lower !== undefined)
+            store.db
+              .prepare("INSERT INTO research_rungs VALUES(?,?,?,?,?,0)")
+              .run(id, project.id, branchId, branch.rung, lower);
+        });
+        yield* finish(thread(key, branchId));
+        return id;
+      });
+      for (const branch of [loser!, winner!]) {
+        expect(node("experiment", branch.id)?.status).not.toBe("running");
+        yield* run("repro", branch.id);
+        expect(node("preflight", branch.id).status).toBe("running");
+        yield* run("preflight", branch.id);
       }
-      yield* flow.finishTurn(branch.threadId!, false);
-      const snapshot = store.snapshot(p.id);
-      expect(snapshot.nodes.find((n) => n.key === "review")?.status).toBe("running");
-      expect(snapshot.jobs.map((j) => j.runId)).toEqual(ids);
-      expect(snapshot.runs.map((r) => [r.id, r.verdict, r.integrity])).toEqual(
-        ids.map((id) => [id, "keep", "preliminary"]),
+      yield* store.setKillRule(project.id, loser!.id, "minGain=0.25");
+      yield* run("experiment", loser!.id, "discard", 0.1);
+      expect(snapshot().branches.find((branch) => branch.id === loser!.id)?.status).toBe("pruned");
+      expect(store.ledger.decisionsJsonl(project.id)).toContain("gain below threshold");
+      expect(node("analyze").status).toBe("pending");
+      expect(node("prove").status).toBe("skipped");
+      const evidence = yield* run("experiment", winner!.id);
+      expect(node("analyze").status).toBe("pending");
+      expect(node("experiment", winner!.id).status).toBe("running");
+      yield* run("experiment", winner!.id, "discard");
+      expect(settled).toEqual([true, false]);
+      expect(node("analyze").status).toBe("running");
+      yield* finish(thread("analyze"));
+      expect(snapshot().stageArtifacts).toContainEqual(
+        expect.objectContaining({
+          kind: "comparison",
+          output: expect.arrayContaining([
+            expect.objectContaining({ branchId: loser!.id, status: "pruned" }),
+          ]),
+        }),
+      );
+      const agent = Context.get(ctx, Agent.ResearchAgentService);
+      const finding = yield* agent.finding(thread("merge"), {
+        label: "Signal",
+        claim: "The score improved.",
+        scope: "toy",
+        caveats: [],
+        evidenceRunIds: [evidence],
+        preliminary: true,
+      });
+      yield* finish(thread("merge"));
+      const critique = Effect.fnUntraced(function* () {
+        expect(initialMessages.get(thread("review"))).toContain("research_finding_evidence");
+        expect(initialMessages.get(thread("review"))).not.toContain("research_snapshot");
+        expect(
+          (yield* agent.findingEvidence(thread("review"), finding.id)).runs[0]?.logs?.text,
+        ).toBe("checked run log");
+        yield* agent.critique(thread("review"), finding.id, [
+          { attack: "Leakage", response: "Split checked", landed: false },
+        ]);
+        yield* finish(thread("review"));
+      });
+      yield* critique();
+      const report = Context.get(ctx, Report.ResearchReportService);
+      expect(yield* report.isPublishable(project.id)).toBe(false);
+      expect(initialMessages.has(thread("report"))).toBe(false);
+      yield* flow.finding(finding.id, "sent-back", "Check another run.");
+      expect(node("experiment", winner!.id).status).toBe("running");
+      const evidenceRevision = yield* run("experiment", winner!.id);
+      yield* finish(thread("analyze"));
+      yield* finish(thread("merge"));
+      yield* critique();
+      expect(snapshot().findings.find(({ id }) => id === finding.id)?.evidenceRunIds).toContain(
+        evidenceRevision,
+      );
+      yield* flow.finding(finding.id, "approved");
+      expect(yield* report.isPublishable(project.id)).toBe(true);
+      const narrative =
+        "Retained observation. ".repeat(250) + "Final score {{metric:" + evidence + ":score}}.";
+      yield* finish(thread("report"), undefined, 1, narrative);
+      expect(node("report").status).toBe("done");
+      const html = yield* report.html(project.id);
+      expect(html).toContain(`Final score <a`);
+      expect(html).toContain(`data-run-id="${evidence}" data-metric-name="score">2</a>`);
+      const fork = yield* flow.branch(winner!.id, "fork", "New variant");
+      expect(fork).toMatchObject({ parentBranchId: winner!.id, budgetGpuHours: 1 });
+      expect(snapshot().branches.find(({ id }) => id === winner!.id)?.budgetGpuHours).toBe(1);
+      expect(node("repro", fork.id).status).toBe("running");
+      yield* flow.branch(fork.id, "prune", "Stop this follow-up");
+      expect(store.ledger.decisionsJsonl(project.id)).toContain("Stop this follow-up");
+
+      const proof = yield* start("prove");
+      const proofSnapshot = () => store.snapshot(proof.id);
+      const proofNode = (key: string) =>
+        proofSnapshot().nodes.find(({ key: candidate }) => candidate === key)!;
+      const proofThread = (key: string) =>
+        ThreadId.make(
+          String(
+            store.db
+              .prepare("SELECT thread FROM research_sessions WHERE node=?")
+              .get(proofNode(key).id)?.thread,
+          ),
+        );
+      yield* finish(proof.threadId!, {
+        experiments: [],
+        informalTheorems: [{ name: "trivial", assumptions: [], conclusion: "True holds" }],
+      });
+      yield* finish(proofThread("formalize"), {
+        claims: [
+          { name: "trivial", statement: "True", backTranslation: "The truth proposition holds." },
+        ],
+      });
+      const leanGate = proofSnapshot().gates.find(({ kind }) => kind === "lean-statement")!;
+      expect(leanGate.body).toContain("The truth proposition holds.");
+      expect(proofNode("prove").status).toBe("pending");
+      yield* flow.answer(leanGate.id, { optionIds: ["proceed"] });
+      expect(proofNode("prove").status).toBe("running");
+      yield* finish(proofThread("prove"), { claims: [{ name: "trivial", proof: "True.intro" }] });
+      expect(proofSnapshot().leanClaims).toMatchObject([{ name: "trivial", status: "proven" }]);
+      expect(proofNode("review").status).toBe("running");
+
+      const missing = yield* start();
+      yield* finish(missing.threadId!);
+      expect(store.snapshot(missing.id).nodes.find(({ key }) => key === "search")?.status).toBe(
+        "failed",
+      );
+      const noPapers = yield* start();
+      yield* finish(noPapers.threadId!, { queries: ["empty one", "empty two"] });
+      expect(store.snapshot(noPapers.id).nodes.find(({ key }) => key === "search")?.status).toBe(
+        "failed",
+      );
+      expect(store.snapshot(noPapers.id).stageArtifacts).toEqual([]);
+      const uncited = yield* start();
+      yield* finish(uncited.threadId!, { queries });
+      const uncitedSurvey = store.snapshot(uncited.id).nodes.find(({ key }) => key === "survey")!;
+      yield* finish(
+        ThreadId.make(
+          String(
+            store.db
+              .prepare("SELECT thread FROM research_sessions WHERE node=?")
+              .get(uncitedSurvey.id)?.thread,
+          ),
+        ),
+        survey,
       );
       expect(
-        snapshot.metrics.filter((m) => m.name === "score").map((m) => [m.runId, m.value]),
-      ).toEqual([
-        [ids[0], 11],
-        [ids[1], 12],
-      ]);
-      expect(store.ledger.bestMetric(p.id, branch.id, "score", "holdout", true)).toMatchObject({
-        runId: ids[1],
-        value: 12,
+        store.snapshot(uncited.id).nodes.find(({ id }) => id === uncitedSurvey.id)?.status,
+      ).toBe("failed");
+      const unsupported = yield* start("reproduce");
+      yield* finish(unsupported.threadId!, {
+        experiments: [plannerDraft("goal", { ...cpuSpec, resources: { gpus: 1, hours: 0.02 } })],
+        informalTheorems: [],
       });
-      const html = yield* Context.get(ctx, Report.ResearchReportService).html(p.id);
-      for (const [i, id] of ids.entries()) {
-        expect(html).toContain(`data-run-id="${id}" data-metric-name="score">${11 + i}</a>`);
-      }
-    }).pipe(
-      Effect.provide(
-        ServerConfig.layerTest(".", { prefix: "research-state-" }).pipe(
-          Layer.provideMerge(NodeServices.layer),
-        ),
-      ),
-      Effect.scoped,
-    ),
+      expect(store.snapshot(unsupported.id).nodes.find(({ key }) => key === "plan")?.status).toBe(
+        "failed",
+      );
+      expect(store.snapshot(unsupported.id).stageArtifacts).toEqual([]);
+      const noReproduction = yield* start("reproduce");
+      yield* finish(noReproduction.threadId!, {
+        experiments: [plannerDraft("goal", cpuSpec)],
+        informalTheorems: [],
+      });
+      const repro = store
+        .snapshot(noReproduction.id)
+        .sessions?.find(
+          ({ nodeId }) =>
+            nodeId ===
+            store.snapshot(noReproduction.id).nodes.find(({ key }) => key === "repro")?.id,
+        );
+      yield* finish(repro!.threadId);
+      expect(store.snapshot(noReproduction.id).branches[0]?.status).toBe("pruned");
+      expect(store.ledger.decisionsJsonl(noReproduction.id)).toContain("No passing run for repro");
+    }).pipe(Effect.scoped, Effect.provide(testConfig)),
 );

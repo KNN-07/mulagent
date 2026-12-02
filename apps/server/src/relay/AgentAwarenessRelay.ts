@@ -55,9 +55,18 @@ import { isSnoozed } from "../orchestration-v2/ThreadSettlementService.ts";
 import * as ProjectService from "../project/ProjectService.ts";
 import { forkParked } from "../serverActivation.ts";
 
+export type ResearchPushActivity = Pick<
+  RelayAgentActivityState,
+  "headline" | "phase" | "updatedAt"
+>;
+
 export class AgentAwarenessRelay extends Context.Service<
   AgentAwarenessRelay,
   {
+    readonly publishResearchActivity: (
+      threadId: ThreadId,
+      activity: ResearchPushActivity,
+    ) => Effect.Effect<void>;
     readonly publishThread: (threadId: ThreadId) => Effect.Effect<void>;
     readonly drain: Effect.Effect<void>;
     readonly requestCatchUp: () => Effect.Effect<void>;
@@ -504,9 +513,11 @@ export const make = Effect.gen(function* () {
     yield* Ref.set(publishedStateByThreadRef, new Map());
   });
 
+  const researchActivities = new Map<ThreadId, ResearchPushActivity[]>();
   const publishThreadUnsafe = Effect.fn("publishThreadUnsafe")(function* (threadId: ThreadId) {
     const publishAgentActivity = yield* readPublishAgentActivityEnabled;
     if (!publishAgentActivity) {
+      researchActivities.delete(threadId);
       yield* cancelPublishRetries;
       yield* resetPublishedConnection;
       yield* Effect.logDebug("agent activity publish skipped; publication disabled", {
@@ -516,6 +527,7 @@ export const make = Effect.gen(function* () {
     }
     const relayConfig = yield* readRelayConfig;
     if (!relayConfig) {
+      researchActivities.delete(threadId);
       yield* cancelPublishRetries;
       yield* resetPublishedConnection;
       yield* Effect.logDebug("agent activity publish skipped; relay link credentials unavailable", {
@@ -582,6 +594,35 @@ export const make = Effect.gen(function* () {
 
     // Read only this thread; full shell reads would make each activity event scale with all threads.
     const threadShell = yield* readAwarenessThread(threadId);
+    const pending = researchActivities.get(threadId);
+    if (pending?.length && threadShell && threadShell.archivedAt === null) {
+      const project = yield* projects.getById(threadShell.projectId);
+      if (Option.isSome(project)) {
+        const activity = pending[0]!;
+        const state = {
+          ...activity,
+          environmentId,
+          threadId,
+          projectTitle: project.value.title,
+          threadTitle: threadShell.title,
+          modelTitle: "Research",
+          deepLink: `/threads/${encodeURIComponent(environmentId)}/${encodeURIComponent(threadId)}`,
+        };
+        yield* publishState({
+          projectId: threadShell.projectId,
+          reason: "research-ledger",
+          state,
+        }).pipe(withRelayClientTracing);
+        pending.shift();
+        if (pending.length === 0) researchActivities.delete(threadId);
+        else yield* enqueueTopLevelPublish(threadId);
+        yield* Ref.update(publishedStateByThreadRef, (states) =>
+          new Map(states).set(threadId, agentAwarenessPublishIdentity(state, undefined)),
+        );
+        return;
+      }
+    }
+    researchActivities.delete(threadId);
     yield* trackSubagentRequest(threadId, threadShell);
     if (
       threadShell !== null &&
@@ -996,6 +1037,14 @@ export const make = Effect.gen(function* () {
   );
 
   return AgentAwarenessRelay.of({
+    publishResearchActivity: Effect.fn("AgentAwarenessRelay.publishResearchActivity")(
+      function* (threadId, activity) {
+        const pending = researchActivities.get(threadId) ?? [];
+        pending.push(activity);
+        researchActivities.set(threadId, pending);
+        yield* enqueueThreadPublish(threadId);
+      },
+    ),
     publishThread,
     drain: worker.drain,
     requestCatchUp: Effect.fn("AgentAwarenessRelay.requestCatchUp")(function () {

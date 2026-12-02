@@ -1,3 +1,4 @@
+import * as ResearchNotificationService from "./research/ResearchNotificationService.ts";
 import * as ResearchAgentService from "./research/ResearchAgentService.ts";
 import * as Schedule from "effect/Schedule";
 import * as ResearchLedgerService from "./research/ResearchLedgerService.ts";
@@ -911,6 +912,9 @@ const layerMakeRoutes = Layer.mergeAll(
     ServerHttp.layerAssetRoute,
     ServerHttp.layerAttachmentUploadRoute,
     ResearchHttp.layer,
+    ResearchNotificationService.listenerLayer.pipe(
+      Layer.provide(ResearchNotificationService.layer.pipe(Layer.provide(SecretResolver.layer))),
+    ),
     Layer.effectDiscard(
       Effect.gen(function* () {
         const compute = yield* ResearchComputeService.ResearchComputeService;
@@ -967,7 +971,9 @@ const layerMakeRoutes = Layer.mergeAll(
     ResearchAgentService.layer.pipe(
       Layer.provideMerge(
         Layer.merge(ResearchWorkflowService.layer, ResearchReportService.layer).pipe(
-          Layer.provideMerge(ResearchComputeService.layer),
+          Layer.provideMerge(
+            ResearchComputeService.layer.pipe(Layer.provide(layerVcsDriverRegistry)),
+          ),
         ),
       ),
       Layer.provideMerge(ResearchLedgerService.layer),

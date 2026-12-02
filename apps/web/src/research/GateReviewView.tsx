@@ -15,11 +15,20 @@ import { useState, type FormEvent } from "react";
 import { Badge } from "~/components/ui/badge";
 import { Button } from "~/components/ui/button";
 import { Label } from "~/components/ui/label";
+import { canApproveResearchFinding } from "@t3tools/client-runtime/state/research";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "~/components/ui/select";
 import { Separator } from "~/components/ui/separator";
 import { Textarea } from "~/components/ui/textarea";
 import { cn } from "~/lib/utils";
 
 import type { ResearchWorkspaceSnapshot } from "./client";
+import { venueChecklist } from "./snapshot.logic";
 import {
   FINDING_STATUS_LABELS,
   findingStatusBadgeVariant,
@@ -71,6 +80,19 @@ function GateReviewBody({
   const [note, setNote] = useState(defaultNote);
   const [submitting, setSubmitting] = useState(false);
   const [showAllEvidence, setShowAllEvidence] = useState(false);
+  const [savingRelease, setSavingRelease] = useState(false);
+  const checklist = venueChecklist(snapshot, finding);
+
+  const setCodeRelease = (choice: "release" | "withhold" | null) => {
+    setSavingRelease(true);
+    void client.setCodeRelease(snapshot.project.id, choice, environmentId).then(
+      () => setSavingRelease(false),
+      (error) => {
+        reportMutationError(error);
+        setSavingRelease(false);
+      },
+    );
+  };
 
   const evidenceRuns = finding.evidenceRunIds
     .map((runId) => snapshot.runs.find((run) => run.id === runId))
@@ -84,8 +106,11 @@ function GateReviewBody({
       ? "trusted"
       : "preliminary";
 
+  const canApprove =
+    finding.status === "critic-passed" &&
+    canApproveResearchFinding(finding.evidenceRunIds, snapshot.runs);
   const handleAction = (action: "approve" | "send-back" | "reject") => {
-    if (!canOperate || submitting) return;
+    if (!canOperate || submitting || (action === "approve" && !canApprove)) return;
     setSubmitting(true);
     const trimmed = note.trim() || undefined;
     const op =
@@ -275,7 +300,7 @@ function GateReviewBody({
             <Button
               size="sm"
               variant="default"
-              disabled={!canOperate || submitting}
+              disabled={!canOperate || submitting || !canApprove}
               onClick={() => void handleAction("approve")}
             >
               <T>Approve with note</T>
@@ -322,7 +347,7 @@ function GateReviewBody({
                   size="icon-sm-pill"
                   variant="secondary"
                   aria-label={gt("Approve with note")}
-                  disabled={!canOperate || submitting}
+                  disabled={!canOperate || submitting || !canApprove}
                 >
                   <ArrowUpIcon aria-hidden="true" />
                 </Button>
@@ -420,29 +445,60 @@ function GateReviewBody({
             </div>
 
             <div className="flex flex-col gap-1 px-2.5 pb-1 text-xs">
-              {snapshot.venueChecklist.map((item) => (
+              {checklist.map((item) => (
                 <div key={item.id} className="flex items-center justify-between py-1">
-                  <span className="text-foreground">{item.label}</span>
+                  <span className="text-foreground">
+                    {item.id === "error-bars" ? (
+                      <T>Error bars present</T>
+                    ) : item.id === "compute" ? (
+                      <T>Compute disclosed</T>
+                    ) : (
+                      <T>Limitations stated</T>
+                    )}
+                  </span>
                   <span
                     className={cn(
                       "font-medium",
-                      item.status === "yes"
-                        ? "text-success-foreground"
-                        : item.status === "user-decision"
-                          ? "text-warning-foreground"
-                          : "text-destructive-foreground",
+                      item.present ? "text-success-foreground" : "text-destructive-foreground",
                     )}
                   >
-                    {item.status === "yes" ? (
-                      <T>yes</T>
-                    ) : item.status === "user-decision" ? (
-                      <T>your call</T>
-                    ) : (
-                      <T>missing</T>
-                    )}
+                    {item.present ? <T>yes</T> : <T>missing</T>}
                   </span>
                 </div>
               ))}
+              <div className="flex flex-wrap items-center justify-between gap-2 py-1">
+                <T>Code release</T>
+                <Select
+                  value={snapshot.project.codeRelease ?? "undecided"}
+                  disabled={!canOperate || savingRelease}
+                  onValueChange={(choice) =>
+                    setCodeRelease(choice === "release" || choice === "withhold" ? choice : null)
+                  }
+                >
+                  <SelectTrigger size="xs" variant="ghost" aria-label={gt("Code release")}>
+                    <SelectValue>
+                      {snapshot.project.codeRelease === "release" ? (
+                        <T>Release</T>
+                      ) : snapshot.project.codeRelease === "withhold" ? (
+                        <T>Withhold</T>
+                      ) : (
+                        <T>Undecided</T>
+                      )}
+                    </SelectValue>
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="undecided">
+                      <T>Undecided</T>
+                    </SelectItem>
+                    <SelectItem value="release">
+                      <T>Release</T>
+                    </SelectItem>
+                    <SelectItem value="withhold">
+                      <T>Withhold</T>
+                    </SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
             </div>
           </div>
         </aside>

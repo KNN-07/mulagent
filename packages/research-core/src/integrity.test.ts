@@ -4,7 +4,7 @@ import { checkIntegrity, seedStatistics, type RunEvidence } from "./integrity.ts
 import { freezeSpec } from "./spec.ts";
 const frozen = freezeSpec(spec, "2026-01-01");
 const evidence: RunEvidence = {
-  recordedSpec: spec,
+  recordedSpec: frozen,
   command: spec.command,
   lockedEvalCommit: "abc",
   trainIds: new Set(["train"]),
@@ -39,6 +39,8 @@ it("bootstraps direction-adjusted paired gains and downgrades inconclusive claim
 });
 it.each<Partial<RunEvidence>>([
   { recordedSpec: { ...spec, seeds: [1] } },
+  { recordedSpec: spec },
+  { testIds: new Set() },
   { command: "other" },
   { lockedEvalCommit: "changed" },
   { testIds: evidence.trainIds },

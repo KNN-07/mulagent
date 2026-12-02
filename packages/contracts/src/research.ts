@@ -32,6 +32,15 @@ export type JobId = typeof JobId.Type;
 export const ApprovalMode = Schema.Literals(["ask-always", "ask-risky", "autonomous"]);
 export type ApprovalMode = typeof ApprovalMode.Type;
 
+const NonNegativeAmount = Schema.Finite.check(Schema.isGreaterThanOrEqualTo(0));
+export const ResearchSpendSettings = Schema.Struct({
+  riskGpuHours: Schema.optional(NonNegativeAmount),
+  llmUsdPerWeek: Schema.optional(NonNegativeAmount),
+});
+export const ResearchComputeControl = Schema.Struct({
+  stopped: Schema.Boolean,
+});
+
 export const ResearchProject = Schema.Struct({
   id: ResearchProjectId,
   projectId: ProjectId,
@@ -48,6 +57,8 @@ export const ResearchProject = Schema.Struct({
   spent: Schema.Struct({ gpuHours: Schema.Number, usd: Schema.Number, llmUsd: Schema.Number }),
   createdAt: IsoDateTime,
   updatedAt: IsoDateTime,
+  riskGpuHours: ResearchSpendSettings.fields.riskGpuHours,
+  codeRelease: Schema.optional(Schema.Literals(["release", "withhold"])),
 });
 export type ResearchProject = typeof ResearchProject.Type;
 
@@ -141,6 +152,10 @@ export const ExperimentSpec = Schema.Struct({
   baselineProtocol: Schema.optional(TrimmedNonEmptyString),
   frozenAt: Schema.optional(IsoDateTime),
   specHash: Schema.optional(TrimmedNonEmptyString),
+  // Comparisons use named ledger metrics on the same run, with the scalar baseline as a fallback.
+  comparisonAxis: Schema.optional(TrimmedNonEmptyString.check(Schema.isMaxLength(160))),
+  comparisonBaselineMetric: Schema.optional(TrimmedNonEmptyString.check(Schema.isMaxLength(160))),
+  trialLimit: Schema.optional(PositiveInt),
 });
 export type ExperimentSpec = typeof ExperimentSpec.Type;
 
@@ -186,6 +201,8 @@ export const Run = Schema.Struct({
   ),
   createdAt: IsoDateTime,
   endedAt: Schema.optional(IsoDateTime),
+  computeUsd: Schema.optional(NonNegativeAmount),
+  llmTokens: Schema.optional(NonNegativeInt),
 });
 export type Run = typeof Run.Type;
 
@@ -266,6 +283,7 @@ export const Gate = Schema.Struct({
   ),
   createdAt: IsoDateTime,
   answeredAt: Schema.optional(IsoDateTime),
+  selectionLimit: Schema.optional(Schema.Int.check(Schema.isGreaterThan(0))),
 });
 export type Gate = typeof Gate.Type;
 
@@ -329,6 +347,12 @@ export const JobStatus = Schema.Struct({
   startedAt: Schema.optional(IsoDateTime),
   endedAt: Schema.optional(IsoDateTime),
   exitCode: Schema.optional(Schema.Int),
+  execution: Schema.optional(Schema.Literals(["container", "bare"])),
+  network: Schema.optional(Schema.String),
+  gpuHours: Schema.optional(NonNegativeAmount),
+  usd: Schema.optional(NonNegativeAmount),
+  logAvailable: Schema.optional(Schema.Boolean),
+  artifacts: Schema.optional(Schema.Array(Schema.String)),
 });
 export type JobStatus = typeof JobStatus.Type;
 
@@ -343,6 +367,14 @@ const ResearchPaper = Schema.Struct({
   doi: Schema.optional(Schema.String),
   arxivId: Schema.optional(Schema.String),
   bibtex: Schema.optional(Schema.String),
+  excerpts: Schema.optional(
+    Schema.Array(
+      Schema.Struct({
+        page: Schema.Int.check(Schema.isGreaterThan(0)),
+        text: Schema.NonEmptyString,
+      }),
+    ),
+  ),
 });
 const ResearchSweep = Schema.Struct({
   title: Schema.String,
@@ -402,13 +434,29 @@ export const ResearchSnapshot = Schema.Struct({
   literature: Schema.optional(Schema.Array(ResearchPaper)),
   sweeps: Schema.optional(Schema.Array(ResearchSweep)),
   jobs: Schema.Array(JobStatus),
+  stageArtifacts: Schema.optional(
+    Schema.Array(
+      Schema.Struct({ nodeId: WorkflowNodeId, kind: TrimmedNonEmptyString, output: Schema.Json }),
+    ),
+  ),
+  sessions: Schema.optional(
+    Schema.Array(
+      Schema.Struct({
+        nodeId: WorkflowNodeId,
+        threadId: ThreadId,
+        startedAt: Schema.optional(IsoDateTime),
+        workspace: Schema.optional(TrimmedNonEmptyString),
+      }),
+    ).check(Schema.isMaxLength(100)),
+  ),
 });
 export type ResearchSnapshot = typeof ResearchSnapshot.Type;
 
 // Navigation follows visible thread shells. Fleet pages opt in to one bounded detail list.
 export const ResearchActivityQuery = Schema.Struct({
   threadIds: Schema.Array(ThreadId).check(Schema.isMaxLength(100)),
-  view: Schema.optional(Schema.Literals(["agents", "loops", "compute", "log"])),
+  view: Schema.optional(Schema.Literals(["agents", "loops", "compute", "log", "fleet"])),
+  includeWorked: Schema.optional(Schema.Boolean),
 });
 export type ResearchActivityQuery = typeof ResearchActivityQuery.Type;
 
@@ -423,6 +471,8 @@ const ThreadActivity = Schema.Struct({
   gateKind: Schema.optional(GateKind),
   runNumber: Schema.optional(PositiveInt),
   metric: Schema.optional(RunMetric),
+  workStartedAt: Schema.optional(IsoDateTime),
+  workEndedAt: Schema.optional(IsoDateTime),
 });
 export const ResearchActivity = Schema.Struct({
   runningAgents: NonNegativeInt,
@@ -489,6 +539,31 @@ export const ResearchActivity = Schema.Struct({
       }),
     ).check(Schema.isMaxLength(50)),
   ),
+  fleet: Schema.optional(
+    Schema.Struct({
+      sessions: Schema.Array(
+        Schema.Struct({
+          id: ActivityLabel,
+          projectId: ProjectId,
+          title: ActivityLabel,
+          group: Schema.Literals(["waiting-question", "ready-review", "running", "done"]),
+          findingId: Schema.optional(FindingId),
+          branchId: Schema.optional(BranchId),
+        }),
+      ).check(Schema.isMaxLength(80)),
+      runs: NonNegativeInt,
+      gpusInUse: NonNegativeInt,
+      firstRunAt: Schema.optional(IsoDateTime),
+      llmUsd: Schema.Number,
+      computeUsd: Schema.Number,
+      unpricedGpuHours: Schema.Array(
+        Schema.Struct({
+          backendId: BackendId,
+          gpuHours: Schema.Number,
+        }),
+      ).check(Schema.isMaxLength(50)),
+    }),
+  ),
 });
 export type ResearchActivity = typeof ResearchActivity.Type;
 
@@ -522,6 +597,8 @@ export const ResearchFinishBody = Schema.Struct({
   codeHash: Run.fields.codeHash,
   dataHash: Run.fields.dataHash,
   error: Schema.optional(Schema.String),
+  llmTokens: Run.fields.llmTokens,
+  llmUsd: Schema.optional(NonNegativeAmount),
 });
 export const ResearchStatusBody = Schema.Struct({
   status: Schema.Literals(["running"]),

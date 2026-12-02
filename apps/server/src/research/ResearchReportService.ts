@@ -1,5 +1,12 @@
-import { type ResearchProjectId, ResearchOperationError } from "@t3tools/contracts";
 import {
+  type Finding,
+  type ResearchProjectId,
+  type ResearchSnapshot,
+  ResearchOperationError,
+} from "@t3tools/contracts";
+import {
+  auditReportProvenance,
+  listApprovedClaims as approvedClaims,
   renderReport,
   mapRunsToWandbPayloads,
   mapRunsToMlflowPayloads,
@@ -9,6 +16,29 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as ResearchLedgerService from "./ResearchLedgerService.ts";
 
+export function findingReviewState(findings: readonly Finding[]) {
+  const approved = approvedClaims(findings);
+  const rejected = findings.filter((finding) => finding.status === "rejected");
+  const pending = findings.filter(
+    (finding) => finding.status !== "approved" && finding.status !== "rejected",
+  );
+  return { approved, rejected, pending, publishable: pending.length === 0 };
+}
+
+function reportNarrative(snapshot: ResearchSnapshot, narrative?: string) {
+  if (!findingReviewState(snapshot.findings).publishable) return undefined;
+  if (narrative !== undefined) return narrative;
+  const writer = snapshot.nodes.findLast((node) => node.agent === "writer");
+  if (writer?.status !== "done") return undefined;
+  const output = snapshot.stageArtifacts?.find(
+    (artifact) => artifact.nodeId === writer.id && artifact.kind === "report",
+  )?.output;
+  if (output && typeof output === "object" && "narrative" in output) {
+    if (typeof output.narrative === "string") return output.narrative;
+  }
+  return writer.summary;
+}
+
 const make = Effect.gen(function* () {
   const store = yield* ResearchLedgerService.ResearchLedgerService;
   const read = Effect.fn("ResearchReportService.read")(function* (id: ResearchProjectId) {
@@ -17,11 +47,41 @@ const make = Effect.gen(function* () {
       catch: () => new ResearchOperationError({ operation: "read report" }),
     });
   });
-  const html = Effect.fn("ResearchReportService.html")(function* (id: ResearchProjectId) {
+  const getFindingReviewState = Effect.fn("ResearchReportService.getFindingReviewState")(function* (
+    id: ResearchProjectId,
+  ) {
+    const { findings } = yield* read(id);
+    return findingReviewState(findings);
+  });
+  const listApprovedClaims = Effect.fn("ResearchReportService.listApprovedClaims")(function* (
+    id: ResearchProjectId,
+  ) {
+    return (yield* getFindingReviewState(id)).approved;
+  });
+  const isPublishable = Effect.fn("ResearchReportService.isPublishable")(function* (
+    id: ResearchProjectId,
+  ) {
+    return (yield* getFindingReviewState(id)).publishable;
+  });
+  const html = Effect.fn("ResearchReportService.html")(function* (
+    id: ResearchProjectId,
+    narrative?: string,
+  ) {
     const s = yield* read(id);
     return renderReport(s, s.metrics, {
+      template: reportNarrative(s, narrative),
       sweeps: s.sweeps,
       branchSpecs: Object.fromEntries(s.branches.flatMap((b) => (b.spec ? [[b.id, b.spec]] : []))),
+    });
+  });
+  const auditProvenance = Effect.fn("ResearchReportService.auditProvenance")(function* (
+    id: ResearchProjectId,
+    draft?: string,
+  ) {
+    const snapshot = yield* read(id);
+    return auditReportProvenance(snapshot, snapshot.metrics, {
+      draft,
+      narrative: draft === undefined ? reportNarrative(snapshot) : undefined,
     });
   });
   const trackerExport = Effect.fn("ResearchReportService.trackerExport")(function* (
@@ -33,7 +93,14 @@ const make = Effect.gen(function* () {
       ? mapRunsToWandbPayloads(s, s.metrics)
       : mapRunsToMlflowPayloads(s, s.metrics);
   });
-  return { html, trackerExport };
+  return {
+    html,
+    auditProvenance,
+    trackerExport,
+    getFindingReviewState,
+    listApprovedClaims,
+    isPublishable,
+  };
 });
 export class ResearchReportService extends Context.Service<
   ResearchReportService,

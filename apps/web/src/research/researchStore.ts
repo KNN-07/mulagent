@@ -142,7 +142,11 @@ export function reportMutationError(error: unknown) {
 
 export function normalizeActivityQuery(query: ResearchActivityQuery): ResearchActivityQuery {
   const unique = [...new Set(query.threadIds)].sort((a, b) => a.localeCompare(b)).slice(0, 100);
-  return query.view !== undefined ? { threadIds: unique, view: query.view } : { threadIds: unique };
+  return {
+    threadIds: unique,
+    ...(query.view !== undefined ? { view: query.view } : {}),
+    ...(query.includeWorked ? { includeWorked: true } : {}),
+  };
 }
 
 function scopedReportKey(environmentId: EnvironmentId, projectId: ResearchProjectId): string {

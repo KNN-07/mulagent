@@ -35,23 +35,28 @@ export function evaluateFinishedRun(
   params: Record<string, unknown>,
   best: number | undefined,
   peers: readonly SeedObservation[],
+  verifiedLockedEval = false,
 ) {
   const strings = (v: unknown) =>
-    new Set(Array.isArray(v) ? v.filter((id): id is string => typeof id === "string") : []);
+    new Set<string>(
+      Array.isArray(v) &&
+        v.every((id): id is string => typeof id === "string" && id.trim().length > 0)
+        ? v
+        : [],
+    );
   const observation = seedObservation(run, spec, metrics);
   const recorded = decodeSpec(params.recordedSpec);
   const evidence = checkIntegrity(spec, {
-    recordedSpec: recorded._tag === "Some" ? recorded.value : spec,
-    command: typeof params.command === "string" ? params.command : spec.command,
-    ...(typeof params.lockedEvalCommit === "string"
-      ? { lockedEvalCommit: params.lockedEvalCommit }
-      : {}),
+    ...(recorded._tag === "Some" ? { recordedSpec: recorded.value } : {}),
+    ...(typeof params.specHash === "string" ? { recordedSpecHash: params.specHash } : {}),
+    ...(typeof params.command === "string" ? { command: params.command } : {}),
+    ...(verifiedLockedEval && spec.lockedEval ? { lockedEvalCommit: spec.lockedEval.commit } : {}),
     ...(typeof params.splitHash === "string" ? { recordedSplitHash: params.splitHash } : {}),
     trainIds: strings(params.trainIds),
     testIds: strings(params.testIds),
     baselineTolerance: 0,
     scope: run.scope ?? "single run",
-    seeds: observation ? [...peers, observation] : [],
+    seeds: observation && params.seed === observation.seed ? [...peers, observation] : [],
   });
   if (params.recordedSpec !== undefined && recorded._tag === "None") {
     evidence.checks[0] = { name: "spec-diff", passed: false, detail: "invalid recorded spec" };

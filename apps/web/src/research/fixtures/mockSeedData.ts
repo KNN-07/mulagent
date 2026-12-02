@@ -25,11 +25,10 @@ import {
 import type {
   BranchLiveTelemetry,
   BranchWorkspaceExtras,
-  HorizonComparisonRow,
+  ComparisonTable,
   ResearchProjectBudget,
   ResearchThreadEvent,
   ResearchWorkspaceSnapshot,
-  VenueChecklistItem,
 } from "../client";
 
 // Fixed reference timestamp so relative durations and "today" metrics stay deterministic.
@@ -981,33 +980,16 @@ function buildWorldModelSnapshot(
     },
   ];
 
-  const horizonSummary: ReadonlyArray<HorizonComparisonRow> = [
+  const comparisons: ReadonlyArray<ComparisonTable> = [
     {
-      horizon: 8,
-      latentRunId: ResearchRunId.make("r-0205"),
-      baselineRunId: ResearchRunId.make("r-0201"),
-      latentValue: 70.9,
-      baselineValue: 70.1,
-      deltaPp: 0.8,
-      significant: false,
-    },
-    {
-      horizon: 16,
-      latentRunId: ResearchRunId.make("r-0210"),
-      baselineRunId: ResearchRunId.make("r-0206"),
-      latentValue: 74.2,
-      baselineValue: 67.9,
-      deltaPp: 6.3,
-      significant: true,
-    },
-    {
-      horizon: 32,
-      latentRunId: ResearchRunId.make("r-0215"),
-      baselineRunId: ResearchRunId.make("r-0211"),
-      latentValue: 77.6,
-      baselineValue: 65.4,
-      deltaPp: 12.2,
-      significant: true,
+      branchId: branchA,
+      axis: "Horizon",
+      metric: "Success (%)",
+      rows: [
+        { axisValue: 8, treatmentValue: 70.9, baselineValue: 70.1 },
+        { axisValue: 16, treatmentValue: 74.2, baselineValue: 67.9 },
+        { axisValue: 32, treatmentValue: 77.6, baselineValue: 65.4 },
+      ],
     },
   ];
 
@@ -1109,13 +1091,6 @@ function buildWorldModelSnapshot(
     },
   };
 
-  const venueChecklist: ReadonlyArray<VenueChecklistItem> = [
-    { id: "error-bars", label: "Error bars", status: "yes" },
-    { id: "compute-disclosed", label: "Compute disclosed", status: "yes" },
-    { id: "limitations", label: "Limitations", status: "yes" },
-    { id: "code-released", label: "Code released", status: "user-decision" },
-  ];
-
   return {
     project,
     nodes,
@@ -1131,10 +1106,9 @@ function buildWorldModelSnapshot(
     workflowStepCompleted: 5,
     workflowStepTotal: 7,
     threadEvents,
-    horizonSummary,
+    comparisons,
     branchLiveTelemetry,
     branchWorkspaces,
-    venueChecklist,
     workflowYaml: WORLD_MODEL_YAML,
   };
 }
@@ -1292,15 +1266,9 @@ function buildCreditAssignmentSnapshot(
         createdAt: hoursAgoIso(3),
       },
     ],
-    horizonSummary: [],
+    comparisons: [],
     branchLiveTelemetry: {},
     branchWorkspaces: {},
-    venueChecklist: [
-      { id: "error-bars", label: "Error bars", status: "yes" },
-      { id: "compute-disclosed", label: "Compute disclosed", status: "yes" },
-      { id: "limitations", label: "Limitations", status: "yes" },
-      { id: "code-released", label: "Code released", status: "yes" },
-    ],
     workflowYaml:
       "name: survey\nversion: 1\nnodes:\n  - key: survey\n    agent: surveyor\n  - key: report\n    agent: writer\n    needs: [survey]\n",
   };
@@ -1430,15 +1398,9 @@ function buildRuleWorldsSnapshot(
         createdAt: hoursAgoIso(14),
       },
     ],
-    horizonSummary: [],
+    comparisons: [],
     branchLiveTelemetry: {},
     branchWorkspaces: {},
-    venueChecklist: [
-      { id: "error-bars", label: "Error bars", status: "missing" },
-      { id: "compute-disclosed", label: "Compute disclosed", status: "yes" },
-      { id: "limitations", label: "Limitations", status: "yes" },
-      { id: "code-released", label: "Code released", status: "user-decision" },
-    ],
     workflowYaml:
       "name: hillclimb\nversion: 1\nnodes:\n  - key: hillclimb\n    agent: experimenter\n    budget_hours: 12\n",
   };
@@ -1548,15 +1510,9 @@ export function createStartedProjectSnapshot(
         createdAt: nowIso,
       },
     ],
-    horizonSummary: [],
+    comparisons: [],
     branchLiveTelemetry: {},
     branchWorkspaces: {},
-    venueChecklist: [
-      { id: "error-bars", label: "Error bars", status: "missing" },
-      { id: "compute-disclosed", label: "Compute disclosed", status: "yes" },
-      { id: "limitations", label: "Limitations", status: "missing" },
-      { id: "code-released", label: "Code released", status: "user-decision" },
-    ],
     workflowYaml: `name: ${input.workflow.replace(/\.yaml$/, "")}\nversion: 1\nnodes:\n  - key: survey\n    agent: surveyor\n`,
   };
 }
