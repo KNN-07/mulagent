@@ -4219,12 +4219,10 @@
   "a869c06de5d37100": "Valda grendetaljer",
   "30a1db5673f2a57d": "Skalnivåer",
   "8cd6482328389f72": "Stoppvillkor",
-  "d3125516c1aab310": "Edit workflow YAML",
-  "b1513c2bd71c5ffd": "Revise workflow with prompt",
   "dec37611e7f4c00b": "Revise with prompt",
   "c5bd19ddcd8f5347": "Inget arbetsflöde YAML lagras på denna ögonblicksbild.",
   "dfff9f42a0bb2364": "Revision prompt",
-  "f1b20923096a555b": "Regenerate",
+  "a6301eb71c64f113": "Revise",
   "202f46e7470c644e": "Generate revision",
   "877537d544af7517": "Generating revision…",
   "df4c06f439b94052": "Proposed workflow YAML",
@@ -4383,7 +4381,7 @@
   "3cfe17d4af9c7b4b": "{count} körningar",
   "7eccaa0b076213b3": "GPU timmars budget spenderad",
   "937c5d699709576f": "Forskningsprojekt",
-  "00b501ca82825ef2": "Compute: uncapped",
+  "ac1540950312f6eb": "Uncapped compute",
   "1ddd403683debbfa": [
     "Cap: ",
     {
@@ -4431,7 +4429,6 @@
     },
     " sedan"
   ],
-  "ac1540950312f6eb": "Uncapped compute",
   "e971d8afec6759c3": [
     "Tak ",
     {
@@ -4660,7 +4657,6 @@
   "1f8a6c7c0b4a3567": "Logga in",
   "c1702ed19e20fed2": "Ingen experimentgren kopplad till denna tråd",
   "f5ac4e7a04e2a4b0": "Detta är en allmän tråd i detta projekt. Experiment grenar som startades av arbetsflöden bifoga sina körningar, låsta bedömningar och mätvärden här automatiskt.",
-  "ed065f2a174b91ca": "Workflow steps summary",
   "281015029ae96556": "Proposed YAML matches the current workflow.",
   "efbfa0e357221ba2": "Proposed diff",
   "809d7ea6d26014c6": "Modal visar inget kreditsaldo.",

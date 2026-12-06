@@ -4220,12 +4220,10 @@
   "a869c06de5d37100": "Detalles de rama seleccionados",
   "30a1db5673f2a57d": "Escalera peldaños",
   "8cd6482328389f72": "Criterio de detención",
-  "d3125516c1aab310": "Edit workflow YAML",
-  "b1513c2bd71c5ffd": "Revise workflow with prompt",
   "dec37611e7f4c00b": "Revise with prompt",
   "c5bd19ddcd8f5347": "No hay flujo de trabajo YAML almacenado en esta instantánea.",
   "dfff9f42a0bb2364": "Revision prompt",
-  "f1b20923096a555b": "Regenerate",
+  "a6301eb71c64f113": "Revise",
   "202f46e7470c644e": "Generate revision",
   "877537d544af7517": "Generating revision…",
   "df4c06f439b94052": "Proposed workflow YAML",
@@ -4384,7 +4382,7 @@
   "3cfe17d4af9c7b4b": "{count} carreras",
   "7eccaa0b076213b3": "Presupuesto de GPU horas gastado",
   "937c5d699709576f": "Proyecto de investigación",
-  "00b501ca82825ef2": "Compute: uncapped",
+  "ac1540950312f6eb": "Uncapped compute",
   "1ddd403683debbfa": [
     "Cap: ",
     {
@@ -4432,7 +4430,6 @@
     },
     " años"
   ],
-  "ac1540950312f6eb": "Uncapped compute",
   "e971d8afec6759c3": [
     "Límite ",
     {
@@ -4662,7 +4659,6 @@
   "1f8a6c7c0b4a3567": "Registro",
   "c1702ed19e20fed2": "Sin rama de experimento ligada a este hilo",
   "f5ac4e7a04e2a4b0": "Este es un hilo general en este proyecto. Las ramas experimentales iniciadas por los flujos de trabajo adjuntan sus carreras, las especificaciones bloqueadas y métricas aquí automáticamente.",
-  "ed065f2a174b91ca": "Workflow steps summary",
   "281015029ae96556": "Proposed YAML matches the current workflow.",
   "efbfa0e357221ba2": "Proposed diff",
   "809d7ea6d26014c6": "Modal no muestra el saldo de créditos.",

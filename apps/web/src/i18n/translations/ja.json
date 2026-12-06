@@ -4217,12 +4217,10 @@
   "a869c06de5d37100": "選択されたブランチの詳細",
   "30a1db5673f2a57d": "スケールの梯子のラング",
   "8cd6482328389f72": "停止条件",
-  "d3125516c1aab310": "Edit workflow YAML",
-  "b1513c2bd71c5ffd": "Revise workflow with prompt",
   "dec37611e7f4c00b": "Revise with prompt",
   "c5bd19ddcd8f5347": "このスナップショットに保存されるワークフロー YAML はありません。",
   "dfff9f42a0bb2364": "Revision prompt",
-  "f1b20923096a555b": "Regenerate",
+  "a6301eb71c64f113": "Revise",
   "202f46e7470c644e": "Generate revision",
   "877537d544af7517": "Generating revision…",
   "df4c06f439b94052": "Proposed workflow YAML",
@@ -4381,7 +4379,7 @@
   "3cfe17d4af9c7b4b": "{count} の操業",
   "7eccaa0b076213b3": "GPU -hour 予算の支出",
   "937c5d699709576f": "研究プロジェクト",
-  "00b501ca82825ef2": "Compute: uncapped",
+  "ac1540950312f6eb": "Uncapped compute",
   "1ddd403683debbfa": [
     "キャップ: ",
     {
@@ -4428,7 +4426,6 @@
     },
     " 前に"
   ],
-  "ac1540950312f6eb": "Uncapped compute",
   "e971d8afec6759c3": [
     "キャップ ",
     {
@@ -4657,7 +4654,6 @@
   "1f8a6c7c0b4a3567": "ログイン",
   "c1702ed19e20fed2": "このスレッドにリンクされている実験ブランチはありません",
   "f5ac4e7a04e2a4b0": "このプロジェクトでは、一般的なスレッドです。 ワークフローで開始された実験ブランチは、ランを取り付け、楕円形のスペックをロックし、メトリクスを自動的に添付します。",
-  "ed065f2a174b91ca": "Workflow steps summary",
   "281015029ae96556": "Proposed YAML matches the current workflow.",
   "efbfa0e357221ba2": "Proposed diff",
   "809d7ea6d26014c6": "Modal はクレジット残高を公開していません。",

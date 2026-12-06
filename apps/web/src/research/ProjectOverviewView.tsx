@@ -49,6 +49,7 @@ import {
 } from "./researchPresentation";
 import { ResearchStaleBanner, ResearchStatePanel } from "./ResearchResourceState";
 import {
+  errorMessage as describeError,
   getResearchClient,
   reportMutationError,
   useResearchBackends,
@@ -112,12 +113,7 @@ function DormantActivationCard({
     if (!canOperate || !trimmed || submitting) return;
     setSubmitting(true);
     setErrorMessage(null);
-    const initialUncapped = snapshot.project.uncappedCompute ?? false;
-    const request =
-      uncappedCompute !== initialUncapped
-        ? client.activateProject(environmentId, snapshot.project.id, trimmed, uncappedCompute)
-        : client.activateProject(environmentId, snapshot.project.id, trimmed);
-    void request.then(
+    void client.activateProject(environmentId, snapshot.project.id, trimmed, uncappedCompute).then(
       () => {
         setSubmitting(false);
       },
@@ -147,7 +143,7 @@ function DormantActivationCard({
         </div>
         <span className="font-mono text-xs text-muted-foreground tabular-nums">
           {uncappedCompute ? (
-            <T>Compute: uncapped</T>
+            <T>Uncapped compute</T>
           ) : (
             <T>
               Cap: <Var>{snapshot.project.budget.gpuHours}</Var> GPU-h · $
@@ -266,9 +262,7 @@ function ProjectComputeCapControls({
       .then(
         () => setSavingSpend(false),
         (error) => {
-          const msgText = error instanceof Error ? error.message : String(error);
-          setSpendError(msgText);
-          reportMutationError(error);
+          setSpendError(describeError(error));
           setSavingSpend(false);
         },
       );
@@ -291,9 +285,7 @@ function ProjectComputeCapControls({
         setSavingSpend(false);
       },
       (error) => {
-        const msgText = error instanceof Error ? error.message : String(error);
-        setSpendError(msgText);
-        reportMutationError(error);
+        setSpendError(describeError(error));
         setSavingSpend(false);
       },
     );
@@ -834,6 +826,7 @@ function ActiveProjectOverviewBody({
           </div>
 
           <ProjectComputeCapControls
+            key={snapshot.project.id}
             environmentId={environmentId}
             project={snapshot.project}
             canOperate={canOperate}
@@ -1083,7 +1076,11 @@ export function ProjectOverviewView({
         <div className="mx-auto flex w-full max-w-6xl flex-col gap-4 px-4 pt-4 pb-10 sm:px-6">
           {dormant ? (
             <>
-              <DormantActivationCard environmentId={environmentId} snapshot={snapshot} />
+              <DormantActivationCard
+                key={snapshot.project.id}
+                environmentId={environmentId}
+                snapshot={snapshot}
+              />
               <ProjectThreadsLink environmentId={environmentId} projectId={projectId} />
             </>
           ) : (

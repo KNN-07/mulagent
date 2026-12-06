@@ -40,6 +40,7 @@ import {
 } from "./researchPresentation";
 import { ResearchStaleBanner, ResearchStatePanel } from "./ResearchResourceState";
 import {
+  errorMessage as describeError,
   getResearchClient,
   reportMutationError,
   useResearchProjects,
@@ -47,11 +48,7 @@ import {
   useResolvedResearchEnvironmentId,
 } from "./researchStore";
 import { useCanOperateResearch } from "./rpcClient";
-import {
-  WorkflowNodeSummaryStrip,
-  WorkflowYamlCodeEditor,
-  WorkflowYamlDiffPreview,
-} from "./WorkflowYamlWidgets";
+import { WorkflowYamlCodeEditor, WorkflowYamlDiffPreview } from "./WorkflowYamlWidgets";
 
 interface LineageViewProps {
   readonly environmentId?: EnvironmentId;
@@ -137,9 +134,7 @@ function WorkflowYamlPanel({
         resetToView();
       },
       (error) => {
-        const msgText = error instanceof Error ? error.message : String(error);
-        setErrorMessage(msgText);
-        reportMutationError(error);
+        setErrorMessage(describeError(error));
         setSaving(false);
       },
     );
@@ -167,8 +162,7 @@ function WorkflowYamlPanel({
         },
         (error) => {
           if (generationSeqRef.current !== seq) return;
-          const msgText = error instanceof Error ? error.message : String(error);
-          setErrorMessage(msgText);
+          setErrorMessage(describeError(error));
           setGenerating(false);
         },
       );
@@ -177,17 +171,9 @@ function WorkflowYamlPanel({
   return (
     <div className="flex flex-col gap-3 rounded-xl border border-border bg-card p-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex min-w-0 items-center gap-2">
-          <span className="truncate font-mono text-xs font-medium text-foreground">
-            {panelMode === "edit" ? (
-              <T>Edit workflow YAML</T>
-            ) : panelMode === "revise" ? (
-              <T>Revise workflow with prompt</T>
-            ) : (
-              snapshot.project.workflow
-            )}
-          </span>
-        </div>
+        <span className="min-w-0 truncate font-mono text-xs font-medium text-foreground">
+          {snapshot.project.workflow}
+        </span>
 
         <div className="flex flex-wrap items-center gap-1.5">
           {panelMode === "view" ? (
@@ -254,7 +240,6 @@ function WorkflowYamlPanel({
       {panelMode === "view" ? (
         snapshot.workflowYaml ? (
           <>
-            <WorkflowNodeSummaryStrip source={snapshot.workflowYaml} />
             <div className="rounded-lg border border-border bg-code p-3.5">
               <pre className="overflow-x-auto font-mono text-xs leading-relaxed text-foreground">
                 {snapshot.workflowYaml}
@@ -267,16 +252,13 @@ function WorkflowYamlPanel({
           </p>
         )
       ) : panelMode === "edit" ? (
-        <div className="flex flex-col gap-2.5">
-          <WorkflowNodeSummaryStrip source={yamlDraft} />
-          <WorkflowYamlCodeEditor
-            aria-label={gt("Workflow YAML")}
-            rows={14}
-            value={yamlDraft}
-            onChange={(event) => setYamlDraft(event.target.value)}
-            disabled={saving}
-          />
-        </div>
+        <WorkflowYamlCodeEditor
+          aria-label={gt("Workflow YAML")}
+          rows={14}
+          value={yamlDraft}
+          onChange={(event) => setYamlDraft(event.target.value)}
+          disabled={saving}
+        />
       ) : (
         <div className="flex flex-col gap-3">
           <div className="flex flex-col gap-1.5">
@@ -303,7 +285,7 @@ function WorkflowYamlPanel({
               disabled={!canOperate || saving || generating || revisePrompt.trim().length === 0}
               onClick={handleGenerateRevision}
             >
-              {proposedSource !== null ? <T>Regenerate</T> : <T>Generate revision</T>}
+              {proposedSource !== null ? <T>Revise</T> : <T>Generate revision</T>}
             </Button>
             {generating ? (
               <>
@@ -324,7 +306,6 @@ function WorkflowYamlPanel({
                 <Label htmlFor="lineage-workflow-proposed-yaml">
                   <T>Proposed workflow YAML</T>
                 </Label>
-                <WorkflowNodeSummaryStrip source={proposedSource} />
                 <WorkflowYamlCodeEditor
                   id="lineage-workflow-proposed-yaml"
                   rows={10}

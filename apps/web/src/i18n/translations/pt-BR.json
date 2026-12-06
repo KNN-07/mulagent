@@ -4220,12 +4220,10 @@
   "a869c06de5d37100": "Detalhes dos ramos selecionados",
   "30a1db5673f2a57d": "Escalar os degraus da escada",
   "8cd6482328389f72": "Critério de interrupção",
-  "d3125516c1aab310": "Edit workflow YAML",
-  "b1513c2bd71c5ffd": "Revise workflow with prompt",
   "dec37611e7f4c00b": "Revise with prompt",
   "c5bd19ddcd8f5347": "Nenhum YAML de fluxo de trabalho armazenado neste instantâneo.",
   "dfff9f42a0bb2364": "Revision prompt",
-  "f1b20923096a555b": "Regenerate",
+  "a6301eb71c64f113": "Revise",
   "202f46e7470c644e": "Generate revision",
   "877537d544af7517": "Generating revision…",
   "df4c06f439b94052": "Proposed workflow YAML",
@@ -4384,7 +4382,7 @@
   "3cfe17d4af9c7b4b": "{count} execuções",
   "7eccaa0b076213b3": "Orçamento de GPU horas",
   "937c5d699709576f": "Projecto de investigação",
-  "00b501ca82825ef2": "Compute: uncapped",
+  "ac1540950312f6eb": "Uncapped compute",
   "1ddd403683debbfa": [
     "Cap: ",
     {
@@ -4432,7 +4430,6 @@
     },
     " há 1 hora"
   ],
-  "ac1540950312f6eb": "Uncapped compute",
   "e971d8afec6759c3": [
     "Limite de ",
     {
@@ -4662,7 +4659,6 @@
   "1f8a6c7c0b4a3567": "Registo",
   "c1702ed19e20fed2": "Nenhum ramo de experiência ligado a este tópico",
   "f5ac4e7a04e2a4b0": "Este é um thread geral neste projeto. Branches de experiências iniciados por fluxos de trabalho anexam suas sequências, especificações de eval bloqueadas e métricas aqui automaticamente.",
-  "ed065f2a174b91ca": "Workflow steps summary",
   "281015029ae96556": "Proposed YAML matches the current workflow.",
   "efbfa0e357221ba2": "Proposed diff",
   "809d7ea6d26014c6": "O Modal não informa o saldo de créditos.",

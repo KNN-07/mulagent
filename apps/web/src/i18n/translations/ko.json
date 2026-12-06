@@ -4217,12 +4217,10 @@
   "a869c06de5d37100": "선택된 지점 상세",
   "30a1db5673f2a57d": "가늠자 사다리 rungs",
   "8cd6482328389f72": "중단 조건",
-  "d3125516c1aab310": "Edit workflow YAML",
-  "b1513c2bd71c5ffd": "Revise workflow with prompt",
   "dec37611e7f4c00b": "Revise with prompt",
   "c5bd19ddcd8f5347": "이 스냅샷에 저장되는 작업 흐름 YAML 없음.",
   "dfff9f42a0bb2364": "Revision prompt",
-  "f1b20923096a555b": "Regenerate",
+  "a6301eb71c64f113": "Revise",
   "202f46e7470c644e": "Generate revision",
   "877537d544af7517": "Generating revision…",
   "df4c06f439b94052": "Proposed workflow YAML",
@@ -4381,7 +4379,7 @@
   "3cfe17d4af9c7b4b": "{count} 실행",
   "7eccaa0b076213b3": "GPU - 시간 예산 지출",
   "937c5d699709576f": "연구사업",
-  "00b501ca82825ef2": "Compute: uncapped",
+  "ac1540950312f6eb": "Uncapped compute",
   "1ddd403683debbfa": [
     "모자: ",
     {
@@ -4428,7 +4426,6 @@
     },
     " 전"
   ],
-  "ac1540950312f6eb": "Uncapped compute",
   "e971d8afec6759c3": [
     "모자 ",
     {
@@ -4657,7 +4654,6 @@
   "1f8a6c7c0b4a3567": "계정 만들기",
   "c1702ed19e20fed2": "이 스레드에 연결된 실험 지점 없음",
   "f5ac4e7a04e2a4b0": "이 프로젝트의 일반적인 스레드입니다. 작업 흐름에 의해 시작된 실험 지점은 실행, 잠금 eval specs, 그리고 미터는 여기에 자동으로.",
-  "ed065f2a174b91ca": "Workflow steps summary",
   "281015029ae96556": "Proposed YAML matches the current workflow.",
   "efbfa0e357221ba2": "Proposed diff",
   "809d7ea6d26014c6": "Modal은 크레딧 잔액을 제공하지 않습니다.",

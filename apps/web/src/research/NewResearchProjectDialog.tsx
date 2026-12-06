@@ -28,8 +28,8 @@ import {
 import { Switch } from "~/components/ui/switch";
 import { Textarea } from "~/components/ui/textarea";
 
-import { reportMutationError, getResearchClient } from "./researchStore";
-import { WorkflowNodeSummaryStrip, WorkflowYamlCodeEditor } from "./WorkflowYamlWidgets";
+import { errorMessage, reportMutationError, getResearchClient } from "./researchStore";
+import { WorkflowYamlCodeEditor } from "./WorkflowYamlWidgets";
 
 interface NewResearchProjectDialogProps {
   readonly open: boolean;
@@ -156,8 +156,7 @@ function NewResearchProjectForm({
         },
         (error) => {
           if (generationSeqRef.current !== seq) return;
-          const message = error instanceof Error ? error.message : String(error);
-          setWorkflowError(message);
+          setWorkflowError(errorMessage(error));
           setGeneratingWorkflow(false);
         },
       );
@@ -183,50 +182,37 @@ function NewResearchProjectForm({
       usd: Number(usdBudget),
       llmUsdPerWeek: Number(llmUsdPerWeek),
     };
-    const titleArg = title.trim() || undefined;
-    const envArg = environmentId ?? undefined;
-    const request = isCustomWorkflow
-      ? client.startProject(
-          trimmedGoal,
-          "custom",
-          approvalMode,
-          budget,
-          titleArg,
-          envArg,
-          uncappedCompute || undefined,
-          trimmedSource,
-        )
-      : uncappedCompute
-        ? client.startProject(trimmedGoal, workflow, approvalMode, budget, titleArg, envArg, true)
-        : client.startProject(trimmedGoal, workflow, approvalMode, budget, titleArg, envArg);
-
-    void request.then(
-      (created) => {
-        onOpenChange(false);
-        onCreated(created);
-      },
-      (error) => {
-        reportMutationError(error);
-        setSubmitting(false);
-      },
-    );
+    void client
+      .startProject(
+        trimmedGoal,
+        workflow,
+        approvalMode,
+        budget,
+        title.trim() || undefined,
+        environmentId ?? undefined,
+        uncappedCompute || undefined,
+        isCustomWorkflow ? trimmedSource : undefined,
+      )
+      .then(
+        (created) => {
+          onOpenChange(false);
+          onCreated(created);
+        },
+        (error) => {
+          reportMutationError(error);
+          setSubmitting(false);
+        },
+      );
   };
 
   return (
     <Dialog
       open={open}
       onOpenChange={(nextOpen) => {
-        if (!submitting) {
-          if (!nextOpen) cancelWorkflowGeneration();
-          onOpenChange(nextOpen);
-        }
+        if (!submitting) onOpenChange(nextOpen);
       }}
     >
-      <DialogPopup
-        className={
-          isCustomWorkflow ? "max-h-[calc(100dvh-3rem)] sm:max-w-xl" : "max-h-[calc(100dvh-3rem)]"
-        }
-      >
+      <DialogPopup className="max-h-[calc(100dvh-3rem)]">
         <form className="flex min-h-0 flex-col" onSubmit={handleSubmit}>
           <DialogHeader>
             <DialogTitle>
@@ -335,7 +321,7 @@ function NewResearchProjectForm({
                       }
                       onClick={handleGenerateWorkflow}
                     >
-                      {hasWorkflowSource ? <T>Regenerate</T> : <T>Generate workflow</T>}
+                      {hasWorkflowSource ? <T>Revise</T> : <T>Generate workflow</T>}
                     </Button>
                     {generatingWorkflow ? (
                       <>
@@ -376,7 +362,6 @@ function NewResearchProjectForm({
                     <Label htmlFor="new-research-workflow-yaml">
                       <T>Workflow YAML</T>
                     </Label>
-                    <WorkflowNodeSummaryStrip source={workflowSource} />
                     <WorkflowYamlCodeEditor
                       id="new-research-workflow-yaml"
                       rows={7}

@@ -1,46 +1,11 @@
-import { T, useGT } from "gt-react";
+import { T } from "gt-react";
 import type { ComponentProps } from "react";
 
 import { cn } from "~/lib/utils";
 
-import { computeWorkflowLineDiff, summarizeWorkflowYaml } from "./workflowSummary.logic";
+import { computeWorkflowLineDiff } from "./workflowDiff.logic";
 
-export function WorkflowNodeSummaryStrip({
-  source,
-  className,
-}: {
-  readonly source: string;
-  readonly className?: string;
-}) {
-  const gt = useGT();
-  const summary = summarizeWorkflowYaml(source);
-  if (!summary) return null;
-
-  return (
-    <div
-      aria-label={gt("Workflow steps summary")}
-      className={cn("flex flex-wrap items-center gap-1.5", className)}
-    >
-      {summary.nodes.map((node) => (
-        <span
-          key={node.key}
-          className="inline-flex max-w-full items-center gap-1 rounded-md border border-border/80 bg-background/80 px-2 py-0.5 font-mono text-2xs text-foreground"
-        >
-          <span className="font-medium">{node.key}</span>
-          {node.agent ? <span className="text-muted-foreground">· {node.agent}</span> : null}
-          {node.needs.length > 0 ? (
-            <span className="truncate text-muted-foreground">← {node.needs.join(", ")}</span>
-          ) : null}
-        </span>
-      ))}
-    </div>
-  );
-}
-
-export function WorkflowYamlCodeEditor({
-  className,
-  ...props
-}: ComponentProps<"textarea"> & { readonly className?: string }) {
+export function WorkflowYamlCodeEditor({ className, ...props }: ComponentProps<"textarea">) {
   return (
     <div
       className={cn(

@@ -64,6 +64,7 @@ vi.mock("./researchStore", () => ({
     startProject: mockState.startProject,
   }),
   reportMutationError: vi.fn(),
+  errorMessage: (error: Error) => error.message,
   useResearchProjects: () => ({
     status: "ready" as const,
     data: mockState.projects,
@@ -180,6 +181,7 @@ describe("research workspace browser interactions", () => {
       envId,
       dormantSnapshot.project.id,
       "Does latent planning generalize?",
+      false,
     );
   });
 
@@ -443,7 +445,6 @@ describe("research workspace browser interactions", () => {
     await userEvent.click(dialog.getByRole("button", { name: "Generate workflow" }));
     await expect.element(dialog.getByRole("status")).toHaveTextContent("Generating workflow…");
     await userEvent.click(dialog.getByRole("button", { name: "Cancel", exact: true }).first());
-    resolveFirst({ source: "name: stale\nnodes:\n  stale: { agent: scout }\n" });
 
     // Generate for real, then refine with currentSource.
     await userEvent.fill(promptInput, "Search then write report");
@@ -455,9 +456,11 @@ describe("research workspace browser interactions", () => {
         "name: custom-v1\nnodes:\n  search: { agent: scout }\n  report: { agent: writer, needs: [search] }\n",
       );
     await expect.element(startBtn).toBeEnabled();
+    // The cancelled request settles late; the revision below must still build on custom-v1.
+    resolveFirst({ source: "name: stale\nnodes:\n  stale: { agent: scout }\n" });
 
     await userEvent.fill(dialog.getByLabelText("Refine workflow prompt"), "Add critic step");
-    await userEvent.click(dialog.getByRole("button", { name: "Regenerate" }));
+    await userEvent.click(dialog.getByRole("button", { name: "Revise", exact: true }));
     await expect
       .element(yamlBox)
       .toHaveValue(
