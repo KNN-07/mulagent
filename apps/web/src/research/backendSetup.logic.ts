@@ -1,5 +1,6 @@
 import {
   BackendId,
+  ColabGpuTypes,
   type BackendCheckName,
   type CloudAccount,
   type BackendConfig,
@@ -17,14 +18,88 @@ export function localizeCloudAccount(account: CloudAccount): CloudAccount {
     : account;
 }
 
-export const BACKEND_KINDS: ReadonlyArray<BackendKind> = [
+export type BackendCardType = "local" | "ssh" | "queue" | "cloud";
+export type QueueScheduler = "slurm" | "pbs" | "kubernetes";
+export type ContainerRuntimeChoice = "" | "docker" | "podman";
+export type CloudProviderChoice = NonNullable<BackendConfig["cloudProvider"]>;
+export type CloudGpuOption = CloudAccount["gpuTypes"][number];
+
+export const BACKEND_CARD_TYPES: ReadonlyArray<BackendCardType> = [
   "local",
   "ssh",
-  "slurm",
-  "pbs",
-  "kubernetes",
+  "queue",
   "cloud",
 ];
+
+export const QUEUE_SCHEDULERS: ReadonlyArray<QueueScheduler> = ["slurm", "pbs", "kubernetes"];
+
+export const CLOUD_PROVIDERS: ReadonlyArray<CloudProviderChoice> = ["runpod", "modal", "colab"];
+
+export const BACKEND_CARD_LABELS: Record<BackendCardType, string> = {
+  local: msg("Local", { $context: "compute backend type card" }),
+  ssh: msg("GPU server", { $context: "compute backend type card" }),
+  queue: msg("Queue system", { $context: "compute backend type card" }),
+  cloud: msg("Cloud GPU", { $context: "compute backend type card" }),
+};
+
+export const BACKEND_CARD_DESCRIPTIONS: Record<BackendCardType, string> = {
+  local: msg("Run jobs directly on this machine"),
+  ssh: msg("Run jobs on a remote host over SSH"),
+  queue: msg("Submit jobs to Slurm, PBS, or Kubernetes"),
+  cloud: msg("Run jobs on RunPod, Modal, or Google Colab"),
+};
+
+export const QUEUE_SCHEDULER_LABELS: Record<QueueScheduler, string> = {
+  slurm: "Slurm",
+  pbs: "PBS",
+  kubernetes: "Kubernetes",
+};
+
+export const CLOUD_PROVIDER_LABELS: Record<CloudProviderChoice, string> = {
+  runpod: "RunPod",
+  modal: "Modal",
+  colab: "Colab",
+};
+
+export const CLOUD_PROVIDER_KEY_URLS: Readonly<
+  Record<Exclude<CloudProviderChoice, "colab">, string>
+> = {
+  runpod: "https://www.runpod.io/console/user/settings",
+  modal: "https://modal.com/settings/tokens",
+};
+
+export const COLAB_SIGN_IN_TTL_MS = 10 * 60_000;
+
+export function isQueueKind(kind: BackendKind): kind is QueueScheduler {
+  return kind === "slurm" || kind === "pbs" || kind === "kubernetes";
+}
+
+export function backendCardForKind(kind: BackendKind): BackendCardType {
+  if (kind === "local") return "local";
+  if (kind === "ssh") return "ssh";
+  if (kind === "cloud") return "cloud";
+  return "queue";
+}
+
+export function queueSchedulerForKind(kind: BackendKind): QueueScheduler | null {
+  return isQueueKind(kind) ? kind : null;
+}
+
+export function kindForBackendCard(
+  card: BackendCardType,
+  queueScheduler: QueueScheduler = "slurm",
+): BackendKind {
+  switch (card) {
+    case "local":
+      return "local";
+    case "ssh":
+      return "ssh";
+    case "queue":
+      return queueScheduler;
+    case "cloud":
+      return "cloud";
+  }
+}
 
 export const BACKEND_CHECK_NAMES: ReadonlyArray<BackendCheckName> = [
   "config",
@@ -39,18 +114,6 @@ export const BACKEND_CHECK_LABELS: Record<BackendCheckName, string> = {
   workRoot: msg("Workspace path", { $context: "backend connection check name" }),
   capacity: msg("Capacity probe", { $context: "backend connection check name" }),
 };
-
-export const BACKEND_KIND_DESCRIPTIONS: Record<BackendKind, string> = {
-  local: msg("Run jobs directly on this machine"),
-  ssh: msg("Run jobs on a remote host over SSH"),
-  slurm: msg("Submit batch jobs with sbatch"),
-  pbs: msg("Submit batch jobs with qsub"),
-  kubernetes: msg("Launch Kubernetes batch Jobs"),
-  cloud: msg("Run serverless jobs on Modal or RunPod"),
-};
-
-export type ContainerRuntimeChoice = "" | "docker" | "podman";
-export type CloudProviderChoice = NonNullable<BackendConfig["cloudProvider"]>;
 
 export interface BackendFormDraft {
   readonly kind: BackendKind;
@@ -148,7 +211,7 @@ const KIND_DEFAULTS: Record<BackendKind, KindDefaults> = {
     nodes: "",
     gpusPerNode: "",
     namespace: "",
-    cloudProvider: "modal",
+    cloudProvider: "runpod",
   },
   ssh: {
     workRoot: "/var/tmp/mulagent-jobs",
@@ -160,7 +223,7 @@ const KIND_DEFAULTS: Record<BackendKind, KindDefaults> = {
     nodes: "",
     gpusPerNode: "",
     namespace: "",
-    cloudProvider: "modal",
+    cloudProvider: "runpod",
   },
   slurm: {
     workRoot: "/scratch/mulagent-jobs",
@@ -172,7 +235,7 @@ const KIND_DEFAULTS: Record<BackendKind, KindDefaults> = {
     nodes: "1",
     gpusPerNode: "8",
     namespace: "",
-    cloudProvider: "modal",
+    cloudProvider: "runpod",
   },
   pbs: {
     workRoot: "/scratch/mulagent-jobs",
@@ -184,7 +247,7 @@ const KIND_DEFAULTS: Record<BackendKind, KindDefaults> = {
     nodes: "",
     gpusPerNode: "",
     namespace: "",
-    cloudProvider: "modal",
+    cloudProvider: "runpod",
   },
   kubernetes: {
     workRoot: "/workspace/mulagent-jobs",
@@ -196,7 +259,7 @@ const KIND_DEFAULTS: Record<BackendKind, KindDefaults> = {
     nodes: "",
     gpusPerNode: "",
     namespace: "default",
-    cloudProvider: "modal",
+    cloudProvider: "runpod",
   },
   cloud: {
     workRoot: "/var/tmp/mulagent-jobs",
@@ -208,7 +271,7 @@ const KIND_DEFAULTS: Record<BackendKind, KindDefaults> = {
     nodes: "",
     gpusPerNode: "",
     namespace: "",
-    cloudProvider: "modal",
+    cloudProvider: "runpod",
   },
 };
 
@@ -256,7 +319,7 @@ export function switchDraftKind(draft: BackendFormDraft, nextKind: BackendKind):
   if (draft.kind === nextKind) return draft;
   const prev = KIND_DEFAULTS[draft.kind];
   const next = KIND_DEFAULTS[nextKind];
-  return {
+  const switched: BackendFormDraft = {
     ...draft,
     kind: nextKind,
     network: "",
@@ -274,6 +337,85 @@ export function switchDraftKind(draft: BackendFormDraft, nextKind: BackendKind):
     gpusPerNode: draft.gpusPerNode === prev.gpusPerNode ? next.gpusPerNode : draft.gpusPerNode,
     namespace: draft.namespace === prev.namespace ? next.namespace : draft.namespace,
     host: nextKind === "cloud" || nextKind === "local" ? "" : draft.host,
+  };
+  if (nextKind === "cloud") {
+    return normalizeCloudDraft(switched, switched.cloudProvider);
+  }
+  return switched;
+}
+
+function normalizeCloudDraft(
+  draft: BackendFormDraft,
+  provider: CloudProviderChoice,
+): BackendFormDraft {
+  if (provider === "colab") {
+    const parsedRate = parseNonNegativeNumber(draft.usdPerGpuHour);
+    const colabAccelerator = ColabGpuTypes.some((gpu) => gpu === draft.accelerator.trim())
+      ? draft.accelerator.trim()
+      : "";
+    return {
+      ...draft,
+      cloudProvider: "colab",
+      endpoint: "",
+      defaultImage: "",
+      isolatedNetwork: undefined,
+      gpusTotal: "1",
+      nodes: "",
+      accelerator: colabAccelerator,
+      usdPerGpuHour: parsedRate !== null && parsedRate > 0 ? draft.usdPerGpuHour : "2.5",
+    };
+  }
+  if (provider === "runpod") {
+    return {
+      ...draft,
+      cloudProvider: "runpod",
+      nodes: "",
+    };
+  }
+  return {
+    ...draft,
+    cloudProvider: "modal",
+    endpoint: "",
+    isolatedNetwork: undefined,
+  };
+}
+
+export function switchCloudProvider(
+  draft: BackendFormDraft,
+  nextProvider: CloudProviderChoice,
+): BackendFormDraft {
+  if (draft.cloudProvider === nextProvider) return draft;
+  return normalizeCloudDraft(draft, nextProvider);
+}
+
+function formatCloudRateInput(rate: number): string {
+  return String(Number(rate.toFixed(4)));
+}
+
+export function applyCloudGpuSelection(
+  draft: BackendFormDraft,
+  gpu: CloudGpuOption,
+): BackendFormDraft {
+  const isColab = draft.kind === "cloud" && draft.cloudProvider === "colab";
+  const currentRate = parseNonNegativeNumber(draft.usdPerGpuHour);
+  const nextUsdPerGpuHour =
+    gpu.usdPerGpuHour !== undefined
+      ? formatCloudRateInput(gpu.usdPerGpuHour)
+      : isColab && (currentRate === null || currentRate <= 0)
+        ? "2.5"
+        : draft.usdPerGpuHour;
+  const currentGpus = parseNonNegativeInt(draft.gpusTotal);
+  const nextGpusTotal = isColab
+    ? "1"
+    : currentGpus === null || currentGpus === 0
+      ? "1"
+      : draft.gpusTotal;
+  return {
+    ...draft,
+    accelerator: gpu.id,
+    gpuMemGb: gpu.memoryGb !== undefined ? String(gpu.memoryGb) : "",
+    usdPerGpuHour: nextUsdPerGpuHour,
+    gpusTotal: nextGpusTotal,
   };
 }
 
@@ -339,11 +481,14 @@ export function hasAdvancedConfigValues(config: BackendConfig): boolean {
     config.preemptionRetries !== undefined ||
     description.maxWallHours !== undefined ||
     config.baseUsdPerHour !== undefined ||
-    config.gpuMemGb !== undefined ||
+    (description.kind !== "cloud" && config.gpuMemGb !== undefined) ||
     config.cpusPerNode !== undefined ||
     config.memGbPerNode !== undefined ||
     config.queueMinutesPerJob !== undefined
   ) {
+    return true;
+  }
+  if (description.kind === "cloud" && config.workRoot !== KIND_DEFAULTS.cloud.workRoot) {
     return true;
   }
   if (
@@ -364,6 +509,12 @@ export function isAdvancedField(kind: BackendKind, field: BackendFormField): boo
     field === "cpusPerNode" ||
     field === "memGbPerNode" ||
     field === "queueMinutesPerJob"
+  ) {
+    return true;
+  }
+  if (
+    kind === "cloud" &&
+    (field === "workRoot" || field === "accelerator" || field === "usdPerGpuHour")
   ) {
     return true;
   }
@@ -488,24 +639,41 @@ export function validateAndBuildBackendConfig(
     );
   }
 
-  const defaultImage = draft.defaultImage.trim();
   const cloudProvider = draft.kind === "cloud" ? draft.cloudProvider : undefined;
+  const defaultImage =
+    draft.kind === "cloud" && cloudProvider === "colab" ? "" : draft.defaultImage.trim();
   const endpoint =
     draft.kind === "cloud" && cloudProvider === "runpod" ? draft.endpoint.trim() : "";
 
   if (draft.kind === "cloud") {
-    if (!defaultImage && cloudProvider !== "colab") {
-      errors.defaultImage = resolve(msg("Cloud backends require a default container image."));
-    }
-    if (gpusTotal !== null && gpusTotal > 0 && !accelerator) {
-      errors.accelerator = resolve(
-        msg("Specify an accelerator when total GPUs is greater than 0."),
-      );
-    }
-    if (cloudProvider === "runpod" && (!endpoint || !RUNPOD_ENDPOINT_RE.test(endpoint))) {
-      errors.endpoint = resolve(
-        msg("Enter a RunPod endpoint ID using letters, numbers, '_' or '-'."),
-      );
+    if (cloudProvider === "colab") {
+      if (!accelerator) {
+        errors.accelerator = resolve(msg("Select a Colab GPU (T4, L4, G4, H100, or A100)."));
+      } else if (!ColabGpuTypes.some((gpu) => gpu === accelerator)) {
+        errors.accelerator = resolve(msg("Colab supports T4, L4, G4, H100, or A100."));
+      }
+      if (gpusTotal !== null && gpusTotal !== 1) {
+        errors.gpusTotal = resolve(msg("Colab backends use exactly 1 GPU."));
+      }
+      if (usdPerGpuHour !== null && usdPerGpuHour <= 0) {
+        errors.usdPerGpuHour = resolve(
+          msg("Enter a positive hourly rate for Colab budget checks."),
+        );
+      }
+    } else {
+      if (!defaultImage) {
+        errors.defaultImage = resolve(msg("Cloud backends require a default container image."));
+      }
+      if (gpusTotal !== null && gpusTotal > 0 && !accelerator) {
+        errors.accelerator = resolve(
+          msg("Specify an accelerator when total GPUs is greater than 0."),
+        );
+      }
+      if (cloudProvider === "runpod" && (!endpoint || !RUNPOD_ENDPOINT_RE.test(endpoint))) {
+        errors.endpoint = resolve(
+          msg("Enter a RunPod endpoint ID using letters, numbers, '_' or '-'."),
+        );
+      }
     }
   }
 
@@ -516,6 +684,8 @@ export function validateAndBuildBackendConfig(
       errors.nodes = resolve(msg("Enter an integer of at least 1."));
     } else if (draft.kind === "cloud" && cloudProvider === "runpod" && parsed !== 1) {
       errors.nodes = resolve(msg("RunPod endpoints must use 1 node."));
+    } else if (draft.kind === "cloud" && cloudProvider === "colab" && parsed !== 1) {
+      errors.nodes = resolve(msg("Colab backends must use 1 node."));
     } else {
       nodes = parsed;
     }
@@ -722,6 +892,19 @@ export function validateBackendConfigRules(config: BackendConfig): string | null
       (config.cloudProvider === "runpod" && !RUNPOD_ENDPOINT_RE.test(config.endpoint ?? "")))
   ) {
     return m(msg("Configure a cloud provider and RunPod endpoint"));
+  }
+  if (
+    d.kind === "cloud" &&
+    config.cloudProvider === "colab" &&
+    (!ColabGpuTypes.some((gpu) => gpu === d.accelerator) ||
+      d.gpusTotal !== 1 ||
+      (d.nodes ?? 1) !== 1 ||
+      config.defaultImage ||
+      d.usdPerGpuHour <= 0)
+  ) {
+    return m(
+      msg("Colab requires one supported GPU, a positive hourly cost and the provider VM image"),
+    );
   }
   if (
     d.kind === "cloud" &&

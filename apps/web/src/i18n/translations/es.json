@@ -14546,7 +14546,6 @@
   "ff4d7fa244a0aa42": "Editar backend de cómputo",
   "dae0c98e6215ee75": "Añadir backend de cómputo",
   "3aba56bbd48d9910": "Actualiza la configuración del backend de cómputo. Puedes probar la conexión antes de guardar.",
-  "646691931a91bc1e": "Elige un tipo de backend y configura su espacio de trabajo y su capacidad. También puedes probar la conexión.",
   "fbb13e4e703f48a8": "Tipo de backend",
   "778af1faf32aed1d": "ID de backend",
   "38e1cd8d2a3a0484": "Nombre visible",
@@ -14606,10 +14605,6 @@
   "f9998ba76795f490": "Comprobación de capacidad",
   "1d386f88506f38a5": "Ejecutar trabajos directamente en este equipo",
   "2fbe48e39711da41": "Ejecutar trabajos en un host remoto mediante SSH",
-  "f4ab8dcc6934bcd6": "Enviar trabajos por lotes con sbatch",
-  "b3b6e7b9dacc0a06": "Enviar trabajos por lotes con qsub",
-  "7ba55b2e8034c4f8": "Iniciar trabajos por lotes en Kubernetes",
-  "fbda595014734e40": "Ejecutar trabajos sin servidor en Modal o RunPod",
   "0ea5c8151c35f50c": "Introduce un ID de backend.",
   "476bea140b6732ea": "Otro backend ya usa este ID.",
   "478585f94708eb8e": "Introduce un nombre visible.",
@@ -14645,7 +14640,6 @@
   "0b2a153e221604f0": "Déjalo vacío si se ejecuta directamente en un host de envío de PBS.",
   "87cd62e079aa433e": "PersistentVolumeClaim compartido montado en la raíz del espacio de trabajo.",
   "3fa9b7bc98c6959e": "Capacidad y costo",
-  "784d3d899fb82710": "Obligatorio cuando el total de GPUs es mayor que 0.",
   "6e862de8cbf31e57": "Sandbox y red",
   "9f6240cd3c9de20c": "Obligatorio para ejecutar trabajos dentro de una imagen de contenedor.",
   "90b7111fb35d14b6": "Imagen de contenedor opcional para ejecuciones aisladas.",
@@ -14659,7 +14653,139 @@
   "8519a973693ac5e0": "Actívalo solo después de configurar el aislamiento de salida en este endpoint.",
   "9c48afbcf9b4dcac": "Modal ejecuta cada trabajo automáticamente en un contenedor aislado.",
   "14685d196a27db12": "Reintentos automáticos después de que un trabajo sea reclamado (predeterminado: 1).",
-  "edcdd9541b0c267c": "Agrega una estación local, host SSH, clúster Slurm o PBS, espacio de nombres de Kubernetes o proveedor de GPU en la nube para ejecutar trabajos de investigación.",
   "809d7ea6d26014c6": "Modal no muestra el saldo de créditos.",
-  "40384ca46d227eaf": "Máquina virtual dedicada y desechable con acceso abierto a la red"
+  "40384ca46d227eaf": "Máquina virtual dedicada y desechable con acceso abierto a la red",
+  "eef4c0af955eaf81": "Enter your RunPod API key.",
+  "f5c2527106cc1a79": "Enter both your Modal token ID and token secret.",
+  "bd23ea0d42f62547": "Google sign-in expired. Start again to get a new verification code.",
+  "4abbfb71d742a805": "Paste the verification code displayed by Google.",
+  "6bf712ab18449d38": "Paste code from Google",
+  "3b7376ef65323e21": [
+    {
+      "i": 1,
+      "k": "_gt_value_1",
+      "v": "v"
+    },
+    " account"
+  ],
+  "52e0f47671903963": "Refreshing…",
+  "916e7287361f9234": [
+    "Checking ",
+    {
+      "i": 1,
+      "k": "_gt_value_1",
+      "v": "v"
+    },
+    " account status…"
+  ],
+  "1c082f8c87e3d4c3": "Balance",
+  "529ddf2a0c2f66af": [
+    {
+      "i": 1,
+      "k": "_gt_value_1",
+      "v": "v"
+    },
+    " compute units"
+  ],
+  "5fbd89d290dbd467": "Account usage",
+  "3c9c17289712bd11": "Spend",
+  "30fedeef8fb07a9a": [
+    {
+      "i": 1,
+      "k": "_gt_value_1",
+      "v": "v"
+    },
+    " CU/hr"
+  ],
+  "01da6230e716a7f9": [
+    "$",
+    {
+      "i": 1,
+      "k": "_gt_value_1",
+      "v": "v"
+    },
+    "/hr"
+  ],
+  "5f3552af1c322a54": "GPU prices",
+  "c7249745d0e9dd90": "Available GPUs",
+  "e0336226c1111a47": "Select a GPU to fill accelerator, memory, and rate",
+  "465d0079432c38ff": "GPU",
+  "22ec9124fb4d8ea5": "Rate",
+  "298ff7a5cf4e2568": "Unavailable",
+  "a07c2a089f395e23": [
+    {
+      "i": 1,
+      "k": "_gt_value_1",
+      "v": "v"
+    },
+    " GB"
+  ],
+  "e58428363b9f0624": [
+    {
+      "i": 1,
+      "k": "_gt_value_1",
+      "v": "v"
+    },
+    " CU/h"
+  ],
+  "df2471eb28b667c6": "Per-GPU rates are not reported by Colab. Adjust the estimated hourly rate under Advanced if needed.",
+  "f4f7ff4a24c9c284": "Connect your RunPod account to load balance and GPU options.",
+  "05b0fefea4245596": "RunPod API keys",
+  "3d36c87679dfdc4e": "RunPod API key",
+  "c404674ac931b4cd": "Connecting…",
+  "7a97a0f9fcfed28a": "Connect your Modal workspace to load GPU pricing and verify access.",
+  "b8ae774d71d19fe1": "Modal tokens",
+  "50405a0bcd4798ff": "Modal token ID",
+  "c66aa3eb44e4f6c4": "Modal token secret",
+  "810997187f2207a5": "Sign in with Google to connect your Colab account and check available compute units.",
+  "858dcecbe8550cec": "Starting sign-in…",
+  "5beeeeaf6cb27bb8": "Sign in with Google",
+  "b5d0e1f6793094f9": "This sign-in code expired after 10 minutes. Start again to get a new code.",
+  "031b4596bc0bb1de": "Paste the code Google displays. Sign-in expires after 10 minutes.",
+  "9e3af874c3658b94": "Open Google sign-in",
+  "8cfdca60a03e4d61": "Google verification code",
+  "240d4ea51dc1bb04": "Verifying…",
+  "59116b1e47062611": "Complete sign-in",
+  "69e23a845ed3cc88": "Queue system",
+  "8750836ec91b80b4": "Cloud GPU",
+  "0b590d4154434ed9": "Choose a backend type, connect or configure its workspace and capacity, and optionally test connectivity.",
+  "2232558bbe0e00f0": "Scheduler",
+  "197fa1bfc8115422": "Selected GPU",
+  "9cd2b457bbad23ae": "None selected",
+  "c644bb9d453d0baa": [
+    "· ",
+    {
+      "i": 1,
+      "k": "_gt_value_1",
+      "v": "v"
+    },
+    " GB"
+  ],
+  "116420ae3e1c2442": [
+    "· $",
+    {
+      "i": 1,
+      "k": "_gt_value_1",
+      "v": "v"
+    },
+    "/GPU-h"
+  ],
+  "4caaa40988df61d9": "Editable under Advanced",
+  "da08036c701d2892": "Colab runs use a disposable VM with open network access, recorded in the ledger.",
+  "0f71ecb43f258d78": "Supported Colab GPUs: T4, L4, G4, H100, or A100.",
+  "ade25c39502d443e": "Provider GPU identifier filled when picking from the list above.",
+  "8863424fd2c54ab5": "Estimated hourly rate used for Colab budget checks.",
+  "7027d2b1b98fddae": "Add a local machine, GPU server, queue system (Slurm, PBS, or Kubernetes), or cloud GPU provider (RunPod, Modal, or Colab) to run research jobs.",
+  "f656c57bbf38cb6b": "Local",
+  "c190a57ed42a1010": "GPU server",
+  "e8fa74ae389e4553": "Queue system",
+  "0040f8110938d808": "Cloud GPU",
+  "ff72f1e9859f3e85": "Submit jobs to Slurm, PBS, or Kubernetes",
+  "aadea770696ab5cb": "Run jobs on RunPod, Modal, or Google Colab",
+  "348a39699427f138": "Select a Colab GPU (T4, L4, G4, H100, or A100).",
+  "a16cbb73e06ce198": "Colab supports T4, L4, G4, H100, or A100.",
+  "ef8111bf7bec963c": "Colab backends use exactly 1 GPU.",
+  "c34dc2b29826f014": "Enter a positive hourly rate for Colab budget checks.",
+  "5e4b3db284a61d63": "Colab backends must use 1 node.",
+  "ce0cb139b2f42a03": "Colab requires one supported GPU, a positive hourly cost and the provider VM image"
 }

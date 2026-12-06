@@ -2,11 +2,17 @@ import { BackendId, type BackendConfig } from "@t3tools/contracts";
 import { describe, expect, it } from "vite-plus/test";
 
 import {
+  applyCloudGpuSelection,
+  backendCardForKind,
   createDefaultBackendDraft,
   draftFromBackendConfig,
   hasAdvancedConfigValues,
   isAdvancedField,
+  isQueueKind,
+  kindForBackendCard,
   parseConfiguredNetworks,
+  queueSchedulerForKind,
+  switchCloudProvider,
   switchDraftKind,
   validateAndBuildBackendConfig,
   validateBackendConfigRules,
@@ -310,5 +316,165 @@ describe("backendSetup.logic", () => {
 
     const afterRemove = await client.removeBackend(BackendId.make("local-dev-v2"));
     expect(afterRemove.configs.some((c) => c.description.id === "local-dev-v2")).toBe(false);
+  });
+
+  it("maps all BackendKinds to the four UI cards and queue schedulers", () => {
+    expect(backendCardForKind("local")).toBe("local");
+    expect(backendCardForKind("ssh")).toBe("ssh");
+    expect(backendCardForKind("slurm")).toBe("queue");
+    expect(backendCardForKind("pbs")).toBe("queue");
+    expect(backendCardForKind("kubernetes")).toBe("queue");
+    expect(backendCardForKind("cloud")).toBe("cloud");
+
+    expect(queueSchedulerForKind("slurm")).toBe("slurm");
+    expect(queueSchedulerForKind("pbs")).toBe("pbs");
+    expect(queueSchedulerForKind("kubernetes")).toBe("kubernetes");
+    expect(queueSchedulerForKind("local")).toBeNull();
+    expect(queueSchedulerForKind("ssh")).toBeNull();
+    expect(queueSchedulerForKind("cloud")).toBeNull();
+
+    expect(isQueueKind("pbs")).toBe(true);
+    expect(isQueueKind("cloud")).toBe(false);
+
+    expect(kindForBackendCard("local")).toBe("local");
+    expect(kindForBackendCard("ssh")).toBe("ssh");
+    expect(kindForBackendCard("queue")).toBe("slurm");
+    expect(kindForBackendCard("queue", "pbs")).toBe("pbs");
+    expect(kindForBackendCard("queue", "kubernetes")).toBe("kubernetes");
+    expect(kindForBackendCard("cloud")).toBe("cloud");
+  });
+
+  it("fills accelerator, gpuMemGb, and usdPerGpuHour when picking a cloud GPU and supports Colab rules", () => {
+    const baseRunpod = createDefaultBackendDraft("cloud");
+    expect(baseRunpod.cloudProvider).toBe("runpod");
+    expect(isAdvancedField("cloud", "workRoot")).toBe(true);
+    expect(isAdvancedField("cloud", "accelerator")).toBe(true);
+    expect(isAdvancedField("cloud", "usdPerGpuHour")).toBe(true);
+
+    const pickedRunpod = applyCloudGpuSelection(baseRunpod, {
+      id: "NVIDIA L4",
+      displayName: "L4",
+      memoryGb: 24,
+      usdPerGpuHour: 0.741600000001,
+    });
+    expect(pickedRunpod.accelerator).toBe("NVIDIA L4");
+    expect(pickedRunpod.gpuMemGb).toBe("24");
+    expect(pickedRunpod.usdPerGpuHour).toBe("0.7416");
+    expect(pickedRunpod.gpusTotal).toBe("1");
+
+    // Switching to Colab clears container image, pins 1 GPU, and rejects unsupported GPUs.
+    const switchedToColab = switchCloudProvider(
+      {
+        ...pickedRunpod,
+        id: "colab-t4",
+        label: "Google Colab",
+        endpoint: "ep-1",
+        defaultImage: "pytorch/pytorch:2.4.0",
+        isolatedNetwork: true,
+        gpusTotal: "2",
+      },
+      "colab",
+    );
+    expect(switchedToColab.cloudProvider).toBe("colab");
+    expect(switchedToColab.defaultImage).toBe("");
+    expect(switchedToColab.endpoint).toBe("");
+    expect(switchedToColab.isolatedNetwork).toBeUndefined();
+    expect(switchedToColab.gpusTotal).toBe("1");
+    expect(switchedToColab.accelerator).toBe("");
+
+    // Missing Colab GPU fails validation.
+    const missingGpu = validateAndBuildBackendConfig(switchedToColab);
+    expect(missingGpu.config).toBeNull();
+    expect(missingGpu.errors.accelerator).toBeTruthy();
+
+    // Picking a Colab GPU with no per-GPU USD rate keeps positive hourly rate and passes validation.
+    const pickedColab = applyCloudGpuSelection(switchedToColab, {
+      id: "T4",
+      displayName: "T4",
+    });
+    expect(pickedColab.accelerator).toBe("T4");
+    expect(pickedColab.gpuMemGb).toBe("");
+    expect(Number(pickedColab.usdPerGpuHour)).toBeGreaterThan(0);
+
+    const builtColab = validateAndBuildBackendConfig(pickedColab);
+    expect(builtColab.errors).toEqual({});
+    expect(builtColab.config?.cloudProvider).toBe("colab");
+    expect(builtColab.config?.defaultImage).toBeUndefined();
+    expect(builtColab.config?.description.accelerator).toBe("T4");
+    expect(builtColab.config?.description.gpusTotal).toBe(1);
+    expect(validateBackendConfigRules(builtColab.config!)).toBeNull();
+
+    // Zero rate or unsupported GPU fails Colab validation.
+    const badColab = validateAndBuildBackendConfig({
+      ...pickedColab,
+      accelerator: "RTX 4090",
+      usdPerGpuHour: "0",
+    });
+    expect(badColab.config).toBeNull();
+    expect(badColab.errors.accelerator).toBeTruthy();
+    expect(badColab.errors.usdPerGpuHour).toBeTruthy();
+  });
+
+  it("round-trips PBS, Kubernetes, Modal, RunPod, and Colab configs cleanly on edit", () => {
+    const configs: ReadonlyArray<BackendConfig> = [
+      {
+        description: {
+          id: BackendId.make("pbs-main"),
+          kind: "pbs",
+          label: "PBS Cluster",
+          accelerator: "A100",
+          gpusTotal: 8,
+          preemptible: false,
+          usdPerGpuHour: 2.5,
+          healthy: true,
+        },
+        workRoot: "/scratch/mulagent-jobs",
+        maxConcurrent: 4,
+        spendCapUsd: 200,
+        host: "user@pbs.example.edu",
+      },
+      {
+        description: {
+          id: BackendId.make("k8s-main"),
+          kind: "kubernetes",
+          label: "K8s Cluster",
+          accelerator: "L4",
+          gpusTotal: 4,
+          preemptible: false,
+          usdPerGpuHour: 1.5,
+          healthy: true,
+        },
+        workRoot: "/workspace/mulagent-jobs",
+        maxConcurrent: 4,
+        spendCapUsd: 200,
+        namespace: "ml-prod",
+        workspaceClaim: "shared-pvc",
+        defaultImage: "pytorch/pytorch:2.4.0",
+        isolatedNetwork: true,
+      },
+      {
+        description: {
+          id: BackendId.make("cloud-colab"),
+          kind: "cloud",
+          label: "Colab T4",
+          accelerator: "T4",
+          gpusTotal: 1,
+          preemptible: true,
+          usdPerGpuHour: 0.5,
+          healthy: true,
+        },
+        workRoot: "/var/tmp/mulagent-jobs",
+        maxConcurrent: 1,
+        spendCapUsd: 50,
+        cloudProvider: "colab",
+      },
+    ];
+
+    for (const original of configs) {
+      const draft = draftFromBackendConfig(original);
+      const rebuilt = validateAndBuildBackendConfig(draft);
+      expect(rebuilt.errors).toEqual({});
+      expect(rebuilt.config).toEqual(original);
+    }
   });
 });

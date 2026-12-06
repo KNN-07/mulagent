@@ -7,6 +7,10 @@ import {
   type BackendDescription,
   type BackendSetup,
   type BackendTestResult,
+  type CloudAccount,
+  type CloudConnection,
+  type CloudProvider,
+  type ColabSignIn,
 } from "@t3tools/contracts";
 import { useSyncExternalStore } from "react";
 import { describe, expect, it, vi } from "vite-plus/test";
@@ -42,6 +46,16 @@ const mockState: {
   removeBackend: ReturnType<typeof vi.fn>;
   testBackend: ReturnType<typeof vi.fn>;
   reloadBackends: ReturnType<typeof vi.fn>;
+  getCloudAccount: ReturnType<
+    typeof vi.fn<(provider: CloudProvider, envId?: EnvironmentId) => Promise<CloudAccount>>
+  >;
+  connectCloudProvider: ReturnType<
+    typeof vi.fn<(input: CloudConnection, envId?: EnvironmentId) => Promise<CloudAccount>>
+  >;
+  disconnectCloudProvider: ReturnType<
+    typeof vi.fn<(provider: CloudProvider, envId?: EnvironmentId) => Promise<void>>
+  >;
+  startColabSignIn: ReturnType<typeof vi.fn<(envId?: EnvironmentId) => Promise<ColabSignIn>>>;
 } = {
   version: 0,
   backends: [],
@@ -53,6 +67,10 @@ const mockState: {
   removeBackend: vi.fn(),
   testBackend: vi.fn(),
   reloadBackends: vi.fn(),
+  getCloudAccount: vi.fn(),
+  connectCloudProvider: vi.fn(),
+  disconnectCloudProvider: vi.fn(),
+  startColabSignIn: vi.fn(),
 };
 
 vi.mock("./researchStore", () => ({
@@ -62,6 +80,15 @@ vi.mock("./researchStore", () => ({
     removeBackend: mockState.removeBackend,
     testBackend: mockState.testBackend,
     reloadBackends: mockState.reloadBackends,
+  }),
+  getResearchCloudAccounts: (environmentId: EnvironmentId) => ({
+    getCloudAccount: (provider: CloudProvider) =>
+      mockState.getCloudAccount(provider, environmentId),
+    connectCloudProvider: (input: CloudConnection) =>
+      mockState.connectCloudProvider(input, environmentId),
+    disconnectCloudProvider: (provider: CloudProvider) =>
+      mockState.disconnectCloudProvider(provider, environmentId),
+    startColabSignIn: () => mockState.startColabSignIn(environmentId),
   }),
   reportMutationError: vi.fn(),
   refreshResearchBackends: () => {
@@ -162,6 +189,16 @@ function setupCompute(options?: {
     client.testBackend(config, envId),
   );
   mockState.reloadBackends = vi.fn((envId?: EnvironmentId) => client.reloadBackends(envId));
+  mockState.getCloudAccount = vi.fn((provider: CloudProvider, envId?: EnvironmentId) =>
+    client.getCloudAccount(provider, envId),
+  );
+  mockState.connectCloudProvider = vi.fn((input: CloudConnection, envId?: EnvironmentId) =>
+    client.connectCloudProvider(input, envId),
+  );
+  mockState.disconnectCloudProvider = vi.fn((provider: CloudProvider, envId?: EnvironmentId) =>
+    client.disconnectCloudProvider(provider, envId),
+  );
+  mockState.startColabSignIn = vi.fn(() => client.startColabSignIn());
   return client;
 }
 
@@ -175,11 +212,20 @@ describe("ComputeView setup workflows", () => {
       .element(screen.getByText("No compute backends configured on this environment."))
       .toBeInTheDocument();
 
+    // Cloud accounts must not be fetched on page load.
+    expect(mockState.getCloudAccount).not.toHaveBeenCalled();
+
     await userEvent.click(screen.getByRole("button", { name: "Add compute backend" }));
     const dialog = page.getByRole("dialog");
     await expect
       .element(dialog.getByRole("heading", { name: "Add compute backend" }))
       .toBeInTheDocument();
+
+    // Four backend type cards are shown.
+    await expect.element(dialog.getByRole("radio", { name: /^Local/ })).toBeInTheDocument();
+    await expect.element(dialog.getByRole("radio", { name: /^GPU server/ })).toBeInTheDocument();
+    await expect.element(dialog.getByRole("radio", { name: /^Queue system/ })).toBeInTheDocument();
+    await expect.element(dialog.getByRole("radio", { name: /^Cloud GPU/ })).toBeInTheDocument();
 
     await expect
       .element(dialog.getByLabelText("Workspace root"))
@@ -196,6 +242,7 @@ describe("ComputeView setup workflows", () => {
     await userEvent.click(dialog.getByRole("button", { name: "Add backend" }));
 
     await expect.element(screen.getByText("Local Workstation").first()).toBeInTheDocument();
+    expect(mockState.getCloudAccount).not.toHaveBeenCalled();
     expect(mockState.saveBackend).toHaveBeenCalledTimes(1);
     const savedConfig = mockState.saveBackend.mock.calls[0]![0] as BackendConfig;
     expect(savedConfig.description.id).toBe("local-workstation");
@@ -205,6 +252,220 @@ describe("ComputeView setup workflows", () => {
     expect(savedConfig.maxConcurrent).toBe(2);
     expect(savedConfig.allowBare).toBe(true);
     expect(savedConfig.preemptionRetries).toBe(3);
+  });
+
+  it("switches Queue system schedulers (Slurm, PBS, Kubernetes) with scheduler-specific fields and opens existing backends in the right card", async () => {
+    setupCompute({ backendConfigs: createSeedBackendConfigs() });
+    const envId = EnvironmentId.make("env-queue");
+
+    await using screen = await render(<ComputeView environmentId={envId} />);
+
+    // Open Add backend and switch through Queue system schedulers.
+    await userEvent.click(screen.getByRole("button", { name: "Add backend" }));
+    const dialog = page.getByRole("dialog");
+
+    await userEvent.click(dialog.getByRole("radio", { name: /^Queue system/ }));
+    // Slurm is default: shows Partition/Account/QoS and optional SSH host, no Kubernetes PVC.
+    await expect.element(dialog.getByLabelText("Partition")).toBeInTheDocument();
+    await expect.element(dialog.getByLabelText("Account")).toBeInTheDocument();
+    await expect.element(dialog.getByLabelText("QoS")).toBeInTheDocument();
+    await expect.element(dialog.getByLabelText("SSH host (optional)")).toBeInTheDocument();
+    await expect.element(dialog.getByLabelText("Workspace PVC claim")).not.toBeInTheDocument();
+
+    // Switch to PBS: hides Slurm partition/account/QoS and Kubernetes fields, keeps optional SSH host & container runtime.
+    await userEvent.click(dialog.getByRole("button", { name: "PBS" }));
+    await expect.element(dialog.getByLabelText("SSH host (optional)")).toBeInTheDocument();
+    await expect.element(dialog.getByLabelText("Container runtime")).toBeInTheDocument();
+    await expect.element(dialog.getByLabelText("Partition")).not.toBeInTheDocument();
+    await expect.element(dialog.getByLabelText("Workspace PVC claim")).not.toBeInTheDocument();
+
+    // Switch to Kubernetes: shows Namespace, PVC claim, and Network isolation; hides SSH host & container runtime.
+    await userEvent.click(dialog.getByRole("button", { name: "Kubernetes" }));
+    await expect.element(dialog.getByLabelText("Namespace")).toBeInTheDocument();
+    await expect.element(dialog.getByLabelText("Workspace PVC claim")).toBeInTheDocument();
+    await expect
+      .element(dialog.getByRole("switch", { name: "Network isolation is configured" }))
+      .toBeInTheDocument();
+    await expect.element(dialog.getByLabelText("SSH host (optional)")).not.toBeInTheDocument();
+    await expect.element(dialog.getByLabelText("Container runtime")).not.toBeInTheDocument();
+    await expect.element(dialog.getByLabelText("Partition")).not.toBeInTheDocument();
+
+    expect(mockState.getCloudAccount).not.toHaveBeenCalled();
+    await userEvent.click(dialog.getByRole("button", { name: "Cancel" }));
+
+    // Editing an existing Slurm backend opens Queue system -> Slurm.
+    await userEvent.click(screen.getByRole("button", { name: "Edit slurm · taisp" }));
+    const slurmDialog = page.getByRole("dialog");
+    await expect.element(slurmDialog.getByRole("radio", { name: /^Queue system/ })).toBeChecked();
+    await expect.element(slurmDialog.getByLabelText("Partition")).toHaveValue("gpu-h100");
+    await userEvent.click(slurmDialog.getByRole("button", { name: "Cancel" }));
+
+    // Editing an existing Modal backend opens Cloud GPU -> Modal.
+    await userEvent.click(screen.getByRole("button", { name: "Edit cloud · modal" }));
+    const modalDialog = page.getByRole("dialog");
+    await expect.element(modalDialog.getByRole("radio", { name: /^Cloud GPU/ })).toBeChecked();
+    await expect.element(modalDialog.getByText("Modal account")).toBeInTheDocument();
+    expect(mockState.getCloudAccount).toHaveBeenCalledWith("modal", envId);
+  });
+
+  it("supports RunPod, Modal, and Colab sign-in, GPU selection, auto-filled fields, and disconnect", async () => {
+    setupCompute({ backendConfigs: [] });
+    const envId = EnvironmentId.make("env-cloud");
+    const openSpy = vi.spyOn(window, "open").mockReturnValue(null);
+
+    try {
+      await using screen = await render(<ComputeView environmentId={envId} />);
+      expect(mockState.getCloudAccount).not.toHaveBeenCalled();
+
+      await userEvent.click(screen.getByRole("button", { name: "Add compute backend" }));
+      const dialog = page.getByRole("dialog");
+      await userEvent.click(dialog.getByRole("radio", { name: /^Cloud GPU/ }));
+
+      // RunPod is selected first; host and workRoot are hidden from the primary form.
+      await expect.element(dialog.getByText("RunPod account")).toBeInTheDocument();
+      expect(mockState.getCloudAccount).toHaveBeenCalledWith("runpod", envId);
+      await expect.element(dialog.getByLabelText("SSH host")).not.toBeInTheDocument();
+      await expect.element(dialog.getByLabelText("Workspace root")).not.toBeInTheDocument();
+
+      // Connect RunPod with password-style API key.
+      const apiKeyInput = dialog.getByLabelText("RunPod API key");
+      await expect.element(apiKeyInput).toHaveAttribute("type", "password");
+      await userEvent.type(apiKeyInput, "rpa_secret_123");
+      await userEvent.click(dialog.getByRole("button", { name: "Connect" }));
+
+      expect(mockState.connectCloudProvider).toHaveBeenCalledWith(
+        { provider: "runpod", credentials: { apiKey: "rpa_secret_123" } },
+        envId,
+      );
+      await expect.element(dialog.getByText("Connected")).toBeInTheDocument();
+      await expect.element(dialog.getByText("$25.00")).toBeInTheDocument();
+
+      // Pick L4 GPU from RunPod list -> fills accelerator, gpuMemGb, usdPerGpuHour.
+      await userEvent.click(dialog.getByRole("button", { name: /L4/ }));
+      await expect.element(dialog.getByText("Selected")).toBeInTheDocument();
+      await userEvent.click(dialog.getByRole("button", { name: "Advanced" }));
+      await expect.element(dialog.getByLabelText("Accelerator")).toHaveValue("L4");
+      await expect.element(dialog.getByLabelText("GPU memory (GB)")).toHaveValue(24);
+      await expect.element(dialog.getByLabelText("USD / GPU-hour")).toHaveValue(0.74);
+      await expect
+        .element(dialog.getByLabelText("Workspace root"))
+        .toHaveValue("/var/tmp/mulagent-jobs");
+
+      // Disconnect RunPod returns to sign-in view with empty key input.
+      await userEvent.click(dialog.getByRole("button", { name: "Disconnect" }));
+      expect(mockState.disconnectCloudProvider).toHaveBeenCalledWith("runpod", envId);
+      await expect.element(dialog.getByLabelText("RunPod API key")).toHaveValue("");
+
+      // Switch to Modal: sign in with token ID + secret, inspect unavailable-balance note & GPU price table.
+      await userEvent.click(dialog.getByRole("button", { name: "Modal" }));
+      await expect.element(dialog.getByText("Modal account")).toBeInTheDocument();
+      await userEvent.type(dialog.getByLabelText("Modal token ID"), "ak-test");
+      await userEvent.type(dialog.getByLabelText("Modal token secret"), "as-secret");
+      await userEvent.click(dialog.getByRole("button", { name: "Connect" }));
+
+      expect(mockState.connectCloudProvider).toHaveBeenCalledWith(
+        { provider: "modal", credentials: { tokenId: "ak-test", tokenSecret: "as-secret" } },
+        envId,
+      );
+      await expect
+        .element(dialog.getByText("Modal does not expose a credit balance."))
+        .toBeInTheDocument();
+      await expect.element(dialog.getByText("GPU prices")).toBeInTheDocument();
+      await userEvent.click(dialog.getByRole("button", { name: /T4/ }));
+      await expect.element(dialog.getByLabelText("Accelerator")).toHaveValue("T4");
+      await expect.element(dialog.getByLabelText("GPU memory (GB)")).toHaveValue(16);
+      await expect.element(dialog.getByLabelText("USD / GPU-hour")).toHaveValue(0.54);
+      await userEvent.click(dialog.getByRole("button", { name: "Disconnect" }));
+      await expect.element(dialog.getByLabelText("Modal token ID")).toHaveValue("");
+      await expect.element(dialog.getByLabelText("Modal token secret")).toHaveValue("");
+
+      // Switch to Colab: Sign in with Google, open new tab, submit code, pick GPU, and save.
+      await userEvent.click(dialog.getByRole("button", { name: "Colab" }));
+      await expect.element(dialog.getByText("Colab account")).toBeInTheDocument();
+      await expect
+        .element(
+          dialog.getByText(
+            "Colab runs use a disposable VM with open network access, recorded in the ledger.",
+          ),
+        )
+        .toBeInTheDocument();
+
+      await userEvent.click(dialog.getByRole("button", { name: "Sign in with Google" }));
+      expect(mockState.startColabSignIn).toHaveBeenCalledTimes(1);
+      expect(openSpy).toHaveBeenCalledWith(
+        "https://example.invalid/mock-colab",
+        "_blank",
+        "noopener,noreferrer",
+      );
+
+      await userEvent.type(dialog.getByLabelText("Google verification code"), "oauth-code-1");
+      await userEvent.click(dialog.getByRole("button", { name: "Complete sign-in" }));
+      expect(mockState.connectCloudProvider).toHaveBeenCalledWith(
+        { provider: "colab", credentials: { flowId: "mock", code: "oauth-code-1" } },
+        envId,
+      );
+
+      await expect.element(dialog.getByText("25 compute units")).toBeInTheDocument();
+      await expect
+        .element(
+          dialog.getByText(
+            "Per-GPU rates are not reported by Colab. Adjust the estimated hourly rate under Advanced if needed.",
+          ),
+        )
+        .toBeInTheDocument();
+
+      await userEvent.click(dialog.getByRole("button", { name: /T4/ }));
+      await userEvent.type(dialog.getByLabelText("Backend ID"), "colab-t4");
+      await userEvent.type(dialog.getByLabelText("Display label"), "Google Colab T4");
+      await userEvent.click(dialog.getByRole("button", { name: "Add backend" }));
+
+      await expect.element(screen.getByText("Google Colab T4").first()).toBeInTheDocument();
+      const savedColab = mockState.saveBackend.mock.calls[0]![0] as BackendConfig;
+      expect(savedColab.description.kind).toBe("cloud");
+      expect(savedColab.cloudProvider).toBe("colab");
+      expect(savedColab.description.accelerator).toBe("T4");
+      expect(savedColab.description.gpusTotal).toBe(1);
+      expect(savedColab.defaultImage).toBeUndefined();
+    } finally {
+      openSpy.mockRestore();
+    }
+  });
+
+  it("shows inline cloud sign-in errors and lets users retry expired Colab sign-in flows", async () => {
+    setupCompute({ backendConfigs: [] });
+    const envId = EnvironmentId.make("env-cloud-err");
+    const openSpy = vi.spyOn(window, "open").mockReturnValue(null);
+
+    try {
+      await using screen = await render(<ComputeView environmentId={envId} />);
+      await userEvent.click(screen.getByRole("button", { name: "Add compute backend" }));
+      const dialog = page.getByRole("dialog");
+      await userEvent.click(dialog.getByRole("radio", { name: /^Cloud GPU/ }));
+
+      mockState.connectCloudProvider.mockRejectedValueOnce(
+        new Error("Cloud provider denied access"),
+      );
+      await userEvent.type(dialog.getByLabelText("RunPod API key"), "bad-key");
+      await userEvent.click(dialog.getByRole("button", { name: "Connect" }));
+      await expect.element(dialog.getByText("Cloud provider denied access")).toBeInTheDocument();
+
+      await userEvent.click(dialog.getByRole("button", { name: "Colab" }));
+      await userEvent.click(dialog.getByRole("button", { name: "Sign in with Google" }));
+      mockState.connectCloudProvider.mockRejectedValueOnce(new Error("Colab sign-in expired"));
+      await userEvent.type(dialog.getByLabelText("Google verification code"), "stale-code");
+      await userEvent.click(dialog.getByRole("button", { name: "Complete sign-in" }));
+
+      await expect.element(dialog.getByText("Colab sign-in expired")).toBeInTheDocument();
+      await expect
+        .element(dialog.getByRole("button", { name: "Retry sign-in" }))
+        .toBeInTheDocument();
+
+      await userEvent.click(dialog.getByRole("button", { name: "Retry sign-in" }));
+      expect(mockState.startColabSignIn).toHaveBeenCalledTimes(2);
+      await expect.element(dialog.getByLabelText("Google verification code")).toHaveValue("");
+    } finally {
+      openSpy.mockRestore();
+    }
   });
 
   it("shows failed test checks with details, not-run subsequent checks, and detected capacity", async () => {
@@ -314,6 +575,7 @@ describe("ComputeView setup workflows", () => {
       .not.toBeInTheDocument();
     await expect.element(screen.getByRole("button", { name: /Edit / })).not.toBeInTheDocument();
     await expect.element(screen.getByRole("button", { name: /Remove / })).not.toBeInTheDocument();
+    expect(mockState.getCloudAccount).not.toHaveBeenCalled();
   });
 
   it("shows inline validation errors, kind-specific sandbox fields, and fits mobile widths without horizontal overflow", async () => {
@@ -348,7 +610,8 @@ describe("ComputeView setup workflows", () => {
       .element(dialog.getByLabelText("Backend ID"))
       .toHaveAttribute("aria-invalid", "true");
 
-    await userEvent.click(dialog.getByRole("radio", { name: /Kubernetes/ }));
+    await userEvent.click(dialog.getByRole("radio", { name: /^Queue system/ }));
+    await userEvent.click(dialog.getByRole("button", { name: "Kubernetes" }));
     await expect
       .element(dialog.getByRole("switch", { name: "Network isolation is configured" }))
       .toBeInTheDocument();
@@ -358,7 +621,14 @@ describe("ComputeView setup workflows", () => {
       )
       .toBeInTheDocument();
 
-    await userEvent.click(dialog.getByRole("radio", { name: /Local/ }));
+    await userEvent.click(dialog.getByRole("radio", { name: /^Cloud GPU/ }));
+    await expect.element(dialog.getByText("RunPod account")).toBeInTheDocument();
+    await userEvent.type(dialog.getByLabelText("RunPod API key"), "rpa_mobile");
+    await userEvent.click(dialog.getByRole("button", { name: "Connect" }));
+    await expect.element(dialog.getByText("$25.00")).toBeInTheDocument();
+    expect(dialog.element().scrollWidth).toBeLessThanOrEqual(dialog.element().clientWidth + 1);
+
+    await userEvent.click(dialog.getByRole("radio", { name: /^Local/ }));
     await userEvent.click(dialog.getByLabelText("Container runtime"));
     await userEvent.click(page.getByRole("option", { name: "Docker" }));
     await userEvent.type(dialog.getByLabelText("Allowed container networks"), "bridge, lab-net");

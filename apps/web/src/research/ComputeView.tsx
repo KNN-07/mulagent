@@ -50,6 +50,7 @@ import { useNowMinute } from "~/hooks/useNowMinute";
 import { cn } from "~/lib/utils";
 
 import { BackendSetupDialog } from "./BackendSetupDialog";
+import { CLOUD_PROVIDER_LABELS, type CloudProviderChoice } from "./backendSetup.logic";
 import {
   BACKEND_KIND_LABELS,
   computeGpuCapacitySummary,
@@ -77,6 +78,7 @@ type EditorState =
 
 function BackendCard({
   backend,
+  cloudProvider,
   selected,
   onSelect,
   canManage,
@@ -85,6 +87,7 @@ function BackendCard({
   onRemove,
 }: {
   readonly backend: BackendDescription;
+  readonly cloudProvider?: CloudProviderChoice | undefined;
   readonly selected: boolean;
   readonly onSelect: () => void;
   readonly canManage: boolean;
@@ -119,7 +122,9 @@ function BackendCard({
         <div className="flex items-start justify-between gap-2">
           <div className="min-w-0">
             <div className="text-2xs font-medium tracking-wider uppercase text-muted-foreground">
-              {m(BACKEND_KIND_LABELS[backend.kind])}
+              {cloudProvider
+                ? `${m(BACKEND_KIND_LABELS[backend.kind])} · ${CLOUD_PROVIDER_LABELS[cloudProvider]}`
+                : m(BACKEND_KIND_LABELS[backend.kind])}
             </div>
             <div className="mt-0.5 truncate text-sm font-semibold text-foreground">
               {backend.label}
@@ -484,8 +489,9 @@ export function ComputeView({ environmentId }: { readonly environmentId: Environ
                           </EmptyTitle>
                           <EmptyDescription>
                             <T>
-                              Add a local workstation, SSH host, Slurm or PBS cluster, Kubernetes
-                              namespace, or cloud GPU provider to run research jobs.
+                              Add a local machine, GPU server, queue system (Slurm, PBS, or
+                              Kubernetes), or cloud GPU provider (RunPod, Modal, or Colab) to run
+                              research jobs.
                             </T>
                           </EmptyDescription>
                         </EmptyHeader>
@@ -511,6 +517,7 @@ export function ComputeView({ environmentId }: { readonly environmentId: Environ
                           <BackendCard
                             key={backend.id}
                             backend={backend}
+                            cloudProvider={existingConfig?.cloudProvider}
                             selected={selectedBackend?.id === backend.id}
                             onSelect={() => setSelectedBackendId(backend.id)}
                             canManage={canManageBackends}
@@ -637,7 +644,9 @@ export function ComputeView({ environmentId }: { readonly environmentId: Environ
                     <div className="flex items-start justify-between gap-2">
                       <div className="min-w-0">
                         <div className="text-2xs font-medium tracking-wider uppercase text-muted-foreground">
-                          {m(BACKEND_KIND_LABELS[selectedBackend.kind])}
+                          {selectedBackendConfig?.cloudProvider
+                            ? `${m(BACKEND_KIND_LABELS[selectedBackend.kind])} · ${CLOUD_PROVIDER_LABELS[selectedBackendConfig.cloudProvider]}`
+                            : m(BACKEND_KIND_LABELS[selectedBackend.kind])}
                         </div>
                         <h2 className="mt-0.5 truncate text-base font-semibold text-foreground">
                           {selectedBackend.label}
@@ -721,6 +730,16 @@ export function ComputeView({ environmentId }: { readonly environmentId: Environ
                           </dt>
                           <dd className="m-0 font-mono text-foreground tabular-nums">
                             {selectedBackend.queueDepth}
+                          </dd>
+                        </div>
+                      ) : null}
+                      {selectedBackendConfig?.cloudProvider ? (
+                        <div className="flex items-center justify-between gap-2 py-1">
+                          <dt className="shrink-0 text-muted-foreground">
+                            <T>Provider</T>
+                          </dt>
+                          <dd className="m-0 font-mono text-foreground">
+                            {CLOUD_PROVIDER_LABELS[selectedBackendConfig.cloudProvider]}
                           </dd>
                         </div>
                       ) : null}
