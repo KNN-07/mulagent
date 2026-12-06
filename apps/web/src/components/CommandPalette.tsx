@@ -346,10 +346,9 @@ export function CommandPalette({ children }: { children: ReactNode }) {
   const [researchDialog, setResearchDialog] = useState<{
     environmentId: EnvironmentId;
     initialTitle: string;
-    ready: boolean;
   } | null>(null);
   const openResearchProject: OpenResearchProject = (environmentId, initialTitle = "") => {
-    setResearchDialog({ environmentId, initialTitle, ready: false });
+    setResearchDialog({ environmentId, initialTitle });
   };
   const state = useCommandPaletteStore();
   const setOpen = (open: boolean) => dispatchCommandPalette({ _tag: "SetOpen", open });
@@ -362,11 +361,6 @@ export function CommandPalette({ children }: { children: ReactNode }) {
       <ThreadContextDragGhost />
       <CommandDialog
         open={state.open}
-        onOpenChangeComplete={(open) => {
-          if (!open) {
-            setResearchDialog((dialog) => (dialog ? { ...dialog, ready: true } : null));
-          }
-        }}
         onOpenChange={(open, eventDetails) => {
           // Held Escape emits repeat keydowns; only a fresh press should step back or close.
           if (!open && eventDetails.reason === "escape-key" && eventDetails.event.repeat) {
@@ -394,7 +388,7 @@ export function CommandPalette({ children }: { children: ReactNode }) {
           initialContext={state.restoredSearch}
         />
       </CommandDialog>
-      {researchDialog?.ready && (
+      {researchDialog && (
         <NewResearchProjectDialog
           open
           environmentId={researchDialog.environmentId}

@@ -1,3 +1,4 @@
+import "~/index.css";
 import { expect, it, vi } from "vite-plus/test";
 import { page, userEvent } from "vite-plus/test/browser";
 import { DEFAULT_RESOLVED_KEYBINDINGS } from "@t3tools/shared/keybindings";
@@ -359,6 +360,8 @@ it.each(["source picker", "new project form", "root search"] as const)(
       { gpuHours: 40, usd: 150, llmUsdPerWeek: 45 },
       title || undefined,
       "local",
+      undefined,
+      undefined,
     );
     expect(navigate).toHaveBeenCalledWith({
       to: "/research/env/$environmentId/projects/$projectId",
