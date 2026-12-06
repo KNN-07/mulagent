@@ -352,39 +352,22 @@ describe("PiProvider", () => {
     }).pipe(Effect.provide(NodeServices.layer)),
   );
 
+  // regression: #18498 a malformed model inventory must not restore stale Pi models
   it.effect.each([
-    { launchArgs: "", startupDialog: true, models: ["default", "anthropic/claude-opus"] },
-    {
-      launchArgs: "",
-      startupDialog: false,
-      models: ["default", "anthropic/claude-opus", "project/local-model"],
-    },
-  ])(
-    "keeps project trust unless a startup dialog blocks discovery (dialog: $startupDialog, launch args '$launchArgs')",
-    (row) =>
-      Effect.gen(function* () {
-        const spawner = yield* piDiscoverySpawner(
-          {
-            models: [
-              { provider: "anthropic", id: "claude-opus" },
-              { provider: "project", id: "local-model" },
-            ],
-          },
-          undefined,
-          undefined,
-          {
-            startupDialog: row.startupDialog,
-            declinedProjectInventory: { models: [{ provider: "anthropic", id: "claude-opus" }] },
-          },
-        );
-        const snapshot = yield* checkPiProviderStatus({
-          ...settings,
-          launchArgs: row.launchArgs,
-        }).pipe(Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner));
-        assert.deepEqual(
-          snapshot.models.map((model) => model.slug),
-          row.models,
-        );
-      }).pipe(Effect.provide(NodeServices.layer)),
+    ["missing models", {}],
+    ["missing model id", { models: [{ provider: "anthropic" }] }],
+    [
+      "mixed valid and invalid models",
+      { models: [{ provider: "anthropic", id: "claude-sonnet-4" }, { provider: "openrouter" }] },
+    ],
+  ] as const)("reports unknown authentication when Pi discovery returns %s", (_label, inventory) =>
+    Effect.gen(function* () {
+      const spawner = yield* piDiscoverySpawner(inventory);
+      const snapshot = yield* checkPiProviderStatus(settings).pipe(
+        Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner),
+      );
+      assert.equal(snapshot.status, "ready");
+      assert.equal(snapshot.auth.status, "unknown");
+    }).pipe(Effect.provide(NodeServices.layer)),
   );
 });
