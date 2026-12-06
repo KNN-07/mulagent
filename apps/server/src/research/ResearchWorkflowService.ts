@@ -1,3 +1,4 @@
+import { bundledWorkflows, validatedWorkflow, makeWorkflowGenerator } from "./workflowAuthoring.ts";
 import * as Compute from "./ResearchComputeService.ts";
 // @effect-diagnostics-next-line nodeBuiltinImport:off -- Workflow session identifiers are allocated inside synchronous ledger transactions.
 import * as NodeCrypto from "node:crypto";
@@ -11,6 +12,7 @@ import {
   FindingId,
   GateId,
   MessageId,
+  NodeKind,
   ProjectId,
   ProviderInstanceId,
   ResearchOperationError,
@@ -59,11 +61,19 @@ import {
 } from "./stageDeliverables.ts";
 import * as Report from "./ResearchReportService.ts";
 
+const hasHillclimb = (flow: ReturnType<typeof parseWorkflow>) =>
+  Object.values(flow.nodes).some((node) => node.controller === "hillclimb");
+const allocatesExperimentBranches = (flow: ReturnType<typeof parseWorkflow>) =>
+  !hasHillclimb(flow) &&
+  Object.values(flow.nodes).some((node) => node.agent === "planner") &&
+  Object.values(flow.nodes).some((node) => node.agent === "experimenter" && node.mode === "fanout");
+
 export const runtimeForApproval = {
   autonomous: "full-access",
   "ask-risky": "auto-accept-edits",
   "ask-always": "approval-required",
 } as const satisfies Record<ApprovalMode, string>;
+const isNodeKind = Schema.is(NodeKind);
 const isResearchOperationError = Schema.is(ResearchOperationError);
 
 export function nativeModelSelection(route: ModelRoute) {
@@ -93,12 +103,12 @@ const make = Effect.gen(function* () {
   const router = (yield* fs.exists(routesFile))
     ? routerFromJson(yield* fs.readFileString(routesFile))
     : new ModelRouter();
+  const generateWorkflow = yield* makeWorkflowGenerator;
   const cache = new Map<string, ReturnType<typeof parseWorkflow>>();
   const compute = yield* Compute.ResearchComputeService;
   const reports = yield* Report.ResearchReportService;
   const ledger = store.ledger,
     db = store.db;
-  const stages = makeStageDeliverables(store, compute, yield* ResearchLiteratureSearch, timestamp);
   db.exec(
     `CREATE TABLE IF NOT EXISTS research_cursor(seq INTEGER NOT NULL);
      INSERT INTO research_cursor SELECT 0 WHERE NOT EXISTS(SELECT 1 FROM research_cursor);
@@ -110,23 +120,34 @@ const make = Effect.gen(function* () {
     if (!row) throw Error("Unknown research entity");
     return ResearchProjectId.make(String(row.project));
   };
+  const storedSource = (project: ResearchProject) => {
+    const row = db.prepare("SELECT source FROM research_workflows WHERE project=?").get(project.id);
+    if (row) return String(row.source);
+    const bundled = bundledWorkflows.find((name) => name === project.workflow);
+    if (!bundled) throw Error("Missing source for workflow " + project.workflow);
+    return workflowSource(bundled);
+  };
   const readFlow = (
     snapshot: ReturnType<typeof ledger.snapshot>,
     parsed?: ReturnType<typeof parseWorkflow>,
   ) => {
     const id = snapshot.project.id;
-    const flow =
-      parsed ??
-      cache.get(id) ??
-      parseWorkflow(
-        String(
-          db.prepare("SELECT source FROM research_workflows WHERE project=?").get(id)?.source ??
-            workflowSource(snapshot.project.workflow as DefaultWorkflow),
-        ),
-      );
+    const flow = parsed ?? cache.get(id) ?? parseWorkflow(storedSource(snapshot.project));
     if (!parsed) cache.set(id, flow);
     return flow;
   };
+  const stages = makeStageDeliverables(
+    store,
+    compute,
+    yield* ResearchLiteratureSearch,
+    timestamp,
+    (s) => {
+      const nodes = Object.values(readFlow(s).nodes);
+      return (
+        nodes.some((n) => n.agent === "prover") && !nodes.some((n) => n.agent === "experimenter")
+      );
+    },
+  );
   const advance = (
     id: ResearchProjectId,
     inputs: readonly WorkflowEvent[],
@@ -253,18 +274,13 @@ const make = Effect.gen(function* () {
         }
       }
     }
-    if (skipped.length) advance(id, skipped);
+    if (skipped.length) advance(id, skipped, flow);
   };
   const allocateBranches = (id: ResearchProjectId, plan: WorkflowNodeId) => {
     const snapshot = store.snapshot(id);
     const specs = readFrozenSpecs(snapshot, plan);
     const flow = readFlow(snapshot);
-    if (
-      !specs.length ||
-      snapshot.project.workflow !== "research" ||
-      flow.nodes.repro?.mode !== "fanout"
-    )
-      return false;
+    if (!specs.length || !allocatesExperimentBranches(flow)) return false;
     const budget = Math.max(
       0,
       snapshot.project.budget.gpuHours -
@@ -515,14 +531,34 @@ const make = Effect.gen(function* () {
     }
   }, dispatchLock.withPermits(1));
   type ActivationSettings = {
-    workflow: DefaultWorkflow;
+    workflow: DefaultWorkflow | "custom";
+    workflowSource?: string | undefined;
     approvalMode: ApprovalMode;
     budget: ResearchProject["budget"];
+    uncappedCompute?: boolean | undefined;
+  };
+  const initializeBranches = (flow: ReturnType<typeof parseWorkflow>, project: ResearchProject) => {
+    if (
+      hasHillclimb(flow) ||
+      (!allocatesExperimentBranches(flow) &&
+        Object.values(flow.nodes).some((n) => n.agent === "experimenter" || n.mode === "fanout"))
+    )
+      ledger.putBranch({
+        id: BranchId.make(NodeCrypto.randomUUID()),
+        researchProjectId: project.id,
+        label: "A",
+        title: project.title,
+        kind: hasHillclimb(flow) ? "hillclimb" : "experiment",
+        budgetGpuHours: project.budget.gpuHours,
+        spentGpuHours: 0,
+        status: "running",
+        rung: "toy",
+      });
   };
   const activateProject = Effect.fn("ResearchWorkflowService.activateProject")(function* (
     id: ResearchProjectId,
     rawGoal: string,
-    options?: ActivationSettings,
+    options?: Partial<ActivationSettings>,
   ) {
     const goal = rawGoal.trim();
     if (!goal) return yield* new ResearchOperationError({ operation: "research goal is empty" });
@@ -536,23 +572,21 @@ const make = Effect.gen(function* () {
       yield* launchPending(id).pipe(Effect.tapError(Effect.logWarning), Effect.ignore);
       return ledger.project(id)!;
     }
-    const settings = options ?? {
-      workflow: draft.workflow as DefaultWorkflow,
-      approvalMode: draft.approvalMode,
-      budget: draft.budget,
-    };
-    const workflowPath = path.join(project.workspaceRoot, "workflows", settings.workflow + ".yaml");
+    const workflow = options?.workflow ?? (draft.workflow as DefaultWorkflow);
+    const workflowPath = path.join(project.workspaceRoot, "workflows", workflow + ".yaml");
     const source = yield* Effect.gen(function* () {
+      if (workflow === "custom") {
+        if (options?.workflowSource === undefined)
+          return yield* new ResearchOperationError({ operation: "Missing custom workflowSource" });
+        return options.workflowSource;
+      }
       return (yield* fs.exists(workflowPath))
         ? yield* fs.readFileString(workflowPath)
-        : workflowSource(settings.workflow);
+        : workflowSource(workflow);
     }).pipe(
       Effect.mapError(() => new ResearchOperationError({ operation: "read research workflow" })),
     );
-    const parsed = yield* Effect.try({
-      try: () => parseWorkflow(source),
-      catch: () => new ResearchOperationError({ operation: "parse research workflow" }),
-    });
+    const parsed = yield* validatedWorkflow(source);
     const currentProject = yield* getProject(draft.projectId);
     if (
       !currentProject ||
@@ -569,21 +603,18 @@ const make = Effect.gen(function* () {
       () => {
         const current = ledger.project(id)!;
         if (current.goal.trim()) return current.goal.trim() === goal ? "retry" : "conflict";
-        const title = current.title;
-        ledger.putProject({ ...current, ...settings, goal, updatedAt: timestamp() });
+        const activated = {
+          ...current,
+          workflow,
+          approvalMode: options?.approvalMode ?? current.approvalMode,
+          budget: options?.budget ?? current.budget,
+          uncappedCompute: options?.uncappedCompute ?? current.uncappedCompute,
+          goal,
+          updatedAt: timestamp(),
+        };
+        ledger.putProject(activated);
         db.prepare("INSERT INTO research_workflows VALUES(?,?)").run(id, source);
-        if (settings.workflow === "hillclimb" || settings.workflow === "reproduce")
-          ledger.putBranch({
-            id: BranchId.make(NodeCrypto.randomUUID()),
-            researchProjectId: id,
-            label: "A",
-            title,
-            kind: settings.workflow === "hillclimb" ? "hillclimb" : "experiment",
-            budgetGpuHours: settings.budget.gpuHours,
-            spentGpuHours: 0,
-            status: "running",
-            rung: "toy",
-          });
+        initializeBranches(parsed, activated);
         advance(id, [], parsed);
         changed = true;
         return "activated";
@@ -603,6 +634,17 @@ const make = Effect.gen(function* () {
     yield* store.reconcileProjects([project]);
     return ledger.projectByT3Id(id)!;
   });
+  const callerResearchProject = Effect.fn("ResearchWorkflowService.callerResearchProject")(
+    function* (id: ProjectId) {
+      const project = yield* getProject(id);
+      const research = ledger.projectByT3Id(id);
+      if (!project || project.archivedAt || !research?.goal)
+        return yield* new ResearchOperationError({
+          operation: "No active research workflow in this project",
+        });
+      return research;
+    },
+  );
   const startProject = Effect.fn("ResearchWorkflowService.startProject")(function* (
     input: ActivationSettings & {
       goal: string;
@@ -611,20 +653,99 @@ const make = Effect.gen(function* () {
   ) {
     if (!input.goal.trim() || Object.values(input.budget).some((n) => !Number.isFinite(n) || n < 0))
       return yield* new ResearchOperationError({ operation: "invalid project goal or budget" });
-    if (!["research", "survey", "prove", "hillclimb", "reproduce"].includes(input.workflow))
-      return yield* new ResearchOperationError({ operation: "invalid project workflow" });
-    yield* Effect.try({
-      try: () => parseWorkflow(workflowSource(input.workflow)),
-      catch: () => new ResearchOperationError({ operation: "invalid project workflow" }),
-    });
+    if (input.workflow === "custom") {
+      if (input.workflowSource === undefined)
+        return yield* new ResearchOperationError({
+          operation: "Custom workflows require workflowSource",
+        });
+      yield* validatedWorkflow(input.workflowSource);
+    } else if (!bundledWorkflows.includes(input.workflow) || input.workflowSource !== undefined) {
+      return yield* new ResearchOperationError({
+        operation: "Expected a bundled workflow without workflowSource",
+      });
+    }
     const title = input.title?.trim() || input.goal.trim().slice(0, 80);
     const folder = yield* folders.createNamedProject({ name: title });
     const project = yield* attachProject(folder.projectId);
     return yield* activateProject(project.id, input.goal, {
       workflow: input.workflow,
+      workflowSource: input.workflowSource,
       approvalMode: input.approvalMode,
       budget: input.budget,
+      uncappedCompute: input.uncappedCompute,
     });
+  });
+  const updateWorkflow = Effect.fn("ResearchWorkflowService.updateWorkflow")(function* (
+    id: ResearchProjectId,
+    source: string,
+  ) {
+    const next = yield* validatedWorkflow(source);
+    const project = yield* store.write(
+      "update research workflow",
+      id,
+      () => {
+        const snapshot = ledger.snapshot(id);
+        if (!snapshot.project.goal)
+          throw new ResearchOperationError({
+            operation: "Activate the research project before editing its workflow",
+          });
+        const old = readFlow(snapshot);
+        const startedKeys = new Set(
+          snapshot.nodes.filter((n) => n.status !== "pending").map((n) => n.key),
+        );
+        const rebuild = new Set<string>();
+        for (const key of old.order) {
+          const before = old.nodes[key]!;
+          const after = next.nodes[key];
+          const needsChanged =
+            canonicalJson([...(before.needs ?? [])].sort()) !==
+            canonicalJson([...(after?.needs ?? [])].sort());
+          if ((!after || before.agent !== after.agent || needsChanged) && startedKeys.has(key)) {
+            throw new ResearchOperationError({
+              operation: "Cannot remove or change agent or needs of started node " + key,
+            });
+          }
+          if (
+            !after ||
+            needsChanged ||
+            (before.mode === "fanout") !== (after.mode === "fanout") ||
+            before.needs?.some((n) => rebuild.has(n))
+          )
+            rebuild.add(key);
+        }
+        const remove = db.prepare("DELETE FROM workflow_nodes WHERE project=? AND id=?");
+        for (const node of snapshot.nodes) {
+          if (node.status !== "pending") continue;
+          if (rebuild.has(node.key)) {
+            remove.run(id, node.id);
+            continue;
+          }
+          const def = next.nodes[node.key]!;
+          const kind = def.kind ?? (isNodeKind(node.key) ? node.key : "custom");
+          if (node.agent !== def.agent || node.kind !== kind)
+            ledger.putNode({ ...node, kind, agent: def.agent });
+        }
+        db.prepare(
+          "INSERT INTO research_workflows VALUES(?,?) ON CONFLICT(project) DO UPDATE SET source=excluded.source",
+        ).run(id, source);
+        cache.delete(id);
+        if (!snapshot.branches.length) initializeBranches(next, snapshot.project);
+        advance(id, [], next);
+        db.prepare("INSERT INTO research_messages VALUES(?,?,?,?,?)").run(
+          NodeCrypto.randomUUID(),
+          id,
+          null,
+          "Research workflow updated.",
+          timestamp(),
+        );
+        const updated = { ...ledger.project(id)!, updatedAt: timestamp() };
+        ledger.putProject(updated);
+        return updated;
+      },
+      { projectChanged: () => true },
+    );
+    yield* launchPending(id).pipe(Effect.tapError(Effect.logWarning), Effect.ignore);
+    return project;
   });
   const answer = Effect.fn("ResearchWorkflowService.answer")(function* (
     gateId: GateId,
@@ -824,8 +945,7 @@ const make = Effect.gen(function* () {
           }
           const comparison = s.nodes.findLast(
             (node) =>
-              node.key === "analyze" ||
-              (s.project.workflow === "hillclimb" && node.key === "review"),
+              node.key === "analyze" || (hasHillclimb(readFlow(s)) && node.key === "review"),
           );
           advance(id, comparison ? [{ type: "edit-node", nodeId: comparison.id }] : []);
           return next;
@@ -958,9 +1078,10 @@ const make = Effect.gen(function* () {
       }));
     const decision = evaluateLadder(owner.rung, results, owner.spentGpuHours, rule);
     const hasBudget =
-      owner.spec &&
-      owner.spentGpuHours + owner.spec.resources.gpus * owner.spec.resources.hours <=
-        owner.budgetGpuHours;
+      snapshot.project.uncappedCompute ||
+      (owner.spec &&
+        owner.spentGpuHours + owner.spec.resources.gpus * owner.spec.resources.hours <=
+          owner.budgetGpuHours);
     const closeRevisions = () => {
       for (const revision of db
         .prepare("SELECT finding FROM research_finding_revisions WHERE project=? AND branch=?")
@@ -1047,7 +1168,10 @@ const make = Effect.gen(function* () {
     } else {
       event = done(
         node.key === "experiment" ||
-          (node.key === "repro" && snapshot.project.workflow === "reproduce"),
+          (node.key === "repro" &&
+            !Object.entries(readFlow(snapshot).nodes).some(
+              ([key, n]) => n.agent === "experimenter" && key !== "repro",
+            )),
       );
     }
     advance(id, [event]);
@@ -1262,7 +1386,7 @@ const make = Effect.gen(function* () {
                 );
               } else {
                 ledger.putNode({ ...node, summary: summary?.slice(0, 4096) });
-                const cohort = node.key === "plan" && allocateBranches(id, node.id);
+                const cohort = node.agent === "planner" && allocateBranches(id, node.id);
                 const analysis =
                   cohort && snapshot.nodes.findLast((node) => node.key === "analyze");
                 advance(id, [
@@ -1271,7 +1395,7 @@ const make = Effect.gen(function* () {
                 ]);
                 if (
                   node.key === "analyze" &&
-                  snapshot.project.workflow === "research" &&
+                  allocatesExperimentBranches(readFlow(snapshot)) &&
                   snapshot.branches.every(
                     (branch) => branch.status === "pruned" || branch.status === "failed",
                   ) &&
@@ -1492,6 +1616,22 @@ const make = Effect.gen(function* () {
     },
   );
   return {
+    updateCallerWorkflow: Effect.fn("ResearchWorkflowService.updateCallerWorkflow")(function* (
+      projectId: ProjectId,
+      source: string,
+    ) {
+      const project = yield* callerResearchProject(projectId);
+      return yield* updateWorkflow(project.id, source);
+    }),
+    generateCallerWorkflow: Effect.fn("ResearchWorkflowService.generateCallerWorkflow")(function* (
+      projectId: ProjectId,
+      prompt: string,
+    ) {
+      const project = yield* callerResearchProject(projectId);
+      return yield* generateWorkflow({ prompt, currentSource: storedSource(project) });
+    }),
+    generateWorkflow,
+    updateWorkflow,
     startProject,
     activateProject,
     activateCallerProject,

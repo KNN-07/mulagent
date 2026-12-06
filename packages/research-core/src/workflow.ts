@@ -47,7 +47,7 @@ export function parseWorkflow(source: string): Workflow {
       node.budget_hours !== undefined &&
       (!Number.isFinite(node.budget_hours) || node.budget_hours < 0)
     )
-      throw new Error("Invalid GPU-hour budget");
+      throw new Error("Invalid GPU-hour budget on nodes." + key + ".budget_hours");
     needs.forEach(visit);
     ordered.set(key, node);
     visiting.delete(key);
@@ -316,6 +316,7 @@ export function advanceWorkflow(
         break;
       case "budget-exceeded":
         if (
+          !project.uncappedCompute &&
           n.status === "running" &&
           exceedsGpuBudget(event.gpuHours, gpuThreshold) &&
           !snapshot.gates.some((g) => g.id === gateId(n, "overrun")) &&
@@ -375,7 +376,10 @@ export function advanceWorkflow(
       const terminalJoin = def.mode === "join" && def.k === undefined;
       if (!terminalJoin && statuses.length - lost < required) save({ ...n, status: "pruned" });
       else if ((terminalJoin ? done + lost : done) >= required) {
-        if (def.gate === "budget" || exceedsGpuBudget(def.budget_hours ?? 0, gpuThreshold))
+        if (
+          !project.uncappedCompute &&
+          (def.gate === "budget" || exceedsGpuBudget(def.budget_hours ?? 0, gpuThreshold))
+        )
           open(n, "budget");
         else start(n);
       }

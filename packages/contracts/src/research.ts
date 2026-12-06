@@ -34,6 +34,9 @@ export type ApprovalMode = typeof ApprovalMode.Type;
 
 const NonNegativeAmount = Schema.Finite.check(Schema.isGreaterThanOrEqualTo(0));
 export const ResearchSpendSettings = Schema.Struct({
+  uncappedCompute: Schema.optional(Schema.Boolean),
+  gpuHours: Schema.optional(NonNegativeAmount),
+  usd: Schema.optional(NonNegativeAmount),
   riskGpuHours: Schema.optional(NonNegativeAmount),
   llmUsdPerWeek: Schema.optional(NonNegativeAmount),
 });
@@ -49,6 +52,7 @@ export const ResearchProject = Schema.Struct({
   goal: Schema.String,
   workflow: TrimmedNonEmptyString,
   approvalMode: ApprovalMode,
+  uncappedCompute: ResearchSpendSettings.fields.uncappedCompute,
   budget: Schema.Struct({
     gpuHours: Schema.Number,
     usd: Schema.Number,

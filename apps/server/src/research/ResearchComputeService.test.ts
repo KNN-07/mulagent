@@ -127,6 +127,49 @@ it.effect("rejects an unconfigured compute environment during fit and submission
   }).pipe(Effect.scoped, Effect.provide(config)),
 );
 
+it.effect("bypasses project and branch compute caps until capped mode is restored", () =>
+  Effect.gen(function* () {
+    const { compute, store, project, branch, t3Project } = yield* fixture(true);
+    const originalBranch = store.snapshot(project).branches[0]!;
+    yield* store.write("set branch cap", project, () =>
+      store.ledger.putBranch({ ...originalBranch, budgetGpuHours: 0 }),
+    );
+    yield* compute.setSpendSettings(t3Project, {
+      uncappedCompute: true,
+      gpuHours: 0,
+      usd: 0,
+      riskGpuHours: 0.5,
+    });
+    const submit = compute.submit(project, branch, ".", spec, 7, "test");
+    const id = yield* submit;
+    expect(store.snapshot(project).runs[0]?.id).toBe(id);
+    expect(store.snapshot(project).gates).toMatchObject([
+      { kind: "budget", title: "Approve experiment", status: "open" },
+    ]);
+    yield* compute.cancelJob(project, id);
+    yield* compute.setSpendSettings(t3Project, { llmUsdPerWeek: 0 });
+    expect(yield* submit.pipe(Effect.flip)).toMatchObject({
+      operation: "weekly project LLM spend cap reached",
+    });
+    const capped = yield* compute.setSpendSettings(t3Project, {
+      uncappedCompute: false,
+      llmUsdPerWeek: 45,
+    });
+    expect(capped).toMatchObject({
+      uncappedCompute: false,
+      budget: { gpuHours: 0, usd: 0 },
+    });
+    expect(yield* submit.pipe(Effect.flip)).toMatchObject({
+      operation: "submit job within the configured research budgets",
+    });
+    yield* store.write("restore branch cap", project, () => store.ledger.putBranch(originalBranch));
+    expect(yield* submit.pipe(Effect.flip)).toMatchObject({
+      operation: "submit job within the configured research budgets",
+    });
+    expect(store.snapshot(project).runs).toHaveLength(1);
+  }).pipe(Effect.scoped, Effect.provide(config)),
+);
+
 it.effect(
   "cancels held jobs within their project and applies the configured Gate 2 threshold",
   () =>

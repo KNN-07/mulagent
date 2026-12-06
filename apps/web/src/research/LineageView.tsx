@@ -2,11 +2,12 @@ import type { BranchId, EnvironmentId, ProjectId, ResearchProjectId } from "@t3t
 import { Link } from "@tanstack/react-router";
 import { T, useGT, useMessages, Var } from "gt-react";
 import { FileTextIcon, GitForkIcon, MessageSquareTextIcon, MinusCircleIcon } from "lucide-react";
-import { useState } from "react";
+import { useRef, useState } from "react";
 
 import { Badge } from "~/components/ui/badge";
 import { Button } from "~/components/ui/button";
 import { Input } from "~/components/ui/input";
+import { Label } from "~/components/ui/label";
 import { Separator } from "~/components/ui/separator";
 import {
   Table,
@@ -16,6 +17,7 @@ import {
   TableHeader,
   TableRow,
 } from "~/components/ui/table";
+import { Textarea } from "~/components/ui/textarea";
 import { Toggle, ToggleGroup } from "~/components/ui/toggle-group";
 import { useNowMinute } from "~/hooks/useNowMinute";
 import { cn } from "~/lib/utils";
@@ -38,6 +40,7 @@ import {
 } from "./researchPresentation";
 import { ResearchStaleBanner, ResearchStatePanel } from "./ResearchResourceState";
 import {
+  errorMessage as describeError,
   getResearchClient,
   reportMutationError,
   useResearchProjects,
@@ -45,6 +48,7 @@ import {
   useResolvedResearchEnvironmentId,
 } from "./researchStore";
 import { useCanOperateResearch } from "./rpcClient";
+import { WorkflowYamlCodeEditor, WorkflowYamlDiffPreview } from "./WorkflowYamlWidgets";
 
 interface LineageViewProps {
   readonly environmentId?: EnvironmentId;
@@ -67,6 +71,291 @@ const LANE_STROKE_CLASS: Record<LineageTone, string> = {
   success: "text-success",
   warning: "text-warning",
 };
+
+type WorkflowPanelMode = "view" | "edit" | "revise";
+
+function WorkflowYamlPanel({
+  environmentId,
+  snapshot,
+  canOperate,
+}: {
+  readonly environmentId: EnvironmentId;
+  readonly snapshot: ResearchWorkspaceSnapshot;
+  readonly canOperate: boolean;
+}) {
+  const gt = useGT();
+  const client = getResearchClient();
+
+  const [panelMode, setPanelMode] = useState<WorkflowPanelMode>("view");
+  const [yamlDraft, setYamlDraft] = useState("");
+  const [revisePrompt, setRevisePrompt] = useState("");
+  const [proposedSource, setProposedSource] = useState<string | null>(null);
+  const [generating, setGenerating] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const generationSeqRef = useRef(0);
+
+  const cancelGeneration = () => {
+    generationSeqRef.current += 1;
+    setGenerating(false);
+  };
+
+  const resetToView = () => {
+    cancelGeneration();
+    setPanelMode("view");
+    setProposedSource(null);
+    setRevisePrompt("");
+    setErrorMessage(null);
+  };
+
+  const enterEdit = () => {
+    cancelGeneration();
+    setYamlDraft(snapshot.workflowYaml);
+    setProposedSource(null);
+    setErrorMessage(null);
+    setPanelMode("edit");
+  };
+
+  const enterRevise = () => {
+    cancelGeneration();
+    setRevisePrompt("");
+    setProposedSource(null);
+    setErrorMessage(null);
+    setPanelMode("revise");
+  };
+
+  const handleSave = (source: string) => {
+    if (!canOperate || saving || !source.trim()) return;
+    setSaving(true);
+    setErrorMessage(null);
+    void client.updateWorkflow(snapshot.project.id, source, environmentId).then(
+      () => {
+        setSaving(false);
+        resetToView();
+      },
+      (error) => {
+        setErrorMessage(describeError(error));
+        setSaving(false);
+      },
+    );
+  };
+
+  const handleGenerateRevision = () => {
+    const trimmedPrompt = revisePrompt.trim();
+    if (!canOperate || saving || !trimmedPrompt) return;
+    const seq = generationSeqRef.current + 1;
+    generationSeqRef.current = seq;
+    setGenerating(true);
+    setErrorMessage(null);
+    const currentSource = (proposedSource ?? snapshot.workflowYaml).trim() || undefined;
+    void client
+      .generateWorkflow(
+        currentSource ? { prompt: trimmedPrompt, currentSource } : { prompt: trimmedPrompt },
+        environmentId,
+      )
+      .then(
+        (result) => {
+          if (generationSeqRef.current !== seq) return;
+          setProposedSource(result.source);
+          setRevisePrompt("");
+          setGenerating(false);
+        },
+        (error) => {
+          if (generationSeqRef.current !== seq) return;
+          setErrorMessage(describeError(error));
+          setGenerating(false);
+        },
+      );
+  };
+
+  return (
+    <div className="flex flex-col gap-3 rounded-xl border border-border bg-card p-4">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <span className="min-w-0 truncate font-mono text-xs font-medium text-foreground">
+          {snapshot.project.workflow}
+        </span>
+
+        <div className="flex flex-wrap items-center gap-1.5">
+          {panelMode === "view" ? (
+            <>
+              <Button
+                type="button"
+                size="xs"
+                variant="outline"
+                disabled={!canOperate}
+                onClick={enterRevise}
+              >
+                <T>Revise with prompt</T>
+              </Button>
+              <Button
+                type="button"
+                size="xs"
+                variant="outline"
+                disabled={!canOperate}
+                onClick={enterEdit}
+              >
+                <T>Edit</T>
+              </Button>
+            </>
+          ) : panelMode === "edit" ? (
+            <>
+              <Button
+                type="button"
+                size="xs"
+                variant="ghost-muted"
+                disabled={saving}
+                onClick={resetToView}
+              >
+                <T>Cancel</T>
+              </Button>
+              <Button
+                type="button"
+                size="xs"
+                disabled={!canOperate || saving || yamlDraft.trim().length === 0}
+                onClick={() => handleSave(yamlDraft)}
+              >
+                {saving ? <T>Saving…</T> : <T>Save</T>}
+              </Button>
+            </>
+          ) : (
+            <Button
+              type="button"
+              size="xs"
+              variant="ghost-muted"
+              disabled={saving}
+              onClick={resetToView}
+            >
+              <T>Cancel</T>
+            </Button>
+          )}
+        </div>
+      </div>
+
+      {errorMessage ? (
+        <p role="alert" className="text-xs text-destructive-foreground">
+          {errorMessage}
+        </p>
+      ) : null}
+
+      {panelMode === "view" ? (
+        snapshot.workflowYaml ? (
+          <>
+            <div className="rounded-lg border border-border bg-code p-3.5">
+              <pre className="overflow-x-auto font-mono text-xs leading-relaxed text-foreground">
+                {snapshot.workflowYaml}
+              </pre>
+            </div>
+          </>
+        ) : (
+          <p className="text-xs text-muted-foreground">
+            <T>No workflow YAML stored on this snapshot.</T>
+          </p>
+        )
+      ) : panelMode === "edit" ? (
+        <WorkflowYamlCodeEditor
+          aria-label={gt("Workflow YAML")}
+          rows={14}
+          value={yamlDraft}
+          onChange={(event) => setYamlDraft(event.target.value)}
+          disabled={saving}
+        />
+      ) : (
+        <div className="flex flex-col gap-3">
+          <div className="flex flex-col gap-1.5">
+            <Label htmlFor="lineage-workflow-revise-prompt">
+              <T>Revision prompt</T>
+            </Label>
+            <Textarea
+              id="lineage-workflow-revise-prompt"
+              rows={2}
+              value={revisePrompt}
+              onChange={(event) => setRevisePrompt(event.target.value)}
+              disabled={!canOperate || saving}
+              placeholder={gt(
+                "Describe how to revise the remaining workflow steps, e.g. add a critic check before report",
+              )}
+            />
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <Button
+              type="button"
+              size="xs"
+              variant="outline"
+              disabled={!canOperate || saving || generating || revisePrompt.trim().length === 0}
+              onClick={handleGenerateRevision}
+            >
+              {proposedSource !== null ? <T>Revise</T> : <T>Generate revision</T>}
+            </Button>
+            {generating ? (
+              <>
+                <span className="text-xs text-muted-foreground" role="status">
+                  <T>Generating revision…</T>
+                </span>
+                <Button type="button" size="xs" variant="ghost-muted" onClick={cancelGeneration}>
+                  <T>Cancel</T>
+                </Button>
+              </>
+            ) : null}
+          </div>
+
+          {proposedSource !== null ? (
+            <div className="flex flex-col gap-3">
+              <WorkflowYamlDiffPreview before={snapshot.workflowYaml} after={proposedSource} />
+              <div className="flex flex-col gap-2">
+                <Label htmlFor="lineage-workflow-proposed-yaml">
+                  <T>Proposed workflow YAML</T>
+                </Label>
+                <WorkflowYamlCodeEditor
+                  id="lineage-workflow-proposed-yaml"
+                  rows={10}
+                  value={proposedSource}
+                  onChange={(event) => setProposedSource(event.target.value)}
+                  disabled={saving || generating}
+                />
+              </div>
+              <div className="flex items-center justify-end gap-1.5">
+                <Button
+                  type="button"
+                  size="xs"
+                  variant="ghost-muted"
+                  disabled={saving || generating}
+                  onClick={() => {
+                    setProposedSource(null);
+                    setErrorMessage(null);
+                  }}
+                >
+                  <T>Discard</T>
+                </Button>
+                <Button
+                  type="button"
+                  size="xs"
+                  disabled={
+                    !canOperate || saving || generating || proposedSource.trim().length === 0
+                  }
+                  onClick={() => handleSave(proposedSource)}
+                >
+                  {saving ? <T>Applying…</T> : <T>Apply</T>}
+                </Button>
+              </div>
+            </div>
+          ) : snapshot.workflowYaml ? (
+            <div className="flex flex-col gap-1.5">
+              <span className="text-xs text-muted-foreground">
+                <T>Current workflow</T>
+              </span>
+              <div className="rounded-lg border border-border bg-code p-3.5">
+                <pre className="overflow-x-auto font-mono text-xs leading-relaxed text-foreground">
+                  {snapshot.workflowYaml}
+                </pre>
+              </div>
+            </div>
+          ) : null}
+        </div>
+      )}
+    </div>
+  );
+}
 
 function LineageBody({
   environmentId,
@@ -445,17 +734,11 @@ function LineageBody({
                 </Table>
               </div>
             ) : (
-              <div className="rounded-xl border border-border bg-code p-4">
-                {snapshot.workflowYaml ? (
-                  <pre className="overflow-x-auto font-mono text-xs leading-relaxed text-foreground">
-                    {snapshot.workflowYaml}
-                  </pre>
-                ) : (
-                  <p className="text-xs text-muted-foreground">
-                    <T>No workflow YAML stored on this snapshot.</T>
-                  </p>
-                )}
-              </div>
+              <WorkflowYamlPanel
+                environmentId={environmentId}
+                snapshot={snapshot}
+                canOperate={canOperate}
+              />
             )}
           </main>
 
@@ -542,10 +825,16 @@ function LineageBody({
                       <T>Budget</T>
                     </dt>
                     <dd className="m-0 text-foreground tabular-nums">
-                      <T>
-                        <Var>{selectedBranch.spentGpuHours.toFixed(1)}</Var> /{" "}
-                        <Var>{selectedBranch.budgetGpuHours}</Var> GPU-h
-                      </T>
+                      {snapshot.project.uncappedCompute ? (
+                        <T>
+                          <Var>{selectedBranch.spentGpuHours.toFixed(1)}</Var> GPU-h · uncapped
+                        </T>
+                      ) : (
+                        <T>
+                          <Var>{selectedBranch.spentGpuHours.toFixed(1)}</Var> /{" "}
+                          <Var>{selectedBranch.budgetGpuHours}</Var> GPU-h
+                        </T>
+                      )}
                     </dd>
                   </div>
                   <div className="flex items-center justify-between gap-2 py-1">

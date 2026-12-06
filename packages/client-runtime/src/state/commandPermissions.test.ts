@@ -234,9 +234,12 @@ describe("command permissions", () => {
   it.effect.each([
     WS_METHODS.scheduledTasksDelete,
     ORCHESTRATION_V2_WS_METHODS.stopWorkflow,
+    WS_METHODS.researchGenerateWorkflow,
+    WS_METHODS.researchUpdateWorkflow,
     WS_METHODS.researchStartProject,
     WS_METHODS.researchActivateProject,
     WS_METHODS.researchSetLoopPaused,
+    WS_METHODS.researchSetSpendSettings,
     WS_METHODS.researchResolvePendingEdit,
     WS_METHODS.workflowsAnswer,
     WS_METHODS.workflowsResume,

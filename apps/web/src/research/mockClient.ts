@@ -735,6 +735,25 @@ export class MockResearchClient implements ResearchClient {
     });
   };
 
+  setSpendSettings: ResearchClient["setSpendSettings"] = async (id, settings) => {
+    const snapshot = [...this.snapshots.values()].find(({ project }) => project.projectId === id);
+    if (!snapshot) throw new Error("Unknown research project.");
+    const current = snapshot.project;
+    const project = {
+      ...current,
+      uncappedCompute: settings.uncappedCompute ?? current.uncappedCompute,
+      riskGpuHours: settings.riskGpuHours ?? current.riskGpuHours,
+      budget: {
+        gpuHours: settings.gpuHours ?? current.budget.gpuHours,
+        usd: settings.usd ?? current.budget.usd,
+        llmUsdPerWeek: settings.llmUsdPerWeek ?? current.budget.llmUsdPerWeek,
+      },
+      updatedAt: new Date().toISOString(),
+    };
+    this.emitSnapshot({ ...snapshot, project });
+    return project;
+  };
+
   async setLoopPaused(_environmentId: EnvironmentId, branchId: BranchId, paused: boolean) {
     const snapshot = this.findSnapshotByBranch(branchId);
     const branch = snapshot?.branches.find((b) => b.id === branchId);
@@ -750,7 +769,12 @@ export class MockResearchClient implements ResearchClient {
     return updated;
   }
 
-  async activateProject(_environmentId: EnvironmentId, id: ResearchProjectId, goal: string) {
+  async activateProject(
+    _environmentId: EnvironmentId,
+    id: ResearchProjectId,
+    goal: string,
+    uncappedCompute?: boolean,
+  ) {
     const snapshot = this.snapshots.get(id);
     if (!snapshot) throw new Error("Unknown research project.");
     const question = goal.trim();
@@ -761,11 +785,29 @@ export class MockResearchClient implements ResearchClient {
       { ...snapshot.project, goal: question },
       this.backends,
     );
-    const project = { ...snapshot.project, goal: question, updatedAt: started.project.updatedAt };
+    const project = {
+      ...snapshot.project,
+      goal: question,
+      uncappedCompute: uncappedCompute ?? snapshot.project.uncappedCompute,
+      updatedAt: started.project.updatedAt,
+    };
     this.emitSnapshot({ ...snapshot, nodes: started.nodes, branches: started.branches, project });
     return project;
   }
 
+  async generateWorkflow(input: { prompt: string; currentSource?: string }) {
+    return {
+      source:
+        input.currentSource ??
+        "name: " + JSON.stringify(input.prompt) + "\nnodes:\n  search: { agent: scout }\n",
+    };
+  }
+  async updateWorkflow(id: ResearchProjectId, source: string) {
+    const snapshot = this.snapshots.get(id);
+    if (!snapshot) throw Error("Unknown research project.");
+    this.emitSnapshot({ ...snapshot, workflowYaml: source });
+    return snapshot.project;
+  }
   async startProject(
     goal: string,
     workflow: string,
@@ -773,7 +815,11 @@ export class MockResearchClient implements ResearchClient {
     budget: ResearchProjectBudget,
     title?: string,
     _environmentId?: EnvironmentId,
+    uncappedCompute?: boolean,
+    workflowSource?: string,
   ): Promise<ResearchProject> {
+    if ((workflow === "custom") !== (workflowSource !== undefined))
+      throw Error("Supply workflowSource only for custom workflows.");
     const trimmedGoal = goal.trim();
     const derivedTitle =
       title?.trim() ||
@@ -804,8 +850,13 @@ export class MockResearchClient implements ResearchClient {
       },
       this.backends,
     );
-    this.emitSnapshot(snapshot);
-    return snapshot.project;
+    const project = { ...snapshot.project, uncappedCompute };
+    this.emitSnapshot({
+      ...snapshot,
+      project,
+      workflowYaml: workflowSource ?? snapshot.workflowYaml,
+    });
+    return project;
   }
 
   async getReportHtml(

@@ -202,6 +202,12 @@ export function fromRunner(name: string, run: Runner): ProviderTextGeneration {
   });
 
   return {
+    generateResearchWorkflow: (input) =>
+      run({
+        ...input,
+        operation: "generateResearchWorkflow",
+        outputSchema: Schema.Struct({ source: Schema.String }),
+      }),
     generateCommitMessage,
     generatePrContent,
     generateBranchName,

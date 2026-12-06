@@ -148,6 +148,8 @@ export function createResearchRpcClient<R, E>(
     streamSnapshot,
     projects,
     report,
+    generateWorkflow: command(methods.researchGenerateWorkflow),
+    updateWorkflow: command(methods.researchUpdateWorkflow),
     start,
     answer,
     skip,
@@ -160,5 +162,6 @@ export function createResearchRpcClient<R, E>(
     edit,
     killRule,
     codeRelease,
+    setSpendSettings: command(methods.researchSetSpendSettings),
   };
 }

@@ -16,6 +16,7 @@ import type {
   Gate,
   GateId,
   IsoDateTime,
+  ProjectId,
   ResearchActivity,
   ResearchActivityQuery,
   ResearchBranch,
@@ -23,6 +24,7 @@ import type {
   ResearchProjectId,
   ResearchRunId,
   ResearchSnapshot,
+  ResearchSpendSettings,
   ThreadId,
 } from "@t3tools/contracts";
 
@@ -166,6 +168,11 @@ export interface ResearchClient {
     choice: NonNullable<ResearchProject["codeRelease"]> | null,
     environmentId: EnvironmentId,
   ): Promise<void>;
+  setSpendSettings(
+    projectId: ProjectId,
+    settings: typeof ResearchSpendSettings.Type,
+    environmentId: EnvironmentId,
+  ): Promise<ResearchProject>;
   listProjects(environmentId?: EnvironmentId): Promise<ReadonlyArray<ResearchProject>>;
   listBackends(environmentId?: EnvironmentId): Promise<ReadonlyArray<BackendDescription>>;
   getCloudAccount(provider: CloudProvider, environmentId?: EnvironmentId): Promise<CloudAccount>;
@@ -234,6 +241,16 @@ export interface ResearchClient {
     environmentId: EnvironmentId,
     researchProjectId: ResearchProjectId,
     goal: string,
+    uncappedCompute?: boolean,
+  ): Promise<ResearchProject>;
+  generateWorkflow(
+    input: { prompt: string; currentSource?: string },
+    environmentId?: EnvironmentId,
+  ): Promise<{ source: string }>;
+  updateWorkflow(
+    researchProjectId: ResearchProjectId,
+    source: string,
+    environmentId?: EnvironmentId,
   ): Promise<ResearchProject>;
   startProject(
     goal: string,
@@ -242,6 +259,8 @@ export interface ResearchClient {
     budget: ResearchProjectBudget,
     title?: string,
     environmentId?: EnvironmentId,
+    uncappedCompute?: boolean,
+    workflowSource?: string,
   ): Promise<ResearchProject>;
   getReportHtml(
     researchProjectId: ResearchProjectId,

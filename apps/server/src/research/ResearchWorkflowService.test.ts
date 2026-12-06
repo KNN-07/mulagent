@@ -1,3 +1,5 @@
+import { TextGeneration } from "../textGeneration/TextGeneration.ts";
+import * as ServerSettings from "../serverSettings.ts";
 import { ModelRouter } from "@t3tools/research-agents/modelRouter";
 import { createLiteratureSearch } from "@t3tools/research-agents/literature";
 import { it, expect } from "@effect/vitest";
@@ -228,6 +230,8 @@ it.effect("backfills and follows T3 projects, then activates each draft once", (
         return { threadId, resumed: false, projection };
       });
     const services = Workflow.layer.pipe(
+      Layer.provide(Layer.mock(TextGeneration)({})),
+      Layer.provide(ServerSettings.layerTest()),
       Layer.provideMerge(Compute.layer),
       Layer.provide(Layer.succeedContext(ledgerContext)),
       Layer.provide(
@@ -309,7 +313,7 @@ it.effect("backfills and follows T3 projects, then activates each draft once", (
     const override = path.join(root, "workflows", "research.yaml");
     yield* fs.writeFileString(override, "nodes: [broken");
     expect(yield* flow.activateProject(draft.id, "Question").pipe(Effect.flip)).toMatchObject({
-      operation: "parse research workflow",
+      operation: expect.stringContaining("line"),
     });
     expect(store.snapshot(draft.id).branches).toEqual([]);
     yield* fs.writeFileString(override, "name: research\nnodes:\n  plan: { agent: planner }\n");
@@ -375,6 +379,7 @@ it.effect("backfills and follows T3 projects, then activates each draft once", (
       title: named.title,
       approvalMode: "ask-always",
       workflow: "hillclimb",
+      uncappedCompute: true,
       budget: { gpuHours: 2, usd: 1, llmUsdPerWeek: 5 },
     } as const;
     for (const invalid of [
@@ -395,6 +400,8 @@ it.effect("backfills and follows T3 projects, then activates each draft once", (
       goal: "Legacy question",
       workflow: "hillclimb",
       approvalMode: "ask-always",
+      uncappedCompute: true,
+      budget: input.budget,
     });
     const loop = store.snapshot(legacy.id).branches[0]!;
     const launchCount = launches.length;
@@ -705,6 +712,8 @@ it.effect(
       });
       let projectIndex = 0;
       const services = Layer.mergeAll(Workflow.layer, Agent.layer, Report.layer).pipe(
+        Layer.provide(Layer.mock(TextGeneration)({})),
+        Layer.provide(ServerSettings.layerTest()),
         Layer.provideMerge(Ledger.layer),
         Layer.provideMerge(
           Layer.mergeAll(
@@ -1077,9 +1086,19 @@ it.effect(
       expect(store.ledger.decisionsJsonl(project.id)).toContain("gain below threshold");
       expect(node("analyze").status).toBe("pending");
       expect(node("prove").status).toBe("skipped");
+      yield* store.write("exhaust branch cap in uncapped mode", project.id, () => {
+        const current = snapshot();
+        const branch = current.branches.find(({ id }) => id === winner!.id)!;
+        store.ledger.putProject({ ...current.project, uncappedCompute: true });
+        store.ledger.putBranch({ ...branch, spentGpuHours: branch.budgetGpuHours + 1 });
+      });
       const evidence = yield* run("experiment", winner!.id);
       expect(node("analyze").status).toBe("pending");
       expect(node("experiment", winner!.id).status).toBe("running");
+      yield* store.write("restore branch spend fixture", project.id, () => {
+        const branch = snapshot().branches.find(({ id }) => id === winner!.id)!;
+        store.ledger.putBranch({ ...branch, spentGpuHours: winner!.spentGpuHours });
+      });
       yield* run("experiment", winner!.id, "discard");
       expect(settled).toEqual([true, false]);
       expect(node("analyze").status).toBe("running");
@@ -1223,5 +1242,48 @@ it.effect(
       yield* finish(repro!.threadId);
       expect(store.snapshot(noReproduction.id).branches[0]?.status).toBe("pruned");
       expect(store.ledger.decisionsJsonl(noReproduction.id)).toContain("No passing run for repro");
+      const source =
+        "name: first\nnodes:\n  search: {agent: scout}\n  future: {agent: surveyor, needs: [search]}\n";
+      const custom = yield* flow.startProject({
+        workflow: "custom",
+        workflowSource: source,
+        goal: "custom search",
+        approvalMode: "autonomous",
+        budget: project.budget,
+      });
+      expect(custom.workflow).toBe("custom");
+      expect(store.snapshot(custom.id)).toMatchObject({
+        workflowYaml: source,
+        nodes: [
+          { key: "search", status: "running" },
+          { key: "future", status: "pending" },
+        ],
+      });
+      const rewired = source.replace("surveyor, needs: [search]", "scout");
+      yield* flow.updateWorkflow(custom.id, rewired);
+      expect(store.snapshot(custom.id).nodes.find((n) => n.key === "future")).toMatchObject({
+        agent: "scout",
+        status: "running",
+        parentIds: [],
+      });
+      yield* finish(custom.threadId!, { queries });
+      const revised = rewired + "  next: {agent: scout, needs: [search]}\n";
+      yield* flow.updateWorkflow(custom.id, revised);
+      expect(store.snapshot(custom.id).nodes).toEqual(
+        expect.arrayContaining([expect.objectContaining({ key: "next", status: "running" })]),
+      );
+      const removed = rewired.replace("search:", "other:");
+      expect(
+        (yield* flow.updateWorkflow(custom.id, removed).pipe(Effect.flip)).operation,
+      ).toContain("started node search");
+      expect(
+        (yield* flow
+          .updateWorkflow(
+            custom.id,
+            source.replace("agent: scout", "agent: scout, needs: [search]"),
+          )
+          .pipe(Effect.flip)).operation,
+      ).toContain("cycle");
+      expect(store.snapshot(custom.id).workflowYaml).toBe(revised);
     }).pipe(Effect.scoped, Effect.provide(testConfig)),
 );

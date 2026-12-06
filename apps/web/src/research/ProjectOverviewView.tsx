@@ -13,7 +13,9 @@ import { useState, type FormEvent } from "react";
 
 import { Badge } from "~/components/ui/badge";
 import { Button } from "~/components/ui/button";
+import { Input } from "~/components/ui/input";
 import { Label } from "~/components/ui/label";
+import { Switch } from "~/components/ui/switch";
 import { Textarea } from "~/components/ui/textarea";
 import { useNowMinute } from "~/hooks/useNowMinute";
 import { cn } from "~/lib/utils";
@@ -47,6 +49,7 @@ import {
 } from "./researchPresentation";
 import { ResearchStaleBanner, ResearchStatePanel } from "./ResearchResourceState";
 import {
+  errorMessage as describeError,
   getResearchClient,
   reportMutationError,
   useResearchBackends,
@@ -100,6 +103,7 @@ function DormantActivationCard({
   const client = getResearchClient();
 
   const [question, setQuestion] = useState("");
+  const [uncappedCompute, setUncappedCompute] = useState(snapshot.project.uncappedCompute ?? false);
   const [submitting, setSubmitting] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
@@ -109,7 +113,7 @@ function DormantActivationCard({
     if (!canOperate || !trimmed || submitting) return;
     setSubmitting(true);
     setErrorMessage(null);
-    void client.activateProject(environmentId, snapshot.project.id, trimmed).then(
+    void client.activateProject(environmentId, snapshot.project.id, trimmed, uncappedCompute).then(
       () => {
         setSubmitting(false);
       },
@@ -138,10 +142,14 @@ function DormantActivationCard({
           </Badge>
         </div>
         <span className="font-mono text-xs text-muted-foreground tabular-nums">
-          <T>
-            Cap: <Var>{snapshot.project.budget.gpuHours}</Var> GPU-h · $
-            <Var>{snapshot.project.budget.usd}</Var>
-          </T>
+          {uncappedCompute ? (
+            <T>Uncapped compute</T>
+          ) : (
+            <T>
+              Cap: <Var>{snapshot.project.budget.gpuHours}</Var> GPU-h · $
+              <Var>{snapshot.project.budget.usd}</Var>
+            </T>
+          )}
         </span>
       </div>
 
@@ -169,6 +177,29 @@ function DormantActivationCard({
             value={question}
             onChange={(event) => setQuestion(event.target.value)}
             placeholder={gt("e.g. Does latent planning hold beyond the training horizon?")}
+            disabled={!canOperate || submitting}
+          />
+        </div>
+
+        <div className="flex items-center justify-between gap-3 rounded-lg border border-border px-3 py-2">
+          <div className="min-w-0 flex-1">
+            <Label htmlFor="dormant-research-uncapped">
+              <T>No compute cap</T>
+            </Label>
+            {uncappedCompute ? (
+              <p className="mt-0.5 text-xs text-muted-foreground">
+                <T>
+                  Jobs won't be blocked by GPU-hour or dollar limits. The weekly LLM cap still
+                  applies.
+                </T>
+              </p>
+            ) : null}
+          </div>
+          <Switch
+            id="dormant-research-uncapped"
+            size="sm"
+            checked={uncappedCompute}
+            onCheckedChange={setUncappedCompute}
             disabled={!canOperate || submitting}
           />
         </div>
@@ -204,6 +235,173 @@ function DormantActivationCard({
   );
 }
 
+function ProjectComputeCapControls({
+  environmentId,
+  project,
+  canOperate,
+}: {
+  readonly environmentId: EnvironmentId;
+  readonly project: ResearchWorkspaceSnapshot["project"];
+  readonly canOperate: boolean;
+}) {
+  const gt = useGT();
+  const client = getResearchClient();
+  const isUncapped = project.uncappedCompute === true;
+
+  const [savingSpend, setSavingSpend] = useState(false);
+  const [editingCap, setEditingCap] = useState<{ gpuHours: string; usd: string } | null>(null);
+  const [spendError, setSpendError] = useState<string | null>(null);
+
+  const handleToggleUncapped = (nextUncapped: boolean) => {
+    if (!canOperate || savingSpend) return;
+    setSavingSpend(true);
+    setSpendError(null);
+    if (nextUncapped) setEditingCap(null);
+    void client
+      .setSpendSettings(project.projectId, { uncappedCompute: nextUncapped }, environmentId)
+      .then(
+        () => setSavingSpend(false),
+        (error) => {
+          setSpendError(describeError(error));
+          setSavingSpend(false);
+        },
+      );
+  };
+
+  const handleSaveCap = (event: FormEvent) => {
+    event.preventDefault();
+    if (!canOperate || savingSpend || !editingCap) return;
+    const gpuHours = Number(editingCap.gpuHours);
+    const usd = Number(editingCap.usd);
+    if (!Number.isFinite(gpuHours) || gpuHours < 0 || !Number.isFinite(usd) || usd < 0) {
+      setSpendError(gt("Enter non-negative numbers for GPU-hours and USD caps."));
+      return;
+    }
+    setSavingSpend(true);
+    setSpendError(null);
+    void client.setSpendSettings(project.projectId, { gpuHours, usd }, environmentId).then(
+      () => {
+        setEditingCap(null);
+        setSavingSpend(false);
+      },
+      (error) => {
+        setSpendError(describeError(error));
+        setSavingSpend(false);
+      },
+    );
+  };
+
+  return (
+    <div className="flex flex-col gap-2.5 border-t border-border pt-3">
+      <div className="flex items-center justify-between gap-3">
+        <Label htmlFor="overview-uncapped-compute">
+          <T>No compute cap</T>
+        </Label>
+        <Switch
+          id="overview-uncapped-compute"
+          size="sm"
+          checked={isUncapped}
+          disabled={!canOperate || savingSpend}
+          onCheckedChange={handleToggleUncapped}
+        />
+      </div>
+
+      {isUncapped ? (
+        <p className="text-xs text-muted-foreground">
+          <T>
+            Jobs won't be blocked by GPU-hour or dollar limits. The weekly LLM cap still applies.
+          </T>
+        </p>
+      ) : editingCap ? (
+        <form onSubmit={handleSaveCap} className="flex flex-col gap-2">
+          <div className="grid grid-cols-2 gap-2">
+            <div className="flex flex-col gap-1">
+              <Label htmlFor="overview-cap-gpu-hours">
+                <T>GPU-hours cap</T>
+              </Label>
+              <Input
+                id="overview-cap-gpu-hours"
+                type="number"
+                required
+                min={0}
+                step="any"
+                size="sm"
+                font="mono"
+                disabled={savingSpend}
+                value={editingCap.gpuHours}
+                onChange={(event) => setEditingCap({ ...editingCap, gpuHours: event.target.value })}
+              />
+            </div>
+            <div className="flex flex-col gap-1">
+              <Label htmlFor="overview-cap-usd">
+                <T>Compute USD cap</T>
+              </Label>
+              <Input
+                id="overview-cap-usd"
+                type="number"
+                required
+                min={0}
+                step="any"
+                size="sm"
+                font="mono"
+                disabled={savingSpend}
+                value={editingCap.usd}
+                onChange={(event) => setEditingCap({ ...editingCap, usd: event.target.value })}
+              />
+            </div>
+          </div>
+          <div className="flex items-center justify-end gap-1.5">
+            <Button
+              type="button"
+              size="xs"
+              variant="ghost-muted"
+              disabled={savingSpend}
+              onClick={() => {
+                setEditingCap(null);
+                setSpendError(null);
+              }}
+            >
+              <T>Cancel</T>
+            </Button>
+            <Button type="submit" size="xs" disabled={!canOperate || savingSpend}>
+              <T>Save cap</T>
+            </Button>
+          </div>
+        </form>
+      ) : (
+        <div className="flex items-center justify-between gap-2 text-xs">
+          <span className="font-mono text-muted-foreground tabular-nums">
+            <T>
+              Cap: <Var>{project.budget.gpuHours}</Var> GPU-h · $<Var>{project.budget.usd}</Var>
+            </T>
+          </span>
+          <Button
+            type="button"
+            size="xs"
+            variant="ghost-muted"
+            disabled={!canOperate || savingSpend}
+            onClick={() => {
+              setSpendError(null);
+              setEditingCap({
+                gpuHours: String(project.budget.gpuHours),
+                usd: String(project.budget.usd),
+              });
+            }}
+          >
+            <T>Edit cap</T>
+          </Button>
+        </div>
+      )}
+
+      {spendError ? (
+        <p role="alert" className="text-xs text-destructive-foreground">
+          {spendError}
+        </p>
+      ) : null}
+    </div>
+  );
+}
+
 function ActiveProjectOverviewBody({
   environmentId,
   projectId,
@@ -215,6 +413,7 @@ function ActiveProjectOverviewBody({
 }) {
   const gt = useGT();
   const m = useMessages();
+  const canOperate = useCanOperateResearch(environmentId);
   const client = getResearchClient();
   const backendsResource = useResearchBackends(environmentId);
 
@@ -238,11 +437,14 @@ function ActiveProjectOverviewBody({
     ? (snapshot.gates.find((gate) => gate.id === activeGateId && gate.status === "open") ?? null)
     : null;
 
+  const isUncapped = snapshot.project.uncappedCompute === true;
   const budgetPct =
     stats.budgetGpuHours > 0
       ? Math.min(100, Math.round((stats.spentGpuHours / stats.budgetGpuHours) * 100))
       : 0;
-  const maxBackendGpuHours = Math.max(stats.budgetGpuHours, computeRows[0]?.gpuHours ?? 1);
+  const maxBackendGpuHours = isUncapped
+    ? Math.max(computeRows[0]?.gpuHours ?? 1, 0.1)
+    : Math.max(stats.budgetGpuHours, computeRows[0]?.gpuHours ?? 1);
 
   const selectedBranchRuns = bestSummary
     ? snapshot.runs.filter((run) => run.branchId === bestSummary.branch.id)
@@ -288,9 +490,13 @@ function ActiveProjectOverviewBody({
               <span>{snapshot.project.workflow}</span>
               <span>·</span>
               <span className="tabular-nums">
-                <T>
-                  Cap <Var>{snapshot.project.budget.gpuHours}</Var> GPU-h
-                </T>
+                {isUncapped ? (
+                  <T>Uncapped compute</T>
+                ) : (
+                  <T>
+                    Cap <Var>{snapshot.project.budget.gpuHours}</Var> GPU-h
+                  </T>
+                )}
               </span>
             </div>
           </div>
@@ -502,26 +708,32 @@ function ActiveProjectOverviewBody({
               <Var>{stats.spentGpuHours.toFixed(1)}</Var> GPU-h
             </T>
           </div>
-          <div className="flex flex-col gap-1.5">
-            <span className="text-xs text-muted-foreground tabular-nums">
-              <T>
-                of <Var>{stats.budgetGpuHours}</Var> GPU-h
-              </T>
+          {isUncapped ? (
+            <span className="text-xs text-muted-foreground">
+              <T>Uncapped</T>
             </span>
-            <div
-              role="progressbar"
-              aria-label={gt("GPU-hour budget spent")}
-              aria-valuenow={budgetPct}
-              aria-valuemin={0}
-              aria-valuemax={100}
-              className="h-1 w-full overflow-hidden rounded-full bg-secondary"
-            >
+          ) : (
+            <div className="flex flex-col gap-1.5">
+              <span className="text-xs text-muted-foreground tabular-nums">
+                <T>
+                  of <Var>{stats.budgetGpuHours}</Var> GPU-h
+                </T>
+              </span>
               <div
-                className={cn("h-full rounded-full", budgetPct >= 90 ? "bg-warning" : "bg-info")}
-                style={{ width: `${budgetPct}%` }}
-              />
+                role="progressbar"
+                aria-label={gt("GPU-hour budget spent")}
+                aria-valuenow={budgetPct}
+                aria-valuemin={0}
+                aria-valuemax={100}
+                className="h-1 w-full overflow-hidden rounded-full bg-secondary"
+              >
+                <div
+                  className={cn("h-full rounded-full", budgetPct >= 90 ? "bg-warning" : "bg-info")}
+                  style={{ width: `${budgetPct}%` }}
+                />
+              </div>
             </div>
-          </div>
+          )}
         </div>
       </section>
 
@@ -603,11 +815,22 @@ function ActiveProjectOverviewBody({
               {stats.spentGpuHours.toFixed(1)}
             </span>
             <span className="text-xs text-muted-foreground tabular-nums">
-              <T>
-                of <Var>{stats.budgetGpuHours}</Var> GPU-h
-              </T>
+              {isUncapped ? (
+                <T>GPU-h · uncapped</T>
+              ) : (
+                <T>
+                  of <Var>{stats.budgetGpuHours}</Var> GPU-h
+                </T>
+              )}
             </span>
           </div>
+
+          <ProjectComputeCapControls
+            key={snapshot.project.id}
+            environmentId={environmentId}
+            project={snapshot.project}
+            canOperate={canOperate}
+          />
 
           {computeRows.length === 0 ? (
             <p className="text-xs text-muted-foreground">
@@ -853,7 +1076,11 @@ export function ProjectOverviewView({
         <div className="mx-auto flex w-full max-w-6xl flex-col gap-4 px-4 pt-4 pb-10 sm:px-6">
           {dormant ? (
             <>
-              <DormantActivationCard environmentId={environmentId} snapshot={snapshot} />
+              <DormantActivationCard
+                key={snapshot.project.id}
+                environmentId={environmentId}
+                snapshot={snapshot}
+              />
               <ProjectThreadsLink environmentId={environmentId} projectId={projectId} />
             </>
           ) : (

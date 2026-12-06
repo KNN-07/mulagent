@@ -36,6 +36,8 @@ export const CLIENT_GUARDED_RPC_SCOPES = {
   [WS_METHODS.researchSubscribeProjects]: AuthOrchestrationReadScope,
   [WS_METHODS.researchSubscribeActivity]: AuthOrchestrationReadScope,
   [WS_METHODS.researchGetReportHtml]: AuthOrchestrationReadScope,
+  [WS_METHODS.researchGenerateWorkflow]: AuthOrchestrationOperateScope,
+  [WS_METHODS.researchUpdateWorkflow]: AuthOrchestrationOperateScope,
   [WS_METHODS.researchStartProject]: AuthOrchestrationOperateScope,
   [WS_METHODS.researchActivateProject]: AuthOrchestrationOperateScope,
   [WS_METHODS.researchSetLoopPaused]: AuthOrchestrationOperateScope,
@@ -50,6 +52,7 @@ export const CLIENT_GUARDED_RPC_SCOPES = {
   [WS_METHODS.researchResolvePendingEdit]: AuthOrchestrationOperateScope,
   [WS_METHODS.researchSetKillRule]: AuthOrchestrationOperateScope,
   [WS_METHODS.researchSetCodeRelease]: AuthOrchestrationOperateScope,
+  [WS_METHODS.researchSetSpendSettings]: AuthOrchestrationOperateScope,
   [WS_METHODS.providerAuthRemoveMethod]: AuthProvidersManageScope,
   // An MCP sign-in stores a credential for the agent, as an account sign-in does.
   [WS_METHODS.providerMcpSignInStart]: AuthProvidersManageScope,

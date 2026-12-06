@@ -32,6 +32,8 @@ export const RESEARCH_METHODS = {
   researchSetLoopPaused: "research.setLoopPaused",
   researchActivateProject: "research.activateProject",
   researchSubscribeActivity: "research.subscribeActivity",
+  researchGenerateWorkflow: "research.generateWorkflow",
+  researchUpdateWorkflow: "research.updateWorkflow",
   researchStartProject: "research.startProject",
   researchAnswerGate: "research.answerGate",
   researchSkipGate: "research.skipGate",
@@ -44,6 +46,7 @@ export const RESEARCH_METHODS = {
   researchResolvePendingEdit: "research.resolvePendingEdit",
   researchSetKillRule: "research.setKillRule",
   researchSetCodeRelease: "research.setCodeRelease",
+  researchSetSpendSettings: "research.setSpendSettings",
 } as const;
 export const researchRpcs = [
   Rpc.make(RESEARCH_METHODS.researchListProjects, {
@@ -130,7 +133,11 @@ export const researchRpcs = [
     error,
   }),
   Rpc.make(RESEARCH_METHODS.researchActivateProject, {
-    payload: S.Struct({ researchProjectId: R.ResearchProjectId, goal: TrimmedNonEmptyString }),
+    payload: S.Struct({
+      researchProjectId: R.ResearchProjectId,
+      goal: TrimmedNonEmptyString,
+      uncappedCompute: R.ResearchProject.fields.uncappedCompute,
+    }),
     success: R.ResearchProject,
     error,
   }),
@@ -140,14 +147,32 @@ export const researchRpcs = [
     error,
     stream: true,
   }),
+  Rpc.make(RESEARCH_METHODS.researchGenerateWorkflow, {
+    payload: S.Struct({ prompt: TrimmedNonEmptyString, currentSource: optionalText }),
+    success: S.Struct({ source: S.String }),
+    error,
+  }),
+  Rpc.make(RESEARCH_METHODS.researchUpdateWorkflow, {
+    payload: S.Struct({ researchProjectId: R.ResearchProjectId, source: S.String }),
+    success: R.ResearchProject,
+    error,
+  }),
   Rpc.make(RESEARCH_METHODS.researchStartProject, {
     payload: S.Struct({
       goal: S.NonEmptyString,
       title: optionalText,
-      workflow: S.Literals(["hillclimb", "research", "survey", "reproduce", "prove"]),
+      workflow: S.Literals(["hillclimb", "research", "survey", "reproduce", "prove", "custom"]),
+      workflowSource: optionalText,
       approvalMode: R.ApprovalMode,
       budget: R.ResearchProject.fields.budget,
-    }),
+      uncappedCompute: R.ResearchProject.fields.uncappedCompute,
+    }).check(
+      S.makeFilter(
+        (input) =>
+          (input.workflow === "custom") === (input.workflowSource !== undefined) ||
+          "Supply workflowSource exactly when workflow is custom.",
+      ),
+    ),
     success: R.ResearchProject,
     error,
   }),
@@ -219,6 +244,14 @@ export const researchRpcs = [
       choice: S.NullOr(S.Literals(["release", "withhold"])),
     }),
     success: S.Void,
+    error,
+  }),
+  Rpc.make(RESEARCH_METHODS.researchSetSpendSettings, {
+    payload: S.Struct({
+      projectId: R.ResearchProject.fields.projectId,
+      ...R.ResearchSpendSettings.fields,
+    }),
+    success: R.ResearchProject,
     error,
   }),
 ] as const;
