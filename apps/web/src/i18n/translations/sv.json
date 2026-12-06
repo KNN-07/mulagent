@@ -14669,5 +14669,7 @@
   "8519a973693ac5e0": "Aktivera först efter att utgående nätverksisolering har konfigurerats på slutpunkten.",
   "9c48afbcf9b4dcac": "Modal kör varje jobb i en isolerad container automatiskt.",
   "14685d196a27db12": "Automatiska omförsök efter att ett jobb avbrutits (standard: 1).",
-  "edcdd9541b0c267c": "Lägg till en lokal arbetsstation, SSH-värd, Slurm- eller PBS-kluster, Kubernetes-namnrymd eller moln-GPU-leverantör för att köra forskningsjobb."
+  "edcdd9541b0c267c": "Lägg till en lokal arbetsstation, SSH-värd, Slurm- eller PBS-kluster, Kubernetes-namnrymd eller moln-GPU-leverantör för att köra forskningsjobb.",
+  "809d7ea6d26014c6": "Modal visar inget kreditsaldo.",
+  "40384ca46d227eaf": "Dedikerad tillfällig virtuell maskin med öppen nätverksåtkomst"
 }

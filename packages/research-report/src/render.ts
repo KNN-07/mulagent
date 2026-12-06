@@ -1128,6 +1128,7 @@ function renderCostsSection(snapshot: ResearchSnapshot): string {
   const runGpuTotal = runs.reduce((sum, r) => sum + r.gpuHours, 0);
   const runLlmTotal = runs.reduce((sum, r) => sum + r.llmUsd, 0);
 
+  const vmJobs = jobs.filter((job) => job.execution === "vm" && job.network === "open");
   const branchCosts = branches
     .map(
       (b) => `<tr>
@@ -1144,6 +1145,7 @@ function renderCostsSection(snapshot: ResearchSnapshot): string {
     <h2 class="section-title">Costs &amp; compute</h2>
     <span class="section-sub">${jobs.length} job${jobs.length === 1 ? "" : "s"} tracked</span>
   </div>
+  ${vmJobs.length ? `<p>Dedicated VM with open network access: ${vmJobs.map((job) => escapeHtml(job.id)).join(", ")}</p>` : ""}
   <div class="cost-grid">
     <div class="cost-card">
       <div class="cost-label">Project GPU hours</div>

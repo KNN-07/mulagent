@@ -1,6 +1,6 @@
 // @effect-diagnostics-next-line nodeBuiltinImport:off -- The backend boundary runs directly on Node and exposes a Promise API.
 import * as NodeTimersPromises from "node:timers/promises";
-import { cloudCommand } from "./cloudCommand.ts";
+
 import type { ComputeBackend } from "./backend.ts";
 export interface NodeAvailability {
   name: string;
@@ -173,11 +173,7 @@ export class ClusterMonitor {
             });
           } else {
             const data = JSON.parse(
-              await b.run(
-                "python3",
-                cloudCommand("monitor", b.config.workRoot),
-                JSON.stringify(b.config),
-              ),
+              await b.cloud("monitor", b.config.workRoot, JSON.stringify(b.config)),
             );
             b.updateHealth({ healthy: true, queueDepth: data.queueDepth, gpusFree: data.gpusFree });
           }

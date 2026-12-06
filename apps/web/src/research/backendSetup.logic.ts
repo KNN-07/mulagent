@@ -1,12 +1,21 @@
 import {
   BackendId,
   type BackendCheckName,
+  type CloudAccount,
   type BackendConfig,
   type BackendKind,
 } from "@t3tools/contracts";
 import { msg } from "gt-react";
 
 import { m, type MessageResolver } from "~/i18n/messages";
+
+export const modalBalanceReason = msg("Modal does not expose a credit balance.");
+export const colabNetworkDetail = msg("Dedicated disposable VM with open network access");
+export function localizeCloudAccount(account: CloudAccount): CloudAccount {
+  return account.balanceUnavailableReason === "Modal does not expose a credit balance."
+    ? { ...account, balanceUnavailableReason: m(modalBalanceReason) }
+    : account;
+}
 
 export const BACKEND_KINDS: ReadonlyArray<BackendKind> = [
   "local",
@@ -41,7 +50,7 @@ export const BACKEND_KIND_DESCRIPTIONS: Record<BackendKind, string> = {
 };
 
 export type ContainerRuntimeChoice = "" | "docker" | "podman";
-export type CloudProviderChoice = "modal" | "runpod";
+export type CloudProviderChoice = NonNullable<BackendConfig["cloudProvider"]>;
 
 export interface BackendFormDraft {
   readonly kind: BackendKind;
@@ -485,7 +494,7 @@ export function validateAndBuildBackendConfig(
     draft.kind === "cloud" && cloudProvider === "runpod" ? draft.endpoint.trim() : "";
 
   if (draft.kind === "cloud") {
-    if (!defaultImage) {
+    if (!defaultImage && cloudProvider !== "colab") {
       errors.defaultImage = resolve(msg("Cloud backends require a default container image."));
     }
     if (gpusTotal !== null && gpusTotal > 0 && !accelerator) {
@@ -716,7 +725,9 @@ export function validateBackendConfigRules(config: BackendConfig): string | null
   }
   if (
     d.kind === "cloud" &&
-    (config.host || !config.defaultImage || (d.gpusTotal > 0 && !d.accelerator))
+    (config.host ||
+      (!config.defaultImage && config.cloudProvider !== "colab") ||
+      (d.gpusTotal > 0 && !d.accelerator))
   ) {
     return m(msg("Cloud requires a local workspace, image and configured accelerator"));
   }

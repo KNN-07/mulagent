@@ -16,6 +16,10 @@ const optionalText = S.optional(S.String);
 export const RESEARCH_METHODS = {
   researchListProjects: "research.listProjects",
   researchListBackends: "research.listBackends",
+  researchGetCloudAccount: "research.getCloudAccount",
+  researchConnectCloudProvider: "research.connectCloudProvider",
+  researchDisconnectCloudProvider: "research.disconnectCloudProvider",
+  researchStartColabSignIn: "research.startColabSignIn",
   researchGetBackendSetup: "research.getBackendSetup",
   researchSaveBackend: "research.saveBackend",
   researchRemoveBackend: "research.removeBackend",
@@ -50,6 +54,26 @@ export const researchRpcs = [
   Rpc.make(RESEARCH_METHODS.researchListBackends, {
     payload: S.Struct({}),
     success: S.Array(R.BackendDescription),
+    error,
+  }),
+  Rpc.make(RESEARCH_METHODS.researchGetCloudAccount, {
+    payload: S.Struct({ provider: R.CloudProvider }),
+    success: R.CloudAccount,
+    error,
+  }),
+  Rpc.make(RESEARCH_METHODS.researchConnectCloudProvider, {
+    payload: R.CloudConnection,
+    success: R.CloudAccount,
+    error,
+  }),
+  Rpc.make(RESEARCH_METHODS.researchDisconnectCloudProvider, {
+    payload: S.Struct({ provider: R.CloudProvider }),
+    success: S.Void,
+    error,
+  }),
+  Rpc.make(RESEARCH_METHODS.researchStartColabSignIn, {
+    payload: S.Struct({}),
+    success: R.ColabSignIn,
     error,
   }),
   Rpc.make(RESEARCH_METHODS.researchGetBackendSetup, {

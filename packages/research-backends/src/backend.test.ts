@@ -334,3 +334,31 @@ it("preserves sandbox and retry settings and rejects invalid network or retry po
     expect(() => parse({ ...backend, ...change })).toThrow(BackendConfigError);
   }
 });
+
+it("records a dedicated Colab VM and open network in research job metadata", async () => {
+  const base = config("cloud");
+  const cfg: BackendConfig = {
+    ...base,
+    cloudProvider: "colab",
+    description: { ...base.description, nodes: 1, gpusTotal: 1, accelerator: "T4" },
+  };
+  const metadata: string[] = [];
+  const backend = new ComputeBackend(cfg, async (program, args, stdin) => {
+    if (program === "sh" && args.at(-1)?.includes("/metadata")) metadata.push(stdin!);
+    if (program === "cat") return metadata[0]!;
+    if (args.at(-2) === "status") return '{"state":"running"}';
+    return "";
+  });
+  const research = { ...job, resources: { hours: 1, gpus: 1 }, runId: ResearchRunId.make("run") };
+  const id = await backend.submit(research);
+  expect(await backend.status(id)).toMatchObject({
+    execution: "vm",
+    network: "open",
+    nativeId: "mulagent-" + id,
+  });
+  expect(canServe(cfg, { ...research.resources, image: "custom:image" })).toBe(false);
+  expect(
+    () =>
+      new ComputeBackend({ ...cfg, description: { ...cfg.description, accelerator: "invalid" } }),
+  ).toThrow("supported GPU");
+});

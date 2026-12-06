@@ -1,5 +1,8 @@
 import {
   researchExecution,
+  type CloudProvider,
+  type CloudAccount,
+  type CloudConnection,
   type ApprovalMode,
   type BackendConfig,
   type BackendDescription,
@@ -24,7 +27,11 @@ import { msg } from "gt-react";
 
 import { m } from "~/i18n/messages";
 
-import { validateBackendConfigRules } from "./backendSetup.logic";
+import {
+  colabNetworkDetail,
+  modalBalanceReason,
+  validateBackendConfigRules,
+} from "./backendSetup.logic";
 import { latestMetricValueByRun } from "./chart.logic";
 import type { ResearchClient, ResearchProjectBudget, ResearchWorkspaceSnapshot } from "./client";
 import {
@@ -125,6 +132,41 @@ export class MockResearchClient implements ResearchClient {
     return this.backends;
   }
 
+  private readonly accounts = new Set<string>();
+  async getCloudAccount(
+    provider: CloudProvider,
+    environmentId?: EnvironmentId,
+  ): Promise<CloudAccount> {
+    const connected = this.accounts.has(JSON.stringify([environmentId, provider]));
+    return {
+      connected,
+      checkedAt: MOCK_NOW_ISO,
+      gpuTypes: connected
+        ? ["T4", "L4"].map((id, i) => ({
+            id,
+            displayName: id,
+            memoryGb: i ? 24 : 16,
+            ...(provider === "colab" ? {} : { usdPerGpuHour: i ? 0.74 : 0.54 }),
+          }))
+        : [],
+      ...(connected && provider === "modal"
+        ? { balanceUnavailableReason: m(modalBalanceReason) }
+        : {}),
+      ...(connected && provider !== "modal"
+        ? { balance: { amount: 25, unit: provider === "colab" ? "compute_units" : "usd" } as const }
+        : {}),
+    };
+  }
+  async connectCloudProvider(input: CloudConnection, environmentId?: EnvironmentId) {
+    this.accounts.add(JSON.stringify([environmentId, input.provider]));
+    return this.getCloudAccount(input.provider, environmentId);
+  }
+  async disconnectCloudProvider(provider: CloudProvider, environmentId?: EnvironmentId) {
+    this.accounts.delete(JSON.stringify([environmentId, provider]));
+  }
+  async startColabSignIn() {
+    return { flowId: "mock", verificationUrl: "https://example.invalid/mock-colab" };
+  }
   async getBackendSetup(_environmentId?: EnvironmentId): Promise<BackendSetup> {
     return this.buildBackendSetup();
   }
@@ -211,7 +253,11 @@ export class MockResearchClient implements ResearchClient {
     return {
       healthy: true,
       checks: [
-        { name: "config", ok: true },
+        {
+          name: "config",
+          ok: true,
+          ...(config.cloudProvider === "colab" ? { detail: m(colabNetworkDetail) } : {}),
+        },
         { name: "connection", ok: true },
         { name: "workRoot", ok: true, detail: config.workRoot },
         { name: "capacity", ok: true },

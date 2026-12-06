@@ -32,6 +32,7 @@ import * as Queue from "effect/Queue";
 import * as Stream from "effect/Stream";
 import * as TestClock from "effect/testing/TestClock";
 import type * as Schema from "effect/Schema";
+import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { ServerConfig } from "../config.ts";
 import { emptyProjection } from "../orchestration-v2/ProjectionStore.ts";
@@ -71,7 +72,7 @@ const projectRow = (id: string, workspaceRoot: string, title = "Research"): Proj
 });
 
 const testConfig = ServerConfig.layerTest(".", { prefix: "research-state-" }).pipe(
-  Layer.provideMerge(NodeServices.layer),
+  Layer.provideMerge(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer)),
 );
 
 function providerRun(

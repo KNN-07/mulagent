@@ -14690,5 +14690,7 @@
   "8519a973693ac5e0": "Enable only after egress isolation is configured on this endpoint.",
   "9c48afbcf9b4dcac": "Modal runs each job in an isolated container automatically.",
   "14685d196a27db12": "Automatic retries after a job is reclaimed (defaults to 1).",
-  "edcdd9541b0c267c": "Add a local workstation, SSH host, Slurm or PBS cluster, Kubernetes namespace, or cloud GPU provider to run research jobs."
+  "edcdd9541b0c267c": "Add a local workstation, SSH host, Slurm or PBS cluster, Kubernetes namespace, or cloud GPU provider to run research jobs.",
+  "809d7ea6d26014c6": "Modal does not expose a credit balance.",
+  "40384ca46d227eaf": "Dedicated disposable VM with open network access"
 }

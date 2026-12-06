@@ -14662,5 +14662,7 @@
   "8519a973693ac5e0": "Activer uniquement après avoir configuré l’isolation sortante sur ce point de terminaison.",
   "9c48afbcf9b4dcac": "Modal exécute automatiquement chaque tâche dans un conteneur isolé.",
   "14685d196a27db12": "Nouvelles tentatives automatiques après la préemption d’une tâche (par défaut : 1).",
-  "edcdd9541b0c267c": "Ajoutez un poste local, un hôte SSH, un cluster Slurm ou PBS, un espace de noms Kubernetes ou un fournisseur GPU cloud pour exécuter des tâches de recherche."
+  "edcdd9541b0c267c": "Ajoutez un poste local, un hôte SSH, un cluster Slurm ou PBS, un espace de noms Kubernetes ou un fournisseur GPU cloud pour exécuter des tâches de recherche.",
+  "809d7ea6d26014c6": "Modal ne communique pas le solde des crédits.",
+  "40384ca46d227eaf": "VM dédiée et éphémère avec accès ouvert au réseau"
 }

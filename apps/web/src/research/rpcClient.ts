@@ -6,6 +6,8 @@ import { connectionAtomRuntime } from "../connection/runtime";
 import { appAtomRegistry } from "../rpc/atomRegistry";
 import { primaryEnvironmentIdAtom } from "../state/primaryEnvironment";
 import type { BranchLiveTelemetry, ResearchClient, ResearchWorkspaceSnapshot } from "./client";
+import { colabNetworkDetail, localizeCloudAccount } from "./backendSetup.logic";
+import { m } from "../i18n/messages";
 import { comparisonTables, workedDuration } from "./snapshot.logic";
 
 export function normalizeResearchSnapshot(s: ResearchSnapshot): ResearchWorkspaceSnapshot {
@@ -131,6 +133,10 @@ const {
   activate,
   listProjects,
   listBackends,
+  getCloudAccount,
+  connectCloudProvider,
+  disconnectCloudProvider,
+  startColabSignIn,
   getBackendSetup,
   saveBackend,
   removeBackend,
@@ -182,6 +188,14 @@ export class RpcResearchClient implements ResearchClient {
     activate({ researchProjectId, goal }, environmentId);
   listProjects: ResearchClient["listProjects"] = (environmentId) => listProjects({}, environmentId);
   listBackends: ResearchClient["listBackends"] = (environmentId) => listBackends({}, environmentId);
+  getCloudAccount: ResearchClient["getCloudAccount"] = (provider, environmentId) =>
+    getCloudAccount({ provider }, environmentId).then(localizeCloudAccount);
+  connectCloudProvider: ResearchClient["connectCloudProvider"] = (input, environmentId) =>
+    connectCloudProvider(input, environmentId).then(localizeCloudAccount);
+  disconnectCloudProvider: ResearchClient["disconnectCloudProvider"] = (provider, environmentId) =>
+    disconnectCloudProvider({ provider }, environmentId);
+  startColabSignIn: ResearchClient["startColabSignIn"] = (environmentId) =>
+    startColabSignIn({}, environmentId);
   getBackendSetup: ResearchClient["getBackendSetup"] = (environmentId) =>
     getBackendSetup({}, environmentId);
   saveBackend: ResearchClient["saveBackend"] = (config, replaceId, environmentId) =>
@@ -189,7 +203,14 @@ export class RpcResearchClient implements ResearchClient {
   removeBackend: ResearchClient["removeBackend"] = (backendId, environmentId) =>
     removeBackend({ backendId }, environmentId);
   testBackend: ResearchClient["testBackend"] = (config, environmentId) =>
-    testBackend({ config }, environmentId);
+    testBackend({ config }, environmentId).then((result) => ({
+      ...result,
+      checks: result.checks.map((check) =>
+        check.detail === "Dedicated disposable VM with open network access"
+          ? { ...check, detail: m(colabNetworkDetail) }
+          : check,
+      ),
+    }));
   reloadBackends: ResearchClient["reloadBackends"] = (environmentId) =>
     reloadBackends({}, environmentId);
   getSnapshot: ResearchClient["getSnapshot"] = async (researchProjectId, environmentId) =>

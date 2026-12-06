@@ -1,5 +1,6 @@
 import {
   BackendConfig as ContractBackendConfig,
+  ColabGpuTypes,
   ResourceRequest,
   researchExecution,
   type BackendDescription,
@@ -72,7 +73,25 @@ export function validateConfig(c: BackendConfig) {
       (c.cloudProvider === "runpod" && !/^[a-zA-Z0-9_-]+$/.test(c.endpoint ?? "")))
   )
     throw new BackendConfigError({ message: "Configure a cloud provider and RunPod endpoint" });
-  if (d.kind === "cloud" && (c.host || !c.defaultImage || (d.gpusTotal > 0 && !d.accelerator)))
+  if (
+    d.kind === "cloud" &&
+    c.cloudProvider === "colab" &&
+    (!ColabGpuTypes.some((gpu) => gpu === d.accelerator) ||
+      d.gpusTotal !== 1 ||
+      (d.nodes ?? 1) !== 1 ||
+      c.defaultImage ||
+      d.usdPerGpuHour <= 0)
+  ) {
+    throw new BackendConfigError({
+      message: "Colab requires one supported GPU, a positive hourly cost and the provider VM image",
+    });
+  }
+  if (
+    d.kind === "cloud" &&
+    (c.host ||
+      (!c.defaultImage && c.cloudProvider !== "colab") ||
+      (d.gpusTotal > 0 && !d.accelerator))
+  )
     throw new BackendConfigError({
       message: "Cloud requires a local workspace, image and configured accelerator",
     });
@@ -122,6 +141,7 @@ export function canServe(c: BackendConfig, r: ResourceRequest) {
     r.gpus % n === 0 &&
     r.gpus <= d.gpusTotal &&
     r.gpus / n <= (c.gpusPerNode ?? Math.floor(d.gpusTotal / (d.nodes ?? 1))) &&
+    (c.cloudProvider !== "colab" || (r.gpus === 1 && !r.image)) &&
     (c.cloudProvider !== "runpod" ||
       (r.gpus === d.gpusTotal && (!r.image || r.image === c.defaultImage))) &&
     (!d.preemptible || r.preemptibleOk === true) &&
@@ -131,7 +151,9 @@ export function canServe(c: BackendConfig, r: ResourceRequest) {
     (r.memGb ?? 0) <= (c.memGbPerNode ?? 0) &&
     (r.cpus ?? 0) <= (c.cpusPerNode ?? 0) &&
     (!r.image || !!c.containerRuntime || ["cloud", "kubernetes"].includes(d.kind)) &&
-    (!["cloud", "kubernetes"].includes(d.kind) || !!(r.image ?? c.defaultImage))
+    (!["cloud", "kubernetes"].includes(d.kind) ||
+      c.cloudProvider === "colab" ||
+      !!(r.image ?? c.defaultImage))
   );
 }
 export { researchExecution };

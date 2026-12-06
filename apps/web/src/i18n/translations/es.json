@@ -14659,5 +14659,7 @@
   "8519a973693ac5e0": "Actívalo solo después de configurar el aislamiento de salida en este endpoint.",
   "9c48afbcf9b4dcac": "Modal ejecuta cada trabajo automáticamente en un contenedor aislado.",
   "14685d196a27db12": "Reintentos automáticos después de que un trabajo sea reclamado (predeterminado: 1).",
-  "edcdd9541b0c267c": "Agrega una estación local, host SSH, clúster Slurm o PBS, espacio de nombres de Kubernetes o proveedor de GPU en la nube para ejecutar trabajos de investigación."
+  "edcdd9541b0c267c": "Agrega una estación local, host SSH, clúster Slurm o PBS, espacio de nombres de Kubernetes o proveedor de GPU en la nube para ejecutar trabajos de investigación.",
+  "809d7ea6d26014c6": "Modal no muestra el saldo de créditos.",
+  "40384ca46d227eaf": "Máquina virtual dedicada y desechable con acceso abierto a la red"
 }

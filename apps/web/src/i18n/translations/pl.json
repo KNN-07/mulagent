@@ -14665,5 +14665,7 @@
   "8519a973693ac5e0": "Włącz dopiero po skonfigurowaniu izolacji ruchu wychodzącego na tym punkcie końcowym.",
   "9c48afbcf9b4dcac": "Modal automatycznie uruchamia każde zadanie w odizolowanym kontenerze.",
   "14685d196a27db12": "Automatyczne ponowienia po wywłaszczeniu zadania (domyślnie: 1).",
-  "edcdd9541b0c267c": "Dodaj lokalną stację roboczą, host SSH, klaster Slurm lub PBS, przestrzeń nazw Kubernetes albo dostawcę GPU w chmurze, aby uruchamiać zadania badawcze."
+  "edcdd9541b0c267c": "Dodaj lokalną stację roboczą, host SSH, klaster Slurm lub PBS, przestrzeń nazw Kubernetes albo dostawcę GPU w chmurze, aby uruchamiać zadania badawcze.",
+  "809d7ea6d26014c6": "Modal nie udostępnia salda środków.",
+  "40384ca46d227eaf": "Jednorazowa dedykowana maszyna wirtualna z otwartym dostępem do sieci"
 }

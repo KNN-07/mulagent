@@ -76,6 +76,8 @@ Each destination receives a message when a question, gate, compute hold, or clai
 
 Open **Research → Compute** to add, test, edit, and remove compute backends. **Test** checks whether the default configuration can run a research job, then checks the connection, workspace, and available capacity. For local, SSH, Slurm, and PBS backends, select a container runtime and default image, or explicitly allow jobs without a container. For Kubernetes and RunPod, configure network isolation on the backend before enabling the corresponding switch. Edits apply to new jobs. Wait for active jobs to finish before removing a backend or changing its ID.
 
+Cloud accounts belong to the connected environment. In **Compute**, connect RunPod with an API key to see your USD balance and GPU rates. Connect Modal with a token ID and secret to see published GPU prices. Modal does not report a credit balance. For Colab, open the Google sign-in link on any device and paste the displayed code back into Compute. Colab shows your compute-unit balance and current account-wide hourly rate. Each Colab research job runs in a dedicated disposable VM with open network access. Install the Colab CLI for the server’s Python 3 interpreter and put its `colab` command on the server’s path. Choose one GPU and set an hourly USD budget rate. The cost estimate uses $0.10 per compute unit.
+
 To configure backends by hand, edit `research-backends.yaml` beside the environment’s `settings.json` and choose **Refresh** in **Compute**. If the file has an error, the last valid configuration stays active. A local CPU backend can use this configuration.
 
 ```yaml

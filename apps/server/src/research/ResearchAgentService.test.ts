@@ -1,3 +1,4 @@
+import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { expect, it, vi } from "@effect/vitest";
 import {
@@ -146,7 +147,7 @@ const layer = Layer.merge(Agent.layer, Report.layer).pipe(
     Layer.mergeAll(
       Layer.mock(ThreadManagementService)({}),
       ServerConfig.layerTest(".", { prefix: "research-review-test-" }).pipe(
-        Layer.provideMerge(NodeServices.layer),
+        Layer.provideMerge(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer)),
       ),
     ),
   ),

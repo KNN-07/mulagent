@@ -14662,5 +14662,7 @@
   "8519a973693ac5e0": "Nur aktivieren, nachdem die Egress-Isolation auf diesem Endpunkt eingerichtet wurde.",
   "9c48afbcf9b4dcac": "Modal führt jeden Job automatisch in einem isolierten Container aus.",
   "14685d196a27db12": "Automatische Wiederholungen, nachdem ein Job unterbrochen wurde (Standard: 1).",
-  "edcdd9541b0c267c": "Füge eine lokale Workstation, einen SSH-Host, einen Slurm- oder PBS-Cluster, einen Kubernetes-Namespace oder einen Cloud-GPU-Anbieter hinzu, um Forschungsjobs auszuführen."
+  "edcdd9541b0c267c": "Füge eine lokale Workstation, einen SSH-Host, einen Slurm- oder PBS-Cluster, einen Kubernetes-Namespace oder einen Cloud-GPU-Anbieter hinzu, um Forschungsjobs auszuführen.",
+  "809d7ea6d26014c6": "Modal stellt kein Guthaben bereit.",
+  "40384ca46d227eaf": "Dedizierte, kurzlebige VM mit offenem Netzwerkzugriff"
 }

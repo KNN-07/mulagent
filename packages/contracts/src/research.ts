@@ -318,6 +318,51 @@ export const BackendDescription = Schema.Struct({
 });
 export type BackendDescription = typeof BackendDescription.Type;
 
+export const CloudProvider = Schema.Literals(["modal", "runpod", "colab"]);
+export type CloudProvider = typeof CloudProvider.Type;
+export const ColabGpuTypes = ["T4", "L4", "G4", "H100", "A100"] as const;
+export const CloudAccount = Schema.Struct({
+  connected: Schema.Boolean,
+  accountLabel: Schema.optional(Schema.String),
+  balance: Schema.optional(
+    Schema.Struct({ amount: Schema.Finite, unit: Schema.Literals(["usd", "compute_units"]) }),
+  ),
+  spendPerHour: Schema.optional(Schema.Finite),
+  balanceUnavailableReason: Schema.optional(Schema.String),
+  gpuTypes: Schema.Array(
+    Schema.Struct({
+      id: Schema.String,
+      displayName: Schema.String,
+      memoryGb: Schema.optional(Schema.Finite),
+      usdPerGpuHour: Schema.optional(Schema.Finite),
+      computeUnitsPerHour: Schema.optional(Schema.Finite),
+      available: Schema.optional(Schema.Boolean),
+    }),
+  ),
+  checkedAt: Schema.String,
+});
+export type CloudAccount = typeof CloudAccount.Type;
+export const CloudConnection = Schema.Union([
+  Schema.Struct({
+    provider: Schema.Literal("runpod"),
+    credentials: Schema.Struct({ apiKey: Schema.NonEmptyString }),
+  }),
+  Schema.Struct({
+    provider: Schema.Literal("modal"),
+    credentials: Schema.Struct({
+      tokenId: Schema.NonEmptyString,
+      tokenSecret: Schema.NonEmptyString,
+    }),
+  }),
+  Schema.Struct({
+    provider: Schema.Literal("colab"),
+    credentials: Schema.Struct({ flowId: Schema.String, code: Schema.NonEmptyString }),
+  }),
+]);
+export type CloudConnection = typeof CloudConnection.Type;
+export const ColabSignIn = Schema.Struct({ flowId: Schema.String, verificationUrl: Schema.String });
+export type ColabSignIn = typeof ColabSignIn.Type;
+
 export const BackendConfig = Schema.Struct({
   description: BackendDescription,
   workRoot: Schema.String,
@@ -342,7 +387,7 @@ export const BackendConfig = Schema.Struct({
   network: Schema.optional(Schema.String),
   isolatedNetwork: Schema.optional(Schema.Boolean),
   preemptionRetries: Schema.optional(Schema.Int),
-  cloudProvider: Schema.optional(Schema.Literals(["modal", "runpod"])),
+  cloudProvider: Schema.optional(CloudProvider),
   endpoint: Schema.optional(Schema.String),
 });
 export type BackendConfig = typeof BackendConfig.Type;
@@ -350,6 +395,10 @@ export type BackendConfig = typeof BackendConfig.Type;
 export function researchExecution(c: BackendConfig, resources: ResourceRequest) {
   const { kind } = c.description;
   const image = resources.image ?? c.defaultImage;
+  if (kind === "cloud" && c.cloudProvider === "colab")
+    return !image && (resources.nodes ?? 1) === 1
+      ? { execution: "vm" as const, network: "open" as const }
+      : undefined;
   const managed = kind === "cloud" || kind === "kubernetes";
   if (managed && !(kind === "cloud" && c.cloudProvider === "modal") && !c.isolatedNetwork) return;
   if (image && (managed || c.containerRuntime) && ((resources.nodes ?? 1) === 1 || c.network))
@@ -409,7 +458,7 @@ export const JobStatus = Schema.Struct({
   startedAt: Schema.optional(IsoDateTime),
   endedAt: Schema.optional(IsoDateTime),
   exitCode: Schema.optional(Schema.Int),
-  execution: Schema.optional(Schema.Literals(["container", "bare"])),
+  execution: Schema.optional(Schema.Literals(["container", "bare", "vm"])),
   network: Schema.optional(Schema.String),
   gpuHours: Schema.optional(NonNegativeAmount),
   usd: Schema.optional(NonNegativeAmount),

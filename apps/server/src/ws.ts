@@ -2063,6 +2063,11 @@ export const layerWsRpc = (
       const handlers = ServerWsRpcGroup.of({
         [WS_METHODS.researchListProjects]: () => projects,
         [WS_METHODS.researchListBackends]: () => Effect.sync(compute.descriptions),
+        [WS_METHODS.researchGetCloudAccount]: ({ provider }) => compute.getCloudAccount(provider),
+        [WS_METHODS.researchConnectCloudProvider]: (input) => compute.connectCloudProvider(input),
+        [WS_METHODS.researchDisconnectCloudProvider]: ({ provider }) =>
+          compute.disconnectCloudProvider(provider),
+        [WS_METHODS.researchStartColabSignIn]: () => compute.startColabSignIn(),
         [WS_METHODS.researchGetBackendSetup]: () => compute.getBackendSetup(),
         [WS_METHODS.researchSaveBackend]: ({ config, replaceId }) =>
           compute.save(config, replaceId),

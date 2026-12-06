@@ -1,6 +1,8 @@
 import { useAtomValue } from "@effect/atom-react";
 import type {
   BackendDescription,
+  CloudProvider,
+  CloudConnection,
   BackendSetup,
   EnvironmentId,
   ProjectId,
@@ -403,6 +405,19 @@ const researchCache = new ScopedResearchCache(new RpcResearchClient());
 
 export function getResearchClient(): ResearchClient {
   return researchCache.getClient();
+}
+
+/** @public */
+export function getResearchCloudAccounts(environmentId: EnvironmentId) {
+  const client = getResearchClient();
+  return {
+    getCloudAccount: (provider: CloudProvider) => client.getCloudAccount(provider, environmentId),
+    connectCloudProvider: (input: CloudConnection) =>
+      client.connectCloudProvider(input, environmentId),
+    disconnectCloudProvider: (provider: CloudProvider) =>
+      client.disconnectCloudProvider(provider, environmentId),
+    startColabSignIn: () => client.startColabSignIn(environmentId),
+  };
 }
 
 export function refreshResearchBackends(environmentId: EnvironmentId): void {

@@ -8,13 +8,14 @@ export type Execute = (
   args: readonly string[],
   stdin?: string,
   signal?: AbortSignal,
+  env?: Readonly<Record<string, string>>,
 ) => Promise<string>;
-export const execute: Execute = (program, args, stdin, signal) =>
+export const execute: Execute = (program, args, stdin, signal, env) =>
   new Promise((resolve, reject) => {
     const child = NodeChildProcess.execFile(
       program,
       args,
-      { maxBuffer: 16 * 1024 * 1024, signal },
+      { maxBuffer: 16 * 1024 * 1024, signal, ...(env ? { env: { ...process.env, ...env } } : {}) },
       (err, out, stderr) =>
         err ? reject(new Error(stderr.trim() || err.message, { cause: err })) : resolve(out),
     );

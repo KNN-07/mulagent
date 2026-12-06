@@ -14664,5 +14664,7 @@
   "8519a973693ac5e0": "Ative somente após configurar o isolamento de saída neste endpoint.",
   "9c48afbcf9b4dcac": "O Modal executa cada tarefa automaticamente em um contêiner isolado.",
   "14685d196a27db12": "Novas tentativas automáticas após a preempção de uma tarefa (padrão: 1).",
-  "edcdd9541b0c267c": "Adicione uma estação local, host SSH, cluster Slurm ou PBS, namespace Kubernetes ou provedor de GPU em nuvem para executar tarefas de pesquisa."
+  "edcdd9541b0c267c": "Adicione uma estação local, host SSH, cluster Slurm ou PBS, namespace Kubernetes ou provedor de GPU em nuvem para executar tarefas de pesquisa.",
+  "809d7ea6d26014c6": "O Modal não informa o saldo de créditos.",
+  "40384ca46d227eaf": "Máquina virtual dedicada e descartável com acesso aberto à rede"
 }

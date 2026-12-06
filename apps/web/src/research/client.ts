@@ -1,4 +1,8 @@
 import type {
+  CloudProvider,
+  CloudConnection,
+  CloudAccount,
+  ColabSignIn,
   ApprovalMode,
   BackendConfig,
   BackendDescription,
@@ -164,6 +168,13 @@ export interface ResearchClient {
   ): Promise<void>;
   listProjects(environmentId?: EnvironmentId): Promise<ReadonlyArray<ResearchProject>>;
   listBackends(environmentId?: EnvironmentId): Promise<ReadonlyArray<BackendDescription>>;
+  getCloudAccount(provider: CloudProvider, environmentId?: EnvironmentId): Promise<CloudAccount>;
+  connectCloudProvider(
+    input: CloudConnection,
+    environmentId?: EnvironmentId,
+  ): Promise<CloudAccount>;
+  disconnectCloudProvider(provider: CloudProvider, environmentId?: EnvironmentId): Promise<void>;
+  startColabSignIn(environmentId?: EnvironmentId): Promise<ColabSignIn>;
   getBackendSetup(environmentId?: EnvironmentId): Promise<BackendSetup>;
   saveBackend(
     config: BackendConfig,

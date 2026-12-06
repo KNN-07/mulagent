@@ -654,3 +654,124 @@ it.effect("reports sampled capacity without changing the saved backend", () =>
     expect(compute.descriptions()).toEqual([setupConfig.description]);
   }).pipe(Effect.provide(dependencies)),
 );
+
+it.effect(
+  "validates cloud credentials before replacing them and keeps them out of setup and probe errors",
+  () =>
+    Effect.gen(function* () {
+      const { loadCompute, fs, file } = yield* setupFixture;
+      const key = "private-cloud-token";
+      const calls: string[] = [];
+      const compute = yield* loadCompute.pipe(
+        Effect.provideService(
+          Compute.ResearchBackendExecute,
+          async (_program, args, stdin, _signal, env) => {
+            expect(JSON.stringify([args, stdin])).not.toContain(key);
+            const action = args.at(-2)!;
+            calls.push(action);
+            if (env?.RUNPOD_API_KEY !== key) throw Error("bad token " + env?.RUNPOD_API_KEY);
+            if (action === "account")
+              return JSON.stringify({
+                balance: { amount: 9, unit: "usd" },
+                gpuTypes: [{ id: "T4", displayName: "T4" }],
+              });
+            return action === "monitor" ? '{"gpusFree":1,"queueDepth":0}' : "";
+          },
+        ),
+      );
+      const config: BackendConfig = {
+        ...setupConfig,
+        network: "",
+        cloudProvider: "runpod",
+        endpoint: "example",
+        defaultImage: "test",
+        isolatedNetwork: true,
+        description: { ...setupConfig.description, kind: "cloud", accelerator: "T4", gpusTotal: 1 },
+      };
+      const summary = yield* compute.connectCloudProvider({
+        provider: "runpod",
+        credentials: { apiKey: key },
+      });
+      expect(summary.balance?.amount).toBe(9);
+      expect(JSON.stringify(summary)).not.toContain(key);
+      expect(yield* compute.getCloudAccount("runpod")).toEqual(summary);
+      expect(calls).toEqual(["account"]);
+      yield* compute.save(config);
+      expect(yield* fs.readFileString(file)).not.toContain(key);
+      const failed = yield* compute
+        .connectCloudProvider({
+          provider: "runpod",
+          credentials: { apiKey: "rejected-private-token" },
+        })
+        .pipe(Effect.flip);
+      expect(JSON.stringify(failed)).not.toContain("rejected-private-token");
+      expect((yield* compute.test(config)).healthy).toBe(true);
+      expect(calls).toContain("monitor");
+      yield* compute.disconnectCloudProvider("runpod");
+      expect((yield* compute.getCloudAccount("runpod")).connected).toBe(false);
+      expect(
+        yield* fs.exists((yield* ServerConfig).secretsDir + "/research-cloud-runpod.bin"),
+      ).toBe(false);
+    }).pipe(Effect.provide(dependencies)),
+);
+
+it.effect(
+  "completes a single-use remote Colab sign-in and identifies the VM network during a probe",
+  () =>
+    Effect.gen(function* () {
+      const { loadCompute } = yield* setupFixture;
+      const credentials = "private-refresh-credential";
+      let challenge: string | undefined;
+      const compute = yield* loadCompute.pipe(
+        Effect.provideService(
+          Compute.ResearchBackendExecute,
+          async (_program, args, stdin, _signal, env) => {
+            expect(JSON.stringify([args, stdin])).not.toContain(credentials);
+            switch (args.at(-2)) {
+              case "colab-start":
+                challenge = env?.T3_COLAB_VERIFIER;
+                return "https://accounts.google.com/o/oauth2/auth?client_id=test";
+              case "colab-complete":
+                expect(env).toMatchObject({ T3_COLAB_VERIFIER: challenge, T3_COLAB_CODE: "paste" });
+                return credentials;
+              case "account":
+                expect(env?.T3_COLAB_ADC).toBe(credentials);
+                return '{"balance":{"amount":15,"unit":"compute_units"},"gpuTypes":[{"id":"L4","displayName":"L4"}]}';
+              case "monitor":
+                return '{"gpusFree":1,"queueDepth":0}';
+              default:
+                return "";
+            }
+          },
+        ),
+      );
+      const start = yield* compute.startColabSignIn();
+      expect(start.verificationUrl).not.toContain(challenge!);
+      const connection = {
+        provider: "colab" as const,
+        credentials: { flowId: start.flowId, code: "paste" },
+      };
+      const result = yield* compute.connectCloudProvider(connection);
+      expect(result.balance).toEqual({ amount: 15, unit: "compute_units" });
+      expect(JSON.stringify(result)).not.toContain(credentials);
+      expect(
+        (yield* compute.connectCloudProvider(connection).pipe(Effect.flip)).operation,
+      ).toContain("expired");
+      const config: BackendConfig = {
+        description: {
+          ...setupConfig.description,
+          kind: "cloud",
+          accelerator: "L4",
+          gpusTotal: 1,
+          usdPerGpuHour: 1,
+        },
+        cloudProvider: "colab",
+        workRoot: "/runs",
+        maxConcurrent: 1,
+        spendCapUsd: 5,
+      };
+      const probe = yield* compute.test(config);
+      expect(probe.healthy).toBe(true);
+      expect(probe.checks[0]?.detail).toContain("open network");
+    }).pipe(Effect.provide(dependencies)),
+);

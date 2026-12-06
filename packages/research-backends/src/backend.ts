@@ -29,8 +29,14 @@ export class ComputeBackend implements Backend {
   readonly run: Execute;
   readonly hostRun: Execute;
   private description: BackendDescription;
-  constructor(config: BackendConfig, run = execute) {
+  private readonly cloudEnvironment: (() => Promise<Record<string, string>>) | undefined;
+  constructor(
+    config: BackendConfig,
+    run = execute,
+    cloudEnvironment?: () => Promise<Record<string, string>>,
+  ) {
     validateConfig(config);
+    this.cloudEnvironment = cloudEnvironment;
     this.config = config;
     this.run = run;
     this.hostRun = transport(run, config.host);
@@ -84,8 +90,13 @@ export class ComputeBackend implements Backend {
   private kubectl(args: string[], input?: string) {
     return this.hostRun("kubectl", ["-n", this.config.namespace ?? "default", ...args], input);
   }
-  private cloud(action: string, dir: string, input?: string) {
-    return this.run("python3", cloudCommand(action, dir), input);
+  async cloud(action: string, dir: string, input?: string) {
+    const env = await this.cloudEnvironment?.();
+    try {
+      return await this.run("python3", cloudCommand(action, dir), input, undefined, env);
+    } catch {
+      throw Error("Cloud provider command failed");
+    }
   }
   private async metadata(id: JobId): Promise<{
     native: string;
@@ -118,7 +129,9 @@ export class ComputeBackend implements Backend {
         kind === "cloud"
           ? c.cloudProvider === "modal"
             ? "/data/work/"
-            : ""
+            : c.cloudProvider === "colab"
+              ? "/content/work/"
+              : ""
           : kind !== "kubernetes" && j.resources.image
             ? "/work/"
             : work + "/";
@@ -169,6 +182,19 @@ export class ComputeBackend implements Backend {
       ]);
     }
     await this.hostRun("touch", [dir + "/log"]);
+    const writeMetadata = (native: string) =>
+      this.hostRun(
+        "sh",
+        ["-c", "umask 077; cat > " + quote(dir + "/metadata")],
+        JSON.stringify({
+          native,
+          files: [...j.artifacts, ...(j.metrics ?? [])],
+          runId: j.runId,
+          execution: execution?.execution,
+          network: execution?.execution === "container" ? (network ?? "none") : execution?.network,
+        }),
+      );
+    if (c.cloudProvider === "colab") await writeMetadata("mulagent-" + id);
     let native: string;
     if (kind === "slurm" || kind === "pbs") {
       native = (
@@ -196,17 +222,7 @@ export class ComputeBackend implements Backend {
       native = await launchProcess(this.hostRun, c, j, dir, id);
       if (!/^\d+$/.test(native)) throw Error("Invalid process id");
     }
-    await this.hostRun(
-      "sh",
-      ["-c", "umask 077; cat > " + quote(dir + "/metadata")],
-      JSON.stringify({
-        native,
-        files: [...j.artifacts, ...(j.metrics ?? [])],
-        runId: j.runId,
-        execution: execution?.execution,
-        network: execution?.execution === "container" ? (network ?? "none") : undefined,
-      }),
-    );
+    if (c.cloudProvider !== "colab") await writeMetadata(native);
     return id;
   }
   async status(id: JobId): Promise<Status> {

@@ -27,6 +27,8 @@ import {
   ResearchSpendSettings,
   type BackendCheckName,
   type BackendConfig,
+  type CloudProvider,
+  type CloudConnection,
   type BackendId,
   type BackendSetup,
   type BackendTestResult,
@@ -50,9 +52,10 @@ import {
   maximumCost,
   execute,
   type Backend,
-  type Execute,
   type Job,
 } from "@t3tools/research-backends";
+import * as CloudAccounts from "./CloudAccountService.ts";
+import * as ServerSecretStore from "../auth/ServerSecretStore.ts";
 import { ServerConfig } from "../config.ts";
 import * as ResearchLedgerService from "./ResearchLedgerService.ts";
 import { evaluateFinishedRun, seedObservation } from "./runIntegrity.ts";
@@ -129,9 +132,7 @@ const jobCommand = Effect.fn("ResearchComputeService.jobCommand")(function* (
 });
 const digest = (token: string) => NodeCrypto.createHash("sha256").update(token).digest("hex");
 
-export const ResearchBackendExecute = Context.Reference<Execute>("t3/research/BackendExecute", {
-  defaultValue: () => execute,
-});
+export const ResearchBackendExecute = CloudAccounts.ResearchBackendExecute;
 
 const isBackendConfigError = Schema.is(BackendConfigError);
 const configDetail = (error: unknown) => {
@@ -161,11 +162,20 @@ const make = Effect.gen(function* () {
   const path = yield* Path.Path;
   const store = yield* ResearchLedgerService.ResearchLedgerService;
   const runBackendCommand = yield* ResearchBackendExecute;
+  const accounts = yield* CloudAccounts.CloudAccountService;
+  const runPromise = Effect.runPromiseWith(yield* Effect.context<never>());
   const directory = path.dirname(config.settingsPath);
   const file = path.join(directory, "research-backends.yaml");
   const backends: ComputeBackend[] = [];
   let setup: BackendSetup = { configs: [] };
-  const createBackend = (config: BackendConfig) => new ComputeBackend(config, runBackendCommand);
+  const createBackend = (config: BackendConfig, run = runBackendCommand) => {
+    const provider = config.cloudProvider;
+    return new ComputeBackend(
+      config,
+      run,
+      provider ? async () => (await runPromise(accounts.read(provider))) ?? {} : undefined,
+    );
+  };
   const verifyLean = Effect.fn("ResearchComputeService.verifyLean")(function* (
     statement: string,
     term: string,
@@ -354,8 +364,8 @@ const make = Effect.gen(function* () {
       Effect.tryPromise({
         try: (signal) =>
           check(
-            new ComputeBackend(config, (program, args, stdin) =>
-              runBackendCommand(program, args, stdin, signal),
+            createBackend(config, (program, args, stdin, _signal, env) =>
+              runBackendCommand(program, args, stdin, signal, env),
             ),
           ),
         catch: probeFailure,
@@ -377,11 +387,28 @@ const make = Effect.gen(function* () {
                 throw new BackendConfigError({
                   message: "Backend has no configured research sandbox",
                 });
+              if (config.cloudProvider === "colab")
+                return "Dedicated disposable VM with open network access";
             },
             catch: configDetail,
           }),
         ],
-        ["connection", runCheck((backend) => backend.checkConnection())],
+        [
+          "connection",
+          Effect.gen(function* () {
+            if (config.description.kind === "cloud" && config.cloudProvider) {
+              const account = yield* accounts
+                .checkAccount(config.cloudProvider)
+                .pipe(Effect.mapError((e) => e.operation));
+              if (account.balance && account.balance.amount <= 0)
+                return yield* Effect.fail("Cloud account balance exhausted");
+              const gpu = config.description.accelerator;
+              if (gpu && !account.gpuTypes.some((type) => type.id === gpu))
+                return yield* Effect.fail("Unknown provider GPU type");
+            }
+            yield* runCheck((backend) => backend.checkConnection());
+          }),
+        ],
         ["workRoot", runCheck((backend) => backend.checkWorkRoot())],
         [
           "capacity",
@@ -1330,6 +1357,36 @@ const make = Effect.gen(function* () {
         : new ResearchOperationError({ operation: "cancel research job" }),
     ),
   );
+  const checkAccountIdle = Effect.fn("ResearchComputeService.checkAccountIdle")(function* (
+    provider: CloudProvider,
+  ) {
+    const tickets = store.db
+      .prepare(
+        "SELECT id FROM backend_queue WHERE phase IN ('active','submitting','uncertain','cancel-requested')",
+      )
+      .all();
+    if (
+      tickets.some(
+        (row) => scheduler.backendForTicket(String(row.id))?.config.cloudProvider === provider,
+      )
+    )
+      return yield* new ResearchOperationError({
+        operation: "Finish or cancel active jobs before changing the cloud account",
+      });
+  });
+  const connectCloudProvider = Effect.fn("ResearchComputeService.connectCloudProvider")(function* (
+    input: CloudConnection,
+  ) {
+    yield* checkAccountIdle(input.provider);
+    return yield* accounts.connectCloudProvider(input);
+  }, tickLock.withPermits(1));
+  const disconnectCloudProvider = Effect.fn("ResearchComputeService.disconnectCloudProvider")(
+    function* (provider: CloudProvider) {
+      yield* checkAccountIdle(provider);
+      yield* accounts.disconnectCloudProvider(provider);
+    },
+    tickLock.withPermits(1),
+  );
   return {
     submit,
     prepareTrial,
@@ -1339,6 +1396,10 @@ const make = Effect.gen(function* () {
     sample,
     descriptions,
     getBackendSetup,
+    getCloudAccount: accounts.getCloudAccount,
+    startColabSignIn: accounts.startColabSignIn,
+    connectCloudProvider,
+    disconnectCloudProvider,
     listBackendHealth,
     reload,
     save,
@@ -1360,4 +1421,6 @@ export class ResearchComputeService extends Context.Service<
   ResearchComputeService,
   Effect.Success<typeof make>
 >()("t3/research/ResearchComputeService") {}
-export const layer = Layer.effect(ResearchComputeService, make);
+export const layer = Layer.effect(ResearchComputeService, make).pipe(
+  Layer.provide(CloudAccounts.layer.pipe(Layer.provide(ServerSecretStore.layer))),
+);
