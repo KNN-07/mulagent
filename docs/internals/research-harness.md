@@ -37,8 +37,7 @@ Change them only additively, and only in the owning workstream (the server integ
 
 ## Workflow files
 
-Workflows live in `workflows/*.yaml` at the project root (defaults ship in
-`packages/research-core/workflows/`): `research`, `reproduce`, `survey`, `prove`, `hillclimb`.
+Activation copies the selected YAML into the research ledger. A project can supply custom source or override a bundled workflow in its workspace's `workflows/` directory. Live edits update the ledger copy. Started steps retain their keys, agents and dependencies.
 A node names its `agent`, `needs`, optional `gate`, `mode` (`fanout`, `tournament`, `join`) and
 `budget_hours`. Loop-back always creates new nodes, so history stays acyclic.
 

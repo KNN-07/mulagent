@@ -243,6 +243,15 @@ export interface ResearchClient {
     goal: string,
     uncappedCompute?: boolean,
   ): Promise<ResearchProject>;
+  generateWorkflow(
+    input: { prompt: string; currentSource?: string },
+    environmentId?: EnvironmentId,
+  ): Promise<{ source: string }>;
+  updateWorkflow(
+    researchProjectId: ResearchProjectId,
+    source: string,
+    environmentId?: EnvironmentId,
+  ): Promise<ResearchProject>;
   startProject(
     goal: string,
     workflow: string,
@@ -251,6 +260,7 @@ export interface ResearchClient {
     title?: string,
     environmentId?: EnvironmentId,
     uncappedCompute?: boolean,
+    workflowSource?: string,
   ): Promise<ResearchProject>;
   getReportHtml(
     researchProjectId: ResearchProjectId,

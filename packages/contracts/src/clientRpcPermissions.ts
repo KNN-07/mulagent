@@ -36,6 +36,8 @@ export const CLIENT_GUARDED_RPC_SCOPES = {
   [WS_METHODS.researchSubscribeProjects]: AuthOrchestrationReadScope,
   [WS_METHODS.researchSubscribeActivity]: AuthOrchestrationReadScope,
   [WS_METHODS.researchGetReportHtml]: AuthOrchestrationReadScope,
+  [WS_METHODS.researchGenerateWorkflow]: AuthOrchestrationOperateScope,
+  [WS_METHODS.researchUpdateWorkflow]: AuthOrchestrationOperateScope,
   [WS_METHODS.researchStartProject]: AuthOrchestrationOperateScope,
   [WS_METHODS.researchActivateProject]: AuthOrchestrationOperateScope,
   [WS_METHODS.researchSetLoopPaused]: AuthOrchestrationOperateScope,

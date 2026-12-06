@@ -72,6 +72,20 @@ export const toolkit = Toolkit.make(
     parameters: Schema.Struct({ goal: Schema.NonEmptyString }),
     success: Schema.Struct({ researchProjectId: ResearchProjectId, projectId: ProjectId }),
   }).annotate(McpSchema.EnabledWhen, Invocation.hiddenFromOutsideClients),
+  Tool.make("research_generate_workflow", {
+    ...base,
+    description:
+      "Propose a revised YAML workflow for the calling project from a change request. Returns the complete source for review without applying it.",
+    parameters: Schema.Struct({ prompt: Schema.NonEmptyString }),
+    success: Schema.Struct({ source: Schema.String }),
+  }).annotate(McpSchema.EnabledWhen, Invocation.hiddenFromOutsideClients),
+  Tool.make("research_update_workflow", {
+    ...base,
+    description:
+      "Apply complete workflow YAML to the calling research project and start newly ready steps. Preserve the keys, agents and dependencies of started steps.",
+    parameters: Schema.Struct({ source: Schema.String }),
+    success: ResearchProject,
+  }).annotate(McpSchema.EnabledWhen, Invocation.hiddenFromOutsideClients),
   Tool.make("research_set_loop_paused", {
     ...base,
     description:
@@ -171,6 +185,10 @@ const failure = () =>
     code: "invalid_request",
     message: "Research operation unavailable for the requested scope or record.",
   });
+const workflowFailure = (error: unknown) =>
+  isResearchOperationError(error)
+    ? new OrchestratorMcpFailure({ code: "invalid_request", message: error.message })
+    : failure();
 const callerProject = readCaller().pipe(
   Effect.tap((caller) => assertNotLinked(caller, "control research for this project")),
   Effect.tap((caller) => assertBroadestAccess(caller, "control research for this project")),
@@ -207,6 +225,20 @@ export const handlers = Access.toLayer(
               })),
               Effect.mapError(failure),
             ),
+          ),
+        ),
+      ),
+      research_generate_workflow: Access.actsAsCaller(({ prompt }) =>
+        callerProject.pipe(
+          Effect.flatMap((id) =>
+            workflow.generateCallerWorkflow(id, prompt).pipe(Effect.mapError(workflowFailure)),
+          ),
+        ),
+      ),
+      research_update_workflow: Access.actsAsCaller(({ source }) =>
+        callerProject.pipe(
+          Effect.flatMap((id) =>
+            workflow.updateCallerWorkflow(id, source).pipe(Effect.mapError(workflowFailure)),
           ),
         ),
       ),

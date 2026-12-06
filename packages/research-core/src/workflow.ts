@@ -47,7 +47,7 @@ export function parseWorkflow(source: string): Workflow {
       node.budget_hours !== undefined &&
       (!Number.isFinite(node.budget_hours) || node.budget_hours < 0)
     )
-      throw new Error("Invalid GPU-hour budget");
+      throw new Error("Invalid GPU-hour budget on nodes." + key + ".budget_hours");
     needs.forEach(visit);
     ordered.set(key, node);
     visiting.delete(key);
