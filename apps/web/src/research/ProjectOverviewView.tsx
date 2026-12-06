@@ -7,7 +7,7 @@ import type {
   ResearchProjectId,
 } from "@t3tools/contracts";
 import { Link } from "@tanstack/react-router";
-import { msg, T, useGT, useMessages, Var } from "gt-react";
+import { part, plural, msg, T, useGT, useMessages, Var, type Msg } from "gt-react";
 import { ArrowRightIcon, FlaskConicalIcon, PlayIcon } from "lucide-react";
 import { useState, type FormEvent } from "react";
 
@@ -66,26 +66,26 @@ interface ProjectOverviewViewProps {
 
 const PROJECT_STATUS_META: Record<
   ProjectStatusKind,
-  { readonly label: string; readonly variant: ResearchBadgeVariant }
+  { readonly label: string | Msg; readonly variant: ResearchBadgeVariant }
 > = {
   dormant: {
-    label: msg("Ready to start", { $context: "research project status" }),
+    label: msg({ context: "research project status" })`Ready to start`,
     variant: "outline",
   },
   "review-gate": {
-    label: msg("At review gate", { $context: "research project status" }),
+    label: msg({ context: "research project status" })`At review gate`,
     variant: "warning",
   },
   "waiting-question": {
-    label: msg("Waiting on you", { $context: "research project status" }),
+    label: msg({ context: "research project status" })`Waiting on you`,
     variant: "warning",
   },
   running: {
-    label: msg("Running", { $context: "research project status" }),
+    label: msg({ context: "research project status" })`Running`,
     variant: "info",
   },
   done: {
-    label: msg("Done", { $context: "research project status" }),
+    label: msg({ context: "research project status" })`Done`,
     variant: "success",
   },
 };
@@ -176,7 +176,7 @@ function DormantActivationCard({
             rows={3}
             value={question}
             onChange={(event) => setQuestion(event.target.value)}
-            placeholder={gt("e.g. Does latent planning hold beyond the training horizon?")}
+            placeholder={gt`e.g. Does latent planning hold beyond the training horizon?`}
             disabled={!canOperate || submitting}
           />
         </div>
@@ -274,7 +274,7 @@ function ProjectComputeCapControls({
     const gpuHours = Number(editingCap.gpuHours);
     const usd = Number(editingCap.usd);
     if (!Number.isFinite(gpuHours) || gpuHours < 0 || !Number.isFinite(usd) || usd < 0) {
-      setSpendError(gt("Enter non-negative numbers for GPU-hours and USD caps."));
+      setSpendError(gt`Enter non-negative numbers for GPU-hours and USD caps.`);
       return;
     }
     setSavingSpend(true);
@@ -523,9 +523,7 @@ function ActiveProjectOverviewBody({
               <T>Needs you</T>
             </h2>
             <span className="text-muted-foreground tabular-nums">
-              {gt("{count, plural, one {{count} item} other {{count} items}}", {
-                count: needsYouItems.length,
-              })}
+              {gt`${plural({ count: needsYouItems.length }, { one: part`${{ count: needsYouItems.length }} item`, other: part`${{ count: needsYouItems.length }} items` })}`}
             </span>
           </div>
 
@@ -616,7 +614,7 @@ function ActiveProjectOverviewBody({
       </div>
 
       <section
-        aria-label={gt("Project metrics summary")}
+        aria-label={gt`Project metrics summary`}
         className="grid grid-cols-2 gap-3 lg:grid-cols-4"
       >
         <div className="flex flex-col justify-between gap-1.5 rounded-xl border border-border bg-card p-4">
@@ -658,8 +656,7 @@ function ActiveProjectOverviewBody({
                 </span>
               ) : (
                 <span>
-                  {bestSummary.spec.metric} ·{" "}
-                  {gt("{count} runs", { count: bestSummary.measuredRunsCount })}
+                  {bestSummary.spec.metric} · {gt`${{ count: bestSummary.measuredRunsCount }} runs`}
                 </span>
               )
             ) : (
@@ -721,7 +718,7 @@ function ActiveProjectOverviewBody({
               </span>
               <div
                 role="progressbar"
-                aria-label={gt("GPU-hour budget spent")}
+                aria-label={gt`GPU-hour budget spent`}
                 aria-valuenow={budgetPct}
                 aria-valuemin={0}
                 aria-valuemax={100}

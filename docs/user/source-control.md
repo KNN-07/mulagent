@@ -120,6 +120,9 @@ On mobile, **Pull requests** lists reviews across your connected environments. O
 to read its description, activity, commits, and changed files. Line comments stay as drafts
 until you submit the review. **Work on PR** opens a chat with the review attached; sending
 the first message prepares a worktree from the review's branch.
+Threads can link multiple PRs (even across repos on the same host). Creating a PR via Git actions, `gh pr create`, `glab mr create`, or an agent's `link_pull_request` links it automatically; manage links from **Linked items** or the command palette.
+For a custom review URL, give the agent the full URL, repository path, and numeric review ID.
+Without a supported hosting integration, the link is saved but its status cannot be tracked.
 
 Previously loaded lists, review details, guides, and diff pages remain readable on mobile
 without a connection, including after restarting the app. Saved content refreshes when the

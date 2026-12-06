@@ -119,44 +119,44 @@ function ScopedProjectHeader({
     {
       to: "/research/env/$environmentId/projects/$projectId",
       suffix: "",
-      label: gt("Overview"),
+      label: gt`Overview`,
       icon: LayoutDashboardIcon,
     },
     {
       to: "/research/env/$environmentId/projects/$projectId/map",
       suffix: "/map",
-      label: gt("Map"),
+      label: gt`Map`,
       icon: WaypointsIcon,
     },
     {
       to: "/research/env/$environmentId/projects/$projectId/lineage",
       suffix: "/lineage",
-      label: gt("Lineage"),
+      label: gt`Lineage`,
       icon: GitBranchIcon,
     },
     {
       to: "/research/env/$environmentId/projects/$projectId/threads",
       suffix: "/threads",
-      label: gt("Threads"),
+      label: gt`Threads`,
       icon: MessageSquareTextIcon,
       count: activeThreadsCount,
     },
     {
       to: "/research/env/$environmentId/projects/$projectId/files",
       suffix: "/files",
-      label: gt("Files"),
+      label: gt`Files`,
       icon: FolderIcon,
     },
     {
       to: "/research/env/$environmentId/projects/$projectId/experiments",
       suffix: "/experiments",
-      label: gt("Experiment log"),
+      label: gt`Experiment log`,
       icon: FileSpreadsheetIcon,
     },
     {
       to: "/research/env/$environmentId/projects/$projectId/report",
       suffix: "/report",
-      label: gt("Report"),
+      label: gt`Report`,
       icon: FileTextIcon,
     },
   ];
@@ -165,18 +165,18 @@ function ScopedProjectHeader({
     ? snapshot?.branches.find((candidate) => candidate.id === params.branchId)
     : undefined;
   const currentLabel = isGatePage
-    ? gt("Gate review")
+    ? gt`Gate review`
     : params.branchId
       ? branch
         ? [branch.label, branch.title].filter(Boolean).join(" · ")
-        : gt("Branch")
+        : gt`Branch`
       : (sections.find((section) => isActive(section.suffix))?.label ?? null);
 
   return (
     <div className="shrink-0 border-b border-border bg-background">
       <WorkspacePageHeader electron={isElectron} className="gap-3 border-b border-border">
         <nav
-          aria-label={gt("Breadcrumb")}
+          aria-label={gt`Breadcrumb`}
           className="flex min-w-0 flex-1 items-center gap-2 text-sm [-webkit-app-region:no-drag]"
         >
           <Link
@@ -224,7 +224,7 @@ function ScopedProjectHeader({
             <Button
               size="icon-xs"
               variant="ghost-muted"
-              aria-label={gt("Project settings for {project}", { project: displayTitle })}
+              aria-label={gt`Project settings for ${{ project: displayTitle }}`}
               render={
                 <Link
                   to="/projects/$projectKey"
@@ -251,7 +251,7 @@ function ScopedProjectHeader({
       </WorkspacePageHeader>
 
       <nav
-        aria-label={gt("Project sections")}
+        aria-label={gt`Project sections`}
         className="flex items-center gap-1 overflow-x-auto py-1.5 pl-(--workspace-gutter-start) pr-(--workspace-gutter-end)"
       >
         {sections.map((section) => {
@@ -326,7 +326,7 @@ function LegacyProjectHeader({
         <span className="max-w-48 truncate text-sm font-semibold text-foreground">
           {project?.title ?? researchProjectId}
         </span>
-        <nav aria-label={gt("Research project views")} className="flex items-center gap-0.5">
+        <nav aria-label={gt`Research project views`} className="flex items-center gap-0.5">
           <Link
             to="/research/$researchProjectId"
             params={{ researchProjectId }}

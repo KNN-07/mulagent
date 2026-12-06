@@ -22,16 +22,7 @@ export function BestSoFarChart({ runs, metrics, spec, scopeLabel }: BestSoFarCha
       ? model.bestPoint
       : (model.points.find((point) => point.runNumber === selectedRunNumber) ?? model.bestPoint);
 
-  const chartDescription = gt(
-    "Best {metric} after each run: {best} across {total} runs, {kept} kept, {crashed} crashed.",
-    {
-      metric: spec.metric,
-      best: formatMetricValue(model.bestValue),
-      total: model.counts.total,
-      kept: model.counts.kept,
-      crashed: model.counts.crashed,
-    },
-  );
+  const chartDescription = gt`Best ${{ metric: spec.metric }} after each run: ${{ best: formatMetricValue(model.bestValue) }} across ${{ total: model.counts.total }} runs, ${{ kept: model.counts.kept }} kept, ${{ crashed: model.counts.crashed }} crashed.`;
 
   return (
     <div className="flex flex-col gap-2">
@@ -109,7 +100,7 @@ export function BestSoFarChart({ runs, metrics, spec, scopeLabel }: BestSoFarCha
               fontSize="9"
               fill="currentColor"
             >
-              {gt("baseline {value}", { value: formatMetricValue(model.baselineValue) })}
+              {gt`baseline ${{ value: formatMetricValue(model.baselineValue) }}`}
             </text>
           </g>
         ) : null}

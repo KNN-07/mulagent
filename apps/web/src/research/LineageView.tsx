@@ -253,7 +253,7 @@ function WorkflowYamlPanel({
         )
       ) : panelMode === "edit" ? (
         <WorkflowYamlCodeEditor
-          aria-label={gt("Workflow YAML")}
+          aria-label={gt`Workflow YAML`}
           rows={14}
           value={yamlDraft}
           onChange={(event) => setYamlDraft(event.target.value)}
@@ -271,9 +271,7 @@ function WorkflowYamlPanel({
               value={revisePrompt}
               onChange={(event) => setRevisePrompt(event.target.value)}
               disabled={!canOperate || saving}
-              placeholder={gt(
-                "Describe how to revise the remaining workflow steps, e.g. add a critic check before report",
-              )}
+              placeholder={gt`Describe how to revise the remaining workflow steps, e.g. add a critic check before report`}
             />
           </div>
 
@@ -482,7 +480,7 @@ function LineageBody({
           </div>
 
           <ToggleGroup
-            aria-label={gt("Lineage display mode")}
+            aria-label={gt`Lineage display mode`}
             value={[mode]}
             onValueChange={(next) => {
               const first = next[0];
@@ -744,7 +742,7 @@ function LineageBody({
 
           {selectedBranch && selectedBranchStats ? (
             <aside
-              aria-label={gt("Selected branch details")}
+              aria-label={gt`Selected branch details`}
               className="w-full shrink-0 lg:sticky lg:top-4 lg:w-72"
             >
               <div className="flex flex-col gap-1 rounded-xl border border-border bg-card p-2 text-sm">
@@ -765,7 +763,7 @@ function LineageBody({
                 </div>
 
                 <div
-                  aria-label={gt("Scale ladder rungs")}
+                  aria-label={gt`Scale ladder rungs`}
                   className="grid grid-cols-3 gap-1.5 px-2.5 pt-1 pb-2 text-center text-xs"
                 >
                   {selectedBranchStats.rungs.map((item) => (
@@ -860,7 +858,7 @@ function LineageBody({
                           }}
                         >
                           <Input
-                            aria-label={gt("Kill rule")}
+                            aria-label={gt`Kill rule`}
                             value={editingRule.value}
                             maxLength={1000}
                             disabled={mutating}

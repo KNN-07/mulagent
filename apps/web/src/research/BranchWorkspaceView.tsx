@@ -183,7 +183,7 @@ function BranchWorkspaceBody({
 
       <div className="flex min-h-0 flex-1 flex-col lg:flex-row">
         <nav
-          aria-label={gt("Sessions and files")}
+          aria-label={gt`Sessions and files`}
           className={cn(
             "min-h-0 shrink-0 overflow-y-auto border-border p-3 text-sm lg:block lg:w-60 lg:border-r",
             mobilePane === "files" ? "flex-1" : "hidden",
@@ -392,7 +392,7 @@ function BranchWorkspaceBody({
                     <Button
                       size="icon-xs"
                       variant="ghost-muted"
-                      aria-label={gt("Close {path}", { path })}
+                      aria-label={gt`Close ${{ path }}`}
                       onClick={() => {
                         setOpenFiles((files) => files.filter((file) => file !== path));
                         if (activeFilePath === path) setActiveFilePath(extras.docPath);
@@ -559,7 +559,7 @@ function BranchWorkspaceBody({
                   {fileQuery.data?.contents ??
                     fileQuery.error ??
                     activeFile?.preview ??
-                    (fileQuery.isPending ? gt("Loading file…") : gt("File preview unavailable."))}
+                    (fileQuery.isPending ? gt`Loading file…` : gt`File preview unavailable.`)}
                 </pre>
                 {fileQuery.data?.truncated ? (
                   <p className="text-xs text-muted-foreground">
@@ -572,7 +572,7 @@ function BranchWorkspaceBody({
         </main>
 
         <aside
-          aria-label={gt("Branch agent panel")}
+          aria-label={gt`Branch agent panel`}
           className={cn(
             "flex min-h-0 shrink-0 flex-col lg:flex lg:w-88",
             mobilePane === "agent" ? "flex-1" : "hidden",
@@ -752,7 +752,7 @@ function BranchWorkspaceBody({
                   rows={2}
                   value={constraintText}
                   onChange={(event) => setConstraintText(event.target.value)}
-                  placeholder={gt("Add a constraint, or let the loop continue")}
+                  placeholder={gt`Add a constraint, or let the loop continue`}
                 />
                 <div className="mt-2 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
                   <span>{m(APPROVAL_MODE_LABELS[snapshot.project.approvalMode])}</span>
@@ -769,7 +769,7 @@ function BranchWorkspaceBody({
                     type="submit"
                     size="icon-xs"
                     variant="secondary"
-                    aria-label={gt("Send constraint")}
+                    aria-label={gt`Send constraint`}
                     className="ml-auto"
                     disabled={!canOperate || constraintText.trim().length === 0}
                   >

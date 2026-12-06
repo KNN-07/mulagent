@@ -57,7 +57,7 @@ export function ProjectFilesView({ environmentId, projectId }: ProjectFilesViewP
       </div>
 
       <section
-        aria-label={gt("Selected workspace file")}
+        aria-label={gt`Selected workspace file`}
         className="flex min-h-0 flex-1 flex-col items-center justify-center gap-2 bg-background p-6 text-center"
       >
         <FileCode2Icon aria-hidden="true" className="size-5 text-muted-foreground" />

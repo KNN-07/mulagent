@@ -5,7 +5,7 @@ import type {
   EnvironmentId,
 } from "@t3tools/contracts";
 import { Link } from "@tanstack/react-router";
-import { T, useGT, useMessages, Var } from "gt-react";
+import { part, plural, T, useGT, useMessages, Var } from "gt-react";
 import {
   AlertTriangleIcon,
   CpuIcon,
@@ -168,7 +168,7 @@ function BackendCard({
               ) : gpusBusy !== null ? (
                 `${gpusBusy} / ${backend.gpusTotal}`
               ) : (
-                gt("? / {total}", { total: backend.gpusTotal })
+                gt`? / ${{ total: backend.gpusTotal }}`
               )}
             </span>
           </div>
@@ -199,7 +199,7 @@ function BackendCard({
               size="xs"
               variant="ghost-muted"
               disabled={!canEdit}
-              aria-label={gt("Edit {label}", { label: backend.label })}
+              aria-label={gt`Edit ${{ label: backend.label }}`}
               onClick={onEdit}
             >
               <PencilIcon aria-hidden="true" />
@@ -209,7 +209,7 @@ function BackendCard({
           <Button
             size="xs"
             variant="ghost-destructive"
-            aria-label={gt("Remove {label}", { label: backend.label })}
+            aria-label={gt`Remove ${{ label: backend.label }}`}
             onClick={onRemove}
           >
             <Trash2Icon aria-hidden="true" />
@@ -329,9 +329,7 @@ export function ComputeView({ environmentId }: { readonly environmentId: Environ
             <T>Compute</T>
           </h1>
           <span className="hidden shrink-0 text-xs text-muted-foreground tabular-nums sm:inline">
-            {gt("{count, plural, one {{count} backend} other {{count} backends}}", {
-              count: backends.length,
-            })}
+            {gt`${plural({ count: backends.length }, { one: part`${{ count: backends.length }} backend`, other: part`${{ count: backends.length }} backends` })}`}
           </span>
         </div>
         <div className="flex shrink-0 items-center gap-1.5 [-webkit-app-region:no-drag]">
@@ -411,7 +409,7 @@ export function ComputeView({ environmentId }: { readonly environmentId: Environ
             <div className="flex flex-col gap-5 lg:flex-row lg:items-start">
               <div className="flex min-w-0 flex-1 flex-col gap-5">
                 <section
-                  aria-label={gt("Compute totals")}
+                  aria-label={gt`Compute totals`}
                   className="grid grid-cols-1 gap-3 sm:grid-cols-3"
                 >
                   <div className="rounded-xl border border-border bg-card p-4">
@@ -548,7 +546,7 @@ export function ComputeView({ environmentId }: { readonly environmentId: Environ
                       <T>Jobs</T>
                     </h2>
                     <span className="text-xs text-muted-foreground tabular-nums">
-                      {gt("{count} shown (up to 50)", { count: jobs.length })}
+                      {gt`${{ count: jobs.length }} shown (up to 50)`}
                     </span>
                   </div>
 
@@ -637,7 +635,7 @@ export function ComputeView({ environmentId }: { readonly environmentId: Environ
 
               {selectedBackend ? (
                 <aside
-                  aria-label={gt("Selected backend details")}
+                  aria-label={gt`Selected backend details`}
                   className="w-full shrink-0 lg:sticky lg:top-4 lg:w-80"
                 >
                   <div className="flex flex-col gap-4 rounded-xl border border-border bg-card p-4">

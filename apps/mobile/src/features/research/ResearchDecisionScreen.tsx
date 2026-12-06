@@ -61,7 +61,7 @@ export function ResearchDecisionScreen({ route }: StaticScreenProps<ResearchDeci
       avoidsKeyboard
       header={
         <SheetHeader
-          title={gt("Research decisions")}
+          title={gt`Research decisions`}
           {...(snapshot ? { subtitle: snapshot.project.title } : {})}
           onCancel={() => navigation.goBack()}
           dismissDisabled={busy}
@@ -74,20 +74,20 @@ export function ResearchDecisionScreen({ route }: StaticScreenProps<ResearchDeci
         {!snapshot ? (
           <Text className="text-foreground-muted">
             {state._tag === "Failure"
-              ? gt("Couldn’t load research decisions.")
-              : gt("Loading research decisions…")}
+              ? gt`Couldn’t load research decisions.`
+              : gt`Loading research decisions…`}
           </Text>
         ) : gates.length === 0 && findings.length === 0 ? (
-          <Text className="text-foreground-muted">{gt("No pending research decisions.")}</Text>
+          <Text className="text-foreground-muted">{gt`No pending research decisions.`}</Text>
         ) : null}
         {failed ? (
           <Text accessibilityRole="alert" className="text-danger-foreground">
-            {gt("Couldn’t submit the research decision.")}
+            {gt`Couldn’t submit the research decision.`}
           </Text>
         ) : null}
         {snapshot && !canOperate ? (
           <Text className="text-foreground-muted">
-            {gt("You don’t have permission to submit research decisions.")}
+            {gt`You don’t have permission to submit research decisions.`}
           </Text>
         ) : null}
         {findings.map((finding) => (
@@ -150,8 +150,8 @@ function DecisionNote(props: {
   const gt = useGT();
   return (
     <TextInput
-      accessibilityLabel={gt("Decision note")}
-      placeholder={gt("Add a note")}
+      accessibilityLabel={gt`Decision note`}
+      placeholder={gt`Add a note`}
       value={props.note}
       onChangeText={props.onChange}
       editable={!props.disabled}
@@ -184,13 +184,13 @@ function GateDecision(props: {
       {hold?.approve && hold.cancel ? (
         <>
           <Button
-            label={gt("Approve compute")}
+            label={gt`Approve compute`}
             tone="primary"
             disabled={disabled}
             onPress={() => onAnswer(["proceed"])}
           />
           <Button
-            label={gt("Cancel compute")}
+            label={gt`Cancel compute`}
             tone="secondary"
             disabled={disabled}
             onPress={() => onAnswer(["stop"])}
@@ -225,7 +225,7 @@ function GateDecision(props: {
           })}
           <DecisionNote note={note} onChange={setNote} disabled={disabled} />
           <Button
-            label={gt("Submit decision")}
+            label={gt`Submit decision`}
             tone="primary"
             disabled={disabled || selection.length === 0}
             onPress={() => onAnswer(selection, note.trim() || undefined)}
@@ -261,7 +261,7 @@ function FindingReview(props: {
       {finding.scope ? <Text className="text-foreground-muted">{finding.scope}</Text> : null}
       {evidence.map((run) => (
         <Text key={run.id} className="text-foreground-muted">
-          {gt("Run {number}: {change}", { number: run.number, change: run.change })}
+          {gt`Run ${{ number: run.number }}: ${{ change: run.change }}`}
         </Text>
       ))}
       {finding.critic.map((entry) => (
@@ -276,23 +276,23 @@ function FindingReview(props: {
         </Text>
       ))}
       {!canApprove ? (
-        <Text className="text-foreground-muted">{gt("Approval requires checked evidence.")}</Text>
+        <Text className="text-foreground-muted">{gt`Approval requires checked evidence.`}</Text>
       ) : null}
       <DecisionNote note={note} onChange={setNote} disabled={disabled} />
       <Button
-        label={gt("Approve with note")}
+        label={gt`Approve with note`}
         tone="primary"
         disabled={disabled || !canApprove || !note.trim()}
         onPress={() => props.onApprove(note.trim())}
       />
       <Button
-        label={gt("Send back", { $context: "research claim review action" })}
+        label={gt({ context: "research claim review action" })`Send back`}
         tone="secondary"
         disabled={disabled}
         onPress={() => props.onSendBack(note.trim() || undefined)}
       />
       <Button
-        label={gt("Reject", { $context: "research claim review action" })}
+        label={gt({ context: "research claim review action" })`Reject`}
         tone="danger"
         disabled={disabled}
         onPress={() => props.onReject(note.trim() || undefined)}

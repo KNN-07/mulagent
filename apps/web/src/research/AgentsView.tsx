@@ -114,10 +114,7 @@ function HourlyRunsBarChart({
 
       <div
         role="img"
-        aria-label={gt("Experiment starts per hour: {total} runs across {hours} UTC hours.", {
-          total: totalStarts,
-          hours: buckets.length,
-        })}
+        aria-label={gt`Experiment starts per hour: ${{ total: totalStarts }} runs across ${{ hours: buckets.length }} UTC hours.`}
         className="flex h-32 items-end gap-1.5 pt-2"
       >
         {buckets.map((bucket, idx) => {
@@ -127,10 +124,7 @@ function HourlyRunsBarChart({
           return (
             <div
               key={bucket.hourStart}
-              aria-label={gt("{hour} UTC: {count} runs", {
-                hour: bucket.hourStart.slice(11, 16),
-                count: bucket.count,
-              })}
+              aria-label={gt`${{ hour: bucket.hourStart.slice(11, 16) }} UTC: ${{ count: bucket.count }} runs`}
               className="flex h-full flex-1 flex-col items-center justify-end"
             >
               <div
@@ -207,7 +201,7 @@ export function AgentsView({ environmentId }: { readonly environmentId: Environm
         <div className="flex shrink-0 items-center gap-2 [-webkit-app-region:no-drag]">
           {envProjects.length > 1 ? (
             <select
-              aria-label={gt("Target project for new thread")}
+              aria-label={gt`Target project for new thread`}
               value={targetProject?.id ?? ""}
               onChange={(event) => setSelectedProjectId(event.target.value as ProjectId)}
               className="h-7 rounded-md border border-input bg-background px-2 text-xs text-foreground outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
@@ -265,7 +259,7 @@ export function AgentsView({ environmentId }: { readonly environmentId: Environm
                   <T>Active and recent agent roles</T>
                 </h2>
                 <span className="text-muted-foreground tabular-nums">
-                  {gt("{count} listed", { count: agents.length })}
+                  {gt`${{ count: agents.length }} listed`}
                 </span>
               </div>
 

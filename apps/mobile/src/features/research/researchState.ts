@@ -54,9 +54,9 @@ export function useResearchThreadActivity(environmentId?: EnvironmentId, threadI
 export function useResearchThreadLabels(): Record<ResearchThreadState, string> {
   const gt = useGT();
   return {
-    running: gt("Running", { $context: "research thread status" }),
-    question: gt("Waiting on a question"),
-    "ready-review": gt("Ready for review"),
-    done: gt("Done", { $context: "research thread status" }),
+    running: gt({ context: "research thread status" })`Running`,
+    question: gt`Waiting on a question`,
+    "ready-review": gt`Ready for review`,
+    done: gt({ context: "research thread status" })`Done`,
   };
 }

@@ -314,9 +314,7 @@ export function buildResearchMap(
         nodes.push({
           id: mapId,
           kind: "run",
-          label: resolve(
-            msg("Run {number} · {change}", { number: run.number, change: run.change }),
-          ),
+          label: resolve(msg`Run ${{ number: run.number }} · ${{ change: run.change }}`),
           subtitle:
             value !== undefined && branch.spec
               ? `${branch.spec.metric} ${formatMetricCompact(value, branch.spec.metric)}`
@@ -347,7 +345,7 @@ export function buildResearchMap(
       nodes.push({
         id: findingMapId,
         kind: "claim",
-        label: resolve(msg("Claim {label}", { label: finding.label })),
+        label: resolve(msg`Claim ${{ label: finding.label }}`),
         subtitle: finding.claim,
         statusText: finding.status,
         tone,
@@ -378,10 +376,7 @@ export function buildResearchMap(
       kind: "unassigned",
       label: resolve(msg("Unassigned records")),
       subtitle: resolve(
-        msg("{runs} runs · {claims} claims", {
-          runs: unassignedRuns.length,
-          claims: unassignedFindings.length,
-        }),
+        msg`${{ runs: unassignedRuns.length }} runs · ${{ claims: unassignedFindings.length }} claims`,
       ),
       statusText: "unassigned",
       tone: "planned",
@@ -402,7 +397,7 @@ export function buildResearchMap(
       nodes.push({
         id: mapId,
         kind: "claim",
-        label: resolve(msg("Claim {label}", { label: finding.label })),
+        label: resolve(msg`Claim ${{ label: finding.label }}`),
         subtitle: finding.claim,
         statusText: finding.status,
         tone,

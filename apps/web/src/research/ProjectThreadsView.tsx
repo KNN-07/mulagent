@@ -50,10 +50,8 @@ export function ProjectThreadsView({ environmentId, projectId }: ProjectThreadsV
             </h1>
             <p className="text-xs text-muted-foreground">
               {project
-                ? gt("All non-archived conversations in {project}.", {
-                    project: project.title,
-                  })
-                : gt("All non-archived conversations in this project.")}
+                ? gt`All non-archived conversations in ${{ project: project.title }}.`
+                : gt`All non-archived conversations in this project.`}
             </p>
           </div>
           <Button
@@ -132,9 +130,7 @@ export function ProjectThreadsView({ environmentId, projectId }: ProjectThreadsV
                     ) : null}
                     {Number.isFinite(workEnd - workStart) ? (
                       <div className="text-xs text-muted-foreground">
-                        {gt("Worked for {duration}", {
-                          duration: formatDuration(workEnd - workStart, m),
-                        })}
+                        {gt`Worked for ${{ duration: formatDuration(workEnd - workStart, m) }}`}
                       </div>
                     ) : null}
                   </div>

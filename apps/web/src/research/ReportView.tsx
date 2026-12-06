@@ -103,7 +103,7 @@ export function ReportView({
 
       <div className="min-h-0 flex-1 bg-background p-3 sm:p-4">
         <iframe
-          title={gt("Research report for {title}", { title: projectTitle })}
+          title={gt`Research report for ${{ title: projectTitle }}`}
           srcDoc={reportResource.data}
           sandbox=""
           className="h-full w-full rounded-xl border border-border bg-card"

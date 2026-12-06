@@ -283,7 +283,7 @@ function CloudAccountPanel({
     if (submitting) return;
     const trimmedKey = apiKey.trim();
     if (!trimmedKey) {
-      setActionError(gt("Enter your RunPod API key."));
+      setActionError(gt`Enter your RunPod API key.`);
       return;
     }
     setSubmitting(true);
@@ -308,7 +308,7 @@ function CloudAccountPanel({
     const trimmedId = tokenId.trim();
     const trimmedSecret = tokenSecret.trim();
     if (!trimmedId || !trimmedSecret) {
-      setActionError(gt("Enter both your Modal token ID and token secret."));
+      setActionError(gt`Enter both your Modal token ID and token secret.`);
       return;
     }
     setSubmitting(true);
@@ -361,12 +361,12 @@ function CloudAccountPanel({
     if (submitting) return;
     if (!colabFlow || colabExpired || Date.now() >= colabFlow.expiresAt) {
       setColabExpired(true);
-      setActionError(gt("Google sign-in expired. Start again to get a new verification code."));
+      setActionError(gt`Google sign-in expired. Start again to get a new verification code.`);
       return;
     }
     const trimmedCode = colabCode.trim();
     if (!trimmedCode) {
-      setActionError(gt("Paste the verification code displayed by Google."));
+      setActionError(gt`Paste the verification code displayed by Google.`);
       return;
     }
     setSubmitting(true);
@@ -839,7 +839,7 @@ function CloudAccountPanel({
                           handleCompleteColab();
                         }
                       }}
-                      placeholder={gt("Paste code from Google")}
+                      placeholder={gt`Paste code from Google`}
                     />
                   </div>
                   <div className="flex shrink-0 items-center gap-1.5">
@@ -1209,7 +1209,7 @@ function BackendSetupForm({
       ? "Docker"
       : draft.containerRuntime === "podman"
         ? "Podman"
-        : gt("None", { $context: "no container runtime selected" });
+        : gt({ context: "no container runtime selected" })`None`;
 
   const showHostField = draft.kind === "ssh" || draft.kind === "slurm" || draft.kind === "pbs";
   const supportsContainerRuntime =
@@ -1368,12 +1368,12 @@ function BackendSetupForm({
                     onChange={(event) => updateField("label", event.target.value)}
                     placeholder={
                       isCloud
-                        ? gt("e.g. RunPod A100")
+                        ? gt`e.g. RunPod A100`
                         : draft.kind === "ssh"
-                          ? gt("e.g. Lab GPU server")
+                          ? gt`e.g. Lab GPU server`
                           : draft.kind === "local"
-                            ? gt("e.g. Local workstation")
-                            : gt("e.g. University cluster")
+                            ? gt`e.g. Local workstation`
+                            : gt`e.g. University cluster`
                     }
                     aria-invalid={visibleErrors.label ? true : undefined}
                     aria-describedby={describedBy(visibleErrors.label && "backend-label-error")}

@@ -269,7 +269,7 @@ function MatchedBranchSection({
 
       <section className="flex flex-col gap-2.5 rounded-xl border border-border bg-card p-3 text-xs">
         <ToggleGroup
-          aria-label={gt("Research rail details")}
+          aria-label={gt`Research rail details`}
           value={[activeTab]}
           onValueChange={(next) => {
             const first = next[0] as RailTab | undefined;
@@ -476,7 +476,7 @@ export function ThreadResearchRail({
 
   return (
     <aside
-      aria-label={gt("Research experiment rail")}
+      aria-label={gt`Research experiment rail`}
       className="flex h-full w-80 shrink-0 flex-col border-l border-border bg-background"
     >
       <div className="flex h-[var(--workspace-topbar-height)] shrink-0 items-center justify-between gap-2 border-b border-border px-3">
@@ -503,7 +503,7 @@ export function ThreadResearchRail({
           <Button
             size="icon-xs"
             variant="ghost-muted"
-            aria-label={gt("Close research rail")}
+            aria-label={gt`Close research rail`}
             onClick={onClose}
           >
             <XIcon aria-hidden="true" />

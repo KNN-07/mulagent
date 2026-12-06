@@ -52,24 +52,21 @@ export function useStartTriage() {
   const fail = (environmentId: EnvironmentId, message: string) => {
     const command = triageCommand(environmentId);
     return Dialog.alert(
-      gt("Could not start triage"),
-      gt("{message} Run {command} in a terminal on that machine instead.", {
-        message,
-        command,
-      }),
+      gt`Could not start triage`,
+      gt`${{ message }} Run ${{ command }} in a terminal on that machine instead.`,
       [
         {
-          text: gt("Copy command"),
+          text: gt`Copy command`,
           onPress: () =>
             void Clipboard.setStringAsync(command).catch(() =>
-              Dialog.alert(gt("Could not copy"), gt("Type {command} instead.", { command })),
+              Dialog.alert(gt`Could not copy`, gt`Type ${{ command }} instead.`),
             ),
         },
         {
-          text: gt("Install instructions"),
+          text: gt`Install instructions`,
           onPress: () => void tryOpenExternalUrl(CLI_INSTALL_GUIDE_URL),
         },
-        { text: gt("OK"), style: "cancel" },
+        { text: gt`OK`, style: "cancel" },
       ],
     );
   };
@@ -97,7 +94,7 @@ export function useStartTriage() {
         pipe(
           squashAtomCommandFailure(scratch),
           (failure) =>
-            errorMessage(failure, gt("This machine cannot start threads without a project.")),
+            errorMessage(failure, gt`This machine cannot start threads without a project.`),
           (message) => fail(environmentId, message),
         );
       }
@@ -108,7 +105,7 @@ export function useStartTriage() {
       if (!isAtomCommandInterrupted(prepared)) {
         pipe(
           squashAtomCommandFailure(prepared),
-          (failure) => errorMessage(failure, gt("The server could not prepare it.")),
+          (failure) => errorMessage(failure, gt`The server could not prepare it.`),
           (message) => fail(environmentId, message),
         );
       }
@@ -117,7 +114,7 @@ export function useStartTriage() {
     try {
       await waitForComposerDraftsLoaded();
     } catch {
-      fail(environmentId, gt("Drafts could not be loaded."));
+      fail(environmentId, gt`Drafts could not be loaded.`);
       return;
     }
     if (routeChanged()) return;
@@ -132,7 +129,7 @@ export function useStartTriage() {
         draft: {
           environmentId,
           projectId: scratch.value.id,
-          title: gt("Triage", { $context: "draft thread title" }),
+          title: gt({ context: "draft thread title" })`Triage`,
           draftId,
         },
       },

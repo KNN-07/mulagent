@@ -30,10 +30,10 @@ interface FleetViewProps {
 }
 
 const FLEET_GROUPS = [
-  ["running", msg("Running", { $context: "research session state" })],
+  ["running", msg({ context: "research session state" })`Running`],
   ["waiting-question", msg("Waiting on a question")],
-  ["ready-review", msg("Ready for review", { $context: "research session state" })],
-  ["done", msg("Done", { $context: "research session state" })],
+  ["ready-review", msg({ context: "research session state" })`Ready for review`],
+  ["done", msg({ context: "research session state" })`Done`],
 ] as const;
 
 function EnvironmentProjectSection({
@@ -283,16 +283,14 @@ export function FleetView({ onOpenNewProject }: FleetViewProps) {
         <WorkspacePageContainer width="expanded" className="gap-6">
           <div>
             <p className="text-xs text-muted-foreground">
-              {gt(
-                "Choose a project to open its research overview, map, lineage, and experiment ledger.",
-              )}
+              {gt`Choose a project to open its research overview, map, lineage, and experiment ledger.`}
             </p>
           </div>
 
           {environments.length === 0 && primaryEnvironmentId ? (
             <EnvironmentProjectSection
               environmentId={primaryEnvironmentId}
-              environmentLabel={gt("Local environment")}
+              environmentLabel={gt`Local environment`}
             />
           ) : environments.length === 0 ? (
             <div className="rounded-xl border border-border bg-card p-8 text-center text-xs text-muted-foreground">

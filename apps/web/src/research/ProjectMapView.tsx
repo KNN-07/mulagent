@@ -116,8 +116,8 @@ function MapComposer({
         disabled={!canOperate || sending}
         placeholder={
           branchId === null
-            ? gt("Enter your research question to start research…")
-            : gt("Add guidance for this branch")
+            ? gt`Enter your research question to start research…`
+            : gt`Add guidance for this branch`
         }
         className="w-full bg-transparent text-sm text-foreground outline-none placeholder:text-muted-foreground"
       />
@@ -133,7 +133,7 @@ function MapComposer({
           type="submit"
           size="icon-sm-pill"
           variant="default"
-          aria-label={gt("Send message")}
+          aria-label={gt`Send message`}
           disabled={!canOperate || sending || proposal.trim().length === 0}
         >
           <ArrowUpIcon aria-hidden="true" />
@@ -217,7 +217,7 @@ function ProjectMapBody({
               </div>
 
               <ToggleGroup
-                aria-label={gt("Filter map nodes")}
+                aria-label={gt`Filter map nodes`}
                 value={[filter]}
                 onValueChange={(next) => {
                   const first = next[0];
@@ -243,7 +243,7 @@ function ProjectMapBody({
                 viewBox={`0 0 ${mapModel.width} ${mapModel.height}`}
                 className="block min-w-[680px] w-full"
                 role="group"
-                aria-label={gt("Research hypothesis and evidence map")}
+                aria-label={gt`Research hypothesis and evidence map`}
               >
                 {mapModel.edges.map((edge) => {
                   const from = nodeById.get(edge.fromId);
@@ -420,7 +420,7 @@ function ProjectMapBody({
         </div>
 
         <aside
-          aria-label={gt("Selected node inspector and project threads")}
+          aria-label={gt`Selected node inspector and project threads`}
           className="flex w-full shrink-0 flex-col gap-4 lg:sticky lg:top-4 lg:w-80"
         >
           {selectedNode ? (

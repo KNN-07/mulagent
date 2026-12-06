@@ -1,6 +1,6 @@
 import type { EnvironmentId, ResearchActivity } from "@t3tools/contracts";
 import { Link, useLocation, useParams } from "@tanstack/react-router";
-import { T, useGT, Var } from "gt-react";
+import { part, plural, T, useGT, Var } from "gt-react";
 import { CpuIcon, FileSpreadsheetIcon, LayersIcon, RefreshCwIcon } from "lucide-react";
 
 import { cn } from "~/lib/utils";
@@ -49,22 +49,17 @@ export function SidebarResearchNav({
     );
 
   const runningAgentsLabel =
-    activity !== null ? gt("{count} running", { count: activity.runningAgents }) : null;
+    activity !== null ? gt`${{ count: activity.runningAgents }} running` : null;
   const runningLoopsLabel =
     activity !== null
-      ? gt("{count, plural, one {{count} loop} other {{count} loops}}", {
-          count: activity.runningLoops,
-        })
+      ? gt`${plural({ count: activity.runningLoops }, { one: part`${{ count: activity.runningLoops }} loop`, other: part`${{ count: activity.runningLoops }} loops` })}`
       : null;
   const gpuCountLabel = gpuSummary.allKnown
-    ? gt("{used}/{total} GPUs", {
-        used: gpuSummary.gpusInUse,
-        total: gpuSummary.gpusTotal,
-      })
+    ? gt`${{ used: gpuSummary.gpusInUse }}/${{ total: gpuSummary.gpusTotal }} GPUs`
     : null;
 
   return (
-    <nav aria-label={gt("Research navigation")} className="mb-2 flex flex-col gap-0.5">
+    <nav aria-label={gt`Research navigation`} className="mb-2 flex flex-col gap-0.5">
       <Link
         to="/research/env/$environmentId/agents"
         params={{ environmentId }}
@@ -163,10 +158,7 @@ export function SidebarComputeFooter() {
       onClick={() => {
         if (isMobile) setOpenMobile(false);
       }}
-      aria-label={gt("Compute capacity: {used} of {total} GPUs in use", {
-        used: summary.gpusInUse,
-        total: summary.gpusTotal,
-      })}
+      aria-label={gt`Compute capacity: ${{ used: summary.gpusInUse }} of ${{ total: summary.gpusTotal }} GPUs in use`}
       className="mx-1 mb-1.5 flex flex-col gap-2 rounded-lg border border-sidebar-border bg-card/50 px-2.5 py-2 transition-colors outline-none hover:bg-sidebar-row-hover focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
     >
       <div className="flex items-center justify-between gap-2 text-xs">
@@ -179,7 +171,7 @@ export function SidebarComputeFooter() {
       </div>
       <div
         role="progressbar"
-        aria-label={gt("GPU utilization")}
+        aria-label={gt`GPU utilization`}
         aria-valuenow={summary.gpusInUse}
         aria-valuemin={0}
         aria-valuemax={summary.gpusTotal}

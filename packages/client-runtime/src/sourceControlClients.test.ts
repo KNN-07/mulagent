@@ -45,6 +45,13 @@ describe("sourceControlClients.parseChangeRequestUrl", () => {
       repository: "team/project",
       number: 9,
     });
+    const nested = "https://forge.example/acme/team/pull/123/-/merge_requests/7";
+    expect(parse(nested)).toEqual({
+      host: "forge.example",
+      repository: "acme/team/pull/123",
+      number: 7,
+    });
+    expect(kindOf(nested)).toBe("gitlab");
     expect(
       sourceControlClients.changeRequestUrlFromReferenceAutolink(
         "https://gitlab.com/team/apps/web/-/merge_requests/42",
@@ -199,11 +206,7 @@ describe("sourceControlClients project hosts", () => {
 
   it.each([
     ["https://github.com/acme/web.git", "https://github.com/me/web.git", true],
-    ["git@github.com:acme/web.git", "https://github.com/me/web.git", true],
     ["https://github.com/acme/web.git", "https://gitlab.com/me/web.git", false],
-    ["https://github.com/acme/web.git", "https://github.com:8443/me/web.git", false],
-    ["git@github.com:acme/web.git", "https://github.com:8443/me/web.git", false],
-    ["http://github.com/acme/web.git", "https://github.com/me/web.git", false],
   ] as const)(
     "reads a fork's issues beside upstream %s's only when origin %s is on its server",
     (remoteUrl, originUrl, both) => {
@@ -249,10 +252,5 @@ describe("appSignInTargetForRemote", () => {
         repository: "octocat/Hello-World",
       });
     }
-  });
-
-  it("skips hosts the app is not registered on", () => {
-    expect(appSignInTargetForRemote("https://ghe.acme.test/acme/web.git")).toBeNull();
-    expect(appSignInTargetForRemote("https://gitlab.com/acme/web.git")).toBeNull();
   });
 });

@@ -234,7 +234,7 @@ function NewResearchProjectForm({
                 id="new-research-title"
                 value={title}
                 onChange={(event) => setTitle(event.target.value)}
-                placeholder={gt("e.g. world-model-planning")}
+                placeholder={gt`e.g. world-model-planning`}
               />
             </div>
 
@@ -248,9 +248,7 @@ function NewResearchProjectForm({
                 required
                 value={goal}
                 onChange={(event) => setGoal(event.target.value)}
-                placeholder={gt(
-                  "Describe the hypothesis, benchmark, baseline, or theorem to investigate",
-                )}
+                placeholder={gt`Describe the hypothesis, benchmark, baseline, or theorem to investigate`}
               />
             </div>
 
@@ -299,10 +297,8 @@ function NewResearchProjectForm({
                     disabled={!canOperate || submitting}
                     placeholder={
                       hasWorkflowSource
-                        ? gt("Describe changes to apply to the workflow below")
-                        : gt(
-                            "e.g. Survey papers, run two parallel baselines, then critique and write a report",
-                          )
+                        ? gt`Describe changes to apply to the workflow below`
+                        : gt`e.g. Survey papers, run two parallel baselines, then critique and write a report`
                     }
                   />
                 </div>

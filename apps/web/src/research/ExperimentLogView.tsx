@@ -109,13 +109,13 @@ export function GlobalExperimentLogView({
                   size="sm"
                   value={query}
                   onChange={(event) => setQuery(event.target.value)}
-                  placeholder={gt("Filter by change, run ID, or project…")}
-                  aria-label={gt("Filter experiment runs")}
+                  placeholder={gt`Filter by change, run ID, or project…`}
+                  aria-label={gt`Filter experiment runs`}
                 />
               </div>
 
               <ToggleGroup
-                aria-label={gt("Filter by run verdict")}
+                aria-label={gt`Filter by run verdict`}
                 value={[verdictFilter]}
                 onValueChange={(next) => {
                   const first = next[0] as VerdictFilter | undefined;
@@ -274,7 +274,7 @@ function ProjectExperimentLogBody({ snapshot }: { readonly snapshot: ResearchWor
           </div>
 
           <ToggleGroup
-            aria-label={gt("Filter project runs by verdict")}
+            aria-label={gt`Filter project runs by verdict`}
             value={[verdictFilter]}
             onValueChange={(next) => {
               const first = next[0] as VerdictFilter | undefined;

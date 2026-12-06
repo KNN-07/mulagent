@@ -75,7 +75,7 @@ function GateReviewBody({
 
   const defaultNote =
     finding.caveats[0] !== undefined
-      ? gt("Add the critic's caveat: {caveat}", { caveat: finding.caveats[0] })
+      ? gt`Add the critic's caveat: ${{ caveat: finding.caveats[0] }}`
       : "";
   const [note, setNote] = useState(defaultNote);
   const [submitting, setSubmitting] = useState(false);
@@ -334,9 +334,7 @@ function GateReviewBody({
                 rows={2}
                 value={note}
                 onChange={(event) => setNote(event.target.value)}
-                placeholder={gt(
-                  "Add caveats, scope limits, or follow-up instructions for the writer",
-                )}
+                placeholder={gt`Add caveats, scope limits, or follow-up instructions for the writer`}
               />
               <div className="mt-2 flex items-center justify-between gap-2 text-xs text-muted-foreground">
                 <span>
@@ -346,7 +344,7 @@ function GateReviewBody({
                   type="submit"
                   size="icon-sm-pill"
                   variant="secondary"
-                  aria-label={gt("Approve with note")}
+                  aria-label={gt`Approve with note`}
                   disabled={!canOperate || submitting || !canApprove}
                 >
                   <ArrowUpIcon aria-hidden="true" />
@@ -357,7 +355,7 @@ function GateReviewBody({
         </main>
 
         <aside
-          aria-label={gt("Evidence and venue checklist")}
+          aria-label={gt`Evidence and venue checklist`}
           className="w-full shrink-0 lg:sticky lg:top-4 lg:w-72"
         >
           <div className="flex flex-col gap-1 rounded-xl border border-border bg-card p-2 text-sm">
@@ -475,7 +473,7 @@ function GateReviewBody({
                     setCodeRelease(choice === "release" || choice === "withhold" ? choice : null)
                   }
                 >
-                  <SelectTrigger size="xs" variant="ghost" aria-label={gt("Code release")}>
+                  <SelectTrigger size="xs" variant="ghost" aria-label={gt`Code release`}>
                     <SelectValue>
                       {snapshot.project.codeRelease === "release" ? (
                         <T>Release</T>

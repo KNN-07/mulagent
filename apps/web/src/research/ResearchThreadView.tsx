@@ -294,7 +294,7 @@ function ThreadBody({
         </main>
 
         <aside
-          aria-label={gt("Research context")}
+          aria-label={gt`Research context`}
           className="w-full shrink-0 lg:sticky lg:top-4 lg:w-72"
         >
           <div className="flex flex-col gap-1 rounded-xl border border-border bg-card p-2 text-sm">

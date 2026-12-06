@@ -335,7 +335,7 @@ function ActiveLoopWorkspace({
                     </div>
                     <div
                       role="progressbar"
-                      aria-label={gt("Active run progress")}
+                      aria-label={gt`Active run progress`}
                       aria-valuenow={jobProgressPct}
                       aria-valuemin={0}
                       aria-valuemax={100}
@@ -439,19 +439,19 @@ function ActiveLoopWorkspace({
                   value={constraint}
                   onChange={(event) => setConstraint(event.target.value)}
                   disabled={!canOperate || mutating}
-                  placeholder={gt("Add a constraint or guidance for the next run…")}
+                  placeholder={gt`Add a constraint or guidance for the next run…`}
                   className="w-full bg-transparent text-sm text-foreground outline-none placeholder:text-muted-foreground"
                 />
                 <div className="flex items-center justify-between gap-2 text-xs text-muted-foreground">
                   <span>
                     {m(BRANCH_STATUS_LABELS[branch.status])}
-                    {paused ? ` · ${gt("paused")}` : ""}
+                    {paused ? ` · ${gt`paused`}` : ""}
                   </span>
                   <Button
                     type="submit"
                     size="icon-sm-pill"
                     variant="default"
-                    aria-label={gt("Send constraint")}
+                    aria-label={gt`Send constraint`}
                     disabled={!canOperate || mutating || constraint.trim().length === 0}
                   >
                     <ArrowUpIcon aria-hidden="true" />
@@ -462,7 +462,7 @@ function ActiveLoopWorkspace({
           </div>
 
           <aside
-            aria-label={gt("Autoresearch metrics and ledger")}
+            aria-label={gt`Autoresearch metrics and ledger`}
             className="flex min-w-0 flex-col gap-4"
           >
             <div className="flex flex-col gap-4 rounded-xl border border-border bg-card p-4">
@@ -553,7 +553,7 @@ function ActiveLoopWorkspace({
                       <TableHead>
                         <T>Change</T>
                       </TableHead>
-                      <TableHead className="text-right">{spec?.metric ?? gt("Score")}</TableHead>
+                      <TableHead className="text-right">{spec?.metric ?? gt`Score`}</TableHead>
                       <TableHead className="text-right">
                         <T>Verdict</T>
                       </TableHead>

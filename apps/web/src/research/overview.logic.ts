@@ -327,7 +327,7 @@ export function deriveRecentActivityFeed(
     entries.push({
       id: `run:${run.id}`,
       kind: "run",
-      title: resolve(msg("Run {number} · {change}", { number: run.number, change: run.change })),
+      title: resolve(msg`Run ${{ number: run.number }} · ${{ change: run.change }}`),
       subtitle: `${branchLabel} · ${run.verdict}`,
       timestamp: ts,
       tsMs,

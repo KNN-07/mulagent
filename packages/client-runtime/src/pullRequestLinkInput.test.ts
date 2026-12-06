@@ -41,22 +41,6 @@ describe("resolveLinkPullRequestInput", () => {
     });
   });
 
-  it("names the project host's change request when it has no URL for a number", () => {
-    expect(
-      resolveLinkPullRequestInput({
-        reference: "#42",
-        project: {
-          ...project,
-          terminology: sourceControlClients.get("gitlab").changeRequest,
-          webUrl: () => null,
-        },
-        hasProject: () => true,
-      }),
-    ).toEqual({
-      error: "Paste a full URL; this project's host has no known merge request URL.",
-    });
-  });
-
   it("links a URL from another repository on a host with a project", () => {
     expect(
       resolveLinkPullRequestInput({

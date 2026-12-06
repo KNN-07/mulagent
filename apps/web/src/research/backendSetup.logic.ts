@@ -6,7 +6,7 @@ import {
   type BackendConfig,
   type BackendKind,
 } from "@t3tools/contracts";
-import { msg } from "gt-react";
+import { msg, type Msg } from "gt-react";
 
 import { m, type MessageResolver } from "~/i18n/messages";
 
@@ -35,14 +35,14 @@ export const QUEUE_SCHEDULERS: ReadonlyArray<QueueScheduler> = ["slurm", "pbs", 
 
 export const CLOUD_PROVIDERS: ReadonlyArray<CloudProviderChoice> = ["runpod", "modal", "colab"];
 
-export const BACKEND_CARD_LABELS: Record<BackendCardType, string> = {
-  local: msg("Local", { $context: "compute backend type card" }),
-  ssh: msg("GPU server", { $context: "compute backend type card" }),
-  queue: msg("Queue system", { $context: "compute backend type card" }),
-  cloud: msg("Cloud GPU", { $context: "compute backend type card" }),
+export const BACKEND_CARD_LABELS: Record<BackendCardType, string | Msg> = {
+  local: msg({ context: "compute backend type card" })`Local`,
+  ssh: msg({ context: "compute backend type card" })`GPU server`,
+  queue: msg({ context: "compute backend type card" })`Queue system`,
+  cloud: msg({ context: "compute backend type card" })`Cloud GPU`,
 };
 
-export const BACKEND_CARD_DESCRIPTIONS: Record<BackendCardType, string> = {
+export const BACKEND_CARD_DESCRIPTIONS: Record<BackendCardType, string | Msg> = {
   local: msg("Run jobs directly on this machine"),
   ssh: msg("Run jobs on a remote host over SSH"),
   queue: msg("Submit jobs to Slurm, PBS, or Kubernetes"),
@@ -108,11 +108,11 @@ export const BACKEND_CHECK_NAMES: ReadonlyArray<BackendCheckName> = [
   "capacity",
 ];
 
-export const BACKEND_CHECK_LABELS: Record<BackendCheckName, string> = {
-  config: msg("Configuration", { $context: "backend connection check name" }),
-  connection: msg("Connection", { $context: "backend connection check name" }),
-  workRoot: msg("Workspace path", { $context: "backend connection check name" }),
-  capacity: msg("Capacity probe", { $context: "backend connection check name" }),
+export const BACKEND_CHECK_LABELS: Record<BackendCheckName, string | Msg> = {
+  config: msg({ context: "backend connection check name" })`Configuration`,
+  connection: msg({ context: "backend connection check name" })`Connection`,
+  workRoot: msg({ context: "backend connection check name" })`Workspace path`,
+  capacity: msg({ context: "backend connection check name" })`Capacity probe`,
 };
 
 export interface BackendFormDraft {

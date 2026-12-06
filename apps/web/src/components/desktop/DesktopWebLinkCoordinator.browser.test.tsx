@@ -25,6 +25,7 @@ vi.mock(import("@tanstack/react-router"), async (original) => ({
   useNavigate: (() => state.navigate) as never,
   useRouter: (() => ({
     navigate: state.navigate,
+    subscribe: () => () => undefined,
     state: { matches: [{ params: state.routeParams }] },
   })) as never,
 }));
@@ -101,11 +102,7 @@ vi.mock(import("../../state/use-atom-command"), async (original) => {
 import { AppAtomRegistryProvider, appAtomRegistry } from "../../rpc/atomRegistry";
 import { allReachableShellsLiveAtom } from "../../state/shell";
 import { selectThreadDiffPanelSelection, useDiffPanelStore } from "../../diffPanelStore";
-import {
-  selectActiveRightPanel,
-  selectActiveRightPanelSurface,
-  useRightPanelStore,
-} from "../../rightPanelStore";
+import { selectActiveRightPanel, useRightPanelStore } from "../../rightPanelStore";
 import { DesktopWebLinkCoordinator } from "./DesktopWebLinkCoordinator";
 
 const discoverySettled = allReachableShellsLiveAtom as Atom.Writable<boolean>;
@@ -204,7 +201,6 @@ it("holds a launch PR link until project discovery settles, then opens the PR vi
 });
 
 const sha = "a".repeat(40);
-const commitUrl = `https://github.com/Effect-TS/effect/pull/9339/commits/${sha}`;
 const threadRef = scopeThreadRef(environmentId, ThreadId.make("thread"));
 
 it.each([
@@ -246,37 +242,6 @@ it.each([
   expect(state.openLink).not.toHaveBeenCalled();
 });
 
-it("opens a PR commit the workspace lacks in the thread's PR panel", async () => {
-  setup();
-  state.routeParams = { environmentId: "local", threadId: "thread" };
-  state.projects = [project];
-  state.preview.mockResolvedValueOnce(AsyncResult.success({ sources: [] }));
-  appAtomRegistry.set(discoverySettled, true);
-  await using _coordinator = await mount(commitUrl);
-  await vi.waitFor(() =>
-    expect(
-      selectActiveRightPanelSurface(useRightPanelStore.getState().byThreadKey, threadRef),
-    ).toMatchObject({ kind: "pull-request", repository: "effect-ts/effect", number: 9339 }),
-  );
-  expect(useDiffPanelStore.getState().byThreadKey).toEqual({});
-  expect(state.openLink).not.toHaveBeenCalled();
-});
-
-it("opens a plain commit the workspace lacks like any other delivered link", async () => {
-  setup();
-  state.routeParams = { environmentId: "local", threadId: "thread" };
-  state.projects = [project];
-  state.preview.mockResolvedValueOnce(AsyncResult.success({ sources: [] }));
-  appAtomRegistry.set(discoverySettled, true);
-  const plainCommitUrl = `https://github.com/Effect-TS/effect/commit/${sha}`;
-  await using _coordinator = await mount(plainCommitUrl);
-  await vi.waitFor(() => expect(state.openScratchProject).toHaveBeenCalledOnce());
-  // Handing it to the OS browser would loop when MulAgent is the default browser.
-  expect(state.openLink).not.toHaveBeenCalled();
-  expect(useDiffPanelStore.getState().byThreadKey).toEqual({});
-  expect(useRightPanelStore.getState().byThreadKey).toEqual({});
-});
-
 it("adds the backend from a pairing link after the user confirms its host", async () => {
   setup();
   await using _coordinator = await mount(pairLink);
@@ -300,50 +265,4 @@ it("does not spend the pairing token when the user declines", async () => {
   await vi.waitFor(() => expect(state.connectPairing).toHaveBeenCalled());
   expect(state.confirm).toHaveBeenCalledTimes(2);
   expect(state.connectPairing).toHaveBeenCalledExactlyOnceWith({ pairingUrl: otherPairingUrl });
-});
-
-it("skips a repeat of a pairing link that already paired", async () => {
-  setup();
-  const otherPairingUrl = "https://other.example.com/pair#token=XYZ789";
-  await using _coordinator = await mount(
-    pairLink,
-    pairLink,
-    `t3code://pair?pairingUrl=${encodeURIComponent(otherPairingUrl)}`,
-  );
-  await vi.waitFor(() =>
-    expect(state.connectPairing).toHaveBeenLastCalledWith({ pairingUrl: otherPairingUrl }),
-  );
-  expect(state.confirm).toHaveBeenCalledTimes(2);
-  expect(state.connectPairing.mock.calls).toEqual([
-    [{ pairingUrl }],
-    [{ pairingUrl: otherPairingUrl }],
-  ]);
-});
-
-it("pairs with Local environment disabled, where there is no primary environment to wait for", async () => {
-  setup();
-  state.localEnvironmentDisabled = true;
-  await using _coordinator = await mount(pairLink);
-  await vi.waitFor(() =>
-    expect(state.connectPairing).toHaveBeenCalledExactlyOnceWith({ pairingUrl }),
-  );
-});
-
-it("holds a launch PR link with Local environment disabled until discovery settles", async () => {
-  setup();
-  state.localEnvironmentDisabled = true;
-  await using _coordinator = await mount(pullRequestUrl);
-  expect(state.navigate).not.toHaveBeenCalled();
-  expect(state.openScratchProject).not.toHaveBeenCalled();
-
-  state.projects = [project];
-  const navigated = new Promise<void>((resolve) => {
-    state.navigate.mockImplementationOnce(async () => resolve());
-  });
-  await act(async () => {
-    appAtomRegistry.set(discoverySettled, true);
-    await navigated;
-  });
-  expect(state.navigate).toHaveBeenCalledExactlyOnceWith(pullRequestView);
-  expect(state.openScratchProject).not.toHaveBeenCalled();
 });

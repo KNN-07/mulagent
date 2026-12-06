@@ -216,7 +216,7 @@ export function DecisionQuestionCard({
             size="sm"
             value={note}
             onChange={(event) => setNote(event.target.value)}
-            placeholder={gt("Optional note or constraint")}
+            placeholder={gt`Optional note or constraint`}
           />
         </div>
       ) : null}

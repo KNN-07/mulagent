@@ -1,7 +1,7 @@
 import { assertClaudeUsageLimitOutput } from "./usage_limit/claude_output.ts";
 import { assertToolCallReadOnlyCursorOutput } from "./tool_call_read_only/registry_output.ts";
-import { assertTodoListGrokOutput } from "./todo_list/registry_output.ts";
-import { assertGrokMessageSteeringOutput } from "./message_steering/registry_output.ts";
+import { assertTodoListRegistryOutput } from "./todo_list/registry_output.ts";
+import { assertSteeredMessageOutput } from "./message_steering/registry_output.ts";
 import { ProviderDriverKind } from "@t3tools/contracts";
 
 import { claudeBackgroundSubagentAfterRootInput } from "./claude_background_subagent_after_root/input.ts";
@@ -876,7 +876,7 @@ export const ORCHESTRATOR_REPLAY_FIXTURES: ReadonlyArray<OrchestratorReplayFixtu
         driver: ProviderDriverKind.make("acpRegistry"),
         transcriptFile: new URL("./todo_list/registry_transcript.ndjson", import.meta.url),
         modelSelection: ACP_REGISTRY_MODEL_SELECTION,
-        assertOutput: assertTodoListGrokOutput,
+        assertOutput: assertTodoListRegistryOutput,
       },
     ],
   },
@@ -944,7 +944,7 @@ export const ORCHESTRATOR_REPLAY_FIXTURES: ReadonlyArray<OrchestratorReplayFixtu
         driver: ProviderDriverKind.make("acpRegistry"),
         transcriptFile: new URL("./message_steering/registry_transcript.ndjson", import.meta.url),
         modelSelection: ACP_REGISTRY_MODEL_SELECTION,
-        assertOutput: assertGrokMessageSteeringOutput,
+        assertOutput: assertSteeredMessageOutput,
       },
       {
         driver: ProviderDriverKind.make("pi"),

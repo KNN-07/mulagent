@@ -12,7 +12,7 @@ import type {
   RunVerdict,
   ScaleRung,
 } from "@t3tools/contracts";
-import { msg } from "gt-react";
+import { msg, type Msg } from "gt-react";
 
 import { m, type MessageResolver } from "~/i18n/messages";
 
@@ -27,84 +27,84 @@ export type ResearchBadgeVariant =
   | "warning"
   | "error";
 
-export const APPROVAL_MODE_LABELS: Record<ApprovalMode, string> = {
+export const APPROVAL_MODE_LABELS: Record<ApprovalMode, string | Msg> = {
   "ask-always": msg("Ask at every step"),
   "ask-risky": msg("Ask for risky actions"),
   autonomous: msg("Autonomous"),
 };
 
-export const BRANCH_STATUS_LABELS: Record<BranchStatus, string> = {
-  running: msg("Running", { $context: "research branch status" }),
-  promoted: msg("Promoted", { $context: "research branch status" }),
-  done: msg("Done", { $context: "research branch status" }),
-  pruned: msg("Pruned", { $context: "research branch status" }),
-  failed: msg("Failed", { $context: "research branch status" }),
+export const BRANCH_STATUS_LABELS: Record<BranchStatus, string | Msg> = {
+  running: msg({ context: "research branch status" })`Running`,
+  promoted: msg({ context: "research branch status" })`Promoted`,
+  done: msg({ context: "research branch status" })`Done`,
+  pruned: msg({ context: "research branch status" })`Pruned`,
+  failed: msg({ context: "research branch status" })`Failed`,
 };
 
-export const NODE_STATUS_LABELS: Record<NodeStatus, string> = {
-  pending: msg("Planned", { $context: "research workflow node status" }),
-  running: msg("Running", { $context: "research workflow node status" }),
-  "waiting-gate": msg("Ready for review", { $context: "research workflow node status" }),
-  "waiting-question": msg("Waiting on you", { $context: "research workflow node status" }),
-  done: msg("Done", { $context: "research workflow node status" }),
-  failed: msg("Failed", { $context: "research workflow node status" }),
-  pruned: msg("Pruned", { $context: "research workflow node status" }),
-  skipped: msg("Skipped", { $context: "research workflow node status" }),
+export const NODE_STATUS_LABELS: Record<NodeStatus, string | Msg> = {
+  pending: msg({ context: "research workflow node status" })`Planned`,
+  running: msg({ context: "research workflow node status" })`Running`,
+  "waiting-gate": msg({ context: "research workflow node status" })`Ready for review`,
+  "waiting-question": msg({ context: "research workflow node status" })`Waiting on you`,
+  done: msg({ context: "research workflow node status" })`Done`,
+  failed: msg({ context: "research workflow node status" })`Failed`,
+  pruned: msg({ context: "research workflow node status" })`Pruned`,
+  skipped: msg({ context: "research workflow node status" })`Skipped`,
 };
 
-export const JOB_STATE_LABELS: Record<JobState, string> = {
-  queued: msg("Queued", { $context: "compute job state" }),
-  running: msg("Running", { $context: "compute job state" }),
-  succeeded: msg("Succeeded", { $context: "compute job state" }),
-  failed: msg("Failed", { $context: "compute job state" }),
-  cancelled: msg("Cancelled", { $context: "compute job state" }),
-  unknown: msg("Unknown", { $context: "compute job state" }),
+export const JOB_STATE_LABELS: Record<JobState, string | Msg> = {
+  queued: msg({ context: "compute job state" })`Queued`,
+  running: msg({ context: "compute job state" })`Running`,
+  succeeded: msg({ context: "compute job state" })`Succeeded`,
+  failed: msg({ context: "compute job state" })`Failed`,
+  cancelled: msg({ context: "compute job state" })`Cancelled`,
+  unknown: msg({ context: "compute job state" })`Unknown`,
 };
 
-export const BACKEND_KIND_LABELS: Record<BackendKind, string> = {
-  local: msg("Local", { $context: "compute backend kind" }),
-  ssh: msg("GPU server", { $context: "compute backend kind" }),
-  slurm: msg("Slurm cluster", { $context: "compute backend kind" }),
-  pbs: msg("PBS cluster", { $context: "compute backend kind" }),
-  kubernetes: msg("Kubernetes", { $context: "compute backend kind" }),
-  cloud: msg("Cloud GPU", { $context: "compute backend kind" }),
+export const BACKEND_KIND_LABELS: Record<BackendKind, string | Msg> = {
+  local: msg({ context: "compute backend kind" })`Local`,
+  ssh: msg({ context: "compute backend kind" })`GPU server`,
+  slurm: msg({ context: "compute backend kind" })`Slurm cluster`,
+  pbs: msg({ context: "compute backend kind" })`PBS cluster`,
+  kubernetes: msg({ context: "compute backend kind" })`Kubernetes`,
+  cloud: msg({ context: "compute backend kind" })`Cloud GPU`,
 };
 
-export const SCALE_RUNG_LABELS: Record<ScaleRung, string> = {
-  toy: msg("toy", { $context: "experiment scale ladder rung" }),
-  small: msg("small", { $context: "experiment scale ladder rung" }),
-  target: msg("target", { $context: "experiment scale ladder rung" }),
+export const SCALE_RUNG_LABELS: Record<ScaleRung, string | Msg> = {
+  toy: msg({ context: "experiment scale ladder rung" })`toy`,
+  small: msg({ context: "experiment scale ladder rung" })`small`,
+  target: msg({ context: "experiment scale ladder rung" })`target`,
 };
 
-export const RUN_VERDICT_LABELS: Record<RunVerdict, string> = {
-  keep: msg("keep", { $context: "experiment run verdict" }),
-  discard: msg("discard", { $context: "experiment run verdict" }),
-  crash: msg("crash", { $context: "experiment run verdict" }),
-  "checks-failed": msg("checks failed", { $context: "experiment run verdict" }),
-  pending: msg("running", { $context: "experiment run verdict" }),
+export const RUN_VERDICT_LABELS: Record<RunVerdict, string | Msg> = {
+  keep: msg({ context: "experiment run verdict" })`keep`,
+  discard: msg({ context: "experiment run verdict" })`discard`,
+  crash: msg({ context: "experiment run verdict" })`crash`,
+  "checks-failed": msg({ context: "experiment run verdict" })`checks failed`,
+  pending: msg({ context: "experiment run verdict" })`running`,
 };
 
-export const FINDING_STATUS_LABELS: Record<Finding["status"], string> = {
-  draft: msg("Draft", { $context: "research claim status" }),
-  "critic-passed": msg("Ready for review", { $context: "research claim status" }),
-  "critic-broken": msg("Critic broke claim", { $context: "research claim status" }),
-  approved: msg("Approved", { $context: "research claim status" }),
-  rejected: msg("Rejected", { $context: "research claim status" }),
-  "sent-back": msg("Sent back", { $context: "research claim status" }),
+export const FINDING_STATUS_LABELS: Record<Finding["status"], string | Msg> = {
+  draft: msg({ context: "research claim status" })`Draft`,
+  "critic-passed": msg({ context: "research claim status" })`Ready for review`,
+  "critic-broken": msg({ context: "research claim status" })`Critic broke claim`,
+  approved: msg({ context: "research claim status" })`Approved`,
+  rejected: msg({ context: "research claim status" })`Rejected`,
+  "sent-back": msg({ context: "research claim status" })`Sent back`,
 };
 
-export const INTEGRITY_VERDICT_LABELS: Record<IntegrityVerdict, string> = {
-  trusted: msg("trusted", { $context: "experiment integrity verdict" }),
-  preliminary: msg("preliminary", { $context: "experiment integrity verdict" }),
-  rejected: msg("rejected", { $context: "experiment integrity verdict" }),
-  unchecked: msg("unchecked", { $context: "experiment integrity verdict" }),
+export const INTEGRITY_VERDICT_LABELS: Record<IntegrityVerdict, string | Msg> = {
+  trusted: msg({ context: "experiment integrity verdict" })`trusted`,
+  preliminary: msg({ context: "experiment integrity verdict" })`preliminary`,
+  rejected: msg({ context: "experiment integrity verdict" })`rejected`,
+  unchecked: msg({ context: "experiment integrity verdict" })`unchecked`,
 };
 
-export const LEAN_STATUS_LABELS: Record<LeanClaim["status"], string> = {
-  open: msg("open", { $context: "Lean theorem proof status" }),
-  proven: msg("proven", { $context: "Lean theorem proof status" }),
-  disproved: msg("disproved", { $context: "Lean theorem proof status" }),
-  rejected: msg("rejected", { $context: "Lean theorem proof status" }),
+export const LEAN_STATUS_LABELS: Record<LeanClaim["status"], string | Msg> = {
+  open: msg({ context: "Lean theorem proof status" })`open`,
+  proven: msg({ context: "Lean theorem proof status" })`proven`,
+  disproved: msg({ context: "Lean theorem proof status" })`disproved`,
+  rejected: msg({ context: "Lean theorem proof status" })`rejected`,
 };
 
 export function branchStatusBadgeVariant(status: BranchStatus): ResearchBadgeVariant {
@@ -305,7 +305,7 @@ export function resolveResearchThreadSubtitle(
     if (activity.gateKind === "claims") {
       return {
         text: metricPart
-          ? resolve(msg("Ready for review · {metric}", { metric: metricPart }))
+          ? resolve(msg`Ready for review · ${{ metric: metricPart }}`)
           : resolve(msg("Ready for review")),
         tone: "success",
         iconKind: "gate-review",
@@ -321,10 +321,8 @@ export function resolveResearchThreadSubtitle(
   if (activity.runNumber !== undefined) {
     return {
       text: metricPart
-        ? resolve(
-            msg("Run {number} · {metric}", { number: activity.runNumber, metric: metricPart }),
-          )
-        : resolve(msg("Run {number}", { number: activity.runNumber })),
+        ? resolve(msg`Run ${{ number: activity.runNumber }} · ${{ metric: metricPart }}`)
+        : resolve(msg`Run ${{ number: activity.runNumber }}`),
       tone: activity.status === "running" ? "info" : "muted",
       iconKind: activity.status === "running" ? "running" : "done",
     };
