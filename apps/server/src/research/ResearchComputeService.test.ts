@@ -546,6 +546,7 @@ it.effect("saves YAML and rejects duplicate IDs before changing the file", () =>
     expect(yield* compute.save(setupConfig)).toEqual({ configs: [setupConfig] });
     const source = yield* fs.readFileString(file);
     expect(parseConfig(source)).toEqual([setupConfig]);
+    expect(Number((yield* fs.stat(file)).mode) & 0o777).toBe(0o600);
     const duplicate = yield* compute.save({ ...setupConfig, maxConcurrent: 2 }).pipe(Effect.flip);
     expect(duplicate.operation).toBe("duplicate backend id");
     expect(yield* fs.readFileString(file)).toBe(source);

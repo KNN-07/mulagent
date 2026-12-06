@@ -320,10 +320,10 @@ export function ComputeView({ environmentId }: { readonly environmentId: Environ
       >
         <div className="flex min-w-0 flex-1 items-center gap-2.5">
           <CpuIcon aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
-          <h1 className="truncate text-sm font-semibold text-foreground">
+          <h1 className="min-w-0 truncate text-sm font-semibold text-foreground">
             <T>Compute</T>
           </h1>
-          <span className="shrink-0 text-xs text-muted-foreground tabular-nums">
+          <span className="hidden shrink-0 text-xs text-muted-foreground tabular-nums sm:inline">
             {gt("{count, plural, one {{count} backend} other {{count} backends}}", {
               count: backends.length,
             })}

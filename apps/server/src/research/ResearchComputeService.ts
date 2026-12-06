@@ -306,7 +306,9 @@ const make = Effect.gen(function* () {
     yield* Effect.scoped(
       Effect.gen(function* () {
         const temp = yield* fs.makeTempFileScoped({ directory, prefix: ".research-backends-" });
-        yield* fs.writeFileString(temp, stringify({ backends: configs }), { mode: 0o600 });
+        // `mode` only applies on create, and makeTempFileScoped already created the file.
+        yield* fs.chmod(temp, 0o600);
+        yield* fs.writeFileString(temp, stringify({ backends: configs }));
         yield* fs.rename(temp, file);
       }),
     ).pipe(
