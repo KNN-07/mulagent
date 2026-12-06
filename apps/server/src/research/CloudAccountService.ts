@@ -44,7 +44,6 @@ const make = Effect.gen(function* () {
   const clock = yield* Clock.Clock;
   const now = () => clock.currentTimeMillisUnsafe();
   const lock = yield* Semaphore.make(1);
-  const summaries = new Map<CloudProvider, { until: number; summary: CloudAccount }>();
   let flow: { id: string; verifier: string; until: number } | undefined;
   const command = (action: string, provider: CloudProvider, env: Environment) =>
     Effect.tryPromise({
@@ -58,13 +57,15 @@ const make = Effect.gen(function* () {
         ),
       catch: (cause) => {
         const message = cause instanceof Error ? cause.message : "";
-        if (
-          [
-            "Cloud provider denied access",
-            "Cloud provider request timed out",
-            "Cloud provider software unavailable",
-          ].includes(message)
-        )
+        if (message === "Cloud provider software unavailable")
+          return failure(
+            provider === "colab"
+              ? "The Colab CLI is not installed on the server"
+              : provider === "modal"
+                ? "The modal Python package is not installed on the server"
+                : message,
+          );
+        if (["Cloud provider denied access", "Cloud provider request timed out"].includes(message))
           return failure(message);
         return failure(
           "Cloud provider request failed. Check credentials, CLI installation and connectivity.",
@@ -91,18 +92,13 @@ const make = Effect.gen(function* () {
     return { ...data, connected: true, checkedAt: DateTime.formatIso(DateTime.makeUnsafe(now())) };
   });
   const getCloudAccount = Effect.fn("CloudAccountService.get")(function* (provider: CloudProvider) {
-    const cached = summaries.get(provider);
-    if (cached && cached.until > now()) return cached.summary;
     const env = yield* read(provider);
-    const summary: CloudAccount = env
-      ? yield* inspect(provider, env)
-      : {
-          connected: false,
-          checkedAt: DateTime.formatIso(DateTime.makeUnsafe(now())),
-          gpuTypes: [],
-        };
-    summaries.set(provider, { until: now() + 30_000, summary });
-    return summary;
+    if (env) return yield* inspect(provider, env);
+    return {
+      connected: false,
+      checkedAt: DateTime.formatIso(DateTime.makeUnsafe(now())),
+      gpuTypes: [],
+    } satisfies CloudAccount;
   }, lock.withPermits(1));
   const startColabSignIn = Effect.fn("CloudAccountService.startColabSignIn")(function* () {
     const id = yield* uuid();
@@ -150,7 +146,6 @@ const make = Effect.gen(function* () {
     yield* store
       .set(name(input.provider), new TextEncoder().encode(encoded))
       .pipe(Effect.mapError(() => failure("store cloud credentials")));
-    summaries.set(input.provider, { until: now() + 30_000, summary });
     return summary;
   }, lock.withPermits(1));
   const disconnectCloudProvider = Effect.fn("CloudAccountService.disconnect")(function* (
@@ -159,7 +154,6 @@ const make = Effect.gen(function* () {
     yield* store
       .remove(name(provider))
       .pipe(Effect.mapError(() => failure("remove cloud credentials")));
-    summaries.delete(provider);
     if (provider === "colab") flow = undefined;
   }, lock.withPermits(1));
   const checkAccount = Effect.fn("CloudAccountService.check")(function* (provider: CloudProvider) {

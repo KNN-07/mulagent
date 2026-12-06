@@ -14790,5 +14790,8 @@
   "ef8111bf7bec963c": "Colab backends use exactly 1 GPU.",
   "c34dc2b29826f014": "Enter a positive hourly rate for Colab budget checks.",
   "5e4b3db284a61d63": "Colab backends must use 1 node.",
-  "ce0cb139b2f42a03": "Colab requires one supported GPU, a positive hourly cost and the provider VM image"
+  "ce0cb139b2f42a03": "Colab requires one supported GPU, a positive hourly cost and the provider VM image",
+  "77cd9c79367c6525": "p. ex. RunPod A100",
+  "3a814e9ce7d5c040": "p. ex. serveur GPU du labo",
+  "dda10281b5c6c336": "p. ex. cluster universitaire"
 }

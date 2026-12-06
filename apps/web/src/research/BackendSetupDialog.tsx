@@ -1366,7 +1366,15 @@ function BackendSetupForm({
                     id="backend-label"
                     value={draft.label}
                     onChange={(event) => updateField("label", event.target.value)}
-                    placeholder={gt("e.g. Local workstation")}
+                    placeholder={
+                      isCloud
+                        ? gt("e.g. RunPod A100")
+                        : draft.kind === "ssh"
+                          ? gt("e.g. Lab GPU server")
+                          : draft.kind === "local"
+                            ? gt("e.g. Local workstation")
+                            : gt("e.g. University cluster")
+                    }
                     aria-invalid={visibleErrors.label ? true : undefined}
                     aria-describedby={describedBy(visibleErrors.label && "backend-label-error")}
                   />

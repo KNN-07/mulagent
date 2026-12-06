@@ -539,6 +539,23 @@ it.effect(
     ),
 );
 
+it.effect("names the missing provider tool when Colab or Modal is not installed", () =>
+  Effect.gen(function* () {
+    const { loadCompute } = yield* setupFixture;
+    const compute = yield* loadCompute.pipe(
+      Effect.provideService(Compute.ResearchBackendExecute, async () => {
+        throw Error("Cloud provider software unavailable");
+      }),
+    );
+    const colab = yield* compute.startColabSignIn().pipe(Effect.flip);
+    expect(colab.operation).toBe("The Colab CLI is not installed on the server");
+    const modal = yield* compute
+      .connectCloudProvider({ provider: "modal", credentials: { tokenId: "id", tokenSecret: "s" } })
+      .pipe(Effect.flip);
+    expect(modal.operation).toBe("The modal Python package is not installed on the server");
+  }).pipe(Effect.provide(dependencies)),
+);
+
 it.effect("saves YAML and rejects duplicate IDs before changing the file", () =>
   Effect.gen(function* () {
     const { fs, file, loadCompute } = yield* setupFixture;
@@ -695,7 +712,7 @@ it.effect(
       expect(summary.balance?.amount).toBe(9);
       expect(JSON.stringify(summary)).not.toContain(key);
       expect(yield* compute.getCloudAccount("runpod")).toEqual(summary);
-      expect(calls).toEqual(["account"]);
+      expect(calls).toEqual(["account", "account"]);
       yield* compute.save(config);
       expect(yield* fs.readFileString(file)).not.toContain(key);
       const failed = yield* compute
