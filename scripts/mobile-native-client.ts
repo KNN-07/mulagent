@@ -820,6 +820,32 @@ const prune = Effect.fn("nativeClient.prune")(
   (effect) => Effect.ignore(effect),
 );
 
+/** Per-user marker (any content) that keeps native builds off this machine, whatever the environment says. */
+const remoteOnlyMarker = ".config/t3-task-cache/remote-only";
+
+export type NativeBuildMode = "default" | "local" | "remote";
+
+/**
+ * `remote` never builds on this machine: a cache miss goes to Blacksmith or fails. The marker
+ * wins over `T3_NATIVE_CLIENT_BUILD=local`, so an agent cannot opt a constrained host back in.
+ */
+export const nativeBuildMode = Effect.fn("nativeClient.buildMode")(function* (home: string) {
+  const fs = yield* FileSystem.FileSystem;
+  const path = yield* Path.Path;
+  const marker = yield* fs
+    .exists(path.join(home, remoteOnlyMarker))
+    .pipe(Effect.orElseSucceed(() => null));
+  if (marker !== false)
+    return {
+      mode: "remote" as const,
+      reason: marker ? `~/${remoteOnlyMarker} exists` : `could not check ~/${remoteOnlyMarker}`,
+    };
+  const requested = (yield* HostProcess.Environment).T3_NATIVE_CLIENT_BUILD;
+  if (requested === "local" || requested === "remote")
+    return { mode: requested, reason: `T3_NATIVE_CLIENT_BUILD=${requested}` };
+  return { mode: "default" as const, reason: "" };
+});
+
 const buildWorkflow = "mobile-dev-client.yml";
 const WorkflowRun = Schema.Struct({
   displayTitle: Schema.String,
@@ -870,11 +896,11 @@ const buildOnBlacksmith = Effect.fn("nativeClient.buildOnBlacksmith")(
     fingerprint: string,
     key: string,
     directory: string,
+    mode: NativeBuildMode,
   ) {
     const environment = yield* HostProcess.Environment;
     // The workflow itself runs this script: it must build, never dispatch.
-    if (environment.GITHUB_ACTIONS === "true" || environment.T3_NATIVE_CLIENT_BUILD === "local")
-      return false;
+    if (environment.GITHUB_ACTIONS === "true" || mode === "local") return false;
     if (!(yield* isCommandAvailable("gh"))) return false;
     const repository = environment.T3_NATIVE_CLIENT_REPOSITORY ?? "pingdotgg/t3code";
     const { repo } = yield* roots;
@@ -1008,10 +1034,31 @@ export const resolveArtifact = Effect.fn("nativeClient.resolveArtifact")(functio
       return { ...artifact, source: "remote" as const, buildMs: yield* readBuildMs(directory) };
     }
   }
-  if (remote && (yield* buildOnBlacksmith(remote, platform, abi, fingerprint, key, directory))) {
+  const { mode, reason } = yield* nativeBuildMode(home);
+  if (
+    remote &&
+    (yield* buildOnBlacksmith(remote, platform, abi, fingerprint, key, directory, mode))
+  ) {
     yield* prune(path.dirname(directory), fingerprint);
     return { ...artifact, source: "remote" as const, buildMs: yield* readBuildMs(directory) };
   }
+  if (mode === "remote")
+    return yield* new NativeClientError({
+      message: [
+        `No native client for ${key}, and this machine never builds one (${reason}).`,
+        remote
+          ? "The shared cache missed and Blacksmith did not build it (see above). Next:"
+          : "There is no shared-cache login, so it cannot fetch or request one. Next:",
+        ...(remote
+          ? []
+          : [
+              "  - Log in with bash infra/task-cache/install.sh, and do not set T3_NATIVE_CLIENT_CACHE=off",
+            ]),
+        "  - Push HEAD, including its native changes, to GitHub and run this again",
+        `  - Check that gh is logged in and may run ${buildWorkflow} on GitHub`,
+        `  - Or build it on a machine that may: vp run mobile:install ${platform} --prepare${abi ? ` --abi ${abi}` : ""}`,
+      ].join("\n"),
+    });
   const log = yield* BuildLog;
   yield* Console.error(
     `No cached client for ${key}. Building it here once for every machine (5-15 min)${log ? `. Log: ${log}` : ""}`,
