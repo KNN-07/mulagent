@@ -518,11 +518,12 @@ const make = Effect.gen(function* () {
     workflow: DefaultWorkflow;
     approvalMode: ApprovalMode;
     budget: ResearchProject["budget"];
+    uncappedCompute?: boolean | undefined;
   };
   const activateProject = Effect.fn("ResearchWorkflowService.activateProject")(function* (
     id: ResearchProjectId,
     rawGoal: string,
-    options?: ActivationSettings,
+    options?: Partial<ActivationSettings>,
   ) {
     const goal = rawGoal.trim();
     if (!goal) return yield* new ResearchOperationError({ operation: "research goal is empty" });
@@ -536,16 +537,12 @@ const make = Effect.gen(function* () {
       yield* launchPending(id).pipe(Effect.tapError(Effect.logWarning), Effect.ignore);
       return ledger.project(id)!;
     }
-    const settings = options ?? {
-      workflow: draft.workflow as DefaultWorkflow,
-      approvalMode: draft.approvalMode,
-      budget: draft.budget,
-    };
-    const workflowPath = path.join(project.workspaceRoot, "workflows", settings.workflow + ".yaml");
+    const workflow = options?.workflow ?? (draft.workflow as DefaultWorkflow);
+    const workflowPath = path.join(project.workspaceRoot, "workflows", workflow + ".yaml");
     const source = yield* Effect.gen(function* () {
       return (yield* fs.exists(workflowPath))
         ? yield* fs.readFileString(workflowPath)
-        : workflowSource(settings.workflow);
+        : workflowSource(workflow);
     }).pipe(
       Effect.mapError(() => new ResearchOperationError({ operation: "read research workflow" })),
     );
@@ -570,16 +567,25 @@ const make = Effect.gen(function* () {
         const current = ledger.project(id)!;
         if (current.goal.trim()) return current.goal.trim() === goal ? "retry" : "conflict";
         const title = current.title;
-        ledger.putProject({ ...current, ...settings, goal, updatedAt: timestamp() });
+        const activated = {
+          ...current,
+          workflow,
+          approvalMode: options?.approvalMode ?? current.approvalMode,
+          budget: options?.budget ?? current.budget,
+          uncappedCompute: options?.uncappedCompute ?? current.uncappedCompute,
+          goal,
+          updatedAt: timestamp(),
+        };
+        ledger.putProject(activated);
         db.prepare("INSERT INTO research_workflows VALUES(?,?)").run(id, source);
-        if (settings.workflow === "hillclimb" || settings.workflow === "reproduce")
+        if (workflow === "hillclimb" || workflow === "reproduce")
           ledger.putBranch({
             id: BranchId.make(NodeCrypto.randomUUID()),
             researchProjectId: id,
             label: "A",
             title,
-            kind: settings.workflow === "hillclimb" ? "hillclimb" : "experiment",
-            budgetGpuHours: settings.budget.gpuHours,
+            kind: workflow === "hillclimb" ? "hillclimb" : "experiment",
+            budgetGpuHours: activated.budget.gpuHours,
             spentGpuHours: 0,
             status: "running",
             rung: "toy",
@@ -624,6 +630,7 @@ const make = Effect.gen(function* () {
       workflow: input.workflow,
       approvalMode: input.approvalMode,
       budget: input.budget,
+      uncappedCompute: input.uncappedCompute,
     });
   });
   const answer = Effect.fn("ResearchWorkflowService.answer")(function* (
@@ -958,9 +965,10 @@ const make = Effect.gen(function* () {
       }));
     const decision = evaluateLadder(owner.rung, results, owner.spentGpuHours, rule);
     const hasBudget =
-      owner.spec &&
-      owner.spentGpuHours + owner.spec.resources.gpus * owner.spec.resources.hours <=
-        owner.budgetGpuHours;
+      snapshot.project.uncappedCompute ||
+      (owner.spec &&
+        owner.spentGpuHours + owner.spec.resources.gpus * owner.spec.resources.hours <=
+          owner.budgetGpuHours);
     const closeRevisions = () => {
       for (const revision of db
         .prepare("SELECT finding FROM research_finding_revisions WHERE project=? AND branch=?")

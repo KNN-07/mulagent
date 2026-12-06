@@ -149,7 +149,7 @@ export const toolkit = Toolkit.make(
     ...base,
     dependencies: [...base.dependencies, Compute.ResearchComputeService],
     description:
-      "Set the calling project's weekly LLM spend cap or Gate 2 GPU-hour threshold at the user's request.",
+      "Update the calling project's compute caps, weekly LLM cap, or risk approval threshold at the user's request. Set uncappedCompute to true to bypass project and branch compute caps, or false to reapply the saved caps.",
     parameters: ResearchSpendSettings,
     success: ResearchProject,
   }).annotate(McpSchema.EnabledWhen, Invocation.hiddenFromOutsideClients),

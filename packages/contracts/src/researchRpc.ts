@@ -44,6 +44,7 @@ export const RESEARCH_METHODS = {
   researchResolvePendingEdit: "research.resolvePendingEdit",
   researchSetKillRule: "research.setKillRule",
   researchSetCodeRelease: "research.setCodeRelease",
+  researchSetSpendSettings: "research.setSpendSettings",
 } as const;
 export const researchRpcs = [
   Rpc.make(RESEARCH_METHODS.researchListProjects, {
@@ -130,7 +131,11 @@ export const researchRpcs = [
     error,
   }),
   Rpc.make(RESEARCH_METHODS.researchActivateProject, {
-    payload: S.Struct({ researchProjectId: R.ResearchProjectId, goal: TrimmedNonEmptyString }),
+    payload: S.Struct({
+      researchProjectId: R.ResearchProjectId,
+      goal: TrimmedNonEmptyString,
+      uncappedCompute: R.ResearchProject.fields.uncappedCompute,
+    }),
     success: R.ResearchProject,
     error,
   }),
@@ -147,6 +152,7 @@ export const researchRpcs = [
       workflow: S.Literals(["hillclimb", "research", "survey", "reproduce", "prove"]),
       approvalMode: R.ApprovalMode,
       budget: R.ResearchProject.fields.budget,
+      uncappedCompute: R.ResearchProject.fields.uncappedCompute,
     }),
     success: R.ResearchProject,
     error,
@@ -219,6 +225,14 @@ export const researchRpcs = [
       choice: S.NullOr(S.Literals(["release", "withhold"])),
     }),
     success: S.Void,
+    error,
+  }),
+  Rpc.make(RESEARCH_METHODS.researchSetSpendSettings, {
+    payload: S.Struct({
+      projectId: R.ResearchProject.fields.projectId,
+      ...R.ResearchSpendSettings.fields,
+    }),
+    success: R.ResearchProject,
     error,
   }),
 ] as const;

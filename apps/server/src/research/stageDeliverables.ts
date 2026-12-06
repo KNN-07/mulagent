@@ -217,7 +217,9 @@ export function makeStageDeliverables(
       goal: ctx.snapshot.project.goal,
       papers: store.papers(ctx.snapshot.project.id),
       gaps: survey === undefined ? [] : decodeSurvey(survey).openProblems,
-      budgetGpuHours: ctx.snapshot.project.budget.gpuHours,
+      ...(ctx.snapshot.project.uncappedCompute
+        ? {}
+        : { budgetGpuHours: ctx.snapshot.project.budget.gpuHours }),
     };
   };
   const plannerInput = (ctx: StageContext) => {
@@ -244,7 +246,11 @@ export function makeStageDeliverables(
               closestPriorWork: [],
             },
           ];
-    return { goal: project.goal, ideas, budgetGpuHours: project.budget.gpuHours };
+    return {
+      goal: project.goal,
+      ideas,
+      ...(project.uncappedCompute ? {} : { budgetGpuHours: project.budget.gpuHours }),
+    };
   };
   const evidenceFor = (node: WorkflowNode) => {
     const artifact = read(node.id, "idea-evidence");

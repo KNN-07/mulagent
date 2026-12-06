@@ -200,6 +200,7 @@ it.effect("requires research read and operate grants before reaching the handler
       WS_METHODS.researchSubscribeActivity,
       WS_METHODS.researchActivateProject,
       WS_METHODS.researchSetLoopPaused,
+      WS_METHODS.researchSetSpendSettings,
     ] as const;
     const group = WsRpcGroup.omit(
       ...[...WsRpcGroup.requests.keys()].filter(
@@ -221,6 +222,9 @@ it.effect("requires research read and operate grants before reaching the handler
         Effect.die("unexpected activation"),
       ),
       group.toLayerHandler(WS_METHODS.researchSetLoopPaused, () => Effect.die("unexpected pause")),
+      group.toLayerHandler(WS_METHODS.researchSetSpendSettings, () =>
+        Effect.die("unexpected spend settings update"),
+      ),
     );
     const unscoped = yield* RpcTest.makeClient(group).pipe(
       Effect.provide(Layer.merge(handlers, RpcAuthorization.layer([]))),
@@ -239,6 +243,12 @@ it.effect("requires research read and operate grants before reaching the handler
       yield* reader[WS_METHODS.researchActivateProject]({
         researchProjectId: ResearchProjectId.make("project"),
         goal: "Question",
+      }).pipe(Effect.flip),
+    ).toMatchObject({ requiredPermission: AuthOrchestrationOperateScope });
+    expect(
+      yield* reader[WS_METHODS.researchSetSpendSettings]({
+        projectId: ProjectId.make("project"),
+        uncappedCompute: true,
       }).pipe(Effect.flip),
     ).toMatchObject({ requiredPermission: AuthOrchestrationOperateScope });
     expect(

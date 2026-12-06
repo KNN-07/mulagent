@@ -2084,12 +2084,16 @@ export const layerWsRpc = (
         [WS_METHODS.researchGetReportHtml]: (i) => reports.html(i.researchProjectId),
         [WS_METHODS.researchSetLoopPaused]: (i) => workflow.setLoopPaused(i.branchId, i.paused),
         [WS_METHODS.researchActivateProject]: (i) =>
-          workflow.activateProject(i.researchProjectId, i.goal),
+          workflow.activateProject(i.researchProjectId, i.goal, {
+            uncappedCompute: i.uncappedCompute,
+          }),
         [WS_METHODS.researchSubscribeActivity]: (i) => researchStore.subscribeActivity(i),
         [WS_METHODS.researchSetKillRule]: (i) =>
           researchStore.setKillRule(i.researchProjectId, i.branchId, i.rule),
         [WS_METHODS.researchSetCodeRelease]: (i) =>
           researchStore.setCodeRelease(i.researchProjectId, i.choice),
+        [WS_METHODS.researchSetSpendSettings]: ({ projectId, ...settings }) =>
+          compute.setSpendSettings(projectId, settings),
         [WS_METHODS.researchStartProject]: (i) =>
           workflow
             .startProject(i)

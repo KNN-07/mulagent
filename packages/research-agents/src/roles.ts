@@ -87,7 +87,7 @@ export const roleSchemas = {
       goal: text,
       papers: literature,
       gaps: Schema.Array(citedClaim),
-      budgetGpuHours: nonnegative,
+      budgetGpuHours: Schema.optional(nonnegative),
     }),
     output: Schema.Struct({ ideas: Schema.Array(IdeaCard).check(Schema.isMinLength(1)) }),
   },
@@ -117,7 +117,7 @@ export const roleSchemas = {
     input: Schema.Struct({
       goal: text,
       ideas: Schema.Array(IdeaCard),
-      budgetGpuHours: nonnegative,
+      budgetGpuHours: Schema.optional(nonnegative),
     }),
     output: Schema.Struct({
       experiments: Schema.Array(experimentDraft),

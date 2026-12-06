@@ -158,6 +158,7 @@ const {
   edit,
   killRule,
   codeRelease,
+  setSpendSettings,
 } = createResearchRpcClient(connectionAtomRuntime, appAtomRegistry, primaryEnvironmentIdAtom);
 
 export { researchActivityAtomFamily, researchProjectsAtomFamily, researchSnapshotAtomFamily };
@@ -182,10 +183,16 @@ export class RpcResearchClient implements ResearchClient {
     killRule({ researchProjectId, branchId, rule }, environmentId);
   setCodeRelease: ResearchClient["setCodeRelease"] = (researchProjectId, choice, environmentId) =>
     codeRelease({ researchProjectId, choice }, environmentId);
+  setSpendSettings: ResearchClient["setSpendSettings"] = (projectId, settings, environmentId) =>
+    setSpendSettings({ ...settings, projectId }, environmentId);
   setLoopPaused: ResearchClient["setLoopPaused"] = (environmentId, branchId, paused) =>
     setLoopPaused({ branchId, paused }, environmentId);
-  activateProject: ResearchClient["activateProject"] = (environmentId, researchProjectId, goal) =>
-    activate({ researchProjectId, goal }, environmentId);
+  activateProject: ResearchClient["activateProject"] = (
+    environmentId,
+    researchProjectId,
+    goal,
+    uncappedCompute,
+  ) => activate({ researchProjectId, goal, uncappedCompute }, environmentId);
   listProjects: ResearchClient["listProjects"] = (environmentId) => listProjects({}, environmentId);
   listBackends: ResearchClient["listBackends"] = (environmentId) => listBackends({}, environmentId);
   getCloudAccount: ResearchClient["getCloudAccount"] = (provider, environmentId) =>
@@ -228,6 +235,7 @@ export class RpcResearchClient implements ResearchClient {
     budget,
     title,
     environmentId,
+    uncappedCompute,
   ) => {
     const workflow = name.replace(/\.yaml$/, "");
     if (
@@ -239,7 +247,7 @@ export class RpcResearchClient implements ResearchClient {
     ) {
       throw Error("Unknown research workflow");
     }
-    return start({ goal, workflow, approvalMode, budget, title }, environmentId);
+    return start({ goal, workflow, approvalMode, budget, title, uncappedCompute }, environmentId);
   };
   answerGate: ResearchClient["answerGate"] = (gateId, optionIds, note, environmentId) =>
     answer({ gateId, optionIds, note }, environmentId);

@@ -160,5 +160,6 @@ export function createResearchRpcClient<R, E>(
     edit,
     killRule,
     codeRelease,
+    setSpendSettings: command(methods.researchSetSpendSettings),
   };
 }

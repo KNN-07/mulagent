@@ -136,6 +136,22 @@ it("pauses autonomous work at the GPU threshold and creates fresh nodes for a lo
   expect(r.node("review").parentIds).toEqual([r.node("plan").id]);
 });
 
+it("starts and continues uncapped workflow nodes without compute budget gates", () => {
+  const flow = parseWorkflow(
+    "name: demo\nnodes:\n  plan: {agent: planner, budget_hours: 21}\n  run: {agent: runner, needs: [plan], gate: budget}",
+  );
+  const r = runner(flow, {
+    ...snapshot,
+    project: { ...snapshot.project, uncappedCompute: true },
+  });
+  expect(r.step()).toMatchObject([{ type: "start-node", agent: "planner" }]);
+  const plan = r.node("plan");
+  expect(r.step({ type: "budget-exceeded", nodeId: plan.id, gpuHours: 21 })).toEqual([]);
+  expect(r.step({ type: "node-finished", nodeId: plan.id })).toMatchObject([
+    { type: "start-node", agent: "runner" },
+  ]);
+});
+
 it("schedules a promoted rung before releasing a join that includes the pruned branch", () => {
   const flow = parseWorkflow(
     "name: demo\nnodes:\n  experiment: {agent: experimenter, mode: fanout}\n  analyze: {agent: analyst, mode: join, needs: [experiment]}",

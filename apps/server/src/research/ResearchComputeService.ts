@@ -1126,23 +1126,25 @@ const make = Effect.gen(function* () {
           ),
           jobHours = frozen.resources.gpus * frozen.resources.hours,
           hours = jobHours * (1 + retryCount);
-        const branchReserved = store.db
-          .prepare(
-            "SELECT coalesce(sum(hours),0) hours FROM research_reservations JOIN runs ON run=runs.id WHERE runs.project=? AND runs.branch=?",
+        if (!snapshot.project.uncappedCompute) {
+          const branchReserved = store.db
+            .prepare(
+              "SELECT coalesce(sum(hours),0) hours FROM research_reservations JOIN runs ON run=runs.id WHERE runs.project=? AND runs.branch=?",
+            )
+            .get(project, branchId)!;
+          if (hours + Number(branchReserved.hours) > branch.budgetGpuHours)
+            throw Error("Branch budget exhausted");
+          const reserved = store.db
+            .prepare(
+              "SELECT COALESCE(sum(hours),0) hours,COALESCE(sum(usd),0) usd FROM research_reservations JOIN runs ON run=runs.id WHERE runs.project=?",
+            )
+            .get(project)!;
+          if (
+            usd + Number(reserved.usd) > snapshot.project.budget.usd ||
+            hours + Number(reserved.hours) > snapshot.project.budget.gpuHours
           )
-          .get(project, branchId)!;
-        if (hours + Number(branchReserved.hours) > branch.budgetGpuHours)
-          throw Error("Branch budget exhausted");
-        const reserved = store.db
-          .prepare(
-            "SELECT COALESCE(sum(hours),0) hours,COALESCE(sum(usd),0) usd FROM research_reservations JOIN runs ON run=runs.id WHERE runs.project=?",
-          )
-          .get(project)!;
-        if (
-          usd + Number(reserved.usd) > snapshot.project.budget.usd ||
-          hours + Number(reserved.hours) > snapshot.project.budget.gpuHours
-        )
-          throw Error("Project budget exhausted");
+            throw Error("Project budget exhausted");
+        }
         const gate =
           snapshot.project.approvalMode === "ask-always" ||
           (snapshot.project.approvalMode === "ask-risky" &&
@@ -1281,12 +1283,21 @@ const make = Effect.gen(function* () {
       project.id,
       () => {
         const valid = decodeSpendSettings(settings);
-        const current = store.ledger.project(project.id)!;
+        const current = store.ledger.project(project.id);
+        if (
+          !current ||
+          !store.db
+            .prepare("SELECT 1 FROM research_project_visibility WHERE project=? AND archived=0")
+            .get(project.id)
+        )
+          throw Error("Research project unavailable");
         const updated = {
           ...current,
+          uncappedCompute: valid.uncappedCompute ?? current.uncappedCompute,
           riskGpuHours: valid.riskGpuHours ?? current.riskGpuHours,
           budget: {
-            ...current.budget,
+            gpuHours: valid.gpuHours ?? current.budget.gpuHours,
+            usd: valid.usd ?? current.budget.usd,
             llmUsdPerWeek: valid.llmUsdPerWeek ?? current.budget.llmUsdPerWeek,
           },
           updatedAt: timestamp(),

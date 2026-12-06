@@ -237,6 +237,7 @@ describe("command permissions", () => {
     WS_METHODS.researchStartProject,
     WS_METHODS.researchActivateProject,
     WS_METHODS.researchSetLoopPaused,
+    WS_METHODS.researchSetSpendSettings,
     WS_METHODS.researchResolvePendingEdit,
     WS_METHODS.workflowsAnswer,
     WS_METHODS.workflowsResume,

@@ -375,6 +375,7 @@ it.effect("backfills and follows T3 projects, then activates each draft once", (
       title: named.title,
       approvalMode: "ask-always",
       workflow: "hillclimb",
+      uncappedCompute: true,
       budget: { gpuHours: 2, usd: 1, llmUsdPerWeek: 5 },
     } as const;
     for (const invalid of [
@@ -395,6 +396,8 @@ it.effect("backfills and follows T3 projects, then activates each draft once", (
       goal: "Legacy question",
       workflow: "hillclimb",
       approvalMode: "ask-always",
+      uncappedCompute: true,
+      budget: input.budget,
     });
     const loop = store.snapshot(legacy.id).branches[0]!;
     const launchCount = launches.length;
@@ -1077,9 +1080,19 @@ it.effect(
       expect(store.ledger.decisionsJsonl(project.id)).toContain("gain below threshold");
       expect(node("analyze").status).toBe("pending");
       expect(node("prove").status).toBe("skipped");
+      yield* store.write("exhaust branch cap in uncapped mode", project.id, () => {
+        const current = snapshot();
+        const branch = current.branches.find(({ id }) => id === winner!.id)!;
+        store.ledger.putProject({ ...current.project, uncappedCompute: true });
+        store.ledger.putBranch({ ...branch, spentGpuHours: branch.budgetGpuHours + 1 });
+      });
       const evidence = yield* run("experiment", winner!.id);
       expect(node("analyze").status).toBe("pending");
       expect(node("experiment", winner!.id).status).toBe("running");
+      yield* store.write("restore branch spend fixture", project.id, () => {
+        const branch = snapshot().branches.find(({ id }) => id === winner!.id)!;
+        store.ledger.putBranch({ ...branch, spentGpuHours: winner!.spentGpuHours });
+      });
       yield* run("experiment", winner!.id, "discard");
       expect(settled).toEqual([true, false]);
       expect(node("analyze").status).toBe("running");
