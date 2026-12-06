@@ -235,6 +235,15 @@ export interface ResearchClient {
     researchProjectId: ResearchProjectId,
     goal: string,
   ): Promise<ResearchProject>;
+  generateWorkflow(
+    input: { prompt: string; currentSource?: string },
+    environmentId?: EnvironmentId,
+  ): Promise<{ source: string }>;
+  updateWorkflow(
+    researchProjectId: ResearchProjectId,
+    source: string,
+    environmentId?: EnvironmentId,
+  ): Promise<ResearchProject>;
   startProject(
     goal: string,
     workflow: string,
@@ -242,6 +251,7 @@ export interface ResearchClient {
     budget: ResearchProjectBudget,
     title?: string,
     environmentId?: EnvironmentId,
+    workflowSource?: string,
   ): Promise<ResearchProject>;
   getReportHtml(
     researchProjectId: ResearchProjectId,

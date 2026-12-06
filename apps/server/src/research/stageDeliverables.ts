@@ -143,6 +143,9 @@ export function makeStageDeliverables(
   compute: ResearchComputeService["Service"],
   search: LiteratureSource,
   timestamp: () => string,
+  proofOnlyWorkflow: (
+    snapshot: ReturnType<ResearchLedgerService["Service"]["ledger"]["snapshot"]>,
+  ) => boolean,
 ) {
   type Snapshot = ReturnType<typeof store.ledger.snapshot>;
   type StageContext = {
@@ -231,7 +234,7 @@ export function makeStageDeliverables(
     )?.answer?.optionIds;
     const ideas = parent
       ? (shortlist(parent.id) ?? []).filter(({ id }) => picked?.includes(id))
-      : project.workflow === "prove"
+      : proofOnlyWorkflow(snapshot)
         ? []
         : [
             {
@@ -385,7 +388,7 @@ export function makeStageDeliverables(
       prepare: (ctx, raw) => {
         const input = plannerInput(ctx);
         const { experiments, informalTheorems } = validateRoleOutput("planner", input, raw);
-        const proofOnly = ctx.snapshot.project.workflow === "prove";
+        const proofOnly = proofOnlyWorkflow(ctx.snapshot);
         if (
           proofOnly
             ? !informalTheorems.length || experiments.length > 0

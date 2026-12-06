@@ -318,6 +318,7 @@ import * as UsageLimitSources from "./usage/UsageLimitSources.ts";
 import { requestUrl } from "./requestUrl.ts";
 
 const CONFIG_DISCOVERY_TIMEOUT = Duration.seconds(5);
+const isResearchOperationError = Schema.is(ResearchOperationError);
 const isProviderUploadFeedbackError = Schema.is(ProviderUploadFeedbackError);
 
 const resolveDiscoveryForConfig = <A, E, R>(
@@ -2090,11 +2091,18 @@ export const layerWsRpc = (
           researchStore.setKillRule(i.researchProjectId, i.branchId, i.rule),
         [WS_METHODS.researchSetCodeRelease]: (i) =>
           researchStore.setCodeRelease(i.researchProjectId, i.choice),
+        [WS_METHODS.researchGenerateWorkflow]: (i) => workflow.generateWorkflow(i),
+        [WS_METHODS.researchUpdateWorkflow]: (i) =>
+          workflow.updateWorkflow(i.researchProjectId, i.source),
         [WS_METHODS.researchStartProject]: (i) =>
           workflow
             .startProject(i)
             .pipe(
-              Effect.mapError(() => new ResearchOperationError({ operation: "start project" })),
+              Effect.mapError((e) =>
+                isResearchOperationError(e)
+                  ? e
+                  : new ResearchOperationError({ operation: "start project" }),
+              ),
             ),
         [WS_METHODS.researchAnswerGate]: (i) =>
           workflow

@@ -42,6 +42,7 @@ export class TextGeneration extends Context.Service<TextGeneration, ProviderText
 ) {}
 
 type TextGenerationOp =
+  | "generateResearchWorkflow"
   | "generateCommitMessage"
   | "generatePrContent"
   | "generateBranchName"
@@ -174,6 +175,11 @@ export const make = Effect.gen(function* () {
     );
   });
   return TextGeneration.of({
+    generateResearchWorkflow: Effect.fn("TextGeneration.generateResearchWorkflow")((input) =>
+      generate("generateResearchWorkflow", input.modelSelection, null, (service, modelSelection) =>
+        service.generateResearchWorkflow({ ...input, modelSelection }),
+      ),
+    ),
     generateCommitMessage: Effect.fn("TextGeneration.generateCommitMessage")(function (input) {
       return generate(
         "generateCommitMessage",

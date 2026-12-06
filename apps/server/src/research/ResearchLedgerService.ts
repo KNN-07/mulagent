@@ -25,6 +25,7 @@ import { ServerConfig } from "../config.ts";
 import type { ProjectRow } from "../orchestration-v2/ProjectStore.ts";
 import { activityHourMs, makeActivityQuery } from "./activity.ts";
 
+const isResearchOperationError = Schema.is(ResearchOperationError);
 const decodeBranch = Schema.decodeUnknownSync(ResearchBranch);
 
 const make = Effect.gen(function* () {
@@ -95,7 +96,7 @@ const make = Effect.gen(function* () {
             result: body(),
             projects: typeof project === "function" ? project() : project,
           })),
-        catch: () => new ResearchOperationError({ operation }),
+        catch: (e) => (isResearchOperationError(e) ? e : new ResearchOperationError({ operation })),
       }).pipe(
         Effect.tap(({ projects }) => {
           const ids = typeof projects === "string" ? [projects] : projects;

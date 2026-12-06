@@ -215,6 +215,8 @@ const RPC_AGGREGATES = {
   [WS_METHODS.researchSubscribeProjects]: "orchestration",
   [WS_METHODS.researchSubscribeActivity]: "orchestration",
   [WS_METHODS.researchGetReportHtml]: "orchestration",
+  [WS_METHODS.researchGenerateWorkflow]: "orchestration",
+  [WS_METHODS.researchUpdateWorkflow]: "orchestration",
   [WS_METHODS.researchStartProject]: "orchestration",
   [WS_METHODS.researchActivateProject]: "orchestration",
   [WS_METHODS.researchSetLoopPaused]: "orchestration",

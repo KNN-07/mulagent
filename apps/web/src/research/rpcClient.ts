@@ -147,6 +147,8 @@ const {
   projects,
   report,
   start,
+  generateWorkflow,
+  updateWorkflow,
   answer,
   skip,
   approve,
@@ -221,6 +223,9 @@ export class RpcResearchClient implements ResearchClient {
     projects({}, fn, environmentId);
   getReportHtml: ResearchClient["getReportHtml"] = (researchProjectId, environmentId) =>
     report({ researchProjectId }, environmentId);
+  generateWorkflow: ResearchClient["generateWorkflow"] = generateWorkflow;
+  updateWorkflow: ResearchClient["updateWorkflow"] = (researchProjectId, source, environmentId) =>
+    updateWorkflow({ researchProjectId, source }, environmentId);
   startProject: ResearchClient["startProject"] = async (
     goal,
     name,
@@ -228,6 +233,7 @@ export class RpcResearchClient implements ResearchClient {
     budget,
     title,
     environmentId,
+    workflowSource,
   ) => {
     const workflow = name.replace(/\.yaml$/, "");
     if (
@@ -235,11 +241,12 @@ export class RpcResearchClient implements ResearchClient {
       workflow !== "research" &&
       workflow !== "survey" &&
       workflow !== "prove" &&
+      workflow !== "custom" &&
       workflow !== "reproduce"
     ) {
       throw Error("Unknown research workflow");
     }
-    return start({ goal, workflow, approvalMode, budget, title }, environmentId);
+    return start({ goal, workflow, approvalMode, budget, title, workflowSource }, environmentId);
   };
   answerGate: ResearchClient["answerGate"] = (gateId, optionIds, note, environmentId) =>
     answer({ gateId, optionIds, note }, environmentId);

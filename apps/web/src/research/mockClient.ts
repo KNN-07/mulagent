@@ -766,6 +766,19 @@ export class MockResearchClient implements ResearchClient {
     return project;
   }
 
+  async generateWorkflow(input: { prompt: string; currentSource?: string }) {
+    return {
+      source:
+        input.currentSource ??
+        "name: " + JSON.stringify(input.prompt) + "\nnodes:\n  search: { agent: scout }\n",
+    };
+  }
+  async updateWorkflow(id: ResearchProjectId, source: string) {
+    const snapshot = this.snapshots.get(id);
+    if (!snapshot) throw Error("Unknown research project.");
+    this.emitSnapshot({ ...snapshot, workflowYaml: source });
+    return snapshot.project;
+  }
   async startProject(
     goal: string,
     workflow: string,
@@ -773,7 +786,10 @@ export class MockResearchClient implements ResearchClient {
     budget: ResearchProjectBudget,
     title?: string,
     _environmentId?: EnvironmentId,
+    workflowSource?: string,
   ): Promise<ResearchProject> {
+    if ((workflow === "custom") !== (workflowSource !== undefined))
+      throw Error("Supply workflowSource only for custom workflows.");
     const trimmedGoal = goal.trim();
     const derivedTitle =
       title?.trim() ||
@@ -804,7 +820,7 @@ export class MockResearchClient implements ResearchClient {
       },
       this.backends,
     );
-    this.emitSnapshot(snapshot);
+    this.emitSnapshot({ ...snapshot, workflowYaml: workflowSource ?? snapshot.workflowYaml });
     return snapshot.project;
   }
 
