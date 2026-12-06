@@ -5,6 +5,8 @@ import {
   createDefaultBackendDraft,
   draftFromBackendConfig,
   hasAdvancedConfigValues,
+  isAdvancedField,
+  parseConfiguredNetworks,
   switchDraftKind,
   validateAndBuildBackendConfig,
   validateBackendConfigRules,
@@ -227,6 +229,35 @@ describe("backendSetup.logic", () => {
     expect(switched.kind).toBe("slurm");
     expect(switched.workRoot).toBe("/scratch/mulagent-jobs");
     expect(switched.maxConcurrent).toBe("4");
+  });
+
+  it("ignores Slurm-only fields on non-Slurm kinds and aligns advanced field metadata", () => {
+    const slurmWithInvalidTokens = {
+      ...createDefaultBackendDraft("slurm"),
+      id: "local-1",
+      label: "Local",
+      partition: "bad partition!",
+      account: "bad account!",
+      qos: "bad qos!",
+    };
+    const switchedToLocal = switchDraftKind(slurmWithInvalidTokens, "local");
+    const built = validateAndBuildBackendConfig(switchedToLocal);
+    expect(built.errors).toEqual({});
+    expect(built.config?.partition).toBeUndefined();
+    expect(built.config?.account).toBeUndefined();
+    expect(built.config?.qos).toBeUndefined();
+
+    expect(parseConfiguredNetworks(" bridge, host , bridge, , ")).toEqual(["bridge", "host"]);
+    expect(isAdvancedField("local", "network")).toBe(false);
+    expect(isAdvancedField("local", "preemptionRetries")).toBe(true);
+    expect(
+      hasAdvancedConfigValues({
+        ...built.config!,
+        containerRuntime: "docker",
+        networks: ["bridge"],
+        network: "bridge",
+      }),
+    ).toBe(false);
   });
 
   it("supports save, edit, remove, active-job protection, test, and reload in MockResearchClient", async () => {

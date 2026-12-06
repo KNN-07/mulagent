@@ -14,7 +14,7 @@ import {
   PlugZapIcon,
   XCircleIcon,
 } from "lucide-react";
-import { useState, type FormEvent } from "react";
+import { useRef, useState, type FormEvent, type ReactNode } from "react";
 
 import { Alert, AlertDescription } from "~/components/ui/alert";
 import { Badge } from "~/components/ui/badge";
@@ -41,6 +41,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "~/components/ui/select";
+import { Separator } from "~/components/ui/separator";
 import { Switch } from "~/components/ui/switch";
 import { cn } from "~/lib/utils";
 
@@ -53,6 +54,7 @@ import {
   draftFromBackendConfig,
   hasAdvancedConfigValues,
   isAdvancedField,
+  parseConfiguredNetworks,
   switchDraftKind,
   validateAndBuildBackendConfig,
   type BackendFormDraft,
@@ -73,18 +75,95 @@ interface BackendSetupDialogProps {
   readonly onSaved: (setup: BackendSetup, savedId: BackendId) => void;
 }
 
-function FieldError({
+function describedBy(...ids: ReadonlyArray<string | false | undefined>): string | undefined {
+  const joined = ids.filter(Boolean).join(" ");
+  return joined || undefined;
+}
+
+function FormSection({
+  headingId,
+  title,
+  children,
+}: {
+  readonly headingId: string;
+  readonly title: ReactNode;
+  readonly children: ReactNode;
+}) {
+  return (
+    <section aria-labelledby={headingId} className="flex min-w-0 flex-col gap-3">
+      <h3
+        id={headingId}
+        className="text-xs font-semibold tracking-wide uppercase text-muted-foreground"
+      >
+        {title}
+      </h3>
+      {children}
+    </section>
+  );
+}
+
+function Field({
   id,
-  message,
+  label,
+  hint,
+  error,
+  children,
 }: {
   readonly id: string;
-  readonly message: string | undefined;
+  readonly label: ReactNode;
+  readonly hint?: ReactNode;
+  readonly error?: string | undefined;
+  readonly children: ReactNode;
 }) {
-  if (!message) return null;
   return (
-    <p id={id} className="text-xs text-destructive-foreground">
-      {message}
-    </p>
+    <div className="flex min-w-0 flex-col gap-1.5">
+      <Label htmlFor={id}>{label}</Label>
+      {children}
+      {hint ? (
+        <p id={`${id}-hint`} className="m-0 text-2xs leading-relaxed text-muted-foreground">
+          {hint}
+        </p>
+      ) : null}
+      {error ? (
+        <p id={`${id}-error`} className="m-0 text-xs text-destructive-foreground">
+          {error}
+        </p>
+      ) : null}
+    </div>
+  );
+}
+
+function SwitchField({
+  id,
+  label,
+  description,
+  checked,
+  onCheckedChange,
+}: {
+  readonly id: string;
+  readonly label: ReactNode;
+  readonly description: ReactNode;
+  readonly checked: boolean;
+  readonly onCheckedChange: (checked: boolean) => void;
+}) {
+  const descriptionId = `${id}-description`;
+  return (
+    <div className="flex min-w-0 items-start justify-between gap-3 rounded-lg border border-border px-3 py-2.5">
+      <div className="min-w-0 flex-1">
+        <Label htmlFor={id}>{label}</Label>
+        <p id={descriptionId} className="m-0 mt-0.5 text-xs leading-snug text-muted-foreground">
+          {description}
+        </p>
+      </div>
+      <div className="shrink-0 pt-0.5">
+        <Switch
+          id={id}
+          checked={checked}
+          onCheckedChange={onCheckedChange}
+          aria-describedby={descriptionId}
+        />
+      </div>
+    </div>
   );
 }
 
@@ -110,33 +189,42 @@ function TestConnectionSection({
     : -1;
 
   return (
-    <section className="flex flex-col gap-2.5 rounded-xl border border-border bg-muted/30 p-3.5">
+    <section
+      aria-labelledby="backend-connection-test-heading"
+      aria-busy={testing || undefined}
+      className="flex min-w-0 flex-col gap-2.5 rounded-xl border border-border bg-muted/30 p-3.5"
+    >
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex items-center gap-2">
-          <h3 className="text-xs font-semibold text-foreground">
+        <div className="flex flex-wrap items-center gap-2">
+          <h3
+            id="backend-connection-test-heading"
+            className="text-xs font-semibold text-foreground"
+          >
             <T>Connection test</T>
           </h3>
-          {testing ? (
-            <Badge size="sm" variant="info">
-              <T>Testing…</T>
-            </Badge>
-          ) : !testResult ? (
-            <Badge size="sm" variant="outline">
-              <T>Not tested</T>
-            </Badge>
-          ) : testStale ? (
-            <Badge size="sm" variant="warning">
-              <T>Outdated</T>
-            </Badge>
-          ) : testResult.healthy ? (
-            <Badge size="sm" variant="success">
-              <T>Healthy</T>
-            </Badge>
-          ) : (
-            <Badge size="sm" variant="error">
-              <T>Checks failed</T>
-            </Badge>
-          )}
+          <span aria-live="polite">
+            {testing ? (
+              <Badge size="sm" variant="info">
+                <T>Testing…</T>
+              </Badge>
+            ) : !testResult ? (
+              <Badge size="sm" variant="outline">
+                <T>Not tested</T>
+              </Badge>
+            ) : testStale ? (
+              <Badge size="sm" variant="warning">
+                <T>Outdated</T>
+              </Badge>
+            ) : testResult.healthy ? (
+              <Badge size="sm" variant="success">
+                <T>Healthy</T>
+              </Badge>
+            ) : (
+              <Badge size="sm" variant="error">
+                <T>Checks failed</T>
+              </Badge>
+            )}
+          </span>
         </div>
         <Button type="button" size="xs" variant="outline" disabled={disabled} onClick={onTest}>
           <PlugZapIcon aria-hidden="true" />
@@ -144,7 +232,13 @@ function TestConnectionSection({
         </Button>
       </div>
 
-      <ul className="m-0 flex list-none flex-col gap-1.5 p-0">
+      {!testResult ? (
+        <p className="m-0 text-2xs text-muted-foreground">
+          <T>Verifies configuration, connectivity, workspace access, and capacity before saving.</T>
+        </p>
+      ) : null}
+
+      <ul className="m-0 flex list-none flex-col gap-1.5 p-0" aria-live="polite">
         {BACKEND_CHECK_NAMES.map((checkName, index) => {
           const check = testResult?.checks.find((item) => item.name === checkName);
           const skippedAfterFailure =
@@ -158,7 +252,12 @@ function TestConnectionSection({
           return (
             <li
               key={checkName}
-              className="flex items-start justify-between gap-2 rounded-lg border border-border/70 bg-background/60 px-2.5 py-1.5 text-xs"
+              className={cn(
+                "flex items-start justify-between gap-2 rounded-lg border px-2.5 py-1.5 text-xs",
+                status === "failed"
+                  ? "border-error/32 bg-error-surface"
+                  : "border-border/70 bg-background/60",
+              )}
             >
               <div className="flex min-w-0 items-start gap-2">
                 {status === "not-run" ? (
@@ -184,8 +283,10 @@ function TestConnectionSection({
                   {check?.detail ? (
                     <div
                       className={cn(
-                        "mt-0.5 break-words text-2xs",
-                        status === "ok" ? "text-muted-foreground" : "text-destructive-foreground",
+                        "mt-0.5 wrap-anywhere text-2xs",
+                        status === "ok"
+                          ? "font-mono text-muted-foreground"
+                          : "text-destructive-foreground",
                       )}
                     >
                       {check.detail}
@@ -246,7 +347,7 @@ function TestConnectionSection({
       ) : null}
 
       {testStale ? (
-        <p className="text-2xs text-warning-foreground">
+        <p className="m-0 text-2xs text-warning-foreground">
           <T>Configuration changed since the last test. Re-test or save directly.</T>
         </p>
       ) : null}
@@ -269,6 +370,7 @@ function BackendSetupForm({
   const gt = useGT();
   const m = useMessages();
   const canManage = useCanManageBackends(environmentId);
+  const formRef = useRef<HTMLFormElement | null>(null);
 
   const isEditing = initialConfig !== null;
   const replaceId = initialConfig?.description.id;
@@ -328,6 +430,9 @@ function BackendSetupForm({
     if (errorKeys.some((field) => isAdvancedField(draft.kind, field))) {
       setAdvancedOpen(true);
     }
+    requestAnimationFrame(() => {
+      formRef.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus();
+    });
     return null;
   };
 
@@ -386,15 +491,42 @@ function BackendSetupForm({
   const cloudProviderLabel = draft.cloudProvider === "runpod" ? "RunPod" : "Modal";
 
   const showHostField = draft.kind === "ssh" || draft.kind === "slurm" || draft.kind === "pbs";
-  const showContainerRuntimeMain = draft.kind === "local" || draft.kind === "ssh";
-  const showContainerRuntimeAdvanced = draft.kind === "slurm" || draft.kind === "pbs";
-  const showNetworksAdvanced =
+  const supportsContainerRuntime =
     draft.kind === "local" ||
     draft.kind === "ssh" ||
     draft.kind === "slurm" ||
     draft.kind === "pbs";
+  const configuredNetworks = supportsContainerRuntime
+    ? parseConfiguredNetworks(draft.networks)
+    : [];
+  const showContainerNetworks =
+    supportsContainerRuntime &&
+    (Boolean(draft.containerRuntime) ||
+      draft.networks.trim().length > 0 ||
+      draft.network.length > 0);
   const showNodesAdvanced =
     draft.kind !== "slurm" && !(draft.kind === "cloud" && draft.cloudProvider === "runpod");
+  const showPreemptionRetries = draft.preemptible || draft.preemptionRetries.trim().length > 0;
+
+  const workRootHint =
+    draft.kind === "local" ? (
+      <T>Absolute path outside the project directory where jobs stage files.</T>
+    ) : draft.kind === "ssh" ? (
+      <T>Absolute path on the remote host, outside the project directory.</T>
+    ) : draft.kind === "kubernetes" ? (
+      <T>Absolute mount path outside the project directory.</T>
+    ) : draft.kind === "cloud" ? (
+      <T>Local absolute path outside the project directory for staging job files.</T>
+    ) : (
+      <T>Absolute shared path outside the project directory.</T>
+    );
+
+  const workRootPlaceholder =
+    draft.kind === "slurm" || draft.kind === "pbs"
+      ? "/scratch/mulagent-jobs"
+      : draft.kind === "kubernetes"
+        ? "/workspace/mulagent-jobs"
+        : "/var/tmp/mulagent-jobs";
 
   return (
     <Dialog
@@ -403,8 +535,9 @@ function BackendSetupForm({
         if (!saving && !testing) onOpenChange(nextOpen);
       }}
     >
-      <DialogPopup className="max-h-[calc(100dvh-3rem)] overflow-hidden sm:max-w-xl">
+      <DialogPopup className="max-h-[calc(100dvh-3rem)] overflow-hidden sm:max-w-2xl">
         <form
+          ref={formRef}
           className="flex max-h-[calc(100dvh-3rem)] min-h-0 flex-1 flex-col overflow-hidden"
           onSubmit={handleSubmit}
           noValidate
@@ -436,240 +569,115 @@ function BackendSetupForm({
               </Alert>
             ) : null}
 
-            <fieldset className="flex flex-col gap-2 border-0 p-0">
-              <legend className="mb-1 text-sm font-medium text-foreground">
-                <T>Backend type</T>
-              </legend>
-              <RadioGroup
-                value={draft.kind}
-                onValueChange={(next) => {
-                  if (BACKEND_KINDS.includes(next as BackendFormDraft["kind"])) {
-                    handleKindChange(next as BackendFormDraft["kind"]);
-                  }
-                }}
-              >
-                <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-                  {BACKEND_KINDS.map((kind) => {
-                    const id = `backend-kind-${kind}`;
-                    const selected = draft.kind === kind;
-                    return (
-                      <label
-                        key={kind}
-                        htmlFor={id}
-                        className={cn(
-                          "flex cursor-pointer items-start gap-2 rounded-lg border p-2.5 transition-colors",
-                          selected
-                            ? "border-info/70 bg-accent/40"
-                            : "border-border hover:bg-accent/30",
-                        )}
-                      >
-                        <Radio id={id} value={kind} className="mt-0.5" />
-                        <div className="min-w-0 flex-1">
-                          <div className="text-xs font-medium text-foreground">
-                            {m(BACKEND_KIND_LABELS[kind])}
-                          </div>
-                          <div className="mt-0.5 text-2xs leading-snug text-muted-foreground">
-                            {m(BACKEND_KIND_DESCRIPTIONS[kind])}
-                          </div>
-                        </div>
-                      </label>
-                    );
-                  })}
-                </div>
-              </RadioGroup>
-            </fieldset>
-
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-              <div className="flex flex-col gap-1.5">
-                <Label htmlFor="backend-id">
-                  <T>Backend ID</T>
-                </Label>
-                <Input
-                  id="backend-id"
-                  font="mono"
-                  value={draft.id}
-                  onChange={(event) => updateField("id", event.target.value)}
-                  placeholder="local-gpu"
-                  aria-invalid={visibleErrors.id ? true : undefined}
-                  aria-describedby={visibleErrors.id ? "backend-id-error" : undefined}
-                />
-                <FieldError id="backend-id-error" message={visibleErrors.id} />
-              </div>
-
-              <div className="flex flex-col gap-1.5">
-                <Label htmlFor="backend-label">
-                  <T>Display label</T>
-                </Label>
-                <Input
-                  id="backend-label"
-                  value={draft.label}
-                  onChange={(event) => updateField("label", event.target.value)}
-                  placeholder={gt("e.g. Local workstation")}
-                  aria-invalid={visibleErrors.label ? true : undefined}
-                  aria-describedby={visibleErrors.label ? "backend-label-error" : undefined}
-                />
-                <FieldError id="backend-label-error" message={visibleErrors.label} />
-              </div>
-            </div>
-
-            <div className="flex flex-col gap-1.5">
-              <Label htmlFor="backend-work-root">
-                <T>Workspace root</T>
-              </Label>
-              <Input
-                id="backend-work-root"
-                font="mono"
-                value={draft.workRoot}
-                onChange={(event) => updateField("workRoot", event.target.value)}
-                placeholder="/var/tmp/mulagent-jobs"
-                aria-invalid={visibleErrors.workRoot ? true : undefined}
-                aria-describedby={visibleErrors.workRoot ? "backend-work-root-error" : undefined}
-              />
-              <FieldError id="backend-work-root-error" message={visibleErrors.workRoot} />
-            </div>
-
-            {showHostField ? (
-              <div className="flex flex-col gap-1.5">
-                <Label htmlFor="backend-host">
-                  {draft.kind === "ssh" ? <T>SSH host</T> : <T>SSH host (optional)</T>}
-                </Label>
-                <Input
-                  id="backend-host"
-                  font="mono"
-                  value={draft.host}
-                  onChange={(event) => updateField("host", event.target.value)}
-                  placeholder="user@gpu-box.example.com"
-                  aria-invalid={visibleErrors.host ? true : undefined}
-                  aria-describedby={visibleErrors.host ? "backend-host-error" : undefined}
-                />
-                <FieldError id="backend-host-error" message={visibleErrors.host} />
-              </div>
-            ) : null}
-
-            {showContainerRuntimeMain ? (
-              <div className="flex flex-col gap-1.5">
-                <Label htmlFor="backend-container-runtime">
-                  <T>Container runtime</T>
-                </Label>
-                <Select
-                  value={containerRuntimeValue}
+            <FormSection headingId="backend-section-basics" title={<T>Basics</T>}>
+              <fieldset className="flex min-w-0 flex-col gap-2 border-0 p-0">
+                <legend className="mb-1 text-xs font-medium text-foreground">
+                  <T>Backend type</T>
+                </legend>
+                <RadioGroup
+                  value={draft.kind}
                   onValueChange={(next) => {
-                    const value: ContainerRuntimeChoice =
-                      next === "docker" || next === "podman" ? next : "";
-                    updateField("containerRuntime", value);
+                    if (BACKEND_KINDS.includes(next as BackendFormDraft["kind"])) {
+                      handleKindChange(next as BackendFormDraft["kind"]);
+                    }
                   }}
                 >
-                  <SelectTrigger id="backend-container-runtime">
-                    <SelectValue>{containerRuntimeLabel}</SelectValue>
-                  </SelectTrigger>
-                  <SelectPopup>
-                    <SelectItem value="none">
-                      <T>None</T>
-                    </SelectItem>
-                    {/* oxlint-disable-next-line t3code/no-untranslated-copy -- container runtime product name */}
-                    <SelectItem value="docker">Docker</SelectItem>
-                    {/* oxlint-disable-next-line t3code/no-untranslated-copy -- container runtime product name */}
-                    <SelectItem value="podman">Podman</SelectItem>
-                  </SelectPopup>
-                </Select>
+                  <div className="grid grid-cols-1 gap-2 min-[360px]:grid-cols-2 sm:grid-cols-3">
+                    {BACKEND_KINDS.map((kind) => {
+                      const id = `backend-kind-${kind}`;
+                      const selected = draft.kind === kind;
+                      return (
+                        <label
+                          key={kind}
+                          htmlFor={id}
+                          className={cn(
+                            "flex min-w-0 cursor-pointer items-start gap-2 rounded-lg border p-2.5 transition-colors",
+                            selected
+                              ? "border-info/70 bg-accent/40"
+                              : "border-border hover:bg-accent/30",
+                          )}
+                        >
+                          <Radio id={id} value={kind} className="mt-0.5" />
+                          <div className="min-w-0 flex-1">
+                            <div className="text-xs font-medium text-foreground">
+                              {m(BACKEND_KIND_LABELS[kind])}
+                            </div>
+                            <div className="mt-0.5 text-2xs leading-snug text-muted-foreground">
+                              {m(BACKEND_KIND_DESCRIPTIONS[kind])}
+                            </div>
+                          </div>
+                        </label>
+                      );
+                    })}
+                  </div>
+                </RadioGroup>
+              </fieldset>
+
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <Field id="backend-id" label={<T>Backend ID</T>} error={visibleErrors.id}>
+                  <Input
+                    id="backend-id"
+                    font="mono"
+                    value={draft.id}
+                    onChange={(event) => updateField("id", event.target.value)}
+                    placeholder="local-gpu"
+                    aria-invalid={visibleErrors.id ? true : undefined}
+                    aria-describedby={describedBy(visibleErrors.id && "backend-id-error")}
+                  />
+                </Field>
+
+                <Field id="backend-label" label={<T>Display label</T>} error={visibleErrors.label}>
+                  <Input
+                    id="backend-label"
+                    value={draft.label}
+                    onChange={(event) => updateField("label", event.target.value)}
+                    placeholder={gt("e.g. Local workstation")}
+                    aria-invalid={visibleErrors.label ? true : undefined}
+                    aria-describedby={describedBy(visibleErrors.label && "backend-label-error")}
+                  />
+                </Field>
               </div>
-            ) : null}
+            </FormSection>
 
-            {draft.kind === "slurm" ? (
-              <div className="flex flex-col gap-3">
-                <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-                  <div className="flex flex-col gap-1.5">
-                    <Label htmlFor="backend-partition">
-                      <T>Partition</T>
-                    </Label>
-                    <Input
-                      id="backend-partition"
-                      font="mono"
-                      value={draft.partition}
-                      onChange={(event) => updateField("partition", event.target.value)}
-                      placeholder="gpu-h100"
-                      aria-invalid={visibleErrors.partition ? true : undefined}
-                    />
-                    <FieldError id="backend-partition-error" message={visibleErrors.partition} />
-                  </div>
+            <Separator />
 
-                  <div className="flex flex-col gap-1.5">
-                    <Label htmlFor="backend-account">
-                      <T>Account</T>
-                    </Label>
-                    <Input
-                      id="backend-account"
-                      font="mono"
-                      value={draft.account}
-                      onChange={(event) => updateField("account", event.target.value)}
-                      placeholder="ml-lab"
-                      aria-invalid={visibleErrors.account ? true : undefined}
-                    />
-                    <FieldError id="backend-account-error" message={visibleErrors.account} />
-                  </div>
+            <FormSection
+              headingId="backend-section-connection"
+              title={draft.kind === "local" ? <T>Workspace</T> : <T>Connection</T>}
+            >
+              {showHostField ? (
+                <Field
+                  id="backend-host"
+                  label={draft.kind === "ssh" ? <T>SSH host</T> : <T>SSH host (optional)</T>}
+                  hint={
+                    draft.kind === "slurm" ? (
+                      <T>Leave blank when running directly on a Slurm login node.</T>
+                    ) : draft.kind === "pbs" ? (
+                      <T>Leave blank when running directly on a PBS submission host.</T>
+                    ) : undefined
+                  }
+                  error={visibleErrors.host}
+                >
+                  <Input
+                    id="backend-host"
+                    font="mono"
+                    value={draft.host}
+                    onChange={(event) => updateField("host", event.target.value)}
+                    placeholder={
+                      draft.kind === "ssh" ? "user@gpu-box.example.com" : "user@login.cluster.edu"
+                    }
+                    aria-invalid={visibleErrors.host ? true : undefined}
+                    aria-describedby={describedBy(
+                      draft.kind !== "ssh" && "backend-host-hint",
+                      visibleErrors.host && "backend-host-error",
+                    )}
+                  />
+                </Field>
+              ) : null}
 
-                  <div className="flex flex-col gap-1.5">
-                    <Label htmlFor="backend-qos">QoS</Label>
-                    <Input
-                      id="backend-qos"
-                      font="mono"
-                      value={draft.qos}
-                      onChange={(event) => updateField("qos", event.target.value)}
-                      placeholder="normal"
-                      aria-invalid={visibleErrors.qos ? true : undefined}
-                    />
-                    <FieldError id="backend-qos-error" message={visibleErrors.qos} />
-                  </div>
-                </div>
-
+              {draft.kind === "kubernetes" ? (
                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                  <div className="flex flex-col gap-1.5">
-                    <Label htmlFor="backend-nodes">
-                      <T>Nodes</T>
-                    </Label>
-                    <Input
-                      id="backend-nodes"
-                      type="number"
-                      min={1}
-                      step={1}
-                      font="mono"
-                      value={draft.nodes}
-                      onChange={(event) => updateField("nodes", event.target.value)}
-                      aria-invalid={visibleErrors.nodes ? true : undefined}
-                    />
-                    <FieldError id="backend-nodes-error" message={visibleErrors.nodes} />
-                  </div>
-
-                  <div className="flex flex-col gap-1.5">
-                    <Label htmlFor="backend-gpus-per-node">
-                      <T>GPUs per node</T>
-                    </Label>
-                    <Input
-                      id="backend-gpus-per-node"
-                      type="number"
-                      min={0}
-                      step={1}
-                      font="mono"
-                      value={draft.gpusPerNode}
-                      onChange={(event) => updateField("gpusPerNode", event.target.value)}
-                      aria-invalid={visibleErrors.gpusPerNode ? true : undefined}
-                    />
-                    <FieldError
-                      id="backend-gpus-per-node-error"
-                      message={visibleErrors.gpusPerNode}
-                    />
-                  </div>
-                </div>
-              </div>
-            ) : null}
-
-            {draft.kind === "kubernetes" ? (
-              <div className="flex flex-col gap-3">
-                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                  <div className="flex flex-col gap-1.5">
-                    <Label htmlFor="backend-namespace">
-                      <T>Namespace</T>
-                    </Label>
+                  <Field id="backend-namespace" label={<T>Namespace</T>}>
                     <Input
                       id="backend-namespace"
                       font="mono"
@@ -677,12 +685,14 @@ function BackendSetupForm({
                       onChange={(event) => updateField("namespace", event.target.value)}
                       placeholder="default"
                     />
-                  </div>
+                  </Field>
 
-                  <div className="flex flex-col gap-1.5">
-                    <Label htmlFor="backend-workspace-claim">
-                      <T>Workspace PVC claim</T>
-                    </Label>
+                  <Field
+                    id="backend-workspace-claim"
+                    label={<T>Workspace PVC claim</T>}
+                    hint={<T>Shared PersistentVolumeClaim mounted at the workspace root.</T>}
+                    error={visibleErrors.workspaceClaim}
+                  >
                     <Input
                       id="backend-workspace-claim"
                       font="mono"
@@ -690,36 +700,18 @@ function BackendSetupForm({
                       onChange={(event) => updateField("workspaceClaim", event.target.value)}
                       placeholder="mulagent-work-pvc"
                       aria-invalid={visibleErrors.workspaceClaim ? true : undefined}
+                      aria-describedby={describedBy(
+                        "backend-workspace-claim-hint",
+                        visibleErrors.workspaceClaim && "backend-workspace-claim-error",
+                      )}
                     />
-                    <FieldError
-                      id="backend-workspace-claim-error"
-                      message={visibleErrors.workspaceClaim}
-                    />
-                  </div>
+                  </Field>
                 </div>
+              ) : null}
 
-                <div className="flex flex-col gap-1.5">
-                  <Label htmlFor="backend-default-image">
-                    <T>Default image</T>
-                  </Label>
-                  <Input
-                    id="backend-default-image"
-                    font="mono"
-                    value={draft.defaultImage}
-                    onChange={(event) => updateField("defaultImage", event.target.value)}
-                    placeholder="pytorch/pytorch:2.4.0-cuda12.4-cudnn9-runtime"
-                  />
-                </div>
-              </div>
-            ) : null}
-
-            {draft.kind === "cloud" ? (
-              <div className="flex flex-col gap-3">
+              {draft.kind === "cloud" ? (
                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                  <div className="flex flex-col gap-1.5">
-                    <Label htmlFor="backend-cloud-provider">
-                      <T>Cloud provider</T>
-                    </Label>
+                  <Field id="backend-cloud-provider" label={<T>Cloud provider</T>}>
                     <Select
                       value={draft.cloudProvider}
                       onValueChange={(next) => {
@@ -737,13 +729,14 @@ function BackendSetupForm({
                         <SelectItem value="runpod">RunPod</SelectItem>
                       </SelectPopup>
                     </Select>
-                  </div>
+                  </Field>
 
                   {draft.cloudProvider === "runpod" ? (
-                    <div className="flex flex-col gap-1.5">
-                      <Label htmlFor="backend-endpoint">
-                        <T>RunPod endpoint ID</T>
-                      </Label>
+                    <Field
+                      id="backend-endpoint"
+                      label={<T>RunPod endpoint ID</T>}
+                      error={visibleErrors.endpoint}
+                    >
                       <Input
                         id="backend-endpoint"
                         font="mono"
@@ -751,356 +744,255 @@ function BackendSetupForm({
                         onChange={(event) => updateField("endpoint", event.target.value)}
                         placeholder="abc123xyz"
                         aria-invalid={visibleErrors.endpoint ? true : undefined}
+                        aria-describedby={describedBy(
+                          visibleErrors.endpoint && "backend-endpoint-error",
+                        )}
                       />
-                      <FieldError id="backend-endpoint-error" message={visibleErrors.endpoint} />
-                    </div>
+                    </Field>
                   ) : null}
                 </div>
+              ) : null}
 
-                <div className="flex flex-col gap-1.5">
-                  <Label htmlFor="backend-default-image">
-                    <T>Default image</T>
-                  </Label>
-                  <Input
-                    id="backend-default-image"
-                    font="mono"
-                    value={draft.defaultImage}
-                    onChange={(event) => updateField("defaultImage", event.target.value)}
-                    placeholder="pytorch/pytorch:2.4.0-cuda12.4-cudnn9-runtime"
-                    aria-invalid={visibleErrors.defaultImage ? true : undefined}
-                  />
-                  <FieldError
-                    id="backend-default-image-error"
-                    message={visibleErrors.defaultImage}
-                  />
+              <Field
+                id="backend-work-root"
+                label={<T>Workspace root</T>}
+                hint={workRootHint}
+                error={visibleErrors.workRoot}
+              >
+                <Input
+                  id="backend-work-root"
+                  font="mono"
+                  value={draft.workRoot}
+                  onChange={(event) => updateField("workRoot", event.target.value)}
+                  placeholder={workRootPlaceholder}
+                  aria-invalid={visibleErrors.workRoot ? true : undefined}
+                  aria-describedby={describedBy(
+                    "backend-work-root-hint",
+                    visibleErrors.workRoot && "backend-work-root-error",
+                  )}
+                />
+              </Field>
+
+              {draft.kind === "slurm" ? (
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                  <Field
+                    id="backend-partition"
+                    label={<T>Partition</T>}
+                    error={visibleErrors.partition}
+                  >
+                    <Input
+                      id="backend-partition"
+                      font="mono"
+                      value={draft.partition}
+                      onChange={(event) => updateField("partition", event.target.value)}
+                      placeholder="gpu-h100"
+                      aria-invalid={visibleErrors.partition ? true : undefined}
+                      aria-describedby={describedBy(
+                        visibleErrors.partition && "backend-partition-error",
+                      )}
+                    />
+                  </Field>
+
+                  <Field id="backend-account" label={<T>Account</T>} error={visibleErrors.account}>
+                    <Input
+                      id="backend-account"
+                      font="mono"
+                      value={draft.account}
+                      onChange={(event) => updateField("account", event.target.value)}
+                      placeholder="ml-lab"
+                      aria-invalid={visibleErrors.account ? true : undefined}
+                      aria-describedby={describedBy(
+                        visibleErrors.account && "backend-account-error",
+                      )}
+                    />
+                  </Field>
+
+                  <Field id="backend-qos" label="QoS" error={visibleErrors.qos}>
+                    <Input
+                      id="backend-qos"
+                      font="mono"
+                      value={draft.qos}
+                      onChange={(event) => updateField("qos", event.target.value)}
+                      placeholder="normal"
+                      aria-invalid={visibleErrors.qos ? true : undefined}
+                      aria-describedby={describedBy(visibleErrors.qos && "backend-qos-error")}
+                    />
+                  </Field>
                 </div>
-              </div>
-            ) : null}
+              ) : null}
+            </FormSection>
 
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-              <div className="flex flex-col gap-1.5">
-                <Label htmlFor="backend-gpus-total">
-                  <T>Total GPUs</T>
-                </Label>
-                <Input
+            <Separator />
+
+            <FormSection headingId="backend-section-capacity" title={<T>Capacity &amp; cost</T>}>
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                <Field
                   id="backend-gpus-total"
-                  type="number"
-                  min={0}
-                  step={1}
-                  font="mono"
-                  value={draft.gpusTotal}
-                  onChange={(event) => updateField("gpusTotal", event.target.value)}
-                  aria-invalid={visibleErrors.gpusTotal ? true : undefined}
-                />
-                <FieldError id="backend-gpus-total-error" message={visibleErrors.gpusTotal} />
-              </div>
+                  label={<T>Total GPUs</T>}
+                  error={visibleErrors.gpusTotal}
+                >
+                  <Input
+                    id="backend-gpus-total"
+                    type="number"
+                    min={0}
+                    step={1}
+                    font="mono"
+                    value={draft.gpusTotal}
+                    onChange={(event) => updateField("gpusTotal", event.target.value)}
+                    aria-invalid={visibleErrors.gpusTotal ? true : undefined}
+                    aria-describedby={describedBy(
+                      visibleErrors.gpusTotal && "backend-gpus-total-error",
+                    )}
+                  />
+                </Field>
 
-              <div className="flex flex-col gap-1.5">
-                <Label htmlFor="backend-max-concurrent">
-                  <T>Max concurrent</T>
-                </Label>
-                <Input
+                <Field
                   id="backend-max-concurrent"
-                  type="number"
-                  min={1}
-                  step={1}
-                  font="mono"
-                  value={draft.maxConcurrent}
-                  onChange={(event) => updateField("maxConcurrent", event.target.value)}
-                  aria-invalid={visibleErrors.maxConcurrent ? true : undefined}
-                />
-                <FieldError
-                  id="backend-max-concurrent-error"
-                  message={visibleErrors.maxConcurrent}
-                />
-              </div>
+                  label={<T>Max concurrent</T>}
+                  error={visibleErrors.maxConcurrent}
+                >
+                  <Input
+                    id="backend-max-concurrent"
+                    type="number"
+                    min={1}
+                    step={1}
+                    font="mono"
+                    value={draft.maxConcurrent}
+                    onChange={(event) => updateField("maxConcurrent", event.target.value)}
+                    aria-invalid={visibleErrors.maxConcurrent ? true : undefined}
+                    aria-describedby={describedBy(
+                      visibleErrors.maxConcurrent && "backend-max-concurrent-error",
+                    )}
+                  />
+                </Field>
 
-              <div className="flex flex-col gap-1.5">
-                <Label htmlFor="backend-spend-cap">
-                  <T>Spend cap (USD)</T>
-                </Label>
-                <Input
+                <Field
                   id="backend-spend-cap"
-                  type="number"
-                  min={0}
-                  step="any"
-                  font="mono"
-                  value={draft.spendCapUsd}
-                  onChange={(event) => updateField("spendCapUsd", event.target.value)}
-                  aria-invalid={visibleErrors.spendCapUsd ? true : undefined}
-                />
-                <FieldError id="backend-spend-cap-error" message={visibleErrors.spendCapUsd} />
+                  label={<T>Spend cap (USD)</T>}
+                  error={visibleErrors.spendCapUsd}
+                >
+                  <Input
+                    id="backend-spend-cap"
+                    type="number"
+                    min={0}
+                    step="any"
+                    font="mono"
+                    value={draft.spendCapUsd}
+                    onChange={(event) => updateField("spendCapUsd", event.target.value)}
+                    aria-invalid={visibleErrors.spendCapUsd ? true : undefined}
+                    aria-describedby={describedBy(
+                      visibleErrors.spendCapUsd && "backend-spend-cap-error",
+                    )}
+                  />
+                </Field>
               </div>
-            </div>
 
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-              <div className="flex flex-col gap-1.5">
-                <Label htmlFor="backend-accelerator">
-                  <T>Accelerator</T>
-                </Label>
-                <Input
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <Field
                   id="backend-accelerator"
-                  value={draft.accelerator}
-                  onChange={(event) => updateField("accelerator", event.target.value)}
-                  // oxlint-disable-next-line t3code/no-untranslated-copy -- GPU model example
-                  placeholder="H100 80GB"
-                  aria-invalid={visibleErrors.accelerator ? true : undefined}
-                />
-                <FieldError id="backend-accelerator-error" message={visibleErrors.accelerator} />
-              </div>
+                  label={<T>Accelerator</T>}
+                  hint={
+                    draft.kind === "cloud" ? (
+                      <T>Required when total GPUs is greater than 0.</T>
+                    ) : undefined
+                  }
+                  error={visibleErrors.accelerator}
+                >
+                  <Input
+                    id="backend-accelerator"
+                    value={draft.accelerator}
+                    onChange={(event) => updateField("accelerator", event.target.value)}
+                    // oxlint-disable-next-line t3code/no-untranslated-copy -- GPU model example
+                    placeholder="H100 80GB"
+                    aria-invalid={visibleErrors.accelerator ? true : undefined}
+                    aria-describedby={describedBy(
+                      draft.kind === "cloud" && "backend-accelerator-hint",
+                      visibleErrors.accelerator && "backend-accelerator-error",
+                    )}
+                  />
+                </Field>
 
-              <div className="flex flex-col gap-1.5">
-                <Label htmlFor="backend-usd-per-gpu-hour">
-                  <T>USD / GPU-hour</T>
-                </Label>
-                <Input
+                <Field
                   id="backend-usd-per-gpu-hour"
-                  type="number"
-                  min={0}
-                  step="any"
-                  font="mono"
-                  value={draft.usdPerGpuHour}
-                  onChange={(event) => updateField("usdPerGpuHour", event.target.value)}
-                  aria-invalid={visibleErrors.usdPerGpuHour ? true : undefined}
-                />
-                <FieldError
-                  id="backend-usd-per-gpu-hour-error"
-                  message={visibleErrors.usdPerGpuHour}
-                />
+                  label={<T>USD / GPU-hour</T>}
+                  error={visibleErrors.usdPerGpuHour}
+                >
+                  <Input
+                    id="backend-usd-per-gpu-hour"
+                    type="number"
+                    min={0}
+                    step="any"
+                    font="mono"
+                    value={draft.usdPerGpuHour}
+                    onChange={(event) => updateField("usdPerGpuHour", event.target.value)}
+                    aria-invalid={visibleErrors.usdPerGpuHour ? true : undefined}
+                    aria-describedby={describedBy(
+                      visibleErrors.usdPerGpuHour && "backend-usd-per-gpu-hour-error",
+                    )}
+                  />
+                </Field>
               </div>
-            </div>
 
-            <div className="flex items-center justify-between gap-3 rounded-lg border border-border px-3 py-2.5">
-              <div className="min-w-0">
-                <Label htmlFor="backend-preemptible">
-                  <T>Preemptible capacity</T>
-                </Label>
-                <p className="mt-0.5 text-xs text-muted-foreground">
-                  <T>Jobs may be interrupted or reclaimed when higher-priority demand arrives.</T>
-                </p>
-              </div>
-              <Switch
+              {draft.kind === "slurm" ? (
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                  <Field id="backend-nodes" label={<T>Nodes</T>} error={visibleErrors.nodes}>
+                    <Input
+                      id="backend-nodes"
+                      type="number"
+                      min={1}
+                      step={1}
+                      font="mono"
+                      value={draft.nodes}
+                      onChange={(event) => updateField("nodes", event.target.value)}
+                      aria-invalid={visibleErrors.nodes ? true : undefined}
+                      aria-describedby={describedBy(visibleErrors.nodes && "backend-nodes-error")}
+                    />
+                  </Field>
+
+                  <Field
+                    id="backend-gpus-per-node"
+                    label={<T>GPUs per node</T>}
+                    error={visibleErrors.gpusPerNode}
+                  >
+                    <Input
+                      id="backend-gpus-per-node"
+                      type="number"
+                      min={0}
+                      step={1}
+                      font="mono"
+                      value={draft.gpusPerNode}
+                      onChange={(event) => updateField("gpusPerNode", event.target.value)}
+                      aria-invalid={visibleErrors.gpusPerNode ? true : undefined}
+                      aria-describedby={describedBy(
+                        visibleErrors.gpusPerNode && "backend-gpus-per-node-error",
+                      )}
+                    />
+                  </Field>
+                </div>
+              ) : null}
+
+              <SwitchField
                 id="backend-preemptible"
+                label={<T>Preemptible capacity</T>}
+                description={
+                  <T>Jobs may be interrupted or reclaimed when higher-priority demand arrives.</T>
+                }
                 checked={draft.preemptible}
                 onCheckedChange={(checked) => updateField("preemptible", checked)}
               />
-            </div>
+            </FormSection>
 
-            {showNetworksAdvanced && (
-              <div>
-                <Label htmlFor="backend-image">
-                  <T>Default image</T>
-                </Label>
-                <Input
-                  id="backend-image"
-                  value={draft.defaultImage}
-                  onChange={(event) => updateField("defaultImage", event.target.value)}
-                />
-              </div>
-            )}
-            {showNetworksAdvanced && !draft.defaultImage.trim() && (
-              <div className="flex items-center justify-between">
-                <Label htmlFor="backend-allowBare">
-                  <T>Allow jobs without a container</T>
-                </Label>
-                <Switch
-                  id="backend-allowBare"
-                  checked={draft.allowBare ?? false}
-                  onCheckedChange={(checked) => updateField("allowBare", checked)}
-                />
-              </div>
-            )}
-            {(draft.kind === "kubernetes" ||
-              (draft.kind === "cloud" && draft.cloudProvider === "runpod")) && (
-              <div className="flex items-center justify-between">
-                <Label htmlFor="backend-isolatedNetwork">
-                  <T>Network isolation is configured</T>
-                </Label>
-                <Switch
-                  id="backend-isolatedNetwork"
-                  checked={draft.isolatedNetwork ?? false}
-                  onCheckedChange={(checked) => updateField("isolatedNetwork", checked)}
-                />
-              </div>
-            )}
-            <Collapsible open={advancedOpen} onOpenChange={setAdvancedOpen}>
-              <CollapsibleTrigger render={<Button type="button" variant="ghost-muted" size="xs" />}>
-                <ChevronDownIcon
-                  aria-hidden="true"
-                  className={cn("transition-transform", !advancedOpen && "-rotate-90")}
-                />
-                <T>Advanced</T>
-              </CollapsibleTrigger>
-              <CollapsiblePanel>
-                <div className="mt-2.5 flex flex-col gap-3 rounded-xl border border-border p-3.5">
+            <Separator />
+
+            <FormSection headingId="backend-section-sandbox" title={<T>Sandbox &amp; network</T>}>
+              {supportsContainerRuntime ? (
+                <>
                   <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                    <div className="flex flex-col gap-1.5">
-                      <Label htmlFor="backend-max-wall-hours">
-                        <T>Max wall time (hours)</T>
-                      </Label>
-                      <Input
-                        id="backend-max-wall-hours"
-                        type="number"
-                        min={0}
-                        step="any"
-                        font="mono"
-                        value={draft.maxWallHours}
-                        onChange={(event) => updateField("maxWallHours", event.target.value)}
-                        aria-invalid={visibleErrors.maxWallHours ? true : undefined}
-                      />
-                      <FieldError
-                        id="backend-max-wall-hours-error"
-                        message={visibleErrors.maxWallHours}
-                      />
-                    </div>
-
-                    <div className="flex flex-col gap-1.5">
-                      <Label htmlFor="backend-base-usd">
-                        <T>Base USD / hour</T>
-                      </Label>
-                      <Input
-                        id="backend-base-usd"
-                        type="number"
-                        min={0}
-                        step="any"
-                        font="mono"
-                        value={draft.baseUsdPerHour}
-                        onChange={(event) => updateField("baseUsdPerHour", event.target.value)}
-                        aria-invalid={visibleErrors.baseUsdPerHour ? true : undefined}
-                      />
-                      <FieldError
-                        id="backend-base-usd-error"
-                        message={visibleErrors.baseUsdPerHour}
-                      />
-                    </div>
-
-                    <div className="flex flex-col gap-1.5">
-                      <Label htmlFor="backend-gpu-mem-gb">
-                        <T>GPU memory (GB)</T>
-                      </Label>
-                      <Input
-                        id="backend-gpu-mem-gb"
-                        type="number"
-                        min={0}
-                        step="any"
-                        font="mono"
-                        value={draft.gpuMemGb}
-                        onChange={(event) => updateField("gpuMemGb", event.target.value)}
-                        aria-invalid={visibleErrors.gpuMemGb ? true : undefined}
-                      />
-                      <FieldError id="backend-gpu-mem-gb-error" message={visibleErrors.gpuMemGb} />
-                    </div>
-
-                    <div className="flex flex-col gap-1.5">
-                      <Label htmlFor="backend-cpus-per-node">
-                        <T>CPUs per node</T>
-                      </Label>
-                      <Input
-                        id="backend-cpus-per-node"
-                        type="number"
-                        min={0}
-                        step={1}
-                        font="mono"
-                        value={draft.cpusPerNode}
-                        onChange={(event) => updateField("cpusPerNode", event.target.value)}
-                        aria-invalid={visibleErrors.cpusPerNode ? true : undefined}
-                      />
-                      <FieldError
-                        id="backend-cpus-per-node-error"
-                        message={visibleErrors.cpusPerNode}
-                      />
-                    </div>
-
-                    <div className="flex flex-col gap-1.5">
-                      <Label htmlFor="backend-mem-gb-per-node">
-                        <T>Memory per node (GB)</T>
-                      </Label>
-                      <Input
-                        id="backend-mem-gb-per-node"
-                        type="number"
-                        min={0}
-                        step="any"
-                        font="mono"
-                        value={draft.memGbPerNode}
-                        onChange={(event) => updateField("memGbPerNode", event.target.value)}
-                        aria-invalid={visibleErrors.memGbPerNode ? true : undefined}
-                      />
-                      <FieldError
-                        id="backend-mem-gb-per-node-error"
-                        message={visibleErrors.memGbPerNode}
-                      />
-                    </div>
-
-                    <div className="flex flex-col gap-1.5">
-                      <Label htmlFor="backend-queue-minutes">
-                        <T>Expected queue minutes / job</T>
-                      </Label>
-                      <Input
-                        id="backend-queue-minutes"
-                        type="number"
-                        min={0}
-                        step="any"
-                        font="mono"
-                        value={draft.queueMinutesPerJob}
-                        onChange={(event) => updateField("queueMinutesPerJob", event.target.value)}
-                        aria-invalid={visibleErrors.queueMinutesPerJob ? true : undefined}
-                      />
-                      <FieldError
-                        id="backend-queue-minutes-error"
-                        message={visibleErrors.queueMinutesPerJob}
-                      />
-                    </div>
-
-                    {showNodesAdvanced ? (
-                      <>
-                        <div className="flex flex-col gap-1.5">
-                          <Label htmlFor="backend-advanced-nodes">
-                            <T>Nodes</T>
-                          </Label>
-                          <Input
-                            id="backend-advanced-nodes"
-                            type="number"
-                            min={1}
-                            step={1}
-                            font="mono"
-                            value={draft.nodes}
-                            onChange={(event) => updateField("nodes", event.target.value)}
-                            aria-invalid={visibleErrors.nodes ? true : undefined}
-                          />
-                          <FieldError
-                            id="backend-advanced-nodes-error"
-                            message={visibleErrors.nodes}
-                          />
-                        </div>
-
-                        <div className="flex flex-col gap-1.5">
-                          <Label htmlFor="backend-advanced-gpus-per-node">
-                            <T>GPUs per node</T>
-                          </Label>
-                          <Input
-                            id="backend-advanced-gpus-per-node"
-                            type="number"
-                            min={0}
-                            step={1}
-                            font="mono"
-                            value={draft.gpusPerNode}
-                            onChange={(event) => updateField("gpusPerNode", event.target.value)}
-                            aria-invalid={visibleErrors.gpusPerNode ? true : undefined}
-                          />
-                          <FieldError
-                            id="backend-advanced-gpus-per-node-error"
-                            message={visibleErrors.gpusPerNode}
-                          />
-                        </div>
-                      </>
-                    ) : null}
-                  </div>
-
-                  {showContainerRuntimeAdvanced ? (
-                    <div className="flex flex-col gap-1.5">
-                      <Label htmlFor="backend-advanced-container-runtime">
-                        <T>Container runtime</T>
-                      </Label>
+                    <Field
+                      id="backend-container-runtime"
+                      label={<T>Container runtime</T>}
+                      hint={<T>Required to run jobs inside a container image.</T>}
+                    >
                       <Select
                         value={containerRuntimeValue}
                         onValueChange={(next) => {
@@ -1109,7 +1001,10 @@ function BackendSetupForm({
                           updateField("containerRuntime", value);
                         }}
                       >
-                        <SelectTrigger id="backend-advanced-container-runtime">
+                        <SelectTrigger
+                          id="backend-container-runtime"
+                          aria-describedby="backend-container-runtime-hint"
+                        >
                           <SelectValue>{containerRuntimeLabel}</SelectValue>
                         </SelectTrigger>
                         <SelectPopup>
@@ -1122,76 +1017,369 @@ function BackendSetupForm({
                           <SelectItem value="podman">Podman</SelectItem>
                         </SelectPopup>
                       </Select>
-                    </div>
+                    </Field>
+
+                    <Field
+                      id="backend-image"
+                      label={<T>Default image</T>}
+                      hint={<T>Optional container image for sandboxed runs.</T>}
+                    >
+                      <Input
+                        id="backend-image"
+                        font="mono"
+                        value={draft.defaultImage}
+                        onChange={(event) => updateField("defaultImage", event.target.value)}
+                        placeholder="pytorch/pytorch:2.4.0-cuda12.4-cudnn9-runtime"
+                        aria-describedby="backend-image-hint"
+                      />
+                    </Field>
+                  </div>
+
+                  {!draft.defaultImage.trim() ? (
+                    <SwitchField
+                      id="backend-allowBare"
+                      label={<T>Allow jobs without a container</T>}
+                      description={
+                        <T>Runs directly on the host without a container when no image is set.</T>
+                      }
+                      checked={draft.allowBare ?? false}
+                      onCheckedChange={(checked) => updateField("allowBare", checked)}
+                    />
                   ) : null}
 
-                  {draft.preemptible && (
-                    <div>
-                      <Label htmlFor="backend-retries">
-                        <T>Retries after preemption</T>
-                      </Label>
+                  {showContainerNetworks ? (
+                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                      <Field
+                        id="backend-networks"
+                        label={<T>Allowed container networks</T>}
+                        hint={<T>Comma-separated container networks jobs may attach to.</T>}
+                      >
+                        <Input
+                          id="backend-networks"
+                          font="mono"
+                          value={draft.networks}
+                          onChange={(event) => updateField("networks", event.target.value)}
+                          // oxlint-disable-next-line t3code/no-untranslated-copy -- container network driver names
+                          placeholder="bridge, host"
+                          aria-describedby="backend-networks-hint"
+                        />
+                      </Field>
+
+                      <Field
+                        id="backend-network"
+                        label={<T>Job network</T>}
+                        hint={
+                          configuredNetworks.length > 0 ? (
+                            <T>Default network chosen from the configured networks.</T>
+                          ) : (
+                            <T>Add allowed container networks first to select a default.</T>
+                          )
+                        }
+                        error={visibleErrors.network}
+                      >
+                        <Select
+                          value={draft.network}
+                          onValueChange={(next) => updateField("network", next ?? "")}
+                        >
+                          <SelectTrigger
+                            id="backend-network"
+                            aria-invalid={visibleErrors.network ? true : undefined}
+                            aria-describedby={describedBy(
+                              "backend-network-hint",
+                              visibleErrors.network && "backend-network-error",
+                            )}
+                          >
+                            <SelectValue>{draft.network || <T>None</T>}</SelectValue>
+                          </SelectTrigger>
+                          <SelectPopup>
+                            <SelectItem value="">
+                              <T>None</T>
+                            </SelectItem>
+                            {configuredNetworks.map((name) => (
+                              <SelectItem key={name} value={name}>
+                                {name}
+                              </SelectItem>
+                            ))}
+                          </SelectPopup>
+                        </Select>
+                      </Field>
+                    </div>
+                  ) : null}
+                </>
+              ) : null}
+
+              {draft.kind === "kubernetes" ? (
+                <>
+                  <Field
+                    id="backend-default-image"
+                    label={<T>Default image</T>}
+                    hint={<T>Container image used for Kubernetes batch Jobs.</T>}
+                  >
+                    <Input
+                      id="backend-default-image"
+                      font="mono"
+                      value={draft.defaultImage}
+                      onChange={(event) => updateField("defaultImage", event.target.value)}
+                      placeholder="pytorch/pytorch:2.4.0-cuda12.4-cudnn9-runtime"
+                      aria-describedby="backend-default-image-hint"
+                    />
+                  </Field>
+
+                  <SwitchField
+                    id="backend-isolatedNetwork"
+                    label={<T>Network isolation is configured</T>}
+                    description={
+                      <T>Enable only after egress isolation is configured on this cluster.</T>
+                    }
+                    checked={draft.isolatedNetwork ?? false}
+                    onCheckedChange={(checked) => updateField("isolatedNetwork", checked)}
+                  />
+                </>
+              ) : null}
+
+              {draft.kind === "cloud" ? (
+                <>
+                  <Field
+                    id="backend-default-image"
+                    label={<T>Default image</T>}
+                    hint={<T>Required container image for serverless runs.</T>}
+                    error={visibleErrors.defaultImage}
+                  >
+                    <Input
+                      id="backend-default-image"
+                      font="mono"
+                      value={draft.defaultImage}
+                      onChange={(event) => updateField("defaultImage", event.target.value)}
+                      placeholder="pytorch/pytorch:2.4.0-cuda12.4-cudnn9-runtime"
+                      aria-invalid={visibleErrors.defaultImage ? true : undefined}
+                      aria-describedby={describedBy(
+                        "backend-default-image-hint",
+                        visibleErrors.defaultImage && "backend-default-image-error",
+                      )}
+                    />
+                  </Field>
+
+                  {draft.cloudProvider === "runpod" ? (
+                    <SwitchField
+                      id="backend-isolatedNetwork"
+                      label={<T>Network isolation is configured</T>}
+                      description={
+                        <T>Enable only after egress isolation is configured on this endpoint.</T>
+                      }
+                      checked={draft.isolatedNetwork ?? false}
+                      onCheckedChange={(checked) => updateField("isolatedNetwork", checked)}
+                    />
+                  ) : (
+                    <p className="m-0 text-xs text-muted-foreground">
+                      <T>Modal runs each job in an isolated container automatically.</T>
+                    </p>
+                  )}
+                </>
+              ) : null}
+            </FormSection>
+
+            <Separator />
+
+            <Collapsible open={advancedOpen} onOpenChange={setAdvancedOpen}>
+              <CollapsibleTrigger render={<Button type="button" variant="ghost-muted" size="xs" />}>
+                <ChevronDownIcon
+                  aria-hidden="true"
+                  className={cn("transition-transform", !advancedOpen && "-rotate-90")}
+                />
+                <T>Advanced</T>
+              </CollapsibleTrigger>
+              <CollapsiblePanel>
+                <div className="mt-2.5 flex min-w-0 flex-col gap-3 rounded-xl border border-border p-3.5">
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                    <Field
+                      id="backend-max-wall-hours"
+                      label={<T>Max wall time (hours)</T>}
+                      error={visibleErrors.maxWallHours}
+                    >
                       <Input
-                        id="backend-retries"
+                        id="backend-max-wall-hours"
+                        type="number"
+                        min={0}
+                        step="any"
+                        font="mono"
+                        value={draft.maxWallHours}
+                        onChange={(event) => updateField("maxWallHours", event.target.value)}
+                        aria-invalid={visibleErrors.maxWallHours ? true : undefined}
+                        aria-describedby={describedBy(
+                          visibleErrors.maxWallHours && "backend-max-wall-hours-error",
+                        )}
+                      />
+                    </Field>
+
+                    <Field
+                      id="backend-base-usd"
+                      label={<T>Base USD / hour</T>}
+                      error={visibleErrors.baseUsdPerHour}
+                    >
+                      <Input
+                        id="backend-base-usd"
+                        type="number"
+                        min={0}
+                        step="any"
+                        font="mono"
+                        value={draft.baseUsdPerHour}
+                        onChange={(event) => updateField("baseUsdPerHour", event.target.value)}
+                        aria-invalid={visibleErrors.baseUsdPerHour ? true : undefined}
+                        aria-describedby={describedBy(
+                          visibleErrors.baseUsdPerHour && "backend-base-usd-error",
+                        )}
+                      />
+                    </Field>
+
+                    <Field
+                      id="backend-gpu-mem-gb"
+                      label={<T>GPU memory (GB)</T>}
+                      error={visibleErrors.gpuMemGb}
+                    >
+                      <Input
+                        id="backend-gpu-mem-gb"
+                        type="number"
+                        min={0}
+                        step="any"
+                        font="mono"
+                        value={draft.gpuMemGb}
+                        onChange={(event) => updateField("gpuMemGb", event.target.value)}
+                        aria-invalid={visibleErrors.gpuMemGb ? true : undefined}
+                        aria-describedby={describedBy(
+                          visibleErrors.gpuMemGb && "backend-gpu-mem-gb-error",
+                        )}
+                      />
+                    </Field>
+
+                    <Field
+                      id="backend-cpus-per-node"
+                      label={<T>CPUs per node</T>}
+                      error={visibleErrors.cpusPerNode}
+                    >
+                      <Input
+                        id="backend-cpus-per-node"
                         type="number"
                         min={0}
                         step={1}
-                        value={draft.preemptionRetries}
-                        onChange={(event) => updateField("preemptionRetries", event.target.value)}
-                      />
-                      <FieldError
-                        id="backend-retries-error"
-                        message={visibleErrors.preemptionRetries}
-                      />
-                    </div>
-                  )}
-                  {showNetworksAdvanced && draft.containerRuntime && (
-                    <div>
-                      <Label htmlFor="backend-network">
-                        <T>Job network</T>
-                      </Label>
-                      <Select
-                        value={draft.network}
-                        onValueChange={(next) => updateField("network", next ?? "")}
-                      >
-                        <SelectTrigger id="backend-network">
-                          <SelectValue>{draft.network || <T>None</T>}</SelectValue>
-                        </SelectTrigger>
-                        <SelectPopup>
-                          <SelectItem value="">
-                            <T>None</T>
-                          </SelectItem>
-                          {Array.from(
-                            new Set(
-                              draft.networks
-                                .split(",")
-                                .map((name) => name.trim())
-                                .filter(Boolean),
-                            ),
-                          ).map((name) => (
-                            <SelectItem key={name} value={name}>
-                              {name}
-                            </SelectItem>
-                          ))}
-                        </SelectPopup>
-                      </Select>
-                      <FieldError id="backend-network-error" message={visibleErrors.network} />
-                    </div>
-                  )}
-                  {showNetworksAdvanced ? (
-                    <div className="flex flex-col gap-1.5">
-                      <Label htmlFor="backend-networks">
-                        <T>Allowed container networks</T>
-                      </Label>
-                      <Input
-                        id="backend-networks"
                         font="mono"
-                        value={draft.networks}
-                        onChange={(event) => updateField("networks", event.target.value)}
-                        // oxlint-disable-next-line t3code/no-untranslated-copy -- container network driver names
-                        placeholder="bridge, host"
+                        value={draft.cpusPerNode}
+                        onChange={(event) => updateField("cpusPerNode", event.target.value)}
+                        aria-invalid={visibleErrors.cpusPerNode ? true : undefined}
+                        aria-describedby={describedBy(
+                          visibleErrors.cpusPerNode && "backend-cpus-per-node-error",
+                        )}
                       />
-                    </div>
-                  ) : null}
+                    </Field>
+
+                    <Field
+                      id="backend-mem-gb-per-node"
+                      label={<T>Memory per node (GB)</T>}
+                      error={visibleErrors.memGbPerNode}
+                    >
+                      <Input
+                        id="backend-mem-gb-per-node"
+                        type="number"
+                        min={0}
+                        step="any"
+                        font="mono"
+                        value={draft.memGbPerNode}
+                        onChange={(event) => updateField("memGbPerNode", event.target.value)}
+                        aria-invalid={visibleErrors.memGbPerNode ? true : undefined}
+                        aria-describedby={describedBy(
+                          visibleErrors.memGbPerNode && "backend-mem-gb-per-node-error",
+                        )}
+                      />
+                    </Field>
+
+                    <Field
+                      id="backend-queue-minutes"
+                      label={<T>Expected queue minutes / job</T>}
+                      error={visibleErrors.queueMinutesPerJob}
+                    >
+                      <Input
+                        id="backend-queue-minutes"
+                        type="number"
+                        min={0}
+                        step="any"
+                        font="mono"
+                        value={draft.queueMinutesPerJob}
+                        onChange={(event) => updateField("queueMinutesPerJob", event.target.value)}
+                        aria-invalid={visibleErrors.queueMinutesPerJob ? true : undefined}
+                        aria-describedby={describedBy(
+                          visibleErrors.queueMinutesPerJob && "backend-queue-minutes-error",
+                        )}
+                      />
+                    </Field>
+
+                    {showNodesAdvanced ? (
+                      <>
+                        <Field
+                          id="backend-advanced-nodes"
+                          label={<T>Nodes</T>}
+                          error={visibleErrors.nodes}
+                        >
+                          <Input
+                            id="backend-advanced-nodes"
+                            type="number"
+                            min={1}
+                            step={1}
+                            font="mono"
+                            value={draft.nodes}
+                            onChange={(event) => updateField("nodes", event.target.value)}
+                            aria-invalid={visibleErrors.nodes ? true : undefined}
+                            aria-describedby={describedBy(
+                              visibleErrors.nodes && "backend-advanced-nodes-error",
+                            )}
+                          />
+                        </Field>
+
+                        <Field
+                          id="backend-advanced-gpus-per-node"
+                          label={<T>GPUs per node</T>}
+                          error={visibleErrors.gpusPerNode}
+                        >
+                          <Input
+                            id="backend-advanced-gpus-per-node"
+                            type="number"
+                            min={0}
+                            step={1}
+                            font="mono"
+                            value={draft.gpusPerNode}
+                            onChange={(event) => updateField("gpusPerNode", event.target.value)}
+                            aria-invalid={visibleErrors.gpusPerNode ? true : undefined}
+                            aria-describedby={describedBy(
+                              visibleErrors.gpusPerNode && "backend-advanced-gpus-per-node-error",
+                            )}
+                          />
+                        </Field>
+                      </>
+                    ) : null}
+
+                    {showPreemptionRetries ? (
+                      <Field
+                        id="backend-retries"
+                        label={<T>Retries after preemption</T>}
+                        hint={<T>Automatic retries after a job is reclaimed (defaults to 1).</T>}
+                        error={visibleErrors.preemptionRetries}
+                      >
+                        <Input
+                          id="backend-retries"
+                          type="number"
+                          min={0}
+                          step={1}
+                          font="mono"
+                          placeholder="1"
+                          value={draft.preemptionRetries}
+                          onChange={(event) => updateField("preemptionRetries", event.target.value)}
+                          aria-invalid={visibleErrors.preemptionRetries ? true : undefined}
+                          aria-describedby={describedBy(
+                            "backend-retries-hint",
+                            visibleErrors.preemptionRetries && "backend-retries-error",
+                          )}
+                        />
+                      </Field>
+                    ) : null}
+                  </div>
                 </div>
               </CollapsiblePanel>
             </Collapsible>

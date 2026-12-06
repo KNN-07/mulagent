@@ -315,4 +315,57 @@ describe("ComputeView setup workflows", () => {
     await expect.element(screen.getByRole("button", { name: /Edit / })).not.toBeInTheDocument();
     await expect.element(screen.getByRole("button", { name: /Remove / })).not.toBeInTheDocument();
   });
+
+  it("shows inline validation errors, kind-specific sandbox fields, and fits mobile widths without horizontal overflow", async () => {
+    await page.viewport(375, 667);
+    setupCompute({ backendConfigs: [] });
+    const envId = EnvironmentId.make("env-mobile");
+
+    await using screen = await render(<ComputeView environmentId={envId} />);
+
+    expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(
+      document.documentElement.clientWidth,
+    );
+
+    await userEvent.click(screen.getByRole("button", { name: "Add compute backend" }));
+    const dialog = page.getByRole("dialog");
+
+    await expect
+      .element(
+        dialog.getByText("Absolute path outside the project directory where jobs stage files."),
+      )
+      .toBeInTheDocument();
+    await expect
+      .element(
+        dialog.getByText("Runs directly on the host without a container when no image is set."),
+      )
+      .toBeInTheDocument();
+
+    await userEvent.click(dialog.getByRole("button", { name: "Add backend" }));
+    await expect.element(dialog.getByText("Enter a backend ID.")).toBeInTheDocument();
+    await expect.element(dialog.getByText("Enter a display label.")).toBeInTheDocument();
+    await expect
+      .element(dialog.getByLabelText("Backend ID"))
+      .toHaveAttribute("aria-invalid", "true");
+
+    await userEvent.click(dialog.getByRole("radio", { name: /Kubernetes/ }));
+    await expect
+      .element(dialog.getByRole("switch", { name: "Network isolation is configured" }))
+      .toBeInTheDocument();
+    await expect
+      .element(
+        dialog.getByText("Enable only after egress isolation is configured on this cluster."),
+      )
+      .toBeInTheDocument();
+
+    await userEvent.click(dialog.getByRole("radio", { name: /Local/ }));
+    await userEvent.click(dialog.getByLabelText("Container runtime"));
+    await userEvent.click(page.getByRole("option", { name: "Docker" }));
+    await userEvent.type(dialog.getByLabelText("Allowed container networks"), "bridge, lab-net");
+    await userEvent.click(dialog.getByLabelText("Job network"));
+    await userEvent.click(page.getByRole("option", { name: "lab-net" }));
+
+    const dialogEl = dialog.element();
+    expect(dialogEl.scrollWidth).toBeLessThanOrEqual(dialogEl.clientWidth + 1);
+  });
 });

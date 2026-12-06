@@ -313,6 +313,17 @@ export function draftFromBackendConfig(config: BackendConfig): BackendFormDraft 
   };
 }
 
+export function parseConfiguredNetworks(raw: string): ReadonlyArray<string> {
+  return Array.from(
+    new Set(
+      raw
+        .split(",")
+        .map((entry) => entry.trim())
+        .filter(Boolean),
+    ),
+  );
+}
+
 export function hasAdvancedConfigValues(config: BackendConfig): boolean {
   const { description } = config;
   if (
@@ -322,8 +333,7 @@ export function hasAdvancedConfigValues(config: BackendConfig): boolean {
     config.gpuMemGb !== undefined ||
     config.cpusPerNode !== undefined ||
     config.memGbPerNode !== undefined ||
-    config.queueMinutesPerJob !== undefined ||
-    (config.networks !== undefined && config.networks.length > 0)
+    config.queueMinutesPerJob !== undefined
   ) {
     return true;
   }
@@ -333,18 +343,11 @@ export function hasAdvancedConfigValues(config: BackendConfig): boolean {
   ) {
     return true;
   }
-  if (
-    (description.kind === "slurm" || description.kind === "pbs") &&
-    config.containerRuntime !== undefined
-  ) {
-    return true;
-  }
   return false;
 }
 
 export function isAdvancedField(kind: BackendKind, field: BackendFormField): boolean {
   if (
-    field === "network" ||
     field === "preemptionRetries" ||
     field === "maxWallHours" ||
     field === "baseUsdPerHour" ||
@@ -455,9 +458,9 @@ export function validateAndBuildBackendConfig(
     errors.host = resolve(msg("Use host or user@host with letters, numbers, '.', '_', or '-'."));
   }
 
-  const partition = draft.partition.trim();
-  const account = draft.account.trim();
-  const qos = draft.qos.trim();
+  const partition = draft.kind === "slurm" ? draft.partition.trim() : "";
+  const account = draft.kind === "slurm" ? draft.account.trim() : "";
+  const qos = draft.kind === "slurm" ? draft.qos.trim() : "";
   if (partition && !SLURM_TOKEN_RE.test(partition)) {
     errors.partition = resolve(msg("Use letters, numbers, '.', '_', or '-'."));
   }
@@ -590,12 +593,7 @@ export function validateAndBuildBackendConfig(
       ? draft.containerRuntime
       : undefined;
 
-  const networks = allowsContainerRuntime
-    ? draft.networks
-        .split(",")
-        .map((entry) => entry.trim())
-        .filter(Boolean)
-    : [];
+  const networks = allowsContainerRuntime ? parseConfiguredNetworks(draft.networks) : [];
 
   const retries = parseNonNegativeInt(draft.preemptionRetries);
   if (draft.preemptionRetries.trim() && retries === null)

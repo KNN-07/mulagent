@@ -29,6 +29,14 @@ import {
 import { Badge } from "~/components/ui/badge";
 import { Button } from "~/components/ui/button";
 import {
+  Empty,
+  EmptyContent,
+  EmptyDescription,
+  EmptyHeader,
+  EmptyMedia,
+  EmptyTitle,
+} from "~/components/ui/empty";
+import {
   Table,
   TableBody,
   TableCell,
@@ -246,6 +254,7 @@ export function ComputeView({ environmentId }: { readonly environmentId: Environ
       : undefined) ??
     backends[0] ??
     null;
+  const selectedBackendConfig = selectedBackend ? configById.get(selectedBackend.id) : undefined;
   const backendLabelById = new Map(backends.map((backend) => [backend.id, backend.label] as const));
   const selectedBackendJobs = selectedBackend
     ? jobs.filter((job) => job.backendId === selectedBackend.id)
@@ -310,11 +319,11 @@ export function ComputeView({ environmentId }: { readonly environmentId: Environ
         className="gap-3 border-b border-border bg-background"
       >
         <div className="flex min-w-0 flex-1 items-center gap-2.5">
-          <CpuIcon aria-hidden="true" className="size-4 text-muted-foreground" />
-          <h1 className="text-sm font-semibold text-foreground">
+          <CpuIcon aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
+          <h1 className="truncate text-sm font-semibold text-foreground">
             <T>Compute</T>
           </h1>
-          <span className="text-xs text-muted-foreground tabular-nums">
+          <span className="shrink-0 text-xs text-muted-foreground tabular-nums">
             {gt("{count, plural, one {{count} backend} other {{count} backends}}", {
               count: backends.length,
             })}
@@ -359,32 +368,38 @@ export function ComputeView({ environmentId }: { readonly environmentId: Environ
         <div className="topbar-scroll-fade scrollbar-gutter-both min-h-0 flex-1 overflow-y-auto">
           <div className="mx-auto flex w-full max-w-7xl flex-col gap-5 px-4 pt-4 pb-10 sm:px-6">
             {configError ? (
-              <Alert variant="warning">
+              <Alert variant="warning" controlAlignment="first-line">
                 <AlertTriangleIcon aria-hidden="true" />
                 <AlertTitle>
                   <T>Compute configuration file has an error</T>
                 </AlertTitle>
                 <AlertDescription>
-                  <p className="m-0 break-words font-mono text-xs">{configError}</p>
+                  <p className="m-0 wrap-anywhere font-mono text-xs">{configError}</p>
                   <p className="m-0 text-xs">
                     <T>
                       The last valid backends remain active until the file is fixed and reloaded.
                     </T>
                   </p>
                 </AlertDescription>
-                {canManageBackends ? (
-                  <AlertAction>
-                    <Button
-                      size="xs"
-                      variant="warning-outline"
-                      disabled={reloading}
-                      onClick={handleReloadFromFile}
-                    >
-                      <RefreshCwIcon aria-hidden="true" />
-                      {reloading ? <T>Reloading…</T> : <T>Reload from file</T>}
-                    </Button>
-                  </AlertAction>
-                ) : null}
+                <AlertAction>
+                  <Button
+                    size="xs"
+                    variant="warning-outline"
+                    disabled={reloading}
+                    onClick={canManageBackends ? handleReloadFromFile : refreshAll}
+                  >
+                    <RefreshCwIcon aria-hidden="true" />
+                    {canManageBackends ? (
+                      reloading ? (
+                        <T>Reloading…</T>
+                      ) : (
+                        <T>Reload from file</T>
+                      )
+                    ) : (
+                      <T>Refresh</T>
+                    )}
+                  </Button>
+                </AlertAction>
               </Alert>
             ) : null}
 
@@ -458,20 +473,35 @@ export function ComputeView({ environmentId }: { readonly environmentId: Environ
                   </h2>
 
                   {backends.length === 0 ? (
-                    <div className="flex flex-col items-center gap-3 rounded-xl border border-border bg-card p-6 text-center">
-                      <p className="m-0 text-xs text-muted-foreground">
-                        <T>No compute backends configured on this environment.</T>
-                      </p>
-                      {canManageBackends ? (
-                        <Button
-                          size="sm"
-                          variant="default"
-                          onClick={() => setEditorState({ mode: "add" })}
-                        >
-                          <PlusIcon aria-hidden="true" />
-                          <T>Add compute backend</T>
-                        </Button>
-                      ) : null}
+                    <div className="rounded-xl border border-border bg-card">
+                      <Empty size="compact">
+                        <EmptyMedia variant="icon">
+                          <CpuIcon aria-hidden="true" />
+                        </EmptyMedia>
+                        <EmptyHeader>
+                          <EmptyTitle>
+                            <T>No compute backends configured on this environment.</T>
+                          </EmptyTitle>
+                          <EmptyDescription>
+                            <T>
+                              Add a local workstation, SSH host, Slurm or PBS cluster, Kubernetes
+                              namespace, or cloud GPU provider to run research jobs.
+                            </T>
+                          </EmptyDescription>
+                        </EmptyHeader>
+                        {canManageBackends ? (
+                          <EmptyContent>
+                            <Button
+                              size="sm"
+                              variant="default"
+                              onClick={() => setEditorState({ mode: "add" })}
+                            >
+                              <PlusIcon aria-hidden="true" />
+                              <T>Add compute backend</T>
+                            </Button>
+                          </EmptyContent>
+                        ) : null}
+                      </Empty>
                     </div>
                   ) : (
                     <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
@@ -620,18 +650,18 @@ export function ComputeView({ environmentId }: { readonly environmentId: Environ
 
                     <dl className="m-0 flex flex-col gap-1.5 text-xs">
                       <div className="flex items-center justify-between gap-2 py-1">
-                        <dt className="text-muted-foreground">
+                        <dt className="shrink-0 text-muted-foreground">
                           <T>Accelerator</T>
                         </dt>
-                        <dd className="m-0 font-mono text-foreground">
+                        <dd className="m-0 min-w-0 truncate text-right font-mono text-foreground">
                           {selectedBackend.accelerator ?? "-"}
                         </dd>
                       </div>
                       <div className="flex items-center justify-between gap-2 py-1">
-                        <dt className="text-muted-foreground">
+                        <dt className="shrink-0 text-muted-foreground">
                           <T>Capacity</T>
                         </dt>
-                        <dd className="m-0 font-mono text-foreground tabular-nums">
+                        <dd className="m-0 min-w-0 truncate text-right font-mono text-foreground tabular-nums">
                           {selectedBackend.gpusTotal === 0 ? (
                             <T>0 GPUs</T>
                           ) : selectedBackend.gpusFree !== undefined ? (
@@ -648,7 +678,7 @@ export function ComputeView({ environmentId }: { readonly environmentId: Environ
                       </div>
                       {selectedBackend.nodes !== undefined ? (
                         <div className="flex items-center justify-between gap-2 py-1">
-                          <dt className="text-muted-foreground">
+                          <dt className="shrink-0 text-muted-foreground">
                             <T>Nodes</T>
                           </dt>
                           <dd className="m-0 font-mono text-foreground tabular-nums">
@@ -658,7 +688,7 @@ export function ComputeView({ environmentId }: { readonly environmentId: Environ
                       ) : null}
                       {selectedBackend.maxWallHours !== undefined ? (
                         <div className="flex items-center justify-between gap-2 py-1">
-                          <dt className="text-muted-foreground">
+                          <dt className="shrink-0 text-muted-foreground">
                             <T>Max wall time</T>
                           </dt>
                           <dd className="m-0 font-mono text-foreground tabular-nums">
@@ -669,7 +699,7 @@ export function ComputeView({ environmentId }: { readonly environmentId: Environ
                         </div>
                       ) : null}
                       <div className="flex items-center justify-between gap-2 py-1">
-                        <dt className="text-muted-foreground">
+                        <dt className="shrink-0 text-muted-foreground">
                           <T>Preemptible</T>
                         </dt>
                         <dd className="m-0 text-foreground">
@@ -677,7 +707,7 @@ export function ComputeView({ environmentId }: { readonly environmentId: Environ
                         </dd>
                       </div>
                       <div className="flex items-center justify-between gap-2 py-1">
-                        <dt className="text-muted-foreground">
+                        <dt className="shrink-0 text-muted-foreground">
                           <T>Configured rate</T>
                         </dt>
                         <dd className="m-0 font-mono text-foreground tabular-nums">
@@ -686,11 +716,21 @@ export function ComputeView({ environmentId }: { readonly environmentId: Environ
                       </div>
                       {selectedBackend.queueDepth !== undefined ? (
                         <div className="flex items-center justify-between gap-2 py-1">
-                          <dt className="text-muted-foreground">
+                          <dt className="shrink-0 text-muted-foreground">
                             <T>Queue depth</T>
                           </dt>
                           <dd className="m-0 font-mono text-foreground tabular-nums">
                             {selectedBackend.queueDepth}
+                          </dd>
+                        </div>
+                      ) : null}
+                      {selectedBackendConfig ? (
+                        <div className="flex items-start justify-between gap-2 py-1">
+                          <dt className="shrink-0 text-muted-foreground">
+                            <T>Workspace</T>
+                          </dt>
+                          <dd className="m-0 min-w-0 wrap-anywhere text-right font-mono text-foreground">
+                            {selectedBackendConfig.workRoot}
                           </dd>
                         </div>
                       ) : null}
