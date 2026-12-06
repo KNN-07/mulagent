@@ -392,10 +392,16 @@ function ProjectContextSummary({
           <T>Budget spent</T>
         </span>
         <span className="font-mono text-foreground">
-          <T>
-            <Var>{snapshot.project.spent.gpuHours.toFixed(1)}</Var> /{" "}
-            <Var>{snapshot.project.budget.gpuHours}</Var> GPU-h
-          </T>
+          {snapshot.project.uncappedCompute ? (
+            <T>
+              <Var>{snapshot.project.spent.gpuHours.toFixed(1)}</Var> GPU-h · uncapped
+            </T>
+          ) : (
+            <T>
+              <Var>{snapshot.project.spent.gpuHours.toFixed(1)}</Var> /{" "}
+              <Var>{snapshot.project.budget.gpuHours}</Var> GPU-h
+            </T>
+          )}
         </span>
       </div>
       <Separator />

@@ -1,7 +1,7 @@
 import { useCanOperateResearch } from "./rpcClient";
 import type { ApprovalMode, EnvironmentId, ResearchProject } from "@t3tools/contracts";
 import { msg, T, useGT, useMessages } from "gt-react";
-import { useState, type FormEvent } from "react";
+import { useRef, useState, type FormEvent } from "react";
 
 import { Button } from "~/components/ui/button";
 import {
@@ -25,9 +25,11 @@ import {
   SelectTrigger,
   SelectValue,
 } from "~/components/ui/select";
+import { Switch } from "~/components/ui/switch";
 import { Textarea } from "~/components/ui/textarea";
 
 import { reportMutationError, getResearchClient } from "./researchStore";
+import { WorkflowNodeSummaryStrip, WorkflowYamlCodeEditor } from "./WorkflowYamlWidgets";
 
 interface NewResearchProjectDialogProps {
   readonly open: boolean;
@@ -58,6 +60,10 @@ const WORKFLOW_PRESETS = [
     value: "prove.yaml",
     label: msg("prove.yaml (Lean 4 formal verification loop)"),
   },
+  {
+    value: "custom",
+    label: msg("Describe your own"),
+  },
 ] as const;
 
 const APPROVAL_OPTIONS: ReadonlyArray<{
@@ -82,6 +88,9 @@ const APPROVAL_OPTIONS: ReadonlyArray<{
   },
 ];
 
+const CUSTOM_WORKFLOW_YAML_PLACEHOLDER =
+  "name: custom\nnodes:\n  search: { agent: scout }\n  report: { agent: writer, needs: [search] }";
+
 export function NewResearchProjectDialog(props: NewResearchProjectDialogProps) {
   return props.open ? <NewResearchProjectForm {...props} /> : null;
 }
@@ -100,54 +109,124 @@ function NewResearchProjectForm({
   const [title, setTitle] = useState(initialTitle);
   const [goal, setGoal] = useState("");
   const [workflow, setWorkflow] = useState<string>("research.yaml");
+  const [workflowPrompt, setWorkflowPrompt] = useState("");
+  const [workflowSource, setWorkflowSource] = useState("");
+  const [showYamlEditor, setShowYamlEditor] = useState(false);
+  const [generatingWorkflow, setGeneratingWorkflow] = useState(false);
+  const [workflowError, setWorkflowError] = useState<string | null>(null);
   const [approvalMode, setApprovalMode] = useState<ApprovalMode>("ask-risky");
+  const [uncappedCompute, setUncappedCompute] = useState(false);
   const [gpuHours, setGpuHours] = useState("40");
   const [usdBudget, setUsdBudget] = useState("150");
   const [llmUsdPerWeek, setLlmUsdPerWeek] = useState("45");
   const [submitting, setSubmitting] = useState(false);
+  const generationSeqRef = useRef(0);
 
+  const isCustomWorkflow = workflow === "custom";
+  const hasWorkflowSource = workflowSource.trim().length > 0;
   const selectedWorkflow =
     WORKFLOW_PRESETS.find((preset) => preset.value === workflow) ?? WORKFLOW_PRESETS[0];
+
+  const cancelWorkflowGeneration = () => {
+    generationSeqRef.current += 1;
+    setGeneratingWorkflow(false);
+  };
+
+  const handleGenerateWorkflow = () => {
+    const trimmedPrompt = workflowPrompt.trim();
+    if (!canOperate || !trimmedPrompt || submitting) return;
+    const seq = generationSeqRef.current + 1;
+    generationSeqRef.current = seq;
+    setGeneratingWorkflow(true);
+    setWorkflowError(null);
+    const client = getResearchClient();
+    const currentSource = workflowSource.trim() || undefined;
+    void client
+      .generateWorkflow(
+        currentSource ? { prompt: trimmedPrompt, currentSource } : { prompt: trimmedPrompt },
+        environmentId ?? undefined,
+      )
+      .then(
+        (result) => {
+          if (generationSeqRef.current !== seq) return;
+          setWorkflowSource(result.source);
+          setShowYamlEditor(true);
+          setWorkflowPrompt("");
+          setGeneratingWorkflow(false);
+        },
+        (error) => {
+          if (generationSeqRef.current !== seq) return;
+          const message = error instanceof Error ? error.message : String(error);
+          setWorkflowError(message);
+          setGeneratingWorkflow(false);
+        },
+      );
+  };
 
   const handleSubmit = (event: FormEvent) => {
     event.preventDefault();
     const trimmedGoal = goal.trim();
-    if (!canOperate || !trimmedGoal || submitting) return;
+    const trimmedSource = workflowSource.trim();
+    if (
+      !canOperate ||
+      !trimmedGoal ||
+      submitting ||
+      generatingWorkflow ||
+      (isCustomWorkflow && !trimmedSource)
+    ) {
+      return;
+    }
     setSubmitting(true);
     const client = getResearchClient();
-    void client
-      .startProject(
-        trimmedGoal,
-        workflow,
-        approvalMode,
-        {
-          gpuHours: Number(gpuHours),
-          usd: Number(usdBudget),
-          llmUsdPerWeek: Number(llmUsdPerWeek),
-        },
-        title.trim() || undefined,
-        environmentId ?? undefined,
-      )
-      .then(
-        (created) => {
-          onOpenChange(false);
-          onCreated(created);
-        },
-        (error) => {
-          reportMutationError(error);
-          setSubmitting(false);
-        },
-      );
+    const budget = {
+      gpuHours: Number(gpuHours),
+      usd: Number(usdBudget),
+      llmUsdPerWeek: Number(llmUsdPerWeek),
+    };
+    const titleArg = title.trim() || undefined;
+    const envArg = environmentId ?? undefined;
+    const request = isCustomWorkflow
+      ? client.startProject(
+          trimmedGoal,
+          "custom",
+          approvalMode,
+          budget,
+          titleArg,
+          envArg,
+          uncappedCompute || undefined,
+          trimmedSource,
+        )
+      : uncappedCompute
+        ? client.startProject(trimmedGoal, workflow, approvalMode, budget, titleArg, envArg, true)
+        : client.startProject(trimmedGoal, workflow, approvalMode, budget, titleArg, envArg);
+
+    void request.then(
+      (created) => {
+        onOpenChange(false);
+        onCreated(created);
+      },
+      (error) => {
+        reportMutationError(error);
+        setSubmitting(false);
+      },
+    );
   };
 
   return (
     <Dialog
       open={open}
       onOpenChange={(nextOpen) => {
-        if (!submitting) onOpenChange(nextOpen);
+        if (!submitting) {
+          if (!nextOpen) cancelWorkflowGeneration();
+          onOpenChange(nextOpen);
+        }
       }}
     >
-      <DialogPopup className="max-h-[calc(100dvh-3rem)]">
+      <DialogPopup
+        className={
+          isCustomWorkflow ? "max-h-[calc(100dvh-3rem)] sm:max-w-xl" : "max-h-[calc(100dvh-3rem)]"
+        }
+      >
         <form className="flex min-h-0 flex-col" onSubmit={handleSubmit}>
           <DialogHeader>
             <DialogTitle>
@@ -196,7 +275,11 @@ function NewResearchProjectForm({
               <Select
                 value={workflow}
                 onValueChange={(next) => {
-                  if (typeof next === "string") setWorkflow(next);
+                  if (typeof next === "string") {
+                    if (next !== "custom") cancelWorkflowGeneration();
+                    setWorkflow(next);
+                    setWorkflowError(null);
+                  }
                 }}
               >
                 <SelectTrigger id="new-research-workflow">
@@ -211,6 +294,101 @@ function NewResearchProjectForm({
                 </SelectPopup>
               </Select>
             </div>
+
+            {isCustomWorkflow ? (
+              <div className="flex flex-col gap-3 rounded-lg border border-border bg-background/60 p-3">
+                <div className="flex flex-col gap-1.5">
+                  <Label htmlFor="new-research-workflow-prompt">
+                    {hasWorkflowSource ? (
+                      <T>Refine workflow prompt</T>
+                    ) : (
+                      <T>Describe your workflow</T>
+                    )}
+                  </Label>
+                  <Textarea
+                    id="new-research-workflow-prompt"
+                    rows={2}
+                    value={workflowPrompt}
+                    onChange={(event) => setWorkflowPrompt(event.target.value)}
+                    disabled={!canOperate || submitting}
+                    placeholder={
+                      hasWorkflowSource
+                        ? gt("Describe changes to apply to the workflow below")
+                        : gt(
+                            "e.g. Survey papers, run two parallel baselines, then critique and write a report",
+                          )
+                    }
+                  />
+                </div>
+
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Button
+                      type="button"
+                      size="xs"
+                      variant="outline"
+                      disabled={
+                        !canOperate ||
+                        submitting ||
+                        generatingWorkflow ||
+                        workflowPrompt.trim().length === 0
+                      }
+                      onClick={handleGenerateWorkflow}
+                    >
+                      {hasWorkflowSource ? <T>Regenerate</T> : <T>Generate workflow</T>}
+                    </Button>
+                    {generatingWorkflow ? (
+                      <>
+                        <span className="text-xs text-muted-foreground" role="status">
+                          <T>Generating workflow…</T>
+                        </span>
+                        <Button
+                          type="button"
+                          size="xs"
+                          variant="ghost-muted"
+                          onClick={cancelWorkflowGeneration}
+                        >
+                          <T>Cancel</T>
+                        </Button>
+                      </>
+                    ) : !showYamlEditor && !hasWorkflowSource ? (
+                      <Button
+                        type="button"
+                        size="xs"
+                        variant="ghost-muted"
+                        disabled={submitting}
+                        onClick={() => setShowYamlEditor(true)}
+                      >
+                        <T>Write YAML manually</T>
+                      </Button>
+                    ) : null}
+                  </div>
+                </div>
+
+                {workflowError ? (
+                  <p role="alert" className="text-xs text-destructive-foreground">
+                    {workflowError}
+                  </p>
+                ) : null}
+
+                {showYamlEditor || hasWorkflowSource ? (
+                  <div className="flex flex-col gap-2">
+                    <Label htmlFor="new-research-workflow-yaml">
+                      <T>Workflow YAML</T>
+                    </Label>
+                    <WorkflowNodeSummaryStrip source={workflowSource} />
+                    <WorkflowYamlCodeEditor
+                      id="new-research-workflow-yaml"
+                      rows={7}
+                      value={workflowSource}
+                      onChange={(event) => setWorkflowSource(event.target.value)}
+                      disabled={submitting || generatingWorkflow}
+                      placeholder={CUSTOM_WORKFLOW_YAML_PLACEHOLDER}
+                    />
+                  </div>
+                ) : null}
+              </div>
+            ) : null}
 
             <fieldset className="flex flex-col gap-2 border-0 p-0">
               <legend className="mb-1 text-sm font-medium text-foreground">
@@ -243,53 +421,80 @@ function NewResearchProjectForm({
               </RadioGroup>
             </fieldset>
 
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-              <div className="flex flex-col gap-1.5">
-                <Label htmlFor="new-research-gpu-hours">
-                  <T>GPU-hours cap</T>
-                </Label>
-                <Input
-                  id="new-research-gpu-hours"
-                  type="number"
-                  required
-                  min={0}
-                  step="any"
-                  font="mono"
-                  value={gpuHours}
-                  onChange={(event) => setGpuHours(event.target.value)}
+            <div className="flex flex-col gap-3">
+              <div className="flex items-center justify-between gap-3 rounded-lg border border-border px-3 py-2.5">
+                <div className="min-w-0 flex-1">
+                  <Label htmlFor="new-research-uncapped">
+                    <T>No compute cap</T>
+                  </Label>
+                  {uncappedCompute ? (
+                    <p className="mt-0.5 text-xs text-muted-foreground">
+                      <T>
+                        Jobs won't be blocked by GPU-hour or dollar limits. The weekly LLM cap still
+                        applies.
+                      </T>
+                    </p>
+                  ) : null}
+                </div>
+                <Switch
+                  id="new-research-uncapped"
+                  checked={uncappedCompute}
+                  onCheckedChange={setUncappedCompute}
+                  disabled={submitting}
                 />
               </div>
 
-              <div className="flex flex-col gap-1.5">
-                <Label htmlFor="new-research-usd">
-                  <T>Compute USD cap</T>
-                </Label>
-                <Input
-                  id="new-research-usd"
-                  type="number"
-                  required
-                  min={0}
-                  step="any"
-                  font="mono"
-                  value={usdBudget}
-                  onChange={(event) => setUsdBudget(event.target.value)}
-                />
-              </div>
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                <div className="flex flex-col gap-1.5">
+                  <Label htmlFor="new-research-gpu-hours">
+                    <T>GPU-hours cap</T>
+                  </Label>
+                  <Input
+                    id="new-research-gpu-hours"
+                    type="number"
+                    required={!uncappedCompute}
+                    disabled={uncappedCompute || submitting}
+                    min={0}
+                    step="any"
+                    font="mono"
+                    value={gpuHours}
+                    onChange={(event) => setGpuHours(event.target.value)}
+                  />
+                </div>
 
-              <div className="flex flex-col gap-1.5">
-                <Label htmlFor="new-research-llm-usd">
-                  <T>LLM USD / week</T>
-                </Label>
-                <Input
-                  id="new-research-llm-usd"
-                  type="number"
-                  required
-                  min={0}
-                  step="any"
-                  font="mono"
-                  value={llmUsdPerWeek}
-                  onChange={(event) => setLlmUsdPerWeek(event.target.value)}
-                />
+                <div className="flex flex-col gap-1.5">
+                  <Label htmlFor="new-research-usd">
+                    <T>Compute USD cap</T>
+                  </Label>
+                  <Input
+                    id="new-research-usd"
+                    type="number"
+                    required={!uncappedCompute}
+                    disabled={uncappedCompute || submitting}
+                    min={0}
+                    step="any"
+                    font="mono"
+                    value={usdBudget}
+                    onChange={(event) => setUsdBudget(event.target.value)}
+                  />
+                </div>
+
+                <div className="flex flex-col gap-1.5">
+                  <Label htmlFor="new-research-llm-usd">
+                    <T>LLM USD / week</T>
+                  </Label>
+                  <Input
+                    id="new-research-llm-usd"
+                    type="number"
+                    required
+                    disabled={submitting}
+                    min={0}
+                    step="any"
+                    font="mono"
+                    value={llmUsdPerWeek}
+                    onChange={(event) => setLlmUsdPerWeek(event.target.value)}
+                  />
+                </div>
               </div>
             </div>
           </DialogPanel>
@@ -300,7 +505,13 @@ function NewResearchProjectForm({
             </DialogClose>
             <DialogAction
               type="submit"
-              disabled={!canOperate || submitting || goal.trim().length === 0}
+              disabled={
+                !canOperate ||
+                submitting ||
+                generatingWorkflow ||
+                goal.trim().length === 0 ||
+                (isCustomWorkflow && !hasWorkflowSource)
+              }
             >
               <T>Start research loop</T>
             </DialogAction>

@@ -34,6 +34,7 @@ import {
 } from "./backendSetup.logic";
 import { latestMetricValueByRun } from "./chart.logic";
 import type { ResearchClient, ResearchProjectBudget, ResearchWorkspaceSnapshot } from "./client";
+import { summarizeWorkflowYaml } from "./workflowSummary.logic";
 import {
   createForkedBranchRecord,
   createInitialSeedSnapshots,
@@ -738,6 +739,16 @@ export class MockResearchClient implements ResearchClient {
   setSpendSettings: ResearchClient["setSpendSettings"] = async (id, settings) => {
     const snapshot = [...this.snapshots.values()].find(({ project }) => project.projectId === id);
     if (!snapshot) throw new Error("Unknown research project.");
+    for (const [label, value] of [
+      ["gpuHours", settings.gpuHours],
+      ["usd", settings.usd],
+      ["riskGpuHours", settings.riskGpuHours],
+      ["llmUsdPerWeek", settings.llmUsdPerWeek],
+    ] as const) {
+      if (value !== undefined && (!Number.isFinite(value) || value < 0)) {
+        throw new Error(`Invalid ${label}: must be a non-negative number.`);
+      }
+    }
     const current = snapshot.project;
     const project = {
       ...current,
@@ -795,18 +806,129 @@ export class MockResearchClient implements ResearchClient {
     return project;
   }
 
-  async generateWorkflow(input: { prompt: string; currentSource?: string }) {
+  async generateWorkflow(
+    input: { prompt: string; currentSource?: string },
+    _environmentId?: EnvironmentId,
+  ) {
+    const prompt = input.prompt.trim();
+    if (!prompt) throw new Error("Describe the workflow you want to generate.");
+    const lower = prompt.toLowerCase();
+
+    if (input.currentSource?.trim()) {
+      const base = input.currentSource.trimEnd();
+      const existing = summarizeWorkflowYaml(base);
+      const existingKeys = new Set(existing?.nodes.map((node) => node.key) ?? []);
+      const lastKey = existing?.nodes.at(-1)?.key;
+      const agent =
+        lower.includes("critic") || lower.includes("audit") || lower.includes("review")
+          ? "critic"
+          : lower.includes("lean") || lower.includes("prove") || lower.includes("formal")
+            ? "prover"
+            : lower.includes("survey") || lower.includes("literature")
+              ? "surveyor"
+              : lower.includes("analy") || lower.includes("ablat")
+                ? "analyst"
+                : lower.includes("report") || lower.includes("write")
+                  ? "writer"
+                  : "experimenter";
+      const baseKey = lower.includes("ablat")
+        ? "ablation"
+        : lower.includes("audit")
+          ? "audit"
+          : lower.includes("critic") || lower.includes("review")
+            ? "critic_check"
+            : lower.includes("prove") || lower.includes("lean")
+              ? "formal_check"
+              : "revision_step";
+      let stepKey = baseKey;
+      let suffix = 2;
+      while (existingKeys.has(stepKey)) {
+        stepKey = `${baseKey}_${suffix}`;
+        suffix += 1;
+      }
+      const isListStyle = /^\s+-\s+key:/m.test(base);
+      const addition = isListStyle
+        ? [
+            `  - key: ${stepKey}`,
+            `    agent: ${agent}`,
+            ...(lastKey ? [`    needs: [${lastKey}]`] : []),
+          ].join("\n")
+        : `  ${stepKey}: { agent: ${agent}${lastKey ? `, needs: [${lastKey}]` : ""} }`;
+      return { source: `${base}\n${addition}\n` };
+    }
+
+    const name =
+      lower
+        .replace(/[^a-z0-9]+/g, "-")
+        .replace(/^-|-$/g, "")
+        .slice(0, 32) || "custom-workflow";
+
+    if (lower.includes("lean") || lower.includes("prove") || lower.includes("theorem")) {
+      return {
+        source: [
+          `name: ${name}`,
+          "nodes:",
+          "  plan: { agent: planner }",
+          "  formalize: { agent: prover, needs: [plan], gate: lean-statement }",
+          "  prove: { agent: prover, needs: [formalize] }",
+          "  review: { agent: critic, needs: [prove] }",
+          "",
+        ].join("\n"),
+      };
+    }
+
+    if (lower.includes("hillclimb") || lower.includes("autoresearch")) {
+      return {
+        source: [
+          `name: ${name}`,
+          "nodes:",
+          "  plan: { agent: planner }",
+          "  repro: { agent: experimenter, needs: [plan], mode: fanout }",
+          "  hillclimb: { agent: experimenter, needs: [repro], mode: fanout, controller: hillclimb }",
+          "  review: { agent: critic, needs: [hillclimb], mode: join }",
+          "  report: { agent: writer, needs: [review], out: report }",
+          "",
+        ].join("\n"),
+      };
+    }
+
     return {
-      source:
-        input.currentSource ??
-        "name: " + JSON.stringify(input.prompt) + "\nnodes:\n  search: { agent: scout }\n",
+      source: [
+        `name: ${name}`,
+        "nodes:",
+        "  search: { agent: scout, out: sources }",
+        "  plan: { agent: planner, needs: [search], out: specs }",
+        "  experiment: { agent: experimenter, needs: [plan], mode: fanout }",
+        "  review: { agent: critic, needs: [experiment], mode: join }",
+        "  report: { agent: writer, needs: [review], out: report }",
+        "",
+      ].join("\n"),
     };
   }
-  async updateWorkflow(id: ResearchProjectId, source: string) {
+  async updateWorkflow(id: ResearchProjectId, source: string, _environmentId?: EnvironmentId) {
     const snapshot = this.snapshots.get(id);
-    if (!snapshot) throw Error("Unknown research project.");
-    this.emitSnapshot({ ...snapshot, workflowYaml: source });
-    return snapshot.project;
+    if (!snapshot) throw new Error("Unknown research project.");
+    const trimmed = source.trim();
+    if (!trimmed || !/^\s*name\s*:/m.test(trimmed) || !/^\s*nodes\s*:/m.test(trimmed)) {
+      throw new Error("Workflow YAML must include a name and nodes section.");
+    }
+    const nextSummary = summarizeWorkflowYaml(trimmed);
+    if (!nextSummary || nextSummary.nodes.length === 0) {
+      throw new Error("Workflow is empty.");
+    }
+    const prevSummary = summarizeWorkflowYaml(snapshot.workflowYaml);
+    if (prevSummary) {
+      const prevKeys = new Set(prevSummary.nodes.map((node) => node.key));
+      const nextKeys = new Set(nextSummary.nodes.map((node) => node.key));
+      for (const node of snapshot.nodes) {
+        if (node.status !== "pending" && prevKeys.has(node.key) && !nextKeys.has(node.key)) {
+          throw new Error(`Cannot remove or change agent or needs of started node ${node.key}`);
+        }
+      }
+    }
+    const project = { ...snapshot.project, updatedAt: new Date().toISOString() };
+    this.emitSnapshot({ ...snapshot, project, workflowYaml: source });
+    return project;
   }
   async startProject(
     goal: string,

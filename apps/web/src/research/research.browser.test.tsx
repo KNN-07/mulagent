@@ -8,7 +8,7 @@ import {
   type ScopedThreadRef,
 } from "@t3tools/contracts";
 import { describe, expect, it, vi } from "vite-plus/test";
-import { userEvent } from "vite-plus/test/browser";
+import { page, userEvent } from "vite-plus/test/browser";
 
 import { render } from "../../test/render";
 import type { ResearchWorkspaceSnapshot } from "./client";
@@ -16,6 +16,7 @@ import { createInitialSeedSnapshots, WORLD_MODEL_PROJECT_ID } from "./fixtures/m
 import { BranchWorkspaceView } from "./BranchWorkspaceView";
 import { GateReviewView } from "./GateReviewView";
 import { LineageView } from "./LineageView";
+import { NewResearchProjectDialog } from "./NewResearchProjectDialog";
 import { ProjectMapView } from "./ProjectMapView";
 import { ProjectOverviewView } from "./ProjectOverviewView";
 
@@ -29,6 +30,10 @@ const mockState: {
   postMessage: ReturnType<typeof vi.fn>;
   setKillRule: ReturnType<typeof vi.fn>;
   setCodeRelease: ReturnType<typeof vi.fn>;
+  setSpendSettings: ReturnType<typeof vi.fn>;
+  generateWorkflow: ReturnType<typeof vi.fn>;
+  updateWorkflow: ReturnType<typeof vi.fn>;
+  startProject: ReturnType<typeof vi.fn>;
 } = {
   snapshot: null,
   projects: [],
@@ -39,6 +44,10 @@ const mockState: {
   postMessage: vi.fn(),
   setKillRule: vi.fn(),
   setCodeRelease: vi.fn(),
+  setSpendSettings: vi.fn(),
+  generateWorkflow: vi.fn(),
+  updateWorkflow: vi.fn(),
+  startProject: vi.fn(),
 };
 
 vi.mock("./researchStore", () => ({
@@ -49,6 +58,10 @@ vi.mock("./researchStore", () => ({
     postMessage: mockState.postMessage,
     setKillRule: mockState.setKillRule,
     setCodeRelease: mockState.setCodeRelease,
+    setSpendSettings: mockState.setSpendSettings,
+    generateWorkflow: mockState.generateWorkflow,
+    updateWorkflow: mockState.updateWorkflow,
+    startProject: mockState.startProject,
   }),
   reportMutationError: vi.fn(),
   useResearchProjects: () => ({
@@ -116,6 +129,13 @@ function setup(snapshot: ResearchWorkspaceSnapshot) {
   mockState.postMessage = vi.fn().mockResolvedValue(undefined);
   mockState.setKillRule = vi.fn().mockResolvedValue(undefined);
   mockState.setCodeRelease = vi.fn().mockResolvedValue(undefined);
+  mockState.setSpendSettings = vi.fn().mockResolvedValue(snapshot.project);
+  mockState.generateWorkflow = vi.fn().mockResolvedValue({
+    source:
+      "name: generated\nnodes:\n  search: { agent: scout }\n  report: { agent: writer, needs: [search] }\n",
+  });
+  mockState.updateWorkflow = vi.fn().mockResolvedValue(snapshot.project);
+  mockState.startProject = vi.fn().mockResolvedValue(snapshot.project);
 }
 
 describe("research workspace browser interactions", () => {
@@ -362,5 +382,193 @@ describe("research workspace browser interactions", () => {
     });
     await userEvent.click(rootNode);
     await expect.element(rootNode).toHaveAttribute("aria-pressed", "true");
+  });
+
+  it("supports uncapped compute and custom workflow generation with stale cancellation in NewResearchProjectDialog", async () => {
+    const snapshot = createInitialSeedSnapshots()[0]!;
+    setup(snapshot);
+    const envId = EnvironmentId.make("env-1");
+    const onCreated = vi.fn();
+    const onOpenChange = vi.fn();
+
+    let resolveFirst!: (value: { source: string }) => void;
+    mockState.generateWorkflow
+      .mockImplementationOnce(
+        () =>
+          new Promise<{ source: string }>((resolve) => {
+            resolveFirst = resolve;
+          }),
+      )
+      .mockResolvedValueOnce({
+        source:
+          "name: custom-v1\nnodes:\n  search: { agent: scout }\n  report: { agent: writer, needs: [search] }\n",
+      })
+      .mockResolvedValueOnce({
+        source:
+          "name: custom-v2\nnodes:\n  search: { agent: scout }\n  critic: { agent: critic, needs: [search] }\n  report: { agent: writer, needs: [critic] }\n",
+      });
+
+    await using _screen = await render(
+      <NewResearchProjectDialog
+        open
+        onOpenChange={onOpenChange}
+        environmentId={envId}
+        onCreated={onCreated}
+      />,
+    );
+
+    const dialog = page.getByRole("dialog", { name: "Start research in a new project" });
+    await userEvent.fill(
+      dialog.getByLabelText("Research goal", { exact: true }),
+      "Test custom uncapped loop",
+    );
+
+    // Toggle uncapped compute: disables GPU-hours and USD cap inputs, keeps LLM cap enabled.
+    await userEvent.click(dialog.getByText("No compute cap"));
+    await expect.element(dialog.getByRole("switch", { name: "No compute cap" })).toBeChecked();
+    await expect.element(dialog.getByLabelText("GPU-hours cap")).toBeDisabled();
+    await expect.element(dialog.getByLabelText("Compute USD cap")).toBeDisabled();
+    await expect.element(dialog.getByLabelText("LLM USD / week")).toBeEnabled();
+    await expect.element(dialog.getByText(/weekly LLM cap still applies/i)).toBeVisible();
+
+    // Switch to custom workflow: Start is disabled until YAML exists.
+    await userEvent.click(dialog.getByRole("combobox", { name: "Workflow preset" }));
+    await userEvent.click(page.getByRole("option", { name: "Describe your own" }));
+    const startBtn = dialog.getByRole("button", { name: "Start research loop" });
+    await expect.element(startBtn).toBeDisabled();
+
+    // Start generation then cancel so stale result is ignored.
+    const promptInput = dialog.getByLabelText("Describe your workflow");
+    await userEvent.fill(promptInput, "Stale prompt");
+    await userEvent.click(dialog.getByRole("button", { name: "Generate workflow" }));
+    await expect.element(dialog.getByRole("status")).toHaveTextContent("Generating workflow…");
+    await userEvent.click(dialog.getByRole("button", { name: "Cancel", exact: true }).first());
+    resolveFirst({ source: "name: stale\nnodes:\n  stale: { agent: scout }\n" });
+
+    // Generate for real, then refine with currentSource.
+    await userEvent.fill(promptInput, "Search then write report");
+    await userEvent.click(dialog.getByRole("button", { name: "Generate workflow" }));
+    const yamlBox = dialog.getByLabelText("Workflow YAML");
+    await expect
+      .element(yamlBox)
+      .toHaveValue(
+        "name: custom-v1\nnodes:\n  search: { agent: scout }\n  report: { agent: writer, needs: [search] }\n",
+      );
+    await expect.element(startBtn).toBeEnabled();
+
+    await userEvent.fill(dialog.getByLabelText("Refine workflow prompt"), "Add critic step");
+    await userEvent.click(dialog.getByRole("button", { name: "Regenerate" }));
+    await expect
+      .element(yamlBox)
+      .toHaveValue(
+        "name: custom-v2\nnodes:\n  search: { agent: scout }\n  critic: { agent: critic, needs: [search] }\n  report: { agent: writer, needs: [critic] }\n",
+      );
+    expect(mockState.generateWorkflow).toHaveBeenLastCalledWith(
+      {
+        prompt: "Add critic step",
+        currentSource:
+          "name: custom-v1\nnodes:\n  search: { agent: scout }\n  report: { agent: writer, needs: [search] }",
+      },
+      envId,
+    );
+
+    // Submit via keyboard since Base UI's unstyled backdrop intercepts pointer coordinates without CSS.
+    (startBtn.element() as HTMLButtonElement).focus();
+    await userEvent.keyboard("{Enter}");
+    await vi.waitFor(() => {
+      expect(mockState.startProject).toHaveBeenCalledExactlyOnceWith(
+        "Test custom uncapped loop",
+        "custom",
+        "ask-risky",
+        { gpuHours: 40, usd: 150, llmUsdPerWeek: 45 },
+        undefined,
+        envId,
+        true,
+        "name: custom-v2\nnodes:\n  search: { agent: scout }\n  critic: { agent: critic, needs: [search] }\n  report: { agent: writer, needs: [critic] }",
+      );
+    });
+  });
+
+  it("renders uncapped state without a progressbar and edits spend settings in ProjectOverviewView", async () => {
+    const base = createInitialSeedSnapshots()[0]!;
+    setup(base);
+    const envId = EnvironmentId.make("env-1");
+
+    await using screen = await render(
+      <ProjectOverviewView environmentId={envId} projectId={base.project.projectId} />,
+    );
+
+    await expect.element(screen.getByRole("progressbar")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Edit cap" }));
+    await userEvent.fill(screen.getByLabelText("GPU-hours cap"), "75");
+    await userEvent.fill(screen.getByLabelText("Compute USD cap"), "300");
+    await userEvent.click(screen.getByRole("button", { name: "Save cap" }));
+    expect(mockState.setSpendSettings).toHaveBeenCalledWith(
+      base.project.projectId,
+      { gpuHours: 75, usd: 300 },
+      envId,
+    );
+
+    await userEvent.click(screen.getByText("No compute cap"));
+    expect(mockState.setSpendSettings).toHaveBeenLastCalledWith(
+      base.project.projectId,
+      { uncappedCompute: true },
+      envId,
+    );
+
+    // Re-render in uncapped + read-only mode: no progressbar and spend switch disabled.
+    mockState.snapshot = { ...base, project: { ...base.project, uncappedCompute: true } };
+    mockState.projects = [mockState.snapshot.project];
+    mockState.canOperate = false;
+    await screen.rerender(
+      <ProjectOverviewView environmentId={envId} projectId={base.project.projectId} />,
+    );
+    await expect.element(screen.getByRole("progressbar")).not.toBeInTheDocument();
+    await expect.element(screen.getByText("Uncapped compute")).toBeVisible();
+    await expect.element(screen.getByRole("switch", { name: "No compute cap" })).toBeDisabled();
+  });
+
+  it("edits and revises workflow YAML inline in LineageView with server error feedback", async () => {
+    const base = createInitialSeedSnapshots()[0]!;
+    setup(base);
+    const envId = EnvironmentId.make("env-1");
+
+    await using screen = await render(
+      <LineageView environmentId={envId} projectId={base.project.projectId} />,
+    );
+
+    await userEvent.click(screen.getByRole("button", { name: "YAML", exact: true }));
+    await userEvent.click(screen.getByRole("button", { name: "Edit", exact: true }));
+
+    mockState.updateWorkflow.mockRejectedValueOnce(
+      new Error("Cannot remove or change agent or needs of started node survey"),
+    );
+    const editor = screen.getByLabelText("Workflow YAML");
+    await userEvent.fill(editor, "name: broken\nnodes:\n  report: { agent: writer }\n");
+    await userEvent.click(screen.getByRole("button", { name: "Save", exact: true }));
+    await expect
+      .element(screen.getByRole("alert"))
+      .toHaveTextContent("Cannot remove or change agent or needs of started node survey");
+
+    await userEvent.click(screen.getByRole("button", { name: "Cancel", exact: true }));
+
+    // Revise with prompt flow.
+    const revisedSource = `${base.workflowYaml}  audit: { agent: critic, needs: [report] }\n`;
+    mockState.generateWorkflow.mockResolvedValueOnce({ source: revisedSource });
+    await userEvent.click(screen.getByRole("button", { name: "Revise with prompt" }));
+    await userEvent.fill(screen.getByLabelText("Revision prompt"), "Add an audit step at the end");
+    await userEvent.click(screen.getByRole("button", { name: "Generate revision" }));
+
+    expect(mockState.generateWorkflow).toHaveBeenCalledWith(
+      { prompt: "Add an audit step at the end", currentSource: base.workflowYaml.trim() },
+      envId,
+    );
+    await expect.element(screen.getByText("Proposed diff")).toBeVisible();
+    await userEvent.click(screen.getByRole("button", { name: "Apply", exact: true }));
+    expect(mockState.updateWorkflow).toHaveBeenLastCalledWith(
+      base.project.id,
+      revisedSource,
+      envId,
+    );
   });
 });

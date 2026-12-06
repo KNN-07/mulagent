@@ -224,10 +224,16 @@ function EnvironmentProjectSection({
                 <div className="flex items-center justify-between gap-2 text-2xs text-muted-foreground tabular-nums">
                   <span>
                     {research ? (
-                      <T>
-                        <Var>{research.spent.gpuHours.toFixed(1)}</Var> /{" "}
-                        <Var>{research.budget.gpuHours}</Var> GPU-h
-                      </T>
+                      research.uncappedCompute ? (
+                        <T>
+                          <Var>{research.spent.gpuHours.toFixed(1)}</Var> GPU-h · uncapped
+                        </T>
+                      ) : (
+                        <T>
+                          <Var>{research.spent.gpuHours.toFixed(1)}</Var> /{" "}
+                          <Var>{research.budget.gpuHours}</Var> GPU-h
+                        </T>
+                      )
                     ) : (
                       project.workspaceRoot
                     )}
