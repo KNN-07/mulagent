@@ -102,6 +102,11 @@ export function createResearchRpcClient<R, E>(
   const activate = command(methods.researchActivateProject);
   const listProjects = command(methods.researchListProjects);
   const listBackends = command(methods.researchListBackends);
+  const getBackendSetup = command(methods.researchGetBackendSetup);
+  const saveBackend = command(methods.researchSaveBackend);
+  const removeBackend = command(methods.researchRemoveBackend);
+  const testBackend = command(methods.researchTestBackend);
+  const reloadBackends = command(methods.researchReloadBackends);
   const snapshot = command(methods.researchGetSnapshot);
   const streamSnapshot = subscription(
     methods.researchSubscribeSnapshot,
@@ -130,6 +135,11 @@ export function createResearchRpcClient<R, E>(
     activate,
     listProjects,
     listBackends,
+    getBackendSetup,
+    saveBackend,
+    removeBackend,
+    testBackend,
+    reloadBackends,
     snapshot,
     streamSnapshot,
     projects,

@@ -4,6 +4,8 @@ import * as NodeFSP from "node:fs/promises";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import {
+  BackendId,
+  type BackendConfig,
   BranchId,
   JobId,
   ProjectId,
@@ -16,8 +18,16 @@ import {
 } from "@t3tools/contracts";
 import { validateFindingEvidence } from "@t3tools/research-agents/roleValidation";
 import { freezeSpec, type SeedObservation } from "@t3tools/research-core";
-import { ComputeBackend, execute, type Job, type Status } from "@t3tools/research-backends";
+import {
+  parseConfig,
+  ComputeBackend,
+  execute,
+  type Job,
+  type Status,
+} from "@t3tools/research-backends";
 import { vi } from "vite-plus/test";
+import { stringify } from "yaml";
+import * as Fiber from "effect/Fiber";
 import * as Console from "effect/Console";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
@@ -451,4 +461,195 @@ it.effect("collects the final attempt and accounts for retries, LLM usage and gl
     ).toContain("global kill switch");
     expect(yield* compute.setStopped(false)).toEqual({ stopped: false });
   }).pipe(Effect.scoped, Effect.provide(config)),
+);
+
+const dependencies = Layer.mergeAll(
+  Ledger.layer,
+  VcsDriverRegistry.layer.pipe(
+    Layer.provide(VcsProjectConfig.layer),
+    Layer.provide(VcsProcess.layer),
+  ),
+).pipe(Layer.provideMerge(config));
+const setupFixture = Effect.gen(function* () {
+  const fs = yield* FileSystem.FileSystem;
+  const path = yield* Path.Path;
+  const { settingsPath } = yield* ServerConfig;
+  const file = path.join(path.dirname(settingsPath), "research-backends.yaml");
+  const loadCompute = Layer.build(Compute.layer).pipe(
+    Effect.map((ctx) => Context.get(ctx, Compute.ResearchComputeService)),
+  );
+  return { fs, file, loadCompute };
+});
+const setupConfig: BackendConfig = {
+  description: {
+    id: BackendId.make("local"),
+    kind: "local",
+    label: "Local CPU",
+    gpusTotal: 0,
+    healthy: true,
+    preemptible: false,
+    usdPerGpuHour: 0,
+  },
+  workRoot: "/var/tmp/mulagent-jobs",
+  allowBare: true,
+  isolatedNetwork: false,
+  preemptionRetries: 2,
+  containerRuntime: "docker",
+  network: "private",
+  networks: ["private"],
+  maxConcurrent: 1,
+  spendCapUsd: 0,
+};
+
+it.effect(
+  "starts with invalid YAML and keeps the last good backends on subsequent load errors",
+  () =>
+    Effect.gen(function* () {
+      const { fs, file, loadCompute } = yield* setupFixture;
+      const invalid = "backends: [private-config-value\n";
+      yield* fs.writeFileString(file, invalid);
+      const compute = yield* loadCompute;
+      expect(yield* compute.getBackendSetup()).toEqual({
+        configs: [],
+        configError: expect.stringContaining("Invalid YAML"),
+      });
+
+      yield* fs.writeFileString(file, stringify({ backends: [setupConfig] }));
+      expect(yield* compute.reload()).toEqual({ configs: [setupConfig] });
+      expect(yield* compute.sample()).toEqual([
+        expect.objectContaining({ id: setupConfig.description.id, healthy: true, gpusFree: 0 }),
+      ]);
+
+      for (const source of [
+        invalid,
+        stringify({ backends: [{ ...setupConfig, maxConcurrent: 0 }] }),
+      ]) {
+        yield* fs.writeFileString(file, source);
+        const setup = yield* compute.reload();
+        expect(setup.configs).toEqual([setupConfig]);
+        expect(setup.configError).toBeDefined();
+        expect(setup.configError).not.toContain("private-config-value");
+        expect(compute.descriptions()).toEqual([
+          expect.objectContaining({ id: setupConfig.description.id, gpusFree: 0 }),
+        ]);
+      }
+    }).pipe(
+      Effect.provideService(Compute.ResearchBackendExecute, async () => "test-host"),
+      Effect.provide(dependencies),
+    ),
+);
+
+it.effect("saves YAML and rejects duplicate IDs before changing the file", () =>
+  Effect.gen(function* () {
+    const { fs, file, loadCompute } = yield* setupFixture;
+    const compute = yield* loadCompute;
+    expect(yield* compute.save(setupConfig)).toEqual({ configs: [setupConfig] });
+    const source = yield* fs.readFileString(file);
+    expect(parseConfig(source)).toEqual([setupConfig]);
+    const duplicate = yield* compute.save({ ...setupConfig, maxConcurrent: 2 }).pipe(Effect.flip);
+    expect(duplicate.operation).toBe("duplicate backend id");
+    expect(yield* fs.readFileString(file)).toBe(source);
+    expect(yield* compute.remove(setupConfig.description.id)).toEqual({ configs: [] });
+    expect(parseConfig(yield* fs.readFileString(file))).toEqual([]);
+  }).pipe(Effect.provide(dependencies)),
+);
+
+it.effect("blocks removal and renames of assigned backends while allowing same-ID edits", () =>
+  Effect.gen(function* () {
+    const { fs, file, loadCompute } = yield* setupFixture;
+    const { db } = yield* Ledger.ResearchLedgerService;
+    const compute = yield* loadCompute;
+    const id = setupConfig.description.id;
+    yield* compute.save(setupConfig);
+    db.prepare(
+      "INSERT INTO backend_queue(id,job,priority,retries,phase,backend) VALUES('ticket','{}',0,1,'waiting',?)",
+    ).run(id);
+    const edited = { ...setupConfig, workRoot: "/var/tmp/other-jobs" };
+    expect(yield* compute.save(edited, id)).toEqual({ configs: [edited] });
+    const renamed = {
+      ...edited,
+      description: { ...edited.description, id: BackendId.make("new-id") },
+    };
+    for (const operation of [compute.remove(id), compute.save(renamed, id)]) {
+      expect((yield* operation.pipe(Effect.flip)).operation).toBe(
+        "backend has active jobs or tickets",
+      );
+    }
+    expect(parseConfig(yield* fs.readFileString(file))).toEqual([edited]);
+    yield* fs.writeFileString(file, stringify({ backends: [renamed] }));
+    expect((yield* compute.reload().pipe(Effect.flip)).operation).toBe(
+      "backend has active jobs or tickets",
+    );
+    expect(compute.descriptions()).toEqual([edited.description]);
+    db.exec("UPDATE backend_queue SET phase='cancelled'");
+    expect(yield* compute.reload()).toEqual({ configs: [renamed] });
+  }).pipe(Effect.provide(dependencies)),
+);
+
+it.effect("stops at a failed connection check and omits raw command output", () =>
+  Effect.gen(function* () {
+    const { fs, file, loadCompute } = yield* setupFixture;
+    const commands: string[] = [];
+    const compute = yield* loadCompute.pipe(
+      Effect.provideService(Compute.ResearchBackendExecute, async (program) => {
+        commands.push(program);
+        throw Error("Connection refused\nTOKEN=private");
+      }),
+    );
+    expect(yield* compute.test(setupConfig)).toEqual({
+      healthy: false,
+      checks: [
+        { name: "config", ok: true },
+        { name: "connection", ok: false, detail: "Connection refused" },
+        { name: "workRoot", ok: false },
+        { name: "capacity", ok: false },
+      ],
+    });
+    expect(commands).toEqual(["hostname"]);
+    expect(yield* fs.exists(file)).toBe(false);
+  }).pipe(Effect.provide(dependencies)),
+);
+
+it.effect("times out a stalled connection and aborts its command", () =>
+  Effect.gen(function* () {
+    const { loadCompute } = yield* setupFixture;
+    const started = Promise.withResolvers<AbortSignal | undefined>();
+    const compute = yield* loadCompute.pipe(
+      Effect.provideService(
+        Compute.ResearchBackendExecute,
+        (_program, _args, _stdin, signal) =>
+          new Promise((_resolve, reject) => {
+            signal?.addEventListener("abort", () => reject(signal.reason), { once: true });
+            started.resolve(signal);
+          }),
+      ),
+    );
+    const probe = yield* compute
+      .test(setupConfig)
+      .pipe(Effect.forkChild({ startImmediately: true }));
+    const signal = yield* Effect.promise(() => started.promise);
+    yield* TestClock.adjust("15 seconds");
+    const result = yield* Fiber.join(probe);
+    expect(result.checks[1]).toEqual({ name: "connection", ok: false, detail: "Check timed out" });
+    expect(signal?.aborted).toBe(true);
+  }).pipe(Effect.provide(dependencies)),
+);
+
+it.effect("reports sampled capacity without changing the saved backend", () =>
+  Effect.gen(function* () {
+    const { loadCompute } = yield* setupFixture;
+    const compute = yield* loadCompute.pipe(
+      Effect.provideService(Compute.ResearchBackendExecute, async () => "test-host"),
+    );
+    yield* compute.save(setupConfig);
+    const missingSandbox = yield* compute.test({ ...setupConfig, allowBare: false });
+    expect(missingSandbox.checks[0]).toMatchObject({
+      ok: false,
+      detail: "Backend has no configured research sandbox",
+    });
+    const result = yield* compute.test(setupConfig);
+    expect(result.healthy).toBe(true);
+    expect(result.description).toEqual({ ...setupConfig.description, queueDepth: 0, gpusFree: 0 });
+    expect(compute.descriptions()).toEqual([setupConfig.description]);
+  }).pipe(Effect.provide(dependencies)),
 );

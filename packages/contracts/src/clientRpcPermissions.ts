@@ -21,6 +21,12 @@ import { WS_METHODS } from "./rpc.ts";
 export const CLIENT_GUARDED_RPC_SCOPES = {
   [WS_METHODS.researchListProjects]: AuthOrchestrationReadScope,
   [WS_METHODS.researchListBackends]: AuthOrchestrationReadScope,
+  [WS_METHODS.researchGetBackendSetup]: AuthSettingsWriteScope,
+  // Backend configs choose hosts and commands the server runs, as a terminal does.
+  [WS_METHODS.researchSaveBackend]: AuthEnvironmentMaintainScope,
+  [WS_METHODS.researchRemoveBackend]: AuthEnvironmentMaintainScope,
+  [WS_METHODS.researchTestBackend]: AuthEnvironmentMaintainScope,
+  [WS_METHODS.researchReloadBackends]: AuthEnvironmentMaintainScope,
   [WS_METHODS.researchGetSnapshot]: AuthOrchestrationReadScope,
   [WS_METHODS.researchSubscribeSnapshot]: AuthOrchestrationReadScope,
   [WS_METHODS.researchSubscribeProjects]: AuthOrchestrationReadScope,

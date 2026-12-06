@@ -1,6 +1,11 @@
 import {
+  researchExecution,
   type ApprovalMode,
+  type BackendConfig,
   type BackendDescription,
+  type BackendId,
+  type BackendSetup,
+  type BackendTestResult,
   type BranchId,
   type EnvironmentId,
   type Finding,
@@ -15,13 +20,18 @@ import {
   ThreadId,
 } from "@t3tools/contracts";
 
+import { msg } from "gt-react";
+
+import { m } from "~/i18n/messages";
+
+import { validateBackendConfigRules } from "./backendSetup.logic";
 import { latestMetricValueByRun } from "./chart.logic";
 import type { ResearchClient, ResearchProjectBudget, ResearchWorkspaceSnapshot } from "./client";
 import {
   createForkedBranchRecord,
   createInitialSeedSnapshots,
   createPrunedNodeRecord,
-  createSeedBackends,
+  createSeedBackendConfigs,
   createStartedProjectSnapshot,
   MOCK_NOW_ISO,
 } from "./fixtures/mockSeedData";
@@ -31,17 +41,36 @@ type ProjectsListener = (projects: ReadonlyArray<ResearchProject>) => void;
 
 export class MockResearchClient implements ResearchClient {
   private readonly snapshots = new Map<ResearchProjectId, ResearchWorkspaceSnapshot>();
-  private readonly backends: ReadonlyArray<BackendDescription>;
+  private backendConfigs: BackendConfig[];
+  private configError: string | undefined;
   private readonly snapshotListeners = new Map<ResearchProjectId, Set<SnapshotListener>>();
   private readonly projectListeners = new Set<ProjectsListener>();
   private eventSeq = 100;
 
-  constructor(initialSnapshots?: ReadonlyArray<ResearchWorkspaceSnapshot>) {
-    this.backends = createSeedBackends();
+  constructor(
+    initialSnapshots?: ReadonlyArray<ResearchWorkspaceSnapshot>,
+    options?: {
+      readonly backendConfigs?: ReadonlyArray<BackendConfig>;
+      readonly configError?: string | undefined;
+    },
+  ) {
+    this.backendConfigs = [...(options?.backendConfigs ?? createSeedBackendConfigs())];
+    this.configError = options?.configError;
     const seeds = initialSnapshots ?? createInitialSeedSnapshots();
     for (const snapshot of seeds) {
       this.snapshots.set(snapshot.project.id, snapshot);
     }
+  }
+
+  private get backends(): ReadonlyArray<BackendDescription> {
+    return this.backendConfigs.map((config) => config.description);
+  }
+
+  private buildBackendSetup(): BackendSetup {
+    return {
+      configs: [...this.backendConfigs],
+      ...(this.configError ? { configError: this.configError } : {}),
+    };
   }
 
   private nextEventId(prefix: string): string {
@@ -94,6 +123,106 @@ export class MockResearchClient implements ResearchClient {
 
   async listBackends(_environmentId?: EnvironmentId): Promise<ReadonlyArray<BackendDescription>> {
     return this.backends;
+  }
+
+  async getBackendSetup(_environmentId?: EnvironmentId): Promise<BackendSetup> {
+    return this.buildBackendSetup();
+  }
+
+  async saveBackend(
+    config: BackendConfig,
+    replaceId?: BackendId,
+    _environmentId?: EnvironmentId,
+  ): Promise<BackendSetup> {
+    const validationError = validateBackendConfigRules(config);
+    if (validationError) {
+      throw new Error(validationError);
+    }
+    const targetId = config.description.id;
+    const duplicate = this.backendConfigs.some(
+      (existing) => existing.description.id === targetId && existing.description.id !== replaceId,
+    );
+    if (duplicate) {
+      throw new Error(`Duplicate backend id: ${targetId}`);
+    }
+    if (replaceId !== undefined) {
+      const idx = this.backendConfigs.findIndex(
+        (existing) => existing.description.id === replaceId,
+      );
+      if (idx === -1) {
+        throw new Error(`Unknown backend: ${replaceId}`);
+      }
+      this.backendConfigs = this.backendConfigs.map((existing, i) =>
+        i === idx ? config : existing,
+      );
+    } else {
+      this.backendConfigs = [...this.backendConfigs, config];
+    }
+    this.configError = undefined;
+    return this.buildBackendSetup();
+  }
+
+  async removeBackend(backendId: BackendId, _environmentId?: EnvironmentId): Promise<BackendSetup> {
+    const exists = this.backendConfigs.some((existing) => existing.description.id === backendId);
+    if (!exists) {
+      throw new Error(`Unknown backend: ${backendId}`);
+    }
+    for (const snapshot of this.snapshots.values()) {
+      const activeJob = snapshot.jobs.find(
+        (job) => job.backendId === backendId && (job.state === "running" || job.state === "queued"),
+      );
+      if (activeJob) {
+        throw new Error(`Backend "${backendId}" has active jobs.`);
+      }
+    }
+    this.backendConfigs = this.backendConfigs.filter(
+      (existing) => existing.description.id !== backendId,
+    );
+    return this.buildBackendSetup();
+  }
+
+  async testBackend(
+    config: BackendConfig,
+    _environmentId?: EnvironmentId,
+  ): Promise<BackendTestResult> {
+    const validationError =
+      validateBackendConfigRules(config) ??
+      (researchExecution(config, { gpus: 0, hours: 1 })
+        ? undefined
+        : "Backend has no configured research sandbox");
+    if (validationError) {
+      const skipped = m(msg("Skipped due to invalid configuration"));
+      return {
+        healthy: false,
+        checks: [
+          { name: "config", ok: false, detail: validationError },
+          { name: "connection", ok: false, detail: skipped },
+          { name: "workRoot", ok: false, detail: skipped },
+          { name: "capacity", ok: false, detail: skipped },
+        ],
+      };
+    }
+    const probedDescription: BackendDescription = {
+      ...config.description,
+      gpusFree: config.description.gpusFree ?? config.description.gpusTotal,
+      queueDepth: config.description.queueDepth ?? 0,
+      healthy: true,
+    };
+    return {
+      healthy: true,
+      checks: [
+        { name: "config", ok: true },
+        { name: "connection", ok: true },
+        { name: "workRoot", ok: true, detail: config.workRoot },
+        { name: "capacity", ok: true },
+      ],
+      description: probedDescription,
+    };
+  }
+
+  async reloadBackends(_environmentId?: EnvironmentId): Promise<BackendSetup> {
+    this.configError = undefined;
+    return this.buildBackendSetup();
   }
 
   async getSnapshot(

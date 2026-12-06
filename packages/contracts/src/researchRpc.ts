@@ -16,6 +16,11 @@ const optionalText = S.optional(S.String);
 export const RESEARCH_METHODS = {
   researchListProjects: "research.listProjects",
   researchListBackends: "research.listBackends",
+  researchGetBackendSetup: "research.getBackendSetup",
+  researchSaveBackend: "research.saveBackend",
+  researchRemoveBackend: "research.removeBackend",
+  researchTestBackend: "research.testBackend",
+  researchReloadBackends: "research.reloadBackends",
   researchGetSnapshot: "research.getSnapshot",
   researchSubscribeSnapshot: "research.subscribeSnapshot",
   researchSubscribeProjects: "research.subscribeProjects",
@@ -45,6 +50,32 @@ export const researchRpcs = [
   Rpc.make(RESEARCH_METHODS.researchListBackends, {
     payload: S.Struct({}),
     success: S.Array(R.BackendDescription),
+    error,
+  }),
+  Rpc.make(RESEARCH_METHODS.researchGetBackendSetup, {
+    payload: S.Struct({}),
+    success: R.BackendSetup,
+    error,
+  }),
+  // `replaceId` renames or edits an existing backend; omit it to add a new one.
+  Rpc.make(RESEARCH_METHODS.researchSaveBackend, {
+    payload: S.Struct({ config: R.BackendConfig, replaceId: S.optional(R.BackendId) }),
+    success: R.BackendSetup,
+    error,
+  }),
+  Rpc.make(RESEARCH_METHODS.researchRemoveBackend, {
+    payload: S.Struct({ backendId: R.BackendId }),
+    success: R.BackendSetup,
+    error,
+  }),
+  Rpc.make(RESEARCH_METHODS.researchTestBackend, {
+    payload: S.Struct({ config: R.BackendConfig }),
+    success: R.BackendTestResult,
+    error,
+  }),
+  Rpc.make(RESEARCH_METHODS.researchReloadBackends, {
+    payload: S.Struct({}),
+    success: R.BackendSetup,
     error,
   }),
   Rpc.make(RESEARCH_METHODS.researchGetSnapshot, {

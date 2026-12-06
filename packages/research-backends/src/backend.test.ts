@@ -7,6 +7,7 @@ import { it, expect } from "vite-plus/test";
 import { ComputeBackend } from "./backend.ts";
 import { batchScript, batchStatus, parsePbs } from "./batch.ts";
 import {
+  BackendConfigError,
   canServe,
   checkJob,
   parseConfig,
@@ -160,6 +161,9 @@ it("decodes YAML and JSON and rejects repeat backend ids", () => {
   const c = config();
   expect(parseConfig("backends:\n  - " + JSON.stringify(c))).toEqual([c]);
   expect(() => parseConfig(JSON.stringify({ backends: [c, c] }))).toThrow("Duplicate");
+  expect(() => parseConfig(JSON.stringify({ backends: [config("ssh")] }))).toThrow(
+    "SSH destination",
+  );
 });
 function fixture(id: string, usd: number, queueDepth: number) {
   const c = config();
@@ -227,6 +231,30 @@ it("reserves the full wall time before dispatch and never spends a second attemp
   expect(a.jobs).toHaveLength(1);
   expect(s.status(t)?.phase).toBe("budget-exhausted");
 });
+it("uses the original adapter for assigned jobs and the edited adapter for new jobs", async () => {
+  const original = fixture("cluster", 0, 0);
+  const edited = fixture("cluster", 1, 0);
+  using db = new NodeSqlite.DatabaseSync(":memory:");
+  const backends = [original.b];
+  const restore = (config: BackendConfig) => {
+    expect(config).toEqual(original.b.config);
+    return original.b;
+  };
+  const running = new Scheduler(backends, db, restore);
+  const input = { ...job, resources: { gpus: 1, hours: 1 } };
+  const first = running.enqueue(input);
+  await running.tick();
+  backends[0] = edited.b;
+  const second = running.enqueue(input);
+
+  original.setStatus({ state: "succeeded" });
+  const resumed = new Scheduler(backends, db, restore);
+  await resumed.tick();
+  expect(resumed.status(first)?.phase).toBe("succeeded");
+  expect(resumed.status(second)?.phase).toBe("active");
+  expect(original.jobs).toHaveLength(1);
+  expect(edited.jobs).toHaveLength(1);
+});
 it("executes a local job, resumes status, reads its log and fetches only requested files", async () => {
   const root = await NodeFSP.mkdtemp(NodeOS.tmpdir() + "/ma-test-");
   try {
@@ -282,5 +310,27 @@ it("cancels a local process and reports its terminal state after reopening the b
     expect((await new ComputeBackend(c).status(id)).state).toBe("cancelled");
   } finally {
     await NodeFSP.rm(root, { recursive: true, force: true });
+  }
+});
+
+it("preserves sandbox and retry settings and rejects invalid network or retry policies", () => {
+  const backend = {
+    ...config(),
+    containerRuntime: "docker",
+    networks: ["private"],
+    network: "private",
+    allowBare: false,
+    isolatedNetwork: false,
+    preemptionRetries: 0,
+  };
+  const parse = (value: unknown) => parseConfig(JSON.stringify({ backends: [value] }));
+  expect(parse(backend)).toEqual([backend]);
+  for (const change of [
+    { network: "other" },
+    { containerRuntime: undefined },
+    { preemptionRetries: -1 },
+    { description: config("kubernetes").description },
+  ]) {
+    expect(() => parse({ ...backend, ...change })).toThrow(BackendConfigError);
   }
 });

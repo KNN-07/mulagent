@@ -933,16 +933,15 @@ const layerMakeRoutes = Layer.mergeAll(
         yield* workflow
           .retryPending()
           .pipe(Effect.repeat({ schedule: Schedule.spaced("30 seconds") }), Effect.forkScoped);
-        if (compute.descriptions().length)
-          yield* compute
-            .sample()
-            .pipe(
-              Effect.andThen(compute.tick()),
-              Effect.tapError(Effect.logWarning),
-              Effect.ignore,
-              Effect.repeat({ schedule: Schedule.spaced("10 seconds") }),
-              Effect.forkScoped,
-            );
+        yield* compute
+          .sample()
+          .pipe(
+            Effect.andThen(compute.tick()),
+            Effect.tapError(Effect.logWarning),
+            Effect.ignore,
+            Effect.repeat({ schedule: Schedule.spaced("10 seconds") }),
+            Effect.forkScoped,
+          );
       }),
     ),
     GuestHttp.layer,

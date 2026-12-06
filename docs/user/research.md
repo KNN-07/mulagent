@@ -74,7 +74,9 @@ Each destination receives a message when a question, gate, compute hold, or clai
 
 ## Configure a compute backend
 
-Place `research-backends.yaml` beside the environment’s `settings.json` and restart the server. A local CPU backend can use this configuration.
+Open **Research → Compute** to add, test, edit, and remove compute backends. **Test** checks whether the default configuration can run a research job, then checks the connection, workspace, and available capacity. For local, SSH, Slurm, and PBS backends, select a container runtime and default image, or explicitly allow jobs without a container. For Kubernetes and RunPod, configure network isolation on the backend before enabling the corresponding switch. Edits apply to new jobs. Wait for active jobs to finish before removing a backend or changing its ID.
+
+To configure backends by hand, edit `research-backends.yaml` beside the environment’s `settings.json` and choose **Refresh** in **Compute**. If the file has an error, the last valid configuration stays active. A local CPU backend can use this configuration.
 
 ```yaml
 backends:

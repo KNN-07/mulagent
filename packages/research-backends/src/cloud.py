@@ -165,6 +165,21 @@ def handle(action, root):
                 (root/"cloud-fetched").touch()
 
 
+def lookup_modal_app(modal):
+    try:
+        return modal.App.lookup("mulagent")
+    except modal.exception.NotFoundError:
+        return None
+
+
+def check(config):
+    if config["cloudProvider"] == "runpod":
+        api(config["endpoint"], "health")
+    else:
+        import modal
+        lookup_modal_app(modal)
+
+
 def monitor(config):
     if config["cloudProvider"] == "runpod":
         health = api(config["endpoint"], "health")
@@ -172,8 +187,11 @@ def monitor(config):
         queued = health["jobs"].get("inQueue", 0)
     else:
         import modal
-        app = modal.App.lookup("mulagent", create_if_missing=True)
-        active = list(modal.Sandbox.list(app_id=app.app_id, tags={"backend":config["description"]["id"]}))
+        app = lookup_modal_app(modal)
+        active = (
+            modal.Sandbox.list(app_id=app.app_id, tags={"backend": config["description"]["id"]})
+            if app else ()
+        )
         used = sum(int(sb.get_tags()["gpus"]) for sb in active)
         free = max(0, config["description"]["gpusTotal"] - used)
         queued = 0
@@ -184,6 +202,8 @@ if __name__ == "__main__":
     action, folder = sys.argv[1:]
     if action == "monitor":
         monitor(json.load(sys.stdin))
+    elif action == "check":
+        check(json.load(sys.stdin))
     elif action == "submit":
         submit(Path(folder))
     else:

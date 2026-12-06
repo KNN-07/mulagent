@@ -105,10 +105,21 @@ describe("RPC authorization scopes", () => {
   });
 
   it("guards project observations and research operations on both sides of the connection", () => {
+    const backendSetupScopes: Partial<
+      Record<(typeof WS_METHODS)[keyof typeof WS_METHODS], string>
+    > = {
+      [WS_METHODS.researchGetBackendSetup]: AuthSettingsWriteScope,
+      [WS_METHODS.researchSaveBackend]: AuthEnvironmentMaintainScope,
+      [WS_METHODS.researchRemoveBackend]: AuthEnvironmentMaintainScope,
+      [WS_METHODS.researchTestBackend]: AuthEnvironmentMaintainScope,
+      [WS_METHODS.researchReloadBackends]: AuthEnvironmentMaintainScope,
+    };
     for (const tag of Object.values(WS_METHODS).filter((tag) => tag.startsWith("research."))) {
-      const scope = /^research\.(list|get|subscribe)/.test(tag)
-        ? AuthOrchestrationReadScope
-        : AuthOrchestrationOperateScope;
+      const scope =
+        backendSetupScopes[tag] ??
+        (/^research\.(list|get|subscribe)/.test(tag)
+          ? AuthOrchestrationReadScope
+          : AuthOrchestrationOperateScope);
       expect(requiredScopeForRpcMethod(tag)).toBe(scope);
       expect(clientRpcRequiredScopes(tag, {})).toEqual([scope]);
     }

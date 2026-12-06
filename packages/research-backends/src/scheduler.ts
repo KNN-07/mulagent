@@ -2,7 +2,14 @@
 import * as NodeCrypto from "node:crypto";
 import * as NodeSqlite from "node:sqlite";
 import { type BackendId, JobId } from "@t3tools/contracts";
-import { maximumCost, checkJob, type Backend, type Job, type Status } from "./model.ts";
+import {
+  maximumCost,
+  checkJob,
+  type Backend,
+  type BackendConfig,
+  type Job,
+  type Status,
+} from "./model.ts";
 
 interface Ticket {
   id: string;
@@ -10,18 +17,56 @@ interface Ticket {
   phase: string;
   backend: BackendId | null;
   native: JobId | null;
+  config: string | null;
   retries: number;
 }
 const cost = (b: Backend, j: Job) => maximumCost(b.config, j.resources);
 export class Scheduler {
   readonly db: NodeSqlite.DatabaseSync;
   readonly backends: readonly Backend[];
-  constructor(backends: readonly Backend[], db: NodeSqlite.DatabaseSync) {
+  private readonly restoreBackend: ((config: BackendConfig) => Backend) | undefined;
+  constructor(
+    backends: readonly Backend[],
+    db: NodeSqlite.DatabaseSync,
+    restoreBackend?: (config: BackendConfig) => Backend,
+  ) {
     this.backends = backends;
     this.db = db;
+    this.restoreBackend = restoreBackend;
     db.exec(`CREATE TABLE IF NOT EXISTS backend_queue(id TEXT PRIMARY KEY,job TEXT NOT NULL,priority INTEGER NOT NULL,retries INTEGER NOT NULL,phase TEXT NOT NULL,backend TEXT,native TEXT);
     CREATE TABLE IF NOT EXISTS backend_attempt(ticket TEXT NOT NULL,backend TEXT NOT NULL,usd REAL NOT NULL,native TEXT,outcome TEXT);
     CREATE TABLE IF NOT EXISTS research_attempt_usage(native TEXT PRIMARY KEY,started REAL,seconds REAL,gpuHours REAL,usd REAL);`);
+    if (
+      !db
+        .prepare("PRAGMA table_info(backend_queue)")
+        .all()
+        .some((col) => col.name === "config")
+    )
+      db.exec("ALTER TABLE backend_queue ADD COLUMN config TEXT");
+  }
+  hasOutstandingWork(backend: BackendId) {
+    return !!this.db
+      .prepare(
+        "SELECT 1 FROM backend_queue WHERE backend=? AND phase NOT IN ('succeeded','failed','cancelled','budget-exhausted') LIMIT 1",
+      )
+      .get(backend);
+  }
+  pinBackend(backend: Backend) {
+    this.db
+      .prepare("UPDATE backend_queue SET config=? WHERE backend=? AND config IS NULL")
+      .run(JSON.stringify(backend.config), backend.describe().id);
+  }
+  private assignedBackend(row: Pick<Ticket, "backend" | "config">) {
+    const current = this.backends.find((b) => b.describe().id === row.backend);
+    return this.restoreBackend && row.config && row.config !== JSON.stringify(current?.config)
+      ? this.restoreBackend(JSON.parse(row.config))
+      : current;
+  }
+  backendForTicket(ticket: string) {
+    const row = this.db
+      .prepare("SELECT backend,config FROM backend_queue WHERE id=?")
+      .get(ticket) as Pick<Ticket, "backend" | "config"> | undefined;
+    return row && this.assignedBackend(row);
   }
   enqueue(job: Job, priority = 0, retries = 1, hold = false) {
     if (!Number.isFinite(priority) || !Number.isSafeInteger(retries) || retries < 0)
@@ -30,7 +75,7 @@ export class Scheduler {
       throw Error("No capable backend within remaining budget");
     const id = NodeCrypto.randomUUID();
     this.db
-      .prepare("INSERT INTO backend_queue VALUES(?,?,?,?,?,NULL,NULL)")
+      .prepare("INSERT INTO backend_queue(id,job,priority,retries,phase) VALUES(?,?,?,?,?)")
       .run(id, JSON.stringify(job), priority, retries, hold ? "held" : "waiting");
     return id;
   }
@@ -46,11 +91,10 @@ export class Scheduler {
       .get(b.describe().id)!;
     return Number(usage.reserved) + cost(b, j) <= b.config.spendCapUsd;
   }
-  private choose(j: Job, resumeBackend?: BackendId | null) {
-    const eligible = this.backends.flatMap((b) => {
+  private choose(j: Job, candidates: readonly Backend[]) {
+    const eligible = candidates.flatMap((b) => {
       const d = b.describe();
-      if ((resumeBackend && resumeBackend !== d.id) || !d.healthy || !this.withinBudget(b, j))
-        return [];
+      if (!d.healthy || !this.withinBudget(b, j)) return [];
       const usage = this.db
         .prepare(
           "SELECT count(*) AS active FROM backend_queue WHERE backend=? AND phase IN ('submitting','active','uncertain','cancel-requested')",
@@ -72,16 +116,13 @@ export class Scheduler {
         .all() as unknown as Ticket[];
       for (const row of rows) {
         if (!canDispatch(row.id)) continue;
+        const assigned = row.backend ? this.assignedBackend(row) : undefined;
+        const candidates = row.backend ? (assigned ? [assigned] : []) : this.backends;
+        if (!candidates.length) continue;
         const j: Job = JSON.parse(row.job),
-          b = this.choose(j, row.backend);
+          b = this.choose(j, candidates);
         if (!b) {
-          if (
-            !this.backends.some(
-              (candidate) =>
-                (!row.backend || candidate.describe().id === row.backend) &&
-                this.withinBudget(candidate, j),
-            )
-          ) {
+          if (!candidates.some((candidate) => this.withinBudget(candidate, j))) {
             this.db
               .prepare("UPDATE backend_queue SET phase='budget-exhausted' WHERE id=?")
               .run(row.id);
@@ -90,8 +131,10 @@ export class Scheduler {
         }
         const jobId = JobId.make(NodeCrypto.randomUUID());
         this.db
-          .prepare("UPDATE backend_queue SET backend=?,native=?,phase='submitting' WHERE id=?")
-          .run(b.describe().id, jobId, row.id);
+          .prepare(
+            "UPDATE backend_queue SET backend=?,native=?,config=?,phase='submitting' WHERE id=?",
+          )
+          .run(b.describe().id, jobId, JSON.stringify(b.config), row.id);
         const attempt = this.db
           .prepare("INSERT INTO backend_attempt(ticket,backend,usd,native) VALUES(?,?,?,?)")
           .run(row.id, b.describe().id, cost(b, j), jobId).lastInsertRowid;
@@ -152,7 +195,7 @@ export class Scheduler {
     for (const row of this.db
       .prepare("SELECT * FROM backend_queue WHERE phase='cancel-requested'")
       .all() as unknown as Ticket[]) {
-      const backend = this.backends.find((b) => b.describe().id === row.backend);
+      const backend = this.assignedBackend(row);
       if (!row.native || !backend) continue;
       try {
         const previous = await backend.status(row.native).catch(() => undefined);
@@ -184,7 +227,7 @@ export class Scheduler {
       .prepare("SELECT * FROM backend_queue WHERE phase IN ('active','submitting','uncertain')")
       .all() as unknown as Ticket[];
     for (const row of active) {
-      const b = this.backends.find((b) => b.describe().id === row.backend);
+      const b = this.assignedBackend(row);
       if (!b || !row.native) continue;
       let s;
       try {

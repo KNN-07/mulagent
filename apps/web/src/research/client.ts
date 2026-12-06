@@ -1,6 +1,10 @@
 import type {
   ApprovalMode,
+  BackendConfig,
   BackendDescription,
+  BackendId,
+  BackendSetup,
+  BackendTestResult,
   BranchId,
   EnvironmentId,
   Finding,
@@ -160,6 +164,15 @@ export interface ResearchClient {
   ): Promise<void>;
   listProjects(environmentId?: EnvironmentId): Promise<ReadonlyArray<ResearchProject>>;
   listBackends(environmentId?: EnvironmentId): Promise<ReadonlyArray<BackendDescription>>;
+  getBackendSetup(environmentId?: EnvironmentId): Promise<BackendSetup>;
+  saveBackend(
+    config: BackendConfig,
+    replaceId?: BackendId,
+    environmentId?: EnvironmentId,
+  ): Promise<BackendSetup>;
+  removeBackend(backendId: BackendId, environmentId?: EnvironmentId): Promise<BackendSetup>;
+  testBackend(config: BackendConfig, environmentId?: EnvironmentId): Promise<BackendTestResult>;
+  reloadBackends(environmentId?: EnvironmentId): Promise<BackendSetup>;
   getSnapshot(
     researchProjectId: ResearchProjectId,
     environmentId?: EnvironmentId,

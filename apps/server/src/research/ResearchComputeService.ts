@@ -10,6 +10,7 @@ import * as FileSystem from "effect/FileSystem";
 import * as Path from "effect/Path";
 import * as Semaphore from "effect/Semaphore";
 import * as Schema from "effect/Schema";
+import { stringify, YAMLParseError } from "yaml";
 import {
   GateId,
   CheckpointRef,
@@ -24,6 +25,11 @@ import {
   ResearchFinishBody,
   ResearchStatusBody,
   ResearchSpendSettings,
+  type BackendCheckName,
+  type BackendConfig,
+  type BackendId,
+  type BackendSetup,
+  type BackendTestResult,
   type WorkflowNodeId,
   type BranchId,
   type Run,
@@ -33,14 +39,18 @@ import {
 import { canonicalJson, exceedsGpuBudget } from "@t3tools/research-core";
 import { verifyLeanTerm } from "@t3tools/research-agents/lean";
 import {
+  BackendConfigError,
   ClusterMonitor,
   ComputeBackend,
   Scheduler,
   parseConfig,
+  validateConfig,
   canServe,
   researchExecution,
   maximumCost,
   execute,
+  type Backend,
+  type Execute,
   type Job,
 } from "@t3tools/research-backends";
 import { ServerConfig } from "../config.ts";
@@ -118,6 +128,31 @@ const jobCommand = Effect.fn("ResearchComputeService.jobCommand")(function* (
   return ["python3", "-c", checkPinnedFile, pin.path, blob, spec.command] satisfies Job["command"];
 });
 const digest = (token: string) => NodeCrypto.createHash("sha256").update(token).digest("hex");
+
+export const ResearchBackendExecute = Context.Reference<Execute>("t3/research/BackendExecute", {
+  defaultValue: () => execute,
+});
+
+const isBackendConfigError = Schema.is(BackendConfigError);
+const configDetail = (error: unknown) => {
+  if (isBackendConfigError(error)) return error.message;
+  if (error instanceof YAMLParseError)
+    return `Invalid YAML${error.linePos ? ` on line ${error.linePos[0].line}` : ""}`;
+  return "Expected a backends list with valid backend settings";
+};
+
+const probeFailure = (error: unknown) => {
+  // Command output can contain credentials, paths, and environment values.
+  const line =
+    (error instanceof Error ? error.message : String(error)).slice(0, 256).split(/\r?\n/)[0] ?? "";
+  if (/permission denied|forbidden|unauthorized|authentication failed/i.test(line))
+    return "Permission denied";
+  if (/could not resolve|name or service not known/i.test(line)) return "Host lookup failed";
+  if (/connection refused/i.test(line)) return "Connection refused";
+  if (/enoent|command not found|is not recognized/i.test(line)) return "Required command not found";
+  return "Backend command failed";
+};
+
 const make = Effect.gen(function* () {
   const clock = yield* Clock.Clock;
   const timestamp = () => DateTime.formatIso(DateTime.makeUnsafe(clock.currentTimeMillisUnsafe()));
@@ -125,28 +160,18 @@ const make = Effect.gen(function* () {
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
   const store = yield* ResearchLedgerService.ResearchLedgerService;
-  const file = path.join(path.dirname(config.settingsPath), "research-backends.yaml");
-  const configs = yield* fs.exists(file).pipe(
-    Effect.flatMap((exists) =>
-      exists
-        ? fs.readFileString(file).pipe(
-            Effect.flatMap((source) =>
-              Effect.try({
-                try: () => parseConfig(source),
-                catch: () => new ResearchOperationError({ operation: "parse backend config" }),
-              }),
-            ),
-          )
-        : Effect.succeed([]),
-    ),
-  );
-  const backends = configs.map((c) => new ComputeBackend(c));
+  const runBackendCommand = yield* ResearchBackendExecute;
+  const directory = path.dirname(config.settingsPath);
+  const file = path.join(directory, "research-backends.yaml");
+  const backends: ComputeBackend[] = [];
+  let setup: BackendSetup = { configs: [] };
+  const createBackend = (config: BackendConfig) => new ComputeBackend(config, runBackendCommand);
   const verifyLean = Effect.fn("ResearchComputeService.verifyLean")(function* (
     statement: string,
     term: string,
     counterexample: boolean,
   ) {
-    const local = configs.find(
+    const local = setup.configs.find(
       (config) =>
         config.description.kind === "local" &&
         !config.host &&
@@ -167,7 +192,7 @@ const make = Effect.gen(function* () {
     }).pipe(Effect.orElseSucceed(() => undefined));
   });
   const monitor = new ClusterMonitor(backends);
-  const scheduler = new Scheduler(backends, store.db);
+  const scheduler = new Scheduler(backends, store.db, createBackend);
   const tickLock = yield* Semaphore.make(1);
   store.db.exec(
     `CREATE TABLE IF NOT EXISTS research_compute_stop(id INTEGER PRIMARY KEY CHECK(id=1));
@@ -205,6 +230,187 @@ const make = Effect.gen(function* () {
         .get(project, timestamp())?.value,
     );
   const descriptions = () => backends.map((b) => b.describe());
+  const getBackendSetup = Effect.fn("ResearchComputeService.getBackendSetup")(function* () {
+    return yield* Effect.sync(() => setup);
+  });
+  const listBackendHealth = Effect.fn("ResearchComputeService.listBackendHealth")(function* () {
+    return yield* Effect.sync(() => ({ backends: descriptions(), configError: setup.configError }));
+  });
+  const prepareBackends = Effect.fn("ResearchComputeService.prepareBackends")(function* (
+    configs: readonly BackendConfig[],
+  ) {
+    const current = new Map(backends.map((backend) => [backend.config.description.id, backend]));
+    const next = new Map(configs.map((config) => [config.description.id, config]));
+    for (const [id, backend] of current) {
+      const config = next.get(id);
+      if (!config) {
+        const activeJob = store.db
+          .prepare(`SELECT 1 FROM jobs
+          WHERE json_extract(payload,'$.backendId')=?
+            AND json_extract(payload,'$.state') NOT IN ('succeeded','failed','cancelled') LIMIT 1`)
+          .get(id);
+        if (scheduler.hasOutstandingWork(id) || activeJob)
+          return yield* new ResearchOperationError({
+            operation: "backend has active jobs or tickets",
+          });
+      }
+      if (!config || canonicalJson(config) !== canonicalJson(backend.config)) {
+        // Tickets assigned before the config column existed still need their original adapter.
+        scheduler.pinBackend(backend);
+      }
+    }
+    return configs.map((config) => {
+      const backend = current.get(config.description.id);
+      return backend && canonicalJson(backend.config) === canonicalJson(config)
+        ? backend
+        : createBackend(config);
+    });
+  });
+  const installBackends = (configs: readonly BackendConfig[], next: readonly ComputeBackend[]) => {
+    backends.splice(0, backends.length, ...next);
+    setup = { configs };
+    return setup;
+  };
+  const reload = Effect.fn("ResearchComputeService.reload")(function* () {
+    const read = yield* fs.exists(file).pipe(
+      Effect.flatMap((exists) => (exists ? fs.readFileString(file) : Effect.undefined)),
+      Effect.result,
+    );
+    if (read._tag === "Failure") {
+      setup = { ...setup, configError: "Could not read research-backends.yaml" };
+      return setup;
+    }
+    const parsed = yield* Effect.try({
+      try: () => (read.success === undefined ? [] : parseConfig(read.success)),
+      catch: configDetail,
+    }).pipe(Effect.result);
+    if (parsed._tag === "Failure") {
+      setup = { ...setup, configError: parsed.failure };
+      return setup;
+    }
+    const next = yield* prepareBackends(parsed.success).pipe(
+      Effect.tapError((error) =>
+        Effect.sync(() => {
+          setup = { ...setup, configError: error.operation };
+        }),
+      ),
+    );
+    return installBackends(parsed.success, next);
+  }, tickLock.withPermits(1));
+  yield* reload().pipe(Effect.ignore);
+
+  const persistBackends = Effect.fn("ResearchComputeService.persistBackends")(function* (
+    configs: readonly BackendConfig[],
+  ) {
+    const next = yield* prepareBackends(configs);
+    yield* Effect.scoped(
+      Effect.gen(function* () {
+        const temp = yield* fs.makeTempFileScoped({ directory, prefix: ".research-backends-" });
+        yield* fs.writeFileString(temp, stringify({ backends: configs }), { mode: 0o600 });
+        yield* fs.rename(temp, file);
+      }),
+    ).pipe(
+      Effect.mapError(() => new ResearchOperationError({ operation: "write backend config" })),
+    );
+    return installBackends(configs, next);
+  }, Effect.uninterruptible);
+
+  const save = Effect.fn("ResearchComputeService.save")(function* (
+    config: BackendConfig,
+    replaceId?: BackendId,
+  ) {
+    yield* Effect.try({
+      try: () => validateConfig(config),
+      catch: (error) => new ResearchOperationError({ operation: configDetail(error) }),
+    });
+    const { configs } = setup;
+    if (replaceId !== undefined && !configs.some((c) => c.description.id === replaceId))
+      return yield* new ResearchOperationError({ operation: "backend not found" });
+    if (
+      configs.some(
+        (c) => c.description.id !== replaceId && c.description.id === config.description.id,
+      )
+    )
+      return yield* new ResearchOperationError({ operation: "duplicate backend id" });
+    return yield* persistBackends(
+      replaceId === undefined
+        ? [...configs, config]
+        : configs.map((c) => (c.description.id === replaceId ? config : c)),
+    );
+  }, tickLock.withPermits(1));
+
+  const remove = Effect.fn("ResearchComputeService.remove")(function* (id: BackendId) {
+    const configs = setup.configs.filter((c) => c.description.id !== id);
+    if (configs.length === setup.configs.length)
+      return yield* new ResearchOperationError({ operation: "backend not found" });
+    return yield* persistBackends(configs);
+  }, tickLock.withPermits(1));
+
+  const test = Effect.fn("ResearchComputeService.test")(function* (config: BackendConfig) {
+    const checks: Array<BackendTestResult["checks"][number]> = [];
+    const runCheck = <A>(check: (backend: ComputeBackend) => Promise<A>) =>
+      Effect.tryPromise({
+        try: (signal) =>
+          check(
+            new ComputeBackend(config, (program, args, stdin) =>
+              runBackendCommand(program, args, stdin, signal),
+            ),
+          ),
+        catch: probeFailure,
+      }).pipe(
+        Effect.timeoutOrElse({
+          duration: "15 seconds",
+          orElse: () => Effect.fail("Check timed out"),
+        }),
+      );
+    let description: BackendTestResult["description"];
+    const probes: ReadonlyArray<readonly [BackendCheckName, Effect.Effect<string | void, string>]> =
+      [
+        [
+          "config",
+          Effect.try({
+            try: () => {
+              validateConfig(config);
+              if (!researchExecution(config, { gpus: 0, hours: 1 }))
+                throw new BackendConfigError({
+                  message: "Backend has no configured research sandbox",
+                });
+            },
+            catch: configDetail,
+          }),
+        ],
+        ["connection", runCheck((backend) => backend.checkConnection())],
+        ["workRoot", runCheck((backend) => backend.checkWorkRoot())],
+        [
+          "capacity",
+          runCheck((backend) => new ClusterMonitor([backend]).sample()).pipe(
+            Effect.flatMap(([sample]) => {
+              if (!sample) return Effect.fail("No capacity sample returned");
+              description = sample.description;
+              return sample.error === undefined
+                ? Effect.void
+                : Effect.fail(probeFailure(sample.error));
+            }),
+          ),
+        ],
+      ];
+    let healthy = true;
+    for (const [name, check] of probes) {
+      if (!healthy) {
+        checks.push({ name, ok: false });
+        continue;
+      }
+      const result = yield* check.pipe(Effect.result);
+      healthy = result._tag === "Success";
+      const detail = result._tag === "Success" ? result.success : result.failure;
+      checks.push({ name, ok: healthy, ...(detail === undefined ? {} : { detail }) });
+    }
+    return {
+      healthy,
+      checks,
+      ...(description === undefined ? {} : { description }),
+    } satisfies BackendTestResult;
+  });
   const lookup = (id: ResearchRunId) => {
     const row = store.db.prepare("SELECT payload FROM runs WHERE id=?").get(id);
     if (!row) throw Error("Unknown run");
@@ -421,7 +627,7 @@ const make = Effect.gen(function* () {
       { activity: operation === "status" },
     );
   });
-  const readLog = (backend: ComputeBackend, id: JobId) =>
+  const readLog = (backend: Backend, id: JobId) =>
     Effect.tryPromise({
       try: async () => {
         let text = "",
@@ -436,7 +642,7 @@ const make = Effect.gen(function* () {
       catch: () => new ResearchOperationError({ operation: "read research job log" }),
     });
   const collectReceipts = Effect.fn("ResearchComputeService.collectReceipts")(function* (
-    backend: ComputeBackend,
+    backend: Backend,
     id: JobId,
   ) {
     const destination = path.join(config.stateDir, "research-artifacts", id);
@@ -517,7 +723,7 @@ const make = Effect.gen(function* () {
       const spec = store.ledger.runSpec(run.id);
       if (!spec) continue;
       const attempts = scheduler.attempts(String(row.ticket));
-      const backend = backends.find((b) => b.describe().id === ticket.backend);
+      const backend = scheduler.backendForTicket(String(row.ticket));
       if (!backend || !ticket.native) {
         if (
           ["failed", "budget-exhausted", "cancelled"].includes(String(ticket.phase)) &&
@@ -559,8 +765,6 @@ const make = Effect.gen(function* () {
       }> = [];
       for (const attempt of attempts) {
         if (!attempt.native || !attempt.outcome) continue;
-        const adapter = backends.find((b) => b.describe().id === attempt.backend);
-        if (!adapter) continue;
         const native = JobId.make(String(attempt.native));
         const existing = store.db
           .prepare("SELECT 1 FROM research_job_logs WHERE job=? AND run=?")
@@ -568,11 +772,11 @@ const make = Effect.gen(function* () {
         if (existing && native !== remote.id) continue;
         if (existing && !terminal) continue;
         const [log, receipts] = yield* Effect.all([
-          readLog(adapter, native).pipe(
+          readLog(backend, native).pipe(
             Effect.tapError(Effect.logWarning),
             Effect.orElseSucceed(() => ({ text: "", truncated: false })),
           ),
-          collectReceipts(adapter, native).pipe(
+          collectReceipts(backend, native).pipe(
             Effect.tapError(Effect.logWarning),
             Effect.orElseSucceed(() => []),
           ),
@@ -1104,7 +1308,7 @@ const make = Effect.gen(function* () {
       .prepare("SELECT text,truncated FROM research_job_logs WHERE job=? AND run=?")
       .get(ticket.native, runId);
     if (archived) return { text: String(archived.text), truncated: Boolean(archived.truncated) };
-    const backend = backends.find((b) => b.describe().id === ticket.backend);
+    const backend = scheduler.backendForTicket(String(row.ticket));
     if (!backend)
       return yield* new ResearchOperationError({ operation: "research job backend unavailable" });
     return yield* readLog(backend, JobId.make(String(ticket.native)));
@@ -1132,6 +1336,12 @@ const make = Effect.gen(function* () {
     tick,
     sample,
     descriptions,
+    getBackendSetup,
+    listBackendHealth,
+    reload,
+    save,
+    remove,
+    test,
     authorize,
     ingest,
     resolveGate,
