@@ -720,6 +720,7 @@ function renderBranchSections(
     runsByBranch.set(run.branchId, list);
   }
 
+  const papers = new Map(snapshot.literature?.map((paper) => [paper.id, paper]));
   const branchCards: string[] = [];
   const handledBranchIds = new Set<string>();
 
@@ -773,6 +774,14 @@ function renderBranchSections(
 </div>`
         : `<p class="muted">No runs recorded on this branch yet.</p>`;
 
+    const references = branch.spec?.priorWork?.map(({ paperId, difference }) => {
+      const paper = papers.get(paperId);
+      const link =
+        paper?.url && /^https:\/\//i.test(paper.url)
+          ? `<a class="mono tone-accent" href="${escapeAttr(paper.url)}" target="_blank" rel="noopener noreferrer">${escapeHtml(paper.url)}</a>`
+          : escapeHtml(paperId);
+      return `<li><strong>${escapeHtml(paper?.title ?? paperId)}</strong>${paper?.year ? ` (${paper.year})` : ""}<br>${escapeHtml(difference)}<br>${link}</li>`;
+    });
     branchCards.push(`<article class="branch-card" id="branch-${escapeAttr(branch.id)}">
   <div class="branch-head">
     <h3 class="branch-title">${escapeHtml(branch.label)} · ${escapeHtml(branch.title)}</h3>
@@ -783,6 +792,7 @@ function renderBranchSections(
     <span class="muted" style="margin-left:auto">${formatMetricNumber(branch.spentGpuHours, 2)} / ${formatMetricNumber(branch.budgetGpuHours, 2)} GPU-h</span>
   </div>
   ${branch.killRule ? `<div class="muted" style="font-size:12px">Kill rule: ${escapeHtml(branch.killRule)}</div>` : ""}
+  ${references?.length ? `<details style="overflow-wrap:anywhere"><summary>Prior work (${references.length})</summary><ol>${references.join("")}</ol></details>` : ""}
   ${chartHtml}
   ${tableHtml}
 </article>`);

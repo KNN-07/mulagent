@@ -4,6 +4,7 @@ import { XMLParser, XMLValidator } from "fast-xml-parser";
 import { literatureHttp, literatureUrl } from "./literatureHttp.ts";
 import type { LiteratureHttpOptions } from "./literatureHttp.ts";
 import { mergePapers, normalizeArxivId, normalizeDoi } from "./papers.ts";
+import { createPubMed } from "./pubmed.ts";
 import type { Paper } from "./papers.ts";
 
 export { Paper, mergePapers } from "./papers.ts";
@@ -40,7 +41,7 @@ const semanticPaper = Schema.Struct({
   url: nullableText,
   authors: Schema.optional(Schema.NullOr(Schema.Array(Schema.Struct({ name: Schema.String })))),
   externalIds: Schema.optional(
-    Schema.NullOr(Schema.Struct({ DOI: nullableText, ArXiv: nullableText })),
+    Schema.NullOr(Schema.Struct({ DOI: nullableText, ArXiv: nullableText, PubMed: nullableText })),
   ),
   citationStyles: Schema.optional(Schema.NullOr(Schema.Struct({ bibtex: nullableText }))),
 });
@@ -70,6 +71,7 @@ function fromSemantic(paper: typeof semanticPaper.Type): Paper[] {
       url: paper.url ?? undefined,
       doi,
       arxivId,
+      pmid: paper.externalIds?.PubMed ?? undefined,
       bibtex: paper.citationStyles?.bibtex ?? undefined,
     },
   ];
@@ -245,6 +247,7 @@ const openAlexPaper = Schema.Struct({
   id: Schema.String,
   display_name: nullableText,
   doi: nullableText,
+  ids: Schema.optional(Schema.Struct({ pmid: nullableText })),
   publication_year: nullableInt,
   publication_date: nullableText,
   locations: Schema.optional(
@@ -282,6 +285,7 @@ export function createOpenAlex(options: LiteratureHttpOptions & { readonly apiKe
       options: {
         readonly limit?: number;
         readonly page?: number;
+        readonly biorxiv?: boolean;
         readonly signal?: AbortSignal | undefined;
       } = {},
     ): Promise<Paper[]> {
@@ -292,9 +296,12 @@ export function createOpenAlex(options: LiteratureHttpOptions & { readonly apiKe
       const url = literatureUrl("https://api.openalex.org/works", {
         search: query,
         per_page: limit,
+        ...(options.biorxiv
+          ? { filter: "primary_location.source.id:S4306402567", sort: "publication_date:desc" }
+          : {}),
         page: pageNumber,
         select:
-          "id,display_name,doi,publication_year,publication_date,locations,authorships,abstract_inverted_index",
+          "id,display_name,doi,ids,publication_year,publication_date,locations,authorships,abstract_inverted_index",
         ...(key ? { api_key: key } : {}),
       });
       const response = Schema.Struct({ results: Schema.Array(openAlexPaper) });
@@ -303,6 +310,7 @@ export function createOpenAlex(options: LiteratureHttpOptions & { readonly apiKe
       );
       return results.flatMap((paper) => {
         if (!paper.display_name) return [];
+        const doi = normalizeDoi(paper.doi ?? undefined);
         const arxivUrl = paper.locations
           ?.flatMap(({ landing_page_url, pdf_url }) => [landing_page_url, pdf_url])
           .find(
@@ -310,15 +318,16 @@ export function createOpenAlex(options: LiteratureHttpOptions & { readonly apiKe
           );
         return [
           {
-            id: paper.id,
+            id: options.biorxiv && doi ? `biorxiv:${doi}` : paper.id,
             title: paper.display_name,
             authors:
               paper.authorships?.flatMap(({ author }) =>
                 author.display_name ? [author.display_name] : [],
               ) ?? [],
             abstract: reconstructAbstract(paper.abstract_inverted_index),
-            doi: normalizeDoi(paper.doi ?? undefined),
+            doi,
             arxivId: normalizeArxivId(arxivUrl ?? undefined),
+            pmid: paper.ids?.pmid?.match(/(\d+)\/?$/)?.[1],
             published: paper.publication_date ?? undefined,
             year: paper.publication_year ?? undefined,
             url: paper.locations?.[0]?.landing_page_url ?? paper.id,
@@ -335,7 +344,63 @@ export type LiteratureSource = (
   signal?: AbortSignal,
 ) => Promise<readonly Paper[]>;
 
-export type LiteratureProvider = "semanticScholar" | "arxiv" | "openAlex";
+const decodeAlphaXiv = Schema.decodeUnknownSync(
+  Schema.Array(
+    Schema.Struct({
+      paperId: Schema.String,
+      title: Schema.String,
+      abstract: nullableText,
+      publicationDate: nullableText,
+      snippets: Schema.optional(
+        Schema.Array(Schema.Struct({ pageNumber: Schema.Int, snippet: Schema.String })),
+      ),
+    }),
+  ),
+);
+
+function createAlphaXiv(options: LiteratureHttpOptions, limit: number): LiteratureSource {
+  const request = literatureHttp(options, 500);
+  return async (query, _index, signal) => {
+    const url = literatureUrl("https://api.alphaxiv.org/search/v2/paper/discover/keyword", {
+      q: query,
+      prioritize: "recency",
+    });
+    const hits = decodeAlphaXiv(JSON.parse(await request(url, undefined, signal)));
+    return hits.slice(0, limit).flatMap((hit) => {
+      const arxivId = normalizeArxivId(hit.paperId);
+      if (!arxivId || !hit.title.trim()) return [];
+      const published = hit.publicationDate ?? undefined;
+      const excerpts = hit.snippets
+        ?.flatMap(({ pageNumber, snippet }) =>
+          pageNumber > 0 && snippet.trim() ? [{ page: pageNumber, text: snippet.trim() }] : [],
+        )
+        .slice(0, 2);
+      return [
+        {
+          id: `arxiv:${arxivId}`,
+          arxivId,
+          title: hit.title,
+          authors: [],
+          abstract: hit.abstract ?? undefined,
+          published,
+          year: published && /^\d{4}/.test(published) ? Number(published.slice(0, 4)) : undefined,
+          url: `https://www.alphaxiv.org/abs/${arxivId}`,
+          ...(excerpts?.length ? { excerpts } : {}),
+        },
+      ];
+    });
+  };
+}
+
+export const literatureProviders = [
+  "arxiv",
+  "semanticScholar",
+  "openAlex",
+  "alphaxiv",
+  "biorxiv",
+  "pubmed",
+] as const;
+export type LiteratureProvider = (typeof literatureProviders)[number];
 
 export function createLiteratureSearch(
   options: LiteratureHttpOptions & {
@@ -358,19 +423,24 @@ export function createLiteratureSearch(
   });
   const limit = page({ limit: options.pageSize ?? 20 }, 100).limit;
   const sources: Record<LiteratureProvider, LiteratureSource> = {
+    alphaxiv: createAlphaXiv(options, limit),
+    pubmed: createPubMed(options, limit),
+    biorxiv: (query, index, signal) =>
+      alex.search(query, { limit, page: index + 1, biorxiv: true, signal }),
     semanticScholar: (query, index, signal) =>
       semantic.search(query, { limit, offset: index * limit, signal }),
     arxiv: (query, index, signal) =>
       arxiv.searchRecent(query, { limit, offset: index * limit, signal }),
     openAlex: (query, index, signal) => alex.search(query, { limit, page: index + 1, signal }),
   };
-  const selected = [
-    ...new Set(options.sources ?? (["semanticScholar", "arxiv", "openAlex"] as const)),
-  ];
+  const selected = [...new Set(options.sources ?? literatureProviders)];
   if (!selected.length) throw new Error("Select at least one literature source");
   return async (query, pageIndex, signal) => {
+    signal?.throwIfAborted();
+    const active = selected.filter((source) => source !== "alphaxiv" || pageIndex === 0);
+    if (!active.length) return [];
     const results = await Promise.allSettled(
-      selected.map((source) => sources[source](query, pageIndex, signal)),
+      active.map((source) => sources[source](query, pageIndex, signal)),
     );
     signal?.throwIfAborted();
     const available = results.flatMap((result) =>

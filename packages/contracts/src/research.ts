@@ -138,8 +138,16 @@ export const ResearchBranch = Schema.Struct({
 });
 export type ResearchBranch = typeof ResearchBranch.Type;
 
+export const ResearchPriorWork = Schema.Array(
+  Schema.Struct({
+    paperId: Schema.NonEmptyString,
+    difference: Schema.NonEmptyString,
+  }),
+);
+
 export const ExperimentSpec = Schema.Struct({
   hypothesis: Schema.String,
+  priorWork: Schema.optional(ResearchPriorWork),
   metric: TrimmedNonEmptyString,
   higherIsBetter: Schema.Boolean,
   baseline: Schema.optional(Schema.Number),
@@ -489,7 +497,7 @@ export const JobStatus = Schema.Struct({
 });
 export type JobStatus = typeof JobStatus.Type;
 
-const ResearchPaper = Schema.Struct({
+export const ResearchPaper = Schema.Struct({
   id: TrimmedNonEmptyString,
   title: Schema.String,
   authors: Schema.Array(Schema.String),
@@ -499,6 +507,7 @@ const ResearchPaper = Schema.Struct({
   url: Schema.optional(Schema.String),
   doi: Schema.optional(Schema.String),
   arxivId: Schema.optional(Schema.String),
+  pmid: Schema.optional(Schema.String),
   bibtex: Schema.optional(Schema.String),
   excerpts: Schema.optional(
     Schema.Array(

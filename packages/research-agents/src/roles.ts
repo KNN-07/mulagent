@@ -2,6 +2,7 @@ import {
   ExperimentSpec,
   Finding,
   LeanClaim,
+  ResearchPriorWork,
   ResearchRunId,
   Run,
   RunMetric,
@@ -25,7 +26,7 @@ export const IdeaCard = Schema.Struct({
   rationale: text,
   falsifyingExperiment: text,
   computeEstimateGpuHours: nonnegative,
-  closestPriorWork: Schema.Array(Schema.Struct({ paperId: text, difference: text })),
+  closestPriorWork: ResearchPriorWork,
 });
 
 export type IdeaCard = typeof IdeaCard.Type;
@@ -37,7 +38,7 @@ const paperWithExcerpts = Schema.Struct({ paper: Paper, excerpts: Schema.Array(e
 const experimentDraft = Schema.Struct({
   ideaId: text,
   spec: ExperimentSpec.mapFields((fields) => ({
-    ...Struct.omit(fields, ["frozenAt", "specHash"]),
+    ...Struct.omit(fields, ["frozenAt", "specHash", "priorWork"]),
     stopRule: text,
   })),
   dataSplit: text,
@@ -117,6 +118,7 @@ export const roleSchemas = {
     input: Schema.Struct({
       goal: text,
       ideas: Schema.Array(IdeaCard),
+      papers: Schema.optional(literature),
       budgetGpuHours: Schema.optional(nonnegative),
     }),
     output: Schema.Struct({

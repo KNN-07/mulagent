@@ -1,26 +1,6 @@
-import * as Schema from "effect/Schema";
+import { ResearchPaper } from "@t3tools/contracts";
 
-export const Paper = Schema.Struct({
-  id: Schema.String,
-  title: Schema.String,
-  authors: Schema.Array(Schema.String),
-  abstract: Schema.optional(Schema.String),
-  year: Schema.optional(Schema.Int),
-  published: Schema.optional(Schema.String),
-  url: Schema.optional(Schema.String),
-  doi: Schema.optional(Schema.String),
-  arxivId: Schema.optional(Schema.String),
-  bibtex: Schema.optional(Schema.String),
-  excerpts: Schema.optional(
-    Schema.Array(
-      Schema.Struct({
-        page: Schema.Int.check(Schema.isGreaterThan(0)),
-        text: Schema.NonEmptyString,
-      }),
-    ),
-  ),
-});
-
+export const Paper = ResearchPaper;
 export type Paper = typeof Paper.Type;
 
 export function normalizeDoi(value: string | undefined): string | undefined {
@@ -37,7 +17,10 @@ export function normalizeArxivId(value: string | undefined): string | undefined 
     value
       ?.trim()
       .toLowerCase()
-      .replace(/^(?:https?:\/\/(?:www\.|export\.)?arxiv\.org\/(?:abs|pdf)\/|arxiv:\s*)/, "")
+      .replace(
+        /^(?:https?:\/\/(?:www\.|export\.)?(?:arxiv|alphaxiv)\.org\/(?:abs|pdf)\/|arxiv:\s*)/,
+        "",
+      )
       .replace(/\.pdf$/, "")
       .replace(/v\d+$/, "") || undefined
   );
@@ -50,6 +33,7 @@ function paperIdentities(paper: Paper): string[] {
   );
   return [
     `id:${paper.id}`,
+    ...(paper.pmid ? [`pubmed:${paper.pmid}`] : []),
     ...(doi ? [`doi:${doi}`] : []),
     ...(arxivId ? [`arxiv:${arxivId}`] : []),
   ];
@@ -65,13 +49,17 @@ function mergePaper(first: Paper, next: Paper): Paper {
     published: first.published ?? next.published,
     url: first.url ?? next.url,
     doi: first.doi ?? next.doi,
+    pmid: first.pmid ?? next.pmid,
     arxivId: first.arxivId ?? next.arxivId,
     bibtex: first.bibtex ?? next.bibtex,
     excerpts:
       first.excerpts && next.excerpts
         ? [
             ...new Map(
-              [...first.excerpts, ...next.excerpts].map((excerpt) => [excerpt.page, excerpt]),
+              [...first.excerpts, ...next.excerpts].map((excerpt) => [
+                `${excerpt.page}:${excerpt.text}`,
+                excerpt,
+              ]),
             ).values(),
           ]
         : (first.excerpts ?? next.excerpts),

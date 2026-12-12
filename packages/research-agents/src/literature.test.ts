@@ -5,6 +5,7 @@ import { describe, expect, it, vi } from "vite-plus/test";
 import {
   createArxiv,
   createOpenAlex,
+  createLiteratureSearch,
   createSemanticScholar,
   expandQueries,
   mergePapers,
@@ -59,6 +60,62 @@ describe("literature adapters", () => {
       now: () => DateTime.makeUnsafe("2017-10-01T00:00:00Z"),
     });
     expect(await later.searchRecent("attention transformers")).toEqual([]);
+  });
+
+  it("keeps page evidence and PubMed identifiers when indexes overlap", async () => {
+    const search = createLiteratureSearch({
+      sources: ["alphaxiv", "biorxiv", "pubmed"],
+      intervalMs: 0,
+      retries: 0,
+      fetch: async (input) => {
+        const url = new URL(String(input));
+        if (url.hostname === "api.alphaxiv.org")
+          return Response.json([
+            {
+              paperId: "2401.00123v2",
+              title: "Attention",
+              snippets: [
+                { pageNumber: 2, snippet: "Matched split" },
+                { pageNumber: 2, snippet: "Control group" },
+              ],
+            },
+          ]);
+        if (url.searchParams.get("filter") === "primary_location.source.id:S4306402567")
+          return Response.json({
+            results: [{ id: "W1", display_name: "Attention", doi: "10.1101/test" }],
+          });
+        if (url.pathname.endsWith("esearch.fcgi"))
+          return Response.json({ esearchresult: { idlist: ["123"] } });
+        return new Response(`<!DOCTYPE PubmedArticleSet PUBLIC "PubMed" "pubmed.dtd">
+          <PubmedArticleSet><PubmedArticle><MedlineCitation>
+            <PMID Version="1">123</PMID><Article>
+            <Journal><JournalIssue><PubDate><Year>2026</Year></PubDate></JournalIssue></Journal>
+            <ArticleDate DateType="Electronic"><Year>2025</Year><Month>12</Month><Day>11</Day></ArticleDate>
+            <ArticleTitle>A <i>visual</i> task</ArticleTitle>
+            <Abstract><AbstractText Label="Aim">First.</AbstractText><AbstractText>Second.</AbstractText></Abstract>
+            </Article></MedlineCitation>
+            <PubmedData><ArticleIdList><ArticleId IdType="doi">10.1101/TEST</ArticleId></ArticleIdList></PubmedData>
+          </PubmedArticle></PubmedArticleSet>`);
+      },
+    });
+    const results = await search("visual task", 0);
+    expect(results).toMatchObject([
+      { id: "arxiv:2401.00123" },
+      { id: "biorxiv:10.1101/test" },
+      { id: "pubmed:123", title: "A visual task" },
+    ]);
+    expect(
+      mergePapers([
+        paper("saved", { arxivId: "2401.00123", excerpts: [{ page: 2, text: "Prior note" }] }),
+        ...results,
+      ]),
+    ).toMatchObject([
+      {
+        id: "saved",
+        excerpts: [{ text: "Prior note" }, { text: "Matched split" }, { text: "Control group" }],
+      },
+      { id: "biorxiv:10.1101/test", pmid: "123", abstract: "First.\nSecond.", year: 2025 },
+    ]);
   });
 
   it("decodes paper and graph responses and sends the optional key", async () => {

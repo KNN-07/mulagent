@@ -9,6 +9,7 @@ import {
 } from "@t3tools/contracts";
 import {
   createLiteratureSearch,
+  literatureProviders,
   searchUntilSaturated,
   type LiteratureSource,
 } from "@t3tools/research-agents/literature";
@@ -27,12 +28,12 @@ export const ResearchLiteratureSearch = Context.Reference<LiteratureSource>(
   {
     defaultValue: () =>
       createLiteratureSearch({
-        pageSize: 6,
+        pageSize: 4,
         timeoutMs: 10_000,
         retries: 1,
-        sources: process.env.OPENALEX_API_KEY
-          ? ["arxiv", "openAlex", "semanticScholar"]
-          : ["arxiv", "semanticScholar"],
+        sources: literatureProviders.filter(
+          (source) => source !== "openAlex" || process.env.OPENALEX_API_KEY,
+        ),
       }),
   },
 );
@@ -234,8 +235,19 @@ export function makeStageDeliverables(
     const picked = snapshot.gates.find(
       (gate) => gate.nodeId === parent?.id && gate.kind === "pick-ideas",
     )?.answer?.optionIds;
+    const ranking = parent && read(parent.id, "ranked-ideas");
+    const ranked = ranking === undefined ? undefined : decodeRankedIdeas(ranking);
     const ideas = parent
-      ? (shortlist(parent.id) ?? []).filter(({ id }) => picked?.includes(id))
+      ? (ranked?.shortlist ?? [])
+          .filter(({ id }) => picked?.includes(id))
+          .map((idea) => {
+            const priorWork = new Map(idea.closestPriorWork.map((work) => [work.paperId, work]));
+            for (const { paperId, evidence } of ranked?.novelty[idea.id]?.closestPriorWork ?? []) {
+              if (!priorWork.has(paperId))
+                priorWork.set(paperId, { paperId, difference: evidence });
+            }
+            return { ...idea, closestPriorWork: [...priorWork.values()] };
+          })
       : proofOnlyWorkflow(snapshot)
         ? []
         : [
@@ -249,9 +261,15 @@ export function makeStageDeliverables(
               closestPriorWork: [],
             },
           ];
+    const cited = new Set(
+      ideas.flatMap((idea) => idea.closestPriorWork.map(({ paperId }) => paperId)),
+    );
+    const papers = store.papers(project.id).filter(({ id }) => cited.has(id));
+    if (papers.length !== cited.size) throw new Error("A selected idea cites missing literature");
     return {
       goal: project.goal,
       ideas,
+      papers,
       ...(project.uncappedCompute ? {} : { budgetGpuHours: project.budget.gpuHours }),
     };
   };
@@ -261,10 +279,27 @@ export function makeStageDeliverables(
   };
   const evaluationPrompt = (node: WorkflowNode) => {
     const evidence = evidenceFor(node)!;
+    const papers = new Map(
+      evidence.flatMap(({ searches }) =>
+        searches.flatMap(({ papers }) => papers.map((paper) => [paper.id, paper] as const)),
+      ),
+    );
     return [
       "Compare each requested pair, weighing falsifiability, expected cost and impact. Assess novelty separately for every idea ID. Report overlap from zero (distinct) to one (already done), and cite only papers in that idea's search results.",
       structuredPrompt({
-        evidence,
+        evidence: evidence.map(({ idea, searches }) => ({
+          idea,
+          searches: searches.map(({ query, papers }) => ({
+            query,
+            paperIds: papers.map(({ id }) => id),
+          })),
+        })),
+        papers: [...papers.values()].map(({ id, title, year, abstract }) => ({
+          id,
+          title,
+          year,
+          abstract: abstract?.slice(0, 600),
+        })),
         pairs: tournamentPairs(evidence.map(({ idea }) => idea)).map(({ left, right }) => ({
           leftId: left.id,
           rightId: right.id,
@@ -370,6 +405,11 @@ export function makeStageDeliverables(
         const shortlist = shortlistIdeas(ranked.filter(({ overlap }) => overlap < 0.8));
         if (!shortlist.length)
           throw new Error("The tournament found no idea below the overlap threshold");
+        const cited = new Set(
+          [...assessments.values()].flatMap(({ closestPriorWork }) =>
+            closestPriorWork.map(({ paperId }) => paperId),
+          ),
+        );
         return {
           kind: "ranked-ideas",
           output: {
@@ -378,7 +418,9 @@ export function makeStageDeliverables(
             debates: matches,
             novelty: Object.fromEntries(assessments),
           },
-          papers: evidence.flatMap(({ searches }) => searches.flatMap(({ papers }) => papers)),
+          papers: evidence.flatMap(({ searches }) =>
+            searches.flatMap(({ papers }) => papers.filter(({ id }) => cited.has(id))),
+          ),
         };
       },
     },
@@ -410,6 +452,9 @@ export function makeStageDeliverables(
         const planned = experiments
           .map((draft) => {
             const { spec, baselineProtocol, dataSplit } = draft;
+            const priorWork = input.ideas.find(
+              (idea) => idea.id === draft.ideaId,
+            )!.closestPriorWork;
             const stopRule = spec.stopRule.trim();
             const splitId = dataSplit.trim();
             if (!compute.canServe(spec))
@@ -427,7 +472,13 @@ export function makeStageDeliverables(
             return {
               ...draft,
               spec: freezeSpec(
-                { ...spec, stopRule, baselineProtocol: baselineProtocol.trim(), splitId },
+                {
+                  ...spec,
+                  stopRule,
+                  baselineProtocol: baselineProtocol.trim(),
+                  splitId,
+                  ...(priorWork.length ? { priorWork } : {}),
+                },
                 frozenAt,
               ),
             };

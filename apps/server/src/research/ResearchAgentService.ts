@@ -2,6 +2,7 @@ import { validateFindingEvidence } from "@t3tools/research-agents/roleValidation
 import { mergePapers, type Paper } from "@t3tools/research-agents/papers";
 import {
   createLiteratureSearch,
+  literatureProviders,
   type LiteratureProvider,
   type LiteratureSource,
 } from "@t3tools/research-agents/literature";
@@ -68,7 +69,7 @@ export const FindingEvidence = Schema.Struct({
 });
 export const LiteratureQuery = Schema.Struct({
   query: Schema.NonEmptyString.check(Schema.isMaxLength(512)),
-  source: Schema.optional(Schema.Literals(["arxiv", "semanticScholar", "openAlex"])),
+  source: Schema.optional(Schema.Literals(literatureProviders)),
 });
 const decodeFamily = Schema.decodeUnknownEffect(Schema.Literals(["openai", "anthropic", "google"]));
 const decodeNode = Schema.decodeUnknownSync(Schema.fromJsonString(WorkflowNode));

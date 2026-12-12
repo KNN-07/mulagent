@@ -93,11 +93,14 @@ export const roleValidators: { [R in Role]?: Validator<R> } = {
     const allowed = new Set(input.papers.map(({ id }) => id));
     if (new Set(output.ideas.map(({ id }) => id)).size !== output.ideas.length)
       throw new Error("Idea IDs must be distinct");
-    for (const idea of output.ideas)
+    for (const idea of output.ideas) {
+      if (allowed.size && !idea.closestPriorWork.length)
+        throw new Error("Compare each hypothesis with a supplied paper");
       verifyPaperIds(
         idea.closestPriorWork.map(({ paperId }) => paperId),
         allowed,
       );
+    }
   },
   noveltySearch: (_input, output) => verifyDistinctQueries(output.queries),
   novelty: (input, output) => {
@@ -109,9 +112,16 @@ export const roleValidators: { [R in Role]?: Validator<R> } = {
     );
   },
   planner: (input, output) => {
-    const ideas = new Set(input.ideas.map(({ id }) => id));
+    const ideas = new Map(input.ideas.map((idea) => [idea.id, idea]));
     for (const draft of output.experiments) {
       const { spec } = draft;
+      const priorWork = new Set(
+        ideas.get(draft.ideaId)?.closestPriorWork.map(({ paperId }) => paperId),
+      );
+      const citations = [draft.baselineProtocol, spec.hypothesis].flatMap((text) =>
+        [...text.matchAll(/\[@([^\]]+)\]/g)].map((match) => match[1]!),
+      );
+      verifyPaperIds(citations, priorWork);
       if (
         !ideas.has(draft.ideaId) ||
         !spec.lockedEval ||

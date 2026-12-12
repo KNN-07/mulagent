@@ -346,7 +346,7 @@ export const projectToolkit = Toolkit.make(
   Tool.make("research_search_literature", {
     ...base,
     description:
-      "Search one literature index and return paper metadata and citations. The default is arXiv.",
+      "Search one index for papers. Use alphaxiv for recent full-text matches and page snippets, biorxiv for preprints via OpenAlex, pubmed for biomedical articles, or arxiv (default), semanticScholar or openAlex. Save relevant results with research_record_papers.",
     parameters: Agent.LiteratureQuery,
     success: Schema.Array(Paper),
   }).annotate(Tool.Readonly, true),

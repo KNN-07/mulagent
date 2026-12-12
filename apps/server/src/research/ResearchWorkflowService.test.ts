@@ -695,8 +695,15 @@ it.effect(
         retries: 0,
         fetch: async (url) => {
           requests.push(String(url));
-          if (new URL(String(url)).searchParams.get("query")?.startsWith("empty"))
-            return Response.json({ total: 0, data: [] });
+          const query = new URL(String(url)).searchParams.get("query");
+          if (query === "one topic 0")
+            return Response.json({
+              total: 1,
+              data: [
+                { paperId: "followup", title: "New <split>", url: "https://example.org/split" },
+              ],
+            });
+          if (query?.startsWith("empty")) return Response.json({ total: 0, data: [] });
           return Response.json({
             total: 1,
             data: [
@@ -978,7 +985,11 @@ it.effect(
               {
                 overlap: id === "overlap" ? 0.9 : 0.2,
                 closestPriorWork: [
-                  { paperId: paper.id, overlap: 0.1, evidence: "Different split" },
+                  {
+                    paperId: id === "one" ? "s2:followup" : paper.id,
+                    overlap: 0.1,
+                    evidence: "Different split",
+                  },
                 ],
                 caveats: [],
               },
@@ -1000,6 +1011,7 @@ it.effect(
         "one",
         "two",
       ]);
+      expect(initialMessages.get(thread("plan"))).toContain("New <split>");
       yield* finish(thread("plan"), {
         experiments: [
           plannerDraft("one", { ...cpuSpec, trialLimit: 2 }, 1),
@@ -1010,6 +1022,10 @@ it.effect(
       expect(node("plan").status).toBe("done");
       const specs = readFrozenSpecs(snapshot(), node("plan").id);
       expect(specs.map(({ ideaId }) => ideaId)).toEqual(["two", "one"]);
+      expect(specs.map(({ spec }) => spec.priorWork?.map(({ paperId }) => paperId))).toEqual([
+        [paper.id],
+        [paper.id, "s2:followup"],
+      ]);
       expect(specs[0]?.spec).toMatchObject({
         specHash: expect.any(String),
         frozenAt: expect.any(String),
@@ -1017,6 +1033,8 @@ it.effect(
         splitId: "holdout",
       });
       const [loser, winner] = snapshot().branches;
+      expect(initialMessages.get(thread("repro", winner!.id))).toContain("s2:followup");
+      expect(initialMessages.get(thread("repro", loser!.id))).not.toContain("s2:followup");
       expect(snapshot().branches.map((branch) => [branch.title, branch.budgetGpuHours])).toEqual([
         ["two", 2],
         ["one", 2],
@@ -1153,6 +1171,8 @@ it.effect(
       expect(node("report").status).toBe("done");
       const html = yield* report.html(project.id);
       expect(html).toContain(`Final score <a`);
+      expect(html).toContain("New &lt;split&gt;");
+      expect(html).toContain('href="https://example.org/split"');
       expect(html).toContain(`data-run-id="${evidence}" data-metric-name="score">2</a>`);
       const fork = yield* flow.branch(winner!.id, "fork", "New variant");
       expect(fork).toMatchObject({ parentBranchId: winner!.id, budgetGpuHours: 1 });
