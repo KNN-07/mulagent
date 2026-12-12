@@ -10941,9 +10941,33 @@
       "v": "v"
     }
   ],
+  "7654da33080fb43f": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " węzeł"],
+        "other": [["count"], " węzłów"],
+        "few": [["count"], " węzły"],
+        "many": [["count"], " węzłów"]
+      }
+    ]
+  ],
   "aa6c0b4a5ae52082": ["? / ", ["total"]],
   "96f46fc6fb6f61f4": ["Edytuj ", ["label"]],
   "17c9ab9aeaeaba26": ["Usuń ", ["label"]],
+  "e9c8e201f6b48556": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " zadanie"],
+        "other": [["count"], " zadań"],
+        "few": [["count"], " zadania"],
+        "many": [["count"], " zadań"]
+      }
+    ]
+  ],
   "eacf9043e1464daa": [
     [
       "count",
@@ -10955,16 +10979,21 @@
     ]
   ],
   "50d4d621140c566c": "Compute totals",
+  "67b648f7ed500726": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " backend nie zgłasza liczby wolnych GPU"],
+        "other": [["count"], " backendów nie zgłasza liczby wolnych GPU"],
+        "few": [["count"], " backendy nie zgłaszają liczby wolnych GPU"],
+        "many": [["count"], " backendów nie zgłasza liczby wolnych GPU"]
+      }
+    ]
+  ],
   "5cf8e75d324776fa": [["count"], " shown (up to 50)"],
   "dfc266f775562044": "Selected backend details",
   "4080d9d089cbe331": "Degradowana",
-  "22c91435e2f9f24b": [
-    {
-      "i": 1,
-      "v": "v"
-    },
-    " nodes"
-  ],
   "6398b21ac3cd20d7": "GPUs zajęty",
   "09b87ee56f942643": "Wolne moce produkcyjne nieznane",
   "f222a10f3e43a244": "0 GPUs",
@@ -10975,13 +11004,6 @@
   "f5c5c036dc46a7c6": "Backendy z ostatniej poprawnej konfiguracji pozostają aktywne do czasu poprawienia i ponownego wczytania pliku.",
   "ec9de4c6b4293b78": "Ponowne wczytywanie…",
   "e7c03b7caa32517c": "Wczytaj ponownie z pliku",
-  "f5bbea720dd1a16d": [
-    {
-      "i": 1,
-      "v": "v"
-    },
-    " jobs"
-  ],
   "3c6c746fd9d96b14": "W kolejce",
   "d37aaadf637be72f": "GPU w użyciu",
   "7811d7ca32e46f86": [
@@ -10990,13 +11012,6 @@
       "v": "v"
     },
     " known"
-  ],
-  "21467501cea94cc5": [
-    {
-      "i": 1,
-      "v": "v"
-    },
-    " backend(s) do not report free GPUs"
   ],
   "cd64c436ee4ecdcc": "Poduszki",
   "840c3d026b7470d2": "Brak konfigurowanych oparć obliczeniowych w tym środowisku.",
@@ -11482,31 +11497,9 @@
   "a64e59c31125583a": "Selected node inspector and project threads",
   "4b912cc779dfe167": "Pytanie badawcze lub wskazówki dla gałęzi",
   "9ec91197ae6c5634": "Mapa badań",
-  "c2f82b6c41d2d3ac": [
-    {
-      "i": 1,
-      "v": "v"
-    },
-    " hypotheses ·",
-    " ",
-    {
-      "i": 2,
-      "v": "v"
-    },
-    " claims hold ·",
-    " ",
-    {
-      "i": 3,
-      "v": "v"
-    },
-    " rejected ·",
-    " ",
-    {
-      "i": 4,
-      "v": "v"
-    },
-    " running"
-  ],
+  "5db6bc7795b8e12a": "Hipotezy",
+  "ade7d193b1737b71": "Zatwierdzone twierdzenia",
+  "da048c35113aca82": "Odrzucone",
   "2fb1fbc0628c0e4a": "Twierdzenia",
   "74696498ba5c2610": "obsługiwane",
   "38c413e729772e13": "działa",

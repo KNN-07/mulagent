@@ -180,8 +180,8 @@ function BranchWorkspaceBody({
   }
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
-      <div className="flex items-center justify-between gap-2 border-b border-border px-4 py-2 lg:hidden">
+    <div className="@container flex min-h-0 flex-1 flex-col overflow-hidden">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border px-4 py-2 @[64rem]:hidden">
         <ToggleGroup
           value={[mobilePane]}
           onValueChange={(next) => {
@@ -206,11 +206,11 @@ function BranchWorkspaceBody({
         </Badge>
       </div>
 
-      <div className="flex min-h-0 flex-1 flex-col lg:flex-row">
+      <div className="flex min-h-0 flex-1 flex-col @[64rem]:flex-row">
         <nav
           aria-label={gt`Sessions and files`}
           className={cn(
-            "min-h-0 shrink-0 overflow-y-auto border-border p-3 text-sm lg:block lg:w-60 lg:border-r",
+            "min-h-0 shrink-0 overflow-y-auto border-border p-3 text-sm @[64rem]:block @[64rem]:flex-none @[64rem]:w-60 @[64rem]:border-r",
             mobilePane === "files" ? "flex-1" : "hidden",
           )}
         >
@@ -266,6 +266,7 @@ function BranchWorkspaceBody({
                   type="button"
                   onClick={() => {
                     setSelectedSessionId(session.id);
+                    setMobilePane("agent");
                     if (session.workspace !== selectedSession?.workspace) {
                       setOpenFiles([]);
                       setActiveFilePath(extras.docPath);
@@ -389,65 +390,67 @@ function BranchWorkspaceBody({
 
         <main
           className={cn(
-            "flex min-h-0 min-w-0 flex-1 flex-col border-border lg:flex lg:border-r",
+            "min-h-0 min-w-0 flex-1 flex-col border-border @[64rem]:flex @[64rem]:border-r",
             mobilePane === "doc" ? "flex" : "hidden",
           )}
         >
-          <div className="flex items-center gap-1 overflow-x-auto border-b border-border px-3 py-2 text-xs">
-            {cwd ? (
-              <Button
-                size="xs"
-                variant={isResultsDoc ? "secondary" : "ghost-muted"}
-                onClick={() => setActiveFilePath(extras.docPath)}
-              >
-                <T>Results</T>
-              </Button>
-            ) : null}
-            {cwd
-              ? openFiles.map((path) => (
-                  <div key={path} className="flex shrink-0 items-center">
-                    <Button
-                      size="xs"
-                      variant={activeFilePath === path ? "secondary" : "ghost-muted"}
-                      title={path}
-                      onClick={() => setActiveFilePath(path)}
-                    >
-                      {path.split("/").at(-1)}
-                    </Button>
-                    <Button
-                      size="icon-xs"
-                      variant="ghost-muted"
-                      aria-label={gt`Close ${{ path }}`}
-                      onClick={() => {
-                        setOpenFiles((files) => files.filter((file) => file !== path));
-                        if (activeFilePath === path) setActiveFilePath(extras.docPath);
-                      }}
-                    >
-                      <XIcon aria-hidden="true" />
-                    </Button>
-                  </div>
-                ))
-              : null}
-            {extras.files.slice(0, 4).map((file) => (
-              <button
-                key={file.path}
-                type="button"
-                onClick={() => setActiveFilePath(file.path)}
-                className={cn(
-                  "shrink-0 rounded-md px-2.5 py-1 transition-colors",
-                  activeFilePath === file.path
-                    ? "bg-accent font-medium text-foreground"
-                    : "text-muted-foreground hover:bg-accent/50 hover:text-foreground",
-                )}
-              >
-                {file.name}
-              </button>
-            ))}
-          </div>
+          {openFiles.length > 0 || extras.files.length > 0 ? (
+            <div className="flex items-center gap-1 overflow-x-auto border-b border-border px-3 py-2 text-xs">
+              {cwd ? (
+                <Button
+                  size="xs"
+                  variant={isResultsDoc ? "secondary" : "ghost-muted"}
+                  onClick={() => setActiveFilePath(extras.docPath)}
+                >
+                  <T>Results</T>
+                </Button>
+              ) : null}
+              {cwd
+                ? openFiles.map((path) => (
+                    <div key={path} className="flex shrink-0 items-center">
+                      <Button
+                        size="xs"
+                        variant={activeFilePath === path ? "secondary" : "ghost-muted"}
+                        title={path}
+                        onClick={() => setActiveFilePath(path)}
+                      >
+                        {path.split("/").at(-1)}
+                      </Button>
+                      <Button
+                        size="icon-xs"
+                        variant="ghost-muted"
+                        aria-label={gt`Close ${{ path }}`}
+                        onClick={() => {
+                          setOpenFiles((files) => files.filter((file) => file !== path));
+                          if (activeFilePath === path) setActiveFilePath(extras.docPath);
+                        }}
+                      >
+                        <XIcon aria-hidden="true" />
+                      </Button>
+                    </div>
+                  ))
+                : null}
+              {extras.files.slice(0, 4).map((file) => (
+                <button
+                  key={file.path}
+                  type="button"
+                  onClick={() => setActiveFilePath(file.path)}
+                  className={cn(
+                    "shrink-0 rounded-md px-2.5 py-1 transition-colors",
+                    activeFilePath === file.path
+                      ? "bg-accent font-medium text-foreground"
+                      : "text-muted-foreground hover:bg-accent/50 hover:text-foreground",
+                  )}
+                >
+                  {file.name}
+                </button>
+              ))}
+            </div>
+          ) : null}
 
           <div className="min-h-0 flex-1 overflow-y-auto px-4 py-6 sm:px-8">
             {isResultsDoc ? (
-              <article className="flex max-w-3xl flex-col gap-5">
+              <article className="flex max-w-3xl flex-col gap-5 wrap-anywhere">
                 <div>
                   {extras.docPath ? (
                     <p className="text-xs text-muted-foreground">
@@ -610,20 +613,22 @@ function BranchWorkspaceBody({
         <aside
           aria-label={gt`Branch agent panel`}
           className={cn(
-            "flex min-h-0 shrink-0 flex-col lg:flex lg:w-88",
-            mobilePane === "agent" ? "flex-1" : "hidden",
+            "min-h-0 shrink-0 flex-col @[64rem]:flex @[64rem]:flex-none @[64rem]:w-88",
+            mobilePane === "agent" ? "flex flex-1" : "hidden",
           )}
         >
-          <div className="flex items-center gap-2 border-b border-border px-4 py-2.5 text-sm font-medium text-foreground">
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-1 border-b border-border px-4 py-2.5 text-sm font-medium text-foreground">
             <span
               aria-hidden="true"
               className={cn(
-                "size-2 rounded-full",
+                "size-2 shrink-0 rounded-full",
                 branch.status === "running" ? "bg-info" : "bg-muted-foreground",
               )}
             />
-            <span>{selectedSession?.title ?? branch.title}</span>
-            {selectedSession?.threadId ? (
+            <span className="min-w-0 flex-1 wrap-anywhere">
+              {selectedSession?.title ?? branch.title}
+            </span>
+            {selectedSession?.threadId && selectedSession.threadId !== branch.threadId ? (
               <Link
                 className="text-xs underline underline-offset-4"
                 to="/$environmentId/$threadId"
@@ -632,7 +637,7 @@ function BranchWorkspaceBody({
                 <T>Open in chat</T>
               </Link>
             ) : null}
-            <span className="ml-auto font-mono text-xs text-muted-foreground">
+            <span className="w-full wrap-anywhere pl-4 font-mono text-xs text-muted-foreground">
               {branch.gitBranch ?? branch.label}
             </span>
           </div>
@@ -773,7 +778,7 @@ function BranchWorkspaceBody({
               <Label htmlFor="branch-constraint-input" className="sr-only">
                 <T>Add a constraint</T>
               </Label>
-              <div className="rounded-xl border border-border bg-card p-2.5">
+              <div className="rounded-xl border border-border bg-card p-2.5 text-sm text-foreground focus-within:ring-2 focus-within:ring-inset focus-within:ring-ring">
                 <Textarea
                   id="branch-constraint-input"
                   unstyled

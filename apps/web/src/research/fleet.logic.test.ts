@@ -28,7 +28,7 @@ describe("fleet summaries", () => {
       {
         sessions: [],
         runs: 6,
-        gpusInUse: 6,
+        gpusInUse: 4,
         firstRunAt: "2026-01-01T00:00:00.000Z",
         computeUsd: 5,
         llmUsd: 4,

@@ -9408,9 +9408,29 @@
       "v": "v"
     }
   ],
+  "7654da33080fb43f": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], "개 노드"],
+        "other": [["count"], "개 노드"]
+      }
+    ]
+  ],
   "aa6c0b4a5ae52082": ["? / ", ["total"]],
   "96f46fc6fb6f61f4": [["label"], " 편집"],
   "17c9ab9aeaeaba26": [["label"], " 제거"],
+  "e9c8e201f6b48556": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], "개 작업"],
+        "other": [["count"], "개 작업"]
+      }
+    ]
+  ],
   "eacf9043e1464daa": [
     [
       "count",
@@ -9422,16 +9442,19 @@
     ]
   ],
   "50d4d621140c566c": "Compute totals",
+  "67b648f7ed500726": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], "개 백엔드에서 사용 가능한 GPU 수를 보고하지 않습니다"],
+        "other": [["count"], "개 백엔드에서 사용 가능한 GPU 수를 보고하지 않습니다"]
+      }
+    ]
+  ],
   "5cf8e75d324776fa": [["count"], " shown (up to 50)"],
   "dfc266f775562044": "Selected backend details",
   "4080d9d089cbe331": "(주)디지",
-  "22c91435e2f9f24b": [
-    {
-      "i": 1,
-      "v": "v"
-    },
-    " nodes"
-  ],
   "6398b21ac3cd20d7": "GPUs 바",
   "09b87ee56f942643": "알 수없는 무료 용량",
   "f222a10f3e43a244": "0 GPUs",
@@ -9442,13 +9465,6 @@
   "f5c5c036dc46a7c6": "파일을 수정하고 다시 불러올 때까지 마지막으로 유효했던 백엔드가 계속 활성 상태로 유지됩니다.",
   "ec9de4c6b4293b78": "다시 불러오는 중…",
   "e7c03b7caa32517c": "파일에서 다시 불러오기",
-  "f5bbea720dd1a16d": [
-    {
-      "i": 1,
-      "v": "v"
-    },
-    " jobs"
-  ],
   "3c6c746fd9d96b14": "대기열에 있음",
   "d37aaadf637be72f": "GPUs 사용 중",
   "7811d7ca32e46f86": [
@@ -9457,13 +9473,6 @@
       "v": "v"
     },
     " known"
-  ],
-  "21467501cea94cc5": [
-    {
-      "i": 1,
-      "v": "v"
-    },
-    " backend(s) do not report free GPUs"
   ],
   "cd64c436ee4ecdcc": "기타 제품",
   "840c3d026b7470d2": "이 환경에서 구성 된 백엔드가 없습니다.",
@@ -9949,31 +9958,9 @@
   "a64e59c31125583a": "Selected node inspector and project threads",
   "4b912cc779dfe167": "연구 질문 또는 브랜치 지침",
   "9ec91197ae6c5634": "연구 지도",
-  "c2f82b6c41d2d3ac": [
-    {
-      "i": 1,
-      "v": "v"
-    },
-    " hypotheses ·",
-    " ",
-    {
-      "i": 2,
-      "v": "v"
-    },
-    " claims hold ·",
-    " ",
-    {
-      "i": 3,
-      "v": "v"
-    },
-    " rejected ·",
-    " ",
-    {
-      "i": 4,
-      "v": "v"
-    },
-    " running"
-  ],
+  "5db6bc7795b8e12a": "가설",
+  "ade7d193b1737b71": "승인된 주장",
+  "da048c35113aca82": "거부됨",
   "2fb1fbc0628c0e4a": "주장",
   "74696498ba5c2610": "지원하다",
   "38c413e729772e13": "실행 중",

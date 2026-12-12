@@ -336,8 +336,14 @@ describe("renderReport", () => {
         primaryMetric: "success_32",
         higherIsBetter: true,
         baseline: 0.654,
-        template:
-          "Curriculum reached {{metric:r-003:success_32}} vs baseline {{metric:r-004:success_32}} (bad ref {{metric:r-999:success_32}}).",
+        template: [
+          "**Curriculum** reached {{metric:r-003:success_32}} vs baseline {{metric:r-004:success_32}} (bad ref {{metric:r-999:success_32}}).",
+          "",
+          "| Method | Accuracy |",
+          "|---|---:|",
+          "| <script> | {{metric:r-003:success_32}} |",
+          "| Unverified | 42 |",
+        ].join("\n"),
         sweeps: [
           {
             title: "Horizon 32 comparison",
@@ -376,6 +382,11 @@ describe("renderReport", () => {
     expect(html).toContain("14.20 / 40 h");
 
     // Template resolution + error visibility
+    expect(html).toContain("<strong>Curriculum</strong>");
+    expect(html).toContain(
+      '<td>&lt;script&gt;</td><td class="num"><a class="metric-ref" href="#run-r-003"',
+    );
+    expect(html).toContain('role="alert">42 [untraced]</span>');
     expect(html).toContain('data-run-id="r-003"');
     expect(html).toContain('href="#run-r-003"');
     expect(html).toContain("0.776");

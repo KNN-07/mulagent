@@ -148,9 +148,7 @@ function BackendCard({
           {backend.accelerator ? <span>{backend.accelerator}</span> : null}
           {backend.nodes !== undefined ? (
             <span>
-              <T>
-                <Var>{backend.nodes}</Var> nodes
-              </T>
+              {gt`${plural({ count: backend.nodes }, { one: part`${{ count: backend.nodes }} node`, other: part`${{ count: backend.nodes }} nodes` })}`}
             </span>
           ) : null}
           <span className="tabular-nums">
@@ -265,6 +263,8 @@ export function ComputeView({ environmentId }: { readonly environmentId: Environ
     backendsResource.status === "ready" &&
     !reloading;
   const jobs = activityResource.data?.jobs ?? [];
+  const formatJobs = (count: number) =>
+    gt`${plural({ count }, { one: part`${{ count }} job`, other: part`${{ count }} jobs` })}`;
   const gpuSummary = computeGpuCapacitySummary(backends);
 
   const configById = new Map(
@@ -338,14 +338,14 @@ export function ComputeView({ environmentId }: { readonly environmentId: Environ
   };
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
+    <div className="@container flex min-h-0 flex-1 flex-col overflow-hidden">
       <WorkspacePageHeader
         electron={isElectron}
         className="gap-3 border-b border-border bg-background"
       >
         <div className="flex min-w-0 flex-1 items-center gap-2.5">
           <CpuIcon aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
-          <h1 className="min-w-0 truncate text-sm font-semibold text-foreground">
+          <h1 className="shrink-0 text-sm font-semibold text-foreground">
             <T>Compute</T>
           </h1>
           {machines.length > 1 ? (
@@ -378,9 +378,11 @@ export function ComputeView({ environmentId }: { readonly environmentId: Environ
               </Select>
             </div>
           ) : (
-            <span className="truncate text-xs text-muted-foreground">{machineLabel}</span>
+            <span className="truncate text-xs text-muted-foreground @max-[28rem]:sr-only">
+              {machineLabel}
+            </span>
           )}
-          <span className="hidden shrink-0 text-xs text-muted-foreground tabular-nums sm:inline">
+          <span className="hidden shrink-0 text-xs text-muted-foreground tabular-nums @[42rem]:inline">
             {gt`${plural({ count: backends.length }, { one: part`${{ count: backends.length }} backend`, other: part`${{ count: backends.length }} backends` })}`}
           </span>
         </div>
@@ -392,7 +394,9 @@ export function ComputeView({ environmentId }: { readonly environmentId: Environ
             onClick={canManageBackends ? handleReloadFromFile : refreshAll}
           >
             <RefreshCwIcon aria-hidden="true" />
-            <T>Refresh</T>
+            <span className="@max-[36rem]:sr-only">
+              <T>Refresh</T>
+            </span>
           </Button>
           {canManageBackends ? (
             <Button
@@ -402,7 +406,9 @@ export function ComputeView({ environmentId }: { readonly environmentId: Environ
               onClick={() => setEditorState({ mode: "add" })}
             >
               <PlusIcon aria-hidden="true" />
-              <T>Add backend</T>
+              <span className="@max-[28rem]:sr-only">
+                <T>Add backend</T>
+              </span>
             </Button>
           ) : null}
         </div>
@@ -481,13 +487,7 @@ export function ComputeView({ environmentId }: { readonly environmentId: Environ
                       <T>Running</T>
                     </div>
                     <div className="mt-1 font-mono text-2xl font-semibold text-foreground tabular-nums">
-                      {activityResource.data ? (
-                        <T>
-                          <Var>{activityResource.data.runningJobs}</Var> jobs
-                        </T>
-                      ) : (
-                        "-"
-                      )}
+                      {activityResource.data ? formatJobs(activityResource.data.runningJobs) : "-"}
                     </div>
                   </div>
 
@@ -496,13 +496,7 @@ export function ComputeView({ environmentId }: { readonly environmentId: Environ
                       <T>Queued</T>
                     </div>
                     <div className="mt-1 font-mono text-2xl font-semibold text-foreground tabular-nums">
-                      {activityResource.data ? (
-                        <T>
-                          <Var>{activityResource.data.queuedJobs}</Var> jobs
-                        </T>
-                      ) : (
-                        "-"
-                      )}
+                      {activityResource.data ? formatJobs(activityResource.data.queuedJobs) : "-"}
                     </div>
                   </div>
 
@@ -523,9 +517,7 @@ export function ComputeView({ environmentId }: { readonly environmentId: Environ
                     </div>
                     {!gpuSummary.allKnown && gpuSummary.unknownBackends > 0 ? (
                       <div className="mt-0.5 text-2xs text-muted-foreground">
-                        <T>
-                          <Var>{gpuSummary.unknownBackends}</Var> backend(s) do not report free GPUs
-                        </T>
+                        {gt`${plural({ count: gpuSummary.unknownBackends }, { one: part`${{ count: gpuSummary.unknownBackends }} backend does not report free GPUs`, other: part`${{ count: gpuSummary.unknownBackends }} backends do not report free GPUs` })}`}
                       </div>
                     ) : null}
                   </div>

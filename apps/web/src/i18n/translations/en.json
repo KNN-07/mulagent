@@ -9850,9 +9850,29 @@
       "v": "v"
     }
   ],
+  "7654da33080fb43f": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " node"],
+        "other": [["count"], " nodes"]
+      }
+    ]
+  ],
   "aa6c0b4a5ae52082": ["? / ", ["total"]],
   "96f46fc6fb6f61f4": ["Edit ", ["label"]],
   "17c9ab9aeaeaba26": ["Remove ", ["label"]],
+  "e9c8e201f6b48556": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " job"],
+        "other": [["count"], " jobs"]
+      }
+    ]
+  ],
   "eacf9043e1464daa": [
     [
       "count",
@@ -9864,16 +9884,19 @@
     ]
   ],
   "50d4d621140c566c": "Compute totals",
+  "67b648f7ed500726": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " backend does not report free GPUs"],
+        "other": [["count"], " backends do not report free GPUs"]
+      }
+    ]
+  ],
   "5cf8e75d324776fa": [["count"], " shown (up to 50)"],
   "dfc266f775562044": "Selected backend details",
   "4080d9d089cbe331": "Degraded",
-  "22c91435e2f9f24b": [
-    {
-      "i": 1,
-      "v": "v"
-    },
-    " nodes"
-  ],
   "6398b21ac3cd20d7": "GPUs busy",
   "09b87ee56f942643": "Free capacity unknown",
   "f222a10f3e43a244": "0 GPUs",
@@ -9884,13 +9907,6 @@
   "f5c5c036dc46a7c6": "The last valid backends remain active until the file is fixed and reloaded.",
   "ec9de4c6b4293b78": "Reloading…",
   "e7c03b7caa32517c": "Reload from file",
-  "f5bbea720dd1a16d": [
-    {
-      "i": 1,
-      "v": "v"
-    },
-    " jobs"
-  ],
   "3c6c746fd9d96b14": "Queued",
   "d37aaadf637be72f": "GPUs in use",
   "7811d7ca32e46f86": [
@@ -9899,13 +9915,6 @@
       "v": "v"
     },
     " known"
-  ],
-  "21467501cea94cc5": [
-    {
-      "i": 1,
-      "v": "v"
-    },
-    " backend(s) do not report free GPUs"
   ],
   "cd64c436ee4ecdcc": "Backends",
   "840c3d026b7470d2": "No compute backends configured on this environment.",
@@ -10393,31 +10402,9 @@
   "a64e59c31125583a": "Selected node inspector and project threads",
   "4b912cc779dfe167": "Research question or branch guidance",
   "9ec91197ae6c5634": "Research map",
-  "c2f82b6c41d2d3ac": [
-    {
-      "i": 1,
-      "v": "v"
-    },
-    " hypotheses ·",
-    " ",
-    {
-      "i": 2,
-      "v": "v"
-    },
-    " claims hold ·",
-    " ",
-    {
-      "i": 3,
-      "v": "v"
-    },
-    " rejected ·",
-    " ",
-    {
-      "i": 4,
-      "v": "v"
-    },
-    " running"
-  ],
+  "5db6bc7795b8e12a": "Hypotheses",
+  "ade7d193b1737b71": "Approved claims",
+  "da048c35113aca82": "Rejected",
   "2fb1fbc0628c0e4a": "Claims",
   "74696498ba5c2610": "supported",
   "38c413e729772e13": "running",

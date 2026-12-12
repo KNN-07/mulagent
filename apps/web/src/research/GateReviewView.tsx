@@ -344,7 +344,7 @@ function GateReviewBody({
                 <Label htmlFor="gate-writer-note" className="sr-only">
                   <T>Note to the writer</T>
                 </Label>
-                <div className="rounded-2xl border border-border bg-card p-3">
+                <div className="rounded-2xl border border-border bg-card p-3 text-sm text-foreground focus-within:ring-2 focus-within:ring-inset focus-within:ring-ring">
                   <Textarea
                     id="gate-writer-note"
                     unstyled

@@ -436,6 +436,7 @@ h1 span {
 }
 .chapters {
   counter-reset: chapter;
+  overflow-anchor: none;
 }
 .chapters > div {
   counter-increment: chapter;
@@ -550,7 +551,7 @@ h1 span {
     transform-origin: left;
   }
 }
-@media (max-width: 1100px) {
+@media (max-width: 1300px), (max-height: 700px) {
   .tour-layout {
     gap: 16px 22px;
     grid-template-columns: 212px minmax(0, 1fr);
@@ -561,7 +562,10 @@ h1 span {
     padding-block: 4px;
   }
   .chapters > div {
-    padding-block: 4px;
+    padding-block: 2px;
+  }
+  .chapters button:first-child {
+    min-height: 36px;
   }
 }
 @media (max-width: 960px) {
@@ -644,9 +648,6 @@ h1 span {
     width: 36px;
     height: 36px;
   }
-  .count {
-    display: none;
-  }
   .shot svg {
     width: 28px;
     height: 28px;
@@ -655,8 +656,22 @@ h1 span {
     right: 6px;
   }
   .caption {
-    min-height: 8em;
+    min-height: 6.4em;
     font-size: 14px;
+  }
+}
+@media (max-width: 490px) {
+  .tour-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .transport {
+    gap: 12px;
+  }
+  .count {
+    margin-left: auto;
+  }
+  .tour select {
+    padding-inline: 10px;
   }
 }
 .section {

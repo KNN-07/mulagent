@@ -248,8 +248,10 @@ details[open] summary { margin-bottom: 12px; }
   border: 1px solid var(--border);
   border-radius: 12px;
   background: var(--surface);
-  white-space: pre-wrap;
 }
+.narrative-card p { margin: 0; white-space: pre-wrap; }
+.narrative-card > * + * { margin-top: 1em; }
+.narrative-card .data-table th { white-space: normal; }
 
 .finding-card {
   display: flex;
@@ -585,6 +587,42 @@ function renderHeader(snapshot: ResearchSnapshot, opts?: RenderReportOptions): s
 </header>`;
 }
 
+function renderNarrativeBlock(block: string, renderText: (text: string) => string): string {
+  const inline = (text: string) =>
+    text
+      .split(/\*\*([^*\n]+)\*\*/)
+      .map((part, i) => (i % 2 ? `<strong>${renderText(part)}</strong>` : renderText(part)))
+      .join("");
+  const lines = block.split(/\r?\n/);
+  if (lines.length >= 3 && lines.every((line) => /^\s*\|.*\|\s*$/.test(line))) {
+    const rows = lines.map((line) =>
+      line
+        .trim()
+        .slice(1, -1)
+        .split("|")
+        .map((cell) => cell.trim()),
+    );
+    const separators = rows[1]!;
+    if (
+      separators.every((cell) => /^:?-{3,}:?$/.test(cell)) &&
+      rows.every((row) => row.length === separators.length)
+    ) {
+      const rowHtml = (row: string[], tag: "th" | "td") =>
+        `<tr>${row
+          .map((cell, i) => {
+            const alignment = separators[i]!.endsWith(":") ? ' class="num"' : "";
+            return `<${tag}${alignment}>${inline(cell)}</${tag}>`;
+          })
+          .join("")}</tr>`;
+      return `<div class="table-wrap"><table class="data-table"><thead>${rowHtml(rows[0]!, "th")}</thead><tbody>${rows
+        .slice(2)
+        .map((row) => rowHtml(row, "td"))
+        .join("")}</tbody></table></div>`;
+    }
+  }
+  return `<p>${inline(block)}</p>`;
+}
+
 function renderNarrativeSection(
   template: string,
   snapshot: ResearchSnapshot,
@@ -592,22 +630,34 @@ function renderNarrativeSection(
   precision: number,
 ): string {
   const knownRunIds = new Set(snapshot.runs.map((r) => r.id));
-  const resolved = resolvePlaceholders(template, metrics, {
-    knownRunIds,
-    precision,
-    auditNumbers: true,
-  });
+  let traced = 0;
+  let untraced = 0;
+  const renderText = (text: string) => {
+    const resolved = resolvePlaceholders(text, metrics, {
+      knownRunIds,
+      precision,
+      auditNumbers: true,
+    });
+    traced += resolved.tracedNumbers;
+    untraced += resolved.untracedNumbers.length;
+    return resolved.html;
+  };
+  const body = template
+    .trim()
+    .split(/(?:\r?\n){2,}/)
+    .map((block) => renderNarrativeBlock(block, renderText))
+    .join("");
   const statusBadge =
-    resolved.untracedNumbers.length > 0
-      ? `<span class="badge badge-red">${resolved.untracedNumbers.length} untraced</span>`
-      : `<span class="badge badge-green">${resolved.tracedNumbers} ledger-verified</span>`;
+    untraced > 0
+      ? `<span class="badge badge-red">${untraced} untraced</span>`
+      : `<span class="badge badge-green">${traced} ledger-verified</span>`;
 
   return `<section class="section" id="narrative">
   <div class="section-head">
     <h2 class="section-title">Report narrative</h2>
     ${statusBadge}
   </div>
-  <div class="narrative-card">${resolved.html}</div>
+  <div class="narrative-card">${body}</div>
 </section>`;
 }
 
@@ -753,7 +803,7 @@ function renderFindingsSection(
     <span class="muted">scope: ${renderProse(finding.scope)}</span>
     ${finding.preliminary ? '<span class="badge">Preliminary</span>' : ""}
     ${finding.criticModel ? `<span class="muted">critic: ${escapeHtml(finding.criticModel)}</span>` : ""}
-    <span class="muted" style="margin-left:auto">${finding.critic.length} attacks · ${landedCount} landed</span>
+    <span class="muted" style="margin-left:auto">${finding.critic.length} attack${finding.critic.length === 1 ? "" : "s"} · ${landedCount} landed</span>
   </div>
   <blockquote class="finding-claim">${renderProse(finding.claim)}</blockquote>
   ${gain ? `<div class="evidence-row">${gain}</div>` : ""}
@@ -983,7 +1033,7 @@ function renderBranchSections(
   const branches = `<section class="section" id="branches">
   <div class="section-head">
     <h2 class="section-title">Branches &amp; runs</h2>
-    <span class="section-sub">${snapshot.branches.length} branches · ${snapshot.runs.length} total runs</span>
+    <span class="section-sub">${snapshot.branches.length} branch${snapshot.branches.length === 1 ? "" : "es"} · ${snapshot.runs.length} total run${snapshot.runs.length === 1 ? "" : "s"}</span>
   </div>
   ${branchCards.length > 0 ? branchCards.join("\n") : `<p class="muted">No branches recorded.</p>`}
 </section>`;

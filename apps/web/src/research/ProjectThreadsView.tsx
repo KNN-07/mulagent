@@ -41,27 +41,15 @@ export function ProjectThreadsView({ environmentId, projectId }: ProjectThreadsV
   return (
     <div className="topbar-scroll-fade scrollbar-gutter-both min-h-0 flex-1 overflow-y-auto">
       <div className="mx-auto flex w-full max-w-5xl flex-col gap-4 px-4 pt-4 pb-10 sm:px-6">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <h1 className="text-base font-semibold text-foreground">
-              <T>Threads</T>
-            </h1>
-            <p className="text-xs text-muted-foreground">
-              {project
-                ? gt`All non-archived conversations in ${{ project: project.title }}.`
-                : gt`All non-archived conversations in this project.`}
-            </p>
-          </div>
-          <Button
-            size="sm"
-            variant="default"
-            onClick={() => {
-              void handleNewThread(projectRef);
-            }}
-          >
-            <PlusIcon aria-hidden="true" />
-            <T>New thread</T>
-          </Button>
+        <div className="wrap-anywhere">
+          <h1 className="text-base font-semibold text-foreground">
+            <T>Threads</T>
+          </h1>
+          <p className="text-xs text-muted-foreground">
+            {project
+              ? gt`All non-archived conversations in ${{ project: project.title }}.`
+              : gt`All non-archived conversations in this project.`}
+          </p>
         </div>
 
         {visibleThreads.length === 0 ? (
@@ -103,8 +91,10 @@ export function ProjectThreadsView({ environmentId, projectId }: ProjectThreadsV
                   className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 text-sm transition-colors hover:bg-accent/40"
                 >
                   <div className="min-w-0 flex-1">
-                    <div className="flex items-center gap-2">
-                      <span className="truncate font-medium text-foreground">{thread.title}</span>
+                    <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                      <span className="wrap-anywhere font-medium text-foreground">
+                        {thread.title}
+                      </span>
                       {thread.branch ? (
                         <Badge size="sm" variant="outline">
                           <span className="max-w-40 truncate">{thread.branch}</span>

@@ -167,7 +167,7 @@ export function DecisionQuestionCard({
               <label
                 key={option.id}
                 htmlFor={controlId}
-                className="flex min-h-9 cursor-pointer items-center gap-3 rounded-lg px-2 py-1.5 text-sm text-foreground hover:bg-accent/50"
+                className="flex min-h-9 cursor-pointer items-center gap-2 rounded-lg px-2 py-1.5 text-sm text-foreground hover:bg-accent/50"
               >
                 <Checkbox
                   id={controlId}
@@ -175,12 +175,14 @@ export function DecisionQuestionCard({
                   disabled={!canOperate || submitting || (!checked && selectionFull)}
                   onCheckedChange={(next) => toggleMultiOption(option.id, next === true)}
                 />
-                <span className="min-w-0 flex-1">{option.label}</span>
-                {option.recommended ? (
-                  <Badge size="sm" variant="secondary">
-                    <T>recommended</T>
-                  </Badge>
-                ) : null}
+                <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 wrap-anywhere">
+                  <span>{option.label}</span>
+                  {option.recommended ? (
+                    <Badge size="sm" variant="secondary">
+                      <T>recommended</T>
+                    </Badge>
+                  ) : null}
+                </span>
               </label>
             );
           })
@@ -200,15 +202,17 @@ export function DecisionQuestionCard({
                 <label
                   key={option.id}
                   htmlFor={controlId}
-                  className="flex min-h-9 cursor-pointer items-center gap-3 rounded-lg px-2 py-1.5 text-sm text-foreground hover:bg-accent/50"
+                  className="flex min-h-9 cursor-pointer items-center gap-2 rounded-lg px-2 py-1.5 text-sm text-foreground hover:bg-accent/50"
                 >
                   <Radio id={controlId} value={option.id} />
-                  <span className="min-w-0 flex-1">{option.label}</span>
-                  {option.recommended ? (
-                    <Badge size="sm" variant="secondary">
-                      <T>recommended</T>
-                    </Badge>
-                  ) : null}
+                  <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 wrap-anywhere">
+                    <span>{option.label}</span>
+                    {option.recommended ? (
+                      <Badge size="sm" variant="secondary">
+                        <T>recommended</T>
+                      </Badge>
+                    ) : null}
+                  </span>
                 </label>
               );
             })}

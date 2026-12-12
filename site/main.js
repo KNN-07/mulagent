@@ -192,8 +192,11 @@ for (const modal of [dialog, trailer]) {
 for (const container of [dialog, tour]) {
   container.addEventListener("keydown", (event) => {
     if (event.target === picker || event.altKey || event.metaKey || event.ctrlKey) return;
-    if (event.key === "ArrowLeft") jump(picker.selectedIndex - 1);
-    if (event.key === "ArrowRight") jump(picker.selectedIndex + 1);
+    if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
+    event.preventDefault();
+    const followStep = chapters.contains(event.target);
+    jump(picker.selectedIndex + (event.key === "ArrowRight" ? 1 : -1));
+    if (followStep) chapters.querySelector('[aria-current="step"]').focus();
   });
 }
 show(0);

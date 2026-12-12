@@ -2,6 +2,7 @@ import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import type { EnvironmentId, ProjectId, ResearchBranch } from "@t3tools/contracts";
 import { Link } from "@tanstack/react-router";
 import { T, useMessages, Var } from "gt-react";
+import { MessageSquareTextIcon } from "lucide-react";
 import { useQuietThreadShell } from "~/state/entities";
 import { BRANCH_STATUS_LABELS } from "./researchPresentation";
 
@@ -10,10 +11,11 @@ type ProjectLocation = { environmentId: EnvironmentId; projectId: ProjectId };
 export function ProjectThreadsLink({ environmentId, projectId }: ProjectLocation) {
   return (
     <Link
-      className="text-xs font-medium underline underline-offset-4"
+      className="inline-flex w-fit items-center gap-1.5 text-xs font-medium text-muted-foreground hover:text-foreground hover:underline"
       to="/research/env/$environmentId/projects/$projectId/threads"
       params={{ environmentId, projectId }}
     >
+      <MessageSquareTextIcon aria-hidden="true" className="size-3.5" />
       <T>Project threads</T>
     </Link>
   );

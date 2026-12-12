@@ -242,13 +242,13 @@ export function AgentsView({ environmentId }: { readonly environmentId: Environm
         electron={isElectron}
         className="gap-3 border-b border-border bg-background"
       >
-        <div className="flex min-w-0 flex-1 items-center gap-2.5">
+        <div className="flex shrink-0 items-center gap-2.5">
           <LayersIcon aria-hidden="true" className="size-4 text-muted-foreground" />
           <h1 className="text-sm font-semibold text-foreground">
             <T>Agents</T>
           </h1>
           {activity ? (
-            <div className="hidden @[26rem]:flex">
+            <div className="hidden @[36rem]:flex">
               <Badge size="sm" variant="secondary">
                 <T>
                   <Var>{activity.runningAgents}</Var> running
@@ -258,7 +258,7 @@ export function AgentsView({ environmentId }: { readonly environmentId: Environm
           ) : null}
         </div>
 
-        <div className="flex min-w-0 items-center gap-2 [-webkit-app-region:no-drag]">
+        <div className="ml-auto flex min-w-0 items-center gap-2 [-webkit-app-region:no-drag]">
           {envProjects.length > 1 ? (
             <div className="min-w-0 max-w-52">
               <Select<ProjectId>
@@ -267,6 +267,7 @@ export function AgentsView({ environmentId }: { readonly environmentId: Environm
               >
                 <SelectTrigger
                   size="compact"
+                  variant="ghost"
                   className="max-w-full"
                   aria-label={gt`Target project for new thread`}
                 >
@@ -293,7 +294,9 @@ export function AgentsView({ environmentId }: { readonly environmentId: Environm
             }}
           >
             <PlusIcon aria-hidden="true" />
-            <T>New thread</T>
+            <span className="@max-[30rem]:sr-only">
+              <T>New thread</T>
+            </span>
           </Button>
         </div>
       </WorkspacePageHeader>

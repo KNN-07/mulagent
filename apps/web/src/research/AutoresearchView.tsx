@@ -276,16 +276,16 @@ function ActiveLoopWorkspace({
                 </p>
                 <div className="flex flex-wrap items-center gap-2 text-xs">
                   {spec.lockedEval ? (
-                    <Badge size="sm" variant="outline">
-                      <LockIcon aria-hidden="true" />
+                    <span className="inline-flex min-w-0 items-start gap-1.5 font-mono wrap-anywhere text-muted-foreground">
+                      <LockIcon aria-hidden="true" className="mt-0.5 size-3 shrink-0" />
                       {spec.lockedEval.path} @ {spec.lockedEval.commit.slice(0, 7)}
-                    </Badge>
+                    </span>
                   ) : null}
                   {spec.stopRule ? (
-                    <Badge size="sm" variant="outline">
-                      <ClockIcon aria-hidden="true" />
+                    <span className="inline-flex min-w-0 items-start gap-1.5 wrap-anywhere text-muted-foreground">
+                      <ClockIcon aria-hidden="true" className="mt-0.5 size-3 shrink-0" />
                       {spec.stopRule}
-                    </Badge>
+                    </span>
                   ) : null}
                   {baselineValue !== null ? (
                     <Badge size="sm" variant="outline">
@@ -324,7 +324,7 @@ function ActiveLoopWorkspace({
                         onClick={() =>
                           setExpandedRunId((current) => (current === run.id ? null : run.id))
                         }
-                        className="flex w-full cursor-pointer items-center gap-2.5 px-3.5 py-2.5 text-left text-xs transition-colors hover:bg-accent/40"
+                        className="flex w-full cursor-pointer items-center gap-2.5 px-3.5 py-2.5 text-left text-xs transition-colors hover:bg-accent/40 @max-[30rem]:grid @max-[30rem]:grid-cols-[auto_1fr_auto_auto] @max-[30rem]:gap-y-1"
                       >
                         {isExpanded ? (
                           <ChevronDownIcon
@@ -342,7 +342,7 @@ function ActiveLoopWorkspace({
                             Run <Var>{run.number}</Var>
                           </T>
                         </span>
-                        <span className="min-w-0 flex-1 truncate font-medium text-foreground">
+                        <span className="min-w-0 flex-1 font-medium text-foreground @max-[30rem]:col-span-3 @max-[30rem]:col-start-2 @max-[30rem]:row-start-2 @max-[30rem]:wrap-anywhere @[30rem]:truncate">
                           {run.change}
                         </span>
                         <span className="shrink-0 font-mono text-foreground tabular-nums">

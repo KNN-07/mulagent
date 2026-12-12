@@ -75,7 +75,7 @@ export function ResearchBundleAction({
         }}
       >
         {researchProjectId ? <ArchiveIcon aria-hidden="true" /> : <ImportIcon aria-hidden="true" />}
-        {action}
+        <span className={researchProjectId ? undefined : "max-sm:sr-only"}>{action}</span>
       </Button>
       <Dialog
         open={open}

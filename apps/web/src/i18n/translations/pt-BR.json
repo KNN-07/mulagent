@@ -10028,9 +10028,29 @@
       "v": "v"
     }
   ],
+  "7654da33080fb43f": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " nó"],
+        "other": [["count"], " nós"]
+      }
+    ]
+  ],
   "aa6c0b4a5ae52082": ["? / ", ["total"]],
   "96f46fc6fb6f61f4": ["Editar ", ["label"]],
   "17c9ab9aeaeaba26": ["Remover ", ["label"]],
+  "e9c8e201f6b48556": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " tarefa"],
+        "other": [["count"], " tarefas"]
+      }
+    ]
+  ],
   "eacf9043e1464daa": [
     [
       "count",
@@ -10042,16 +10062,19 @@
     ]
   ],
   "50d4d621140c566c": "Compute totals",
+  "67b648f7ed500726": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " backend não informa as GPUs livres"],
+        "other": [["count"], " backends não informam as GPUs livres"]
+      }
+    ]
+  ],
   "5cf8e75d324776fa": [["count"], " shown (up to 50)"],
   "dfc266f775562044": "Selected backend details",
   "4080d9d089cbe331": "Degradado",
-  "22c91435e2f9f24b": [
-    {
-      "i": 1,
-      "v": "v"
-    },
-    " nodes"
-  ],
   "6398b21ac3cd20d7": "GPUs ocupadas",
   "09b87ee56f942643": "Capacidade livre desconhecida",
   "f222a10f3e43a244": "0 GPUs",
@@ -10062,13 +10085,6 @@
   "f5c5c036dc46a7c6": "Os backends da última configuração válida continuam ativos até que o arquivo seja corrigido e recarregado.",
   "ec9de4c6b4293b78": "Recarregando…",
   "e7c03b7caa32517c": "Recarregar do arquivo",
-  "f5bbea720dd1a16d": [
-    {
-      "i": 1,
-      "v": "v"
-    },
-    " jobs"
-  ],
   "3c6c746fd9d96b14": "Na fila",
   "d37aaadf637be72f": "GPUs em uso",
   "7811d7ca32e46f86": [
@@ -10077,13 +10093,6 @@
       "v": "v"
     },
     " known"
-  ],
-  "21467501cea94cc5": [
-    {
-      "i": 1,
-      "v": "v"
-    },
-    " backend(s) do not report free GPUs"
   ],
   "cd64c436ee4ecdcc": "Infraestruturas",
   "840c3d026b7470d2": "Nenhuma infraestrutura de computação configurada neste ambiente.",
@@ -10569,31 +10578,9 @@
   "a64e59c31125583a": "Selected node inspector and project threads",
   "4b912cc779dfe167": "Pergunta de pesquisa ou orientações para a ramificação",
   "9ec91197ae6c5634": "Mapa da pesquisa",
-  "c2f82b6c41d2d3ac": [
-    {
-      "i": 1,
-      "v": "v"
-    },
-    " hypotheses ·",
-    " ",
-    {
-      "i": 2,
-      "v": "v"
-    },
-    " claims hold ·",
-    " ",
-    {
-      "i": 3,
-      "v": "v"
-    },
-    " rejected ·",
-    " ",
-    {
-      "i": 4,
-      "v": "v"
-    },
-    " running"
-  ],
+  "5db6bc7795b8e12a": "Hipóteses",
+  "ade7d193b1737b71": "Afirmações aprovadas",
+  "da048c35113aca82": "Rejeitados",
   "2fb1fbc0628c0e4a": "Afirmações",
   "74696498ba5c2610": "suportado",
   "38c413e729772e13": "em execução",

@@ -212,14 +212,20 @@ function ProjectMapBody({
                 <h1 id="research-map-heading" className="text-sm font-semibold text-foreground">
                   <T>Research map</T>
                 </h1>
-                <span className="text-xs text-muted-foreground tabular-nums">
-                  <T>
-                    <Var>{mapModel.counts.hypotheses}</Var> hypotheses ·{" "}
-                    <Var>{mapModel.counts.claimsHold}</Var> claims hold ·{" "}
-                    <Var>{mapModel.counts.rejected}</Var> rejected ·{" "}
-                    <Var>{mapModel.counts.running}</Var> running
-                  </T>
-                </span>
+                <div className="flex flex-wrap gap-x-3 gap-y-1 text-xs text-muted-foreground tabular-nums">
+                  <span>
+                    <T>Hypotheses</T> {mapModel.counts.hypotheses}
+                  </span>
+                  <span>
+                    <T>Approved claims</T> {mapModel.counts.claimsHold}
+                  </span>
+                  <span>
+                    <T>Rejected</T> {mapModel.counts.rejected}
+                  </span>
+                  <span>
+                    <T>Running</T> {mapModel.counts.running}
+                  </span>
+                </div>
               </div>
 
               <ToggleGroup

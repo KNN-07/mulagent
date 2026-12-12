@@ -155,12 +155,14 @@ function EnvironmentProjectSection({
               <Var>{metrics.experimentsPerHour.toFixed(1)}</Var> experiments per hour
             </T>
           </span>
-          <span>
-            <T>
-              <Var>{metrics.totalGpusInUse}</Var> / <Var>{metrics.totalGpusCapacity}</Var> GPUs in
-              use
-            </T>
-          </span>
+          {metrics.totalGpusInUse !== null ? (
+            <span>
+              <T>
+                <Var>{metrics.totalGpusInUse}</Var> / <Var>{metrics.totalGpusCapacity}</Var> GPUs in
+                use
+              </T>
+            </span>
+          ) : null}
           <span>
             <T>
               Spend in the last 24 hours{" "}
@@ -188,7 +190,10 @@ function EnvironmentProjectSection({
                   {grouped[group].map((session) => {
                     const params = { environmentId, projectId: session.projectId };
                     return (
-                      <li key={`${session.projectId}:${session.id}`} className="truncate">
+                      <li
+                        key={`${session.projectId}:${session.id}`}
+                        className="line-clamp-2 wrap-anywhere"
+                      >
                         {session.findingId ? (
                           <Link
                             className="hover:underline"
@@ -249,7 +254,7 @@ function EnvironmentProjectSection({
                 params={{ environmentId, projectId: project.id }}
                 className="flex min-w-0 flex-col justify-between gap-3 rounded-xl border border-border bg-card p-4 transition-colors hover:bg-accent/40"
               >
-                <div className="flex items-start justify-between gap-2">
+                <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex min-w-0 items-center gap-2">
                     <ProjectFavicon project={project} className="size-5 shrink-0" />
                     <span className="truncate text-sm font-semibold text-foreground">
@@ -324,7 +329,10 @@ export function FleetView() {
         className="gap-3 border-b border-border bg-background"
       >
         <div className="flex min-w-0 flex-1 items-center gap-2">
-          <FlaskConicalIcon aria-hidden="true" className="size-4 text-muted-foreground" />
+          <FlaskConicalIcon
+            aria-hidden="true"
+            className="size-4 shrink-0 text-muted-foreground max-sm:hidden"
+          />
           <h1 className="truncate text-sm font-semibold text-foreground">
             <T>Research projects</T>
           </h1>

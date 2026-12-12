@@ -403,6 +403,7 @@ function LineageBody({
     : undefined;
 
   const gutterWidth = Math.max(44, LANE_START_X * 2 + Math.max(0, lanes.length - 1) * LANE_STEP_X);
+  const laneX = (index: number) => `${((LANE_START_X + index * LANE_STEP_X) / gutterWidth) * 100}%`;
   const defaultFindingId = snapshot.findings.find(isFindingReadyForReview)?.id;
   const sessionByNode = new Map(
     snapshot.sessions?.map((session) => [session.nodeId, session.threadId]),
@@ -540,7 +541,7 @@ function LineageBody({
                         ) : null}
                       </>
                     );
-                    const nodeX = LANE_START_X + row.laneIndex * LANE_STEP_X;
+                    const nodeX = laneX(row.laneIndex);
                     const bridgeY =
                       row.bridgeSpan?.kind === "merge" ? NODE_CENTER_Y + 10 : NODE_CENTER_Y;
 
@@ -548,7 +549,7 @@ function LineageBody({
                       <li key={row.node.id} className="m-0 p-0">
                         <div
                           className={cn(
-                            "flex min-h-13 items-center gap-3 rounded-lg pr-2 transition-colors",
+                            "flex min-h-13 items-center gap-1.5 rounded-lg pr-1 transition-colors sm:gap-3 sm:pr-2",
                             isBranchSelected ? "bg-accent/55" : "hover:bg-accent/30",
                             isPruned && "text-muted-foreground",
                           )}
@@ -556,16 +557,14 @@ function LineageBody({
                           <svg
                             width={gutterWidth}
                             height={ROW_SVG_HEIGHT}
-                            viewBox={`0 0 ${gutterWidth} ${ROW_SVG_HEIGHT}`}
                             aria-hidden="true"
-                            className="shrink-0 max-sm:max-w-18"
-                            preserveAspectRatio="none"
+                            className="shrink-0 max-sm:max-w-12 max-sm:[&_circle]:[r:3px] max-sm:[&_line]:stroke-1"
                           >
                             {row.bridgeSpan ? (
                               <line
-                                x1={LANE_START_X + row.bridgeSpan.fromLane * LANE_STEP_X}
+                                x1={laneX(row.bridgeSpan.fromLane)}
                                 y1={bridgeY}
-                                x2={LANE_START_X + row.bridgeSpan.toLane * LANE_STEP_X}
+                                x2={laneX(row.bridgeSpan.toLane)}
                                 y2={bridgeY}
                                 stroke="currentColor"
                                 strokeWidth={2}
@@ -574,7 +573,7 @@ function LineageBody({
                             ) : null}
 
                             {row.activeLanes.map((segment) => {
-                              const x = LANE_START_X + segment.laneIndex * LANE_STEP_X;
+                              const x = laneX(segment.laneIndex);
                               const isMergeChild =
                                 row.bridgeSpan?.kind === "merge" && segment.laneIndex > 0;
                               const y1 = segment.top ? 0 : isMergeChild ? bridgeY : NODE_CENTER_Y;

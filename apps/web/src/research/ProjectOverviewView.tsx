@@ -172,7 +172,7 @@ function DormantActivationCard({
         <Label htmlFor="research-question-input" className="sr-only">
           <T>Research question</T>
         </Label>
-        <div className="rounded-xl border border-border bg-background p-3 focus-within:ring-2 focus-within:ring-inset focus-within:ring-ring">
+        <div className="rounded-xl border border-border bg-background p-3 text-sm text-foreground focus-within:ring-2 focus-within:ring-inset focus-within:ring-ring">
           <Textarea
             id="research-question-input"
             unstyled
@@ -478,7 +478,7 @@ function ActiveProjectOverviewBody({
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)]">
         <section
           aria-labelledby="overview-question-heading"
-          className="flex flex-col justify-between gap-4 rounded-xl border border-border bg-card p-5"
+          className="flex flex-col gap-4 rounded-xl border border-border bg-card p-5"
         >
           <div className="flex flex-col gap-2.5">
             <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
@@ -614,12 +614,12 @@ function ActiveProjectOverviewBody({
                     className="flex items-center justify-between gap-3 rounded-lg border border-warning/30 bg-warning-surface/40 px-3 py-2.5"
                   >
                     <div className="min-w-0 flex-1">
-                      <div className="truncate text-xs font-medium text-foreground">
+                      <div className="wrap-anywhere text-xs font-medium text-foreground">
                         <T>
                           Review gate · claim <Var>{item.finding.label}</Var>
                         </T>
                       </div>
-                      <div className="mt-0.5 truncate text-xs text-muted-foreground">
+                      <div className="mt-0.5 line-clamp-2 wrap-anywhere text-xs text-muted-foreground">
                         {item.finding.claim}
                       </div>
                     </div>
@@ -642,57 +642,58 @@ function ActiveProjectOverviewBody({
                     className="flex items-center justify-between gap-3 rounded-lg border border-warning/30 bg-warning-surface/40 px-3 py-2.5"
                   >
                     <div className="min-w-0 flex-1">
-                      <div className="truncate text-xs font-medium text-foreground">
+                      <div className="wrap-anywhere text-xs font-medium text-foreground">
                         {item.gate.title}
                       </div>
                       {item.gate.body ? (
-                        <div className="mt-0.5 truncate text-xs text-muted-foreground">
+                        <div className="mt-0.5 line-clamp-2 wrap-anywhere text-xs text-muted-foreground">
                           {item.gate.body}
                         </div>
                       ) : null}
                     </div>
                     <Button
                       size="xs"
-                      variant="default"
+                      variant={activeGate?.id === item.gate.id ? "outline" : "default"}
+                      aria-expanded={activeGate?.id === item.gate.id}
                       onClick={() =>
                         setActiveGateId((current) =>
                           current === item.gate.id ? null : item.gate.id,
                         )
                       }
                     >
-                      <T>Answer</T>
+                      {activeGate?.id === item.gate.id ? <T>Close</T> : <T>Answer</T>}
                     </Button>
                   </div>
                 ),
               )}
             </div>
           )}
-
-          {activeGate ? (
-            <DecisionQuestionCard
-              key={activeGate.id}
-              gate={activeGate}
-              environmentId={environmentId}
-              compact
-              onAnswer={async (optionIds, note) => {
-                await client.answerGate(activeGate.id, optionIds, note, environmentId);
-                setActiveGateId(null);
-              }}
-              onSkip={async () => {
-                await client.skipGate(activeGate.id, environmentId);
-                setActiveGateId(null);
-              }}
-            />
-          ) : null}
         </section>
       </div>
+
+      {activeGate ? (
+        <DecisionQuestionCard
+          key={activeGate.id}
+          gate={activeGate}
+          environmentId={environmentId}
+          compact
+          onAnswer={async (optionIds, note) => {
+            await client.answerGate(activeGate.id, optionIds, note, environmentId);
+            setActiveGateId(null);
+          }}
+          onSkip={async () => {
+            await client.skipGate(activeGate.id, environmentId);
+            setActiveGateId(null);
+          }}
+        />
+      ) : null}
 
       <section
         aria-label={gt`Project metrics summary`}
         className="grid grid-cols-2 gap-3 lg:grid-cols-4"
       >
         <div className="flex flex-col justify-between gap-1.5 rounded-xl border border-border bg-card p-3 sm:p-4">
-          <div className="flex items-center justify-between gap-2 text-xs text-muted-foreground">
+          <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 text-xs text-muted-foreground">
             <span>
               <T>Best kept result</T>
             </span>

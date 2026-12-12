@@ -1,5 +1,7 @@
 ﻿import type { BackendDescription, ResearchActivity } from "@t3tools/contracts";
 
+import { computeGpuCapacitySummary } from "./researchPresentation";
+
 type Fleet = NonNullable<ResearchActivity["fleet"]>;
 type FleetSession = Fleet["sessions"][number];
 
@@ -19,6 +21,7 @@ export function computeFleetMetrics(
   backends: ReadonlyArray<BackendDescription>,
   now: number,
 ) {
+  const capacity = computeGpuCapacitySummary(backends);
   const rates = new Map(backends.map((backend) => [backend.id, backend.usdPerGpuHour]));
   const unpricedSpend = fleet.unpricedGpuHours.reduce(
     (total, row) => total + row.gpuHours * (rates.get(row.backendId) ?? 0),
@@ -28,8 +31,8 @@ export function computeFleetMetrics(
     experimentsPerHour:
       fleet.runs /
       Math.max(1, fleet.firstRunAt ? (now - Date.parse(fleet.firstRunAt)) / 3_600_000 : 1),
-    totalGpusInUse: fleet.gpusInUse,
-    totalGpusCapacity: backends.reduce((total, backend) => total + backend.gpusTotal, 0),
+    totalGpusInUse: capacity.allKnown ? capacity.gpusInUse : null,
+    totalGpusCapacity: capacity.gpusTotal,
     spendTodayUsd: fleet.llmUsd + fleet.computeUsd + unpricedSpend,
   };
 }

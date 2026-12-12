@@ -9232,9 +9232,29 @@
       "v": "v"
     }
   ],
+  "7654da33080fb43f": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " 个节点"],
+        "other": [["count"], " 个节点"]
+      }
+    ]
+  ],
   "aa6c0b4a5ae52082": ["? / ", ["total"]],
   "96f46fc6fb6f61f4": ["编辑 ", ["label"]],
   "17c9ab9aeaeaba26": ["移除 ", ["label"]],
+  "e9c8e201f6b48556": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " 个作业"],
+        "other": [["count"], " 个作业"]
+      }
+    ]
+  ],
   "eacf9043e1464daa": [
     [
       "count",
@@ -9246,16 +9266,19 @@
     ]
   ],
   "50d4d621140c566c": "Compute totals",
+  "67b648f7ed500726": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " 个后端未报告空闲 GPU 数量"],
+        "other": [["count"], " 个后端未报告空闲 GPU 数量"]
+      }
+    ]
+  ],
   "5cf8e75d324776fa": [["count"], " shown (up to 50)"],
   "dfc266f775562044": "Selected backend details",
   "4080d9d089cbe331": "有辱人格",
-  "22c91435e2f9f24b": [
-    {
-      "i": 1,
-      "v": "v"
-    },
-    " nodes"
-  ],
   "6398b21ac3cd20d7": "GPUs 忙着呢",
   "09b87ee56f942643": "闲置容量未知",
   "f222a10f3e43a244": "0 GPUs",
@@ -9266,13 +9289,6 @@
   "f5c5c036dc46a7c6": "上次有效的后端配置会继续生效，直到修正并重新加载该文件。",
   "ec9de4c6b4293b78": "正在重新加载…",
   "e7c03b7caa32517c": "从文件重新加载",
-  "f5bbea720dd1a16d": [
-    {
-      "i": 1,
-      "v": "v"
-    },
-    " jobs"
-  ],
   "3c6c746fd9d96b14": "排队中",
   "d37aaadf637be72f": "GPUs 正在使用中",
   "7811d7ca32e46f86": [
@@ -9281,13 +9297,6 @@
       "v": "v"
     },
     " known"
-  ],
-  "21467501cea94cc5": [
-    {
-      "i": 1,
-      "v": "v"
-    },
-    " backend(s) do not report free GPUs"
   ],
   "cd64c436ee4ecdcc": "后端",
   "840c3d026b7470d2": "在此环境中没有配置计算后端 。",
@@ -9773,31 +9782,9 @@
   "a64e59c31125583a": "Selected node inspector and project threads",
   "4b912cc779dfe167": "研究问题或分支指导意见",
   "9ec91197ae6c5634": "研究地图",
-  "c2f82b6c41d2d3ac": [
-    {
-      "i": 1,
-      "v": "v"
-    },
-    " hypotheses ·",
-    " ",
-    {
-      "i": 2,
-      "v": "v"
-    },
-    " claims hold ·",
-    " ",
-    {
-      "i": 3,
-      "v": "v"
-    },
-    " rejected ·",
-    " ",
-    {
-      "i": 4,
-      "v": "v"
-    },
-    " running"
-  ],
+  "5db6bc7795b8e12a": "假设",
+  "ade7d193b1737b71": "已批准的结论",
+  "da048c35113aca82": "已拒绝",
   "2fb1fbc0628c0e4a": "结论",
   "74696498ba5c2610": "已支持",
   "38c413e729772e13": "运行中",

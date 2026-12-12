@@ -59,7 +59,7 @@ interface ProjectSection {
 
 const sectionTabClass = (active: boolean) =>
   cn(
-    "inline-flex shrink-0 items-center gap-2 rounded-md px-3 py-1.5 text-sm font-medium transition-colors outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring [&_svg]:size-4 [&_svg]:shrink-0",
+    "inline-flex shrink-0 items-center gap-1.5 rounded-md px-2 py-1.5 text-xs sm:gap-2 sm:px-3 sm:text-sm font-medium transition-colors outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring [&_svg]:size-4 [&_svg]:shrink-0 max-sm:[&_svg]:hidden",
     active
       ? "bg-accent text-foreground"
       : "text-muted-foreground hover:bg-accent/50 hover:text-foreground",
@@ -208,8 +208,13 @@ function ScopedProjectHeader({
           </Link>
           {currentLabel ? (
             <>
-              <BreadcrumbSeparator />
-              <span aria-current="page" className="truncate font-medium text-foreground">
+              <span className="max-sm:hidden">
+                <BreadcrumbSeparator />
+              </span>
+              <span
+                aria-current="page"
+                className="truncate font-medium text-foreground max-sm:sr-only"
+              >
                 {currentLabel}
               </span>
             </>
@@ -371,7 +376,7 @@ export function ResearchShell() {
     : null;
 
   return (
-    <SidebarInset className="h-dvh min-h-0 overflow-hidden overscroll-y-none">
+    <SidebarInset className="h-dvh min-h-0 overflow-clip overscroll-y-none">
       <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-x-hidden bg-background">
         {scopedEnvId && scopedProjectId ? (
           <ScopedProjectHeader environmentId={scopedEnvId} projectId={scopedProjectId} />
