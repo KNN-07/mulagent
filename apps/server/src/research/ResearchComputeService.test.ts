@@ -1,5 +1,5 @@
 import { it, expect } from "@effect/vitest";
-// @effect-diagnostics-next-line nodeBuiltinImport:off -- The Promise-based backend fixture writes returned artifacts.
+// oxlint-disable-next-line effecttsgo/node-builtin-import -- The Promise-based backend fixture writes returned artifacts.
 import * as NodeFSP from "node:fs/promises";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";

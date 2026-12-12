@@ -1,4 +1,4 @@
-// @effect-diagnostics-next-line nodeBuiltinImport:off - The Promise-based fetch queue can run without an Effect runtime.
+// oxlint-disable-next-line effecttsgo/node-builtin-import -- The Promise-based fetch queue can run without an Effect runtime.
 import * as NodeTimersPromises from "node:timers/promises";
 import * as DateTime from "effect/DateTime";
 

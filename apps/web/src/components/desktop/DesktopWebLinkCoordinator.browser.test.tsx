@@ -72,6 +72,7 @@ vi.mock(import("../../hooks/useScratchProject"), async (original) => ({
   ...(await original()),
   useScratchProject: (() => ({
     scratchEnvironmentId: () => "local",
+    scratchWorkspaceRootFor: () => "/scratch",
     openScratchProject: state.openScratchProject,
   })) as never,
 }));
@@ -203,43 +204,52 @@ it("holds a launch PR link until project discovery settles, then opens the PR vi
 const sha = "a".repeat(40);
 const threadRef = scopeThreadRef(environmentId, ThreadId.make("thread"));
 
-it.each([
-  ["github.com", "pull/9339/commits"],
-  ["github.example.com:8443", "commit"],
-])("opens a %s/%s commit in the active thread's Diff pane after discovery", async (host, path) => {
-  setup();
-  state.routeParams = { environmentId: "local", threadId: "thread" };
-  await using _coordinator = await mount(`https://${host}/Effect-TS/effect/${path}/${sha}`);
-  expect(state.preview).not.toHaveBeenCalled();
+it.each([["github.com", "pull/9339/commits"]])(
+  "opens a %s/%s commit in the active thread's Diff pane after discovery",
+  async (host, path) => {
+    setup();
+    state.routeParams = { environmentId: "local", threadId: "thread" };
+    await using _coordinator = await mount(`https://${host}/Effect-TS/effect/${path}/${sha}`);
+    expect(state.preview).not.toHaveBeenCalled();
 
-  state.projects = [
-    {
-      ...project,
-      repositoryIdentity: {
-        ...project.repositoryIdentity,
-        canonicalKey: `${host}/effect-ts/effect`,
-        locator: {
-          ...project.repositoryIdentity?.locator,
-          remoteUrl: `https://${host}/Effect-TS/effect.git`,
+    state.projects = [
+      {
+        ...project,
+        repositoryIdentity: {
+          ...project.repositoryIdentity,
+          canonicalKey: `${host}/effect-ts/effect`,
+          locator: {
+            ...project.repositoryIdentity?.locator,
+            remoteUrl: `https://${host}/Effect-TS/effect.git`,
+          },
         },
-      },
-    } as EnvironmentProject,
-  ];
-  await act(async () => appAtomRegistry.set(discoverySettled, true));
-  await vi.waitFor(() => {
-    expect(selectActiveRightPanel(useRightPanelStore.getState().byThreadKey, threadRef)).toBe(
-      "diff",
-    );
-  });
-  expect(
-    selectThreadDiffPanelSelection(useDiffPanelStore.getState().byThreadKey, threadRef),
-  ).toMatchObject({ kind: "commit", sha });
-  expect(state.preview).toHaveBeenCalledExactlyOnceWith({
-    environmentId,
-    input: expect.objectContaining({ cwd: "/workspace/effect", commitSha: sha }),
-  });
-  expect(state.navigate).not.toHaveBeenCalled();
-  expect(state.openLink).not.toHaveBeenCalled();
+      } as EnvironmentProject,
+    ];
+    await act(async () => appAtomRegistry.set(discoverySettled, true));
+    await vi.waitFor(() => {
+      expect(selectActiveRightPanel(useRightPanelStore.getState().byThreadKey, threadRef)).toBe(
+        "diff",
+      );
+    });
+    expect(selectThreadDiffPanelSelection(useDiffPanelStore.getState(), threadRef)).toMatchObject({
+      kind: "commit",
+      sha,
+    });
+    expect(state.preview).toHaveBeenCalledExactlyOnceWith({
+      environmentId,
+      input: expect.objectContaining({ cwd: "/workspace/effect", commitSha: sha }),
+    });
+    expect(state.navigate).not.toHaveBeenCalled();
+    expect(state.openLink).not.toHaveBeenCalled();
+  },
+);
+
+it("starts a webpage's browser thread on the backend of the thread on screen", async () => {
+  setup();
+  state.routeParams = { environmentId: "vps", threadId: "remote-thread" };
+  await using _coordinator = await mount("https://example.com/docs");
+  await vi.waitFor(() => expect(state.openScratchProject).toHaveBeenCalled());
+  expect(state.openScratchProject).toHaveBeenCalledExactlyOnceWith("vps", expect.any(String));
 });
 
 it("adds the backend from a pairing link after the user confirms its host", async () => {

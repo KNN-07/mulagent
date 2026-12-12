@@ -18,7 +18,7 @@ import {
   projectionFor,
 } from "../shared.ts";
 
-function assertPlanQuestionsOutputBase(
+export function assertPlanQuestionsOutputBase(
   result: OrchestratorV2ScenarioResult,
   transcript: ProviderReplayTranscript,
 ) {

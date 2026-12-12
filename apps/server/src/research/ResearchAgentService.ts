@@ -97,7 +97,9 @@ const make = Effect.gen(function* () {
     if (node.status !== "running")
       return yield* new ResearchOperationError({ operation: "resolve active research node" });
     const family = yield* decodeFamily(row.family).pipe(
-      Effect.mapError(() => new ResearchOperationError({ operation: "read model route" })),
+      Effect.mapError(
+        (cause) => new ResearchOperationError({ operation: "read model route", cause }),
+      ),
     );
     return { node, workspace: row.workspace, project, family, model: String(row.model) };
   });

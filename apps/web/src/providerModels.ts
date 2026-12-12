@@ -16,7 +16,9 @@ const EMPTY_CAPABILITIES: ModelCapabilities = createModelCapabilities({
 const DEFAULT_DRIVER_KIND = ProviderDriverKind.make("codex");
 const RUNTIME_MODEL_CATALOG_DRIVERS: ReadonlySet<string> = new Set([
   "codex",
+  "opencode",
   "antigravity",
+  "cursor",
   "pi",
   "acpRegistry",
 ]);
@@ -109,11 +111,12 @@ function withoutPlanAgentOption(caps: ModelCapabilities): ModelCapabilities {
       if (options.length === 0) {
         return [];
       }
+      const { currentValue: storedValue, ...rest } = descriptor;
       const currentValue =
-        descriptor.currentValue && options.some((option) => option.id === descriptor.currentValue)
-          ? descriptor.currentValue
-          : (options.find((option) => option.isDefault)?.id ?? options[0]?.id);
-      return [{ ...descriptor, options, ...(currentValue ? { currentValue } : {}) }];
+        storedValue && options.some((option) => option.id === storedValue)
+          ? storedValue
+          : options.find((option) => option.isDefault)?.id;
+      return [{ ...rest, options, ...(currentValue ? { currentValue } : {}) }];
     }),
   };
 }

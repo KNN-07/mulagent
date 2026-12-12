@@ -5,7 +5,7 @@ import * as R from "./research.ts";
 import { EnvironmentAuthorizationError } from "./auth.ts";
 export class ResearchOperationError extends S.TaggedError<ResearchOperationError>()(
   "ResearchOperationError",
-  { operation: S.String },
+  { operation: S.String, cause: S.optionalKey(S.Defect()) },
 ) {
   override get message() {
     return `Research operation failed (${this.operation}).`;

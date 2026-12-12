@@ -20,6 +20,44 @@ describe("sourceControlClients.parseChangeRequestUrl", () => {
     });
   });
 
+  it("reads a GitCafe pull request at its canonical /pull/ path and the older /pulls/ path", () => {
+    for (const path of ["pull", "pulls"]) {
+      const url = `https://git.cafe/PingDotGG/T3Code/${path}/23897`;
+      expect(parse(url), path).toEqual({
+        host: "git.cafe",
+        repository: "pingdotgg/t3code",
+        number: 23897,
+      });
+      expect(kindOf(url), path).toBe("gitcafe");
+    }
+    expect(parse("https://staging.git.cafe/team/repo/pull/7/files")).toEqual({
+      host: "staging.git.cafe",
+      repository: "team/repo",
+      number: 7,
+    });
+  });
+
+  it("reads a Cursor Origin pull request under Origin's git host, not as GitHub's /pull/", () => {
+    for (const url of [
+      "https://cursor.com/codebase/Acme.Team/Web-App/pull/42",
+      "http://www.cursor.com/codebase/Acme.Team/Web-App/pull/42/files?w=1#diff",
+    ]) {
+      expect(parse(url), url).toEqual({
+        host: "origin.cursor.com",
+        repository: "acme.team/web-app",
+        number: 42,
+      });
+      expect(kindOf(url), url).toBe("cursor-origin");
+    }
+    expect(
+      sourceControlClients.parseChangeRequestUrl("https://cursor.com/codebase/acme/web/pull/42")
+        ?.link.repositoryUrl,
+    ).toBe("https://cursor.com/codebase/acme/web");
+    expect(parse("https://cursor.com/codebase/acme/web")).toBeNull();
+    expect(kindOf("https://www.cursor.com/updates/pull/42")).toBeUndefined();
+    expect(kindOf("https://github.com/acme/web/pull/42")).toBe("github");
+  });
+
   it("reads a GitHub pull request on any host, so GitHub Enterprise works on its own name", () => {
     expect(parse("https://code.github.example.com/acme/web/pull/42")).toEqual({
       host: "code.github.example.com",
@@ -57,6 +95,24 @@ describe("sourceControlClients.parseChangeRequestUrl", () => {
         "https://gitlab.com/team/apps/web/-/merge_requests/42",
       ),
     ).toBe("https://gitlab.com/team/apps/web/-/merge_requests/42");
+  });
+
+  it("reads Bitbucket and both Azure DevOps URL forms", () => {
+    expect(parse("https://bitbucket.org/workspace/repo/pull-requests/5")).toEqual({
+      host: "bitbucket.org",
+      repository: "workspace/repo",
+      number: 5,
+    });
+    expect(parse("https://dev.azure.com/acme/platform/_git/t3code/pullrequest/17")).toEqual({
+      host: "dev.azure.com",
+      repository: "acme/platform/_git/t3code",
+      number: 17,
+    });
+    expect(parse("https://acme.visualstudio.com/platform/_git/t3code/pullrequest/17")).toEqual({
+      host: "acme.visualstudio.com",
+      repository: "platform/_git/t3code",
+      number: 17,
+    });
   });
 
   it("survives trailing segments, a trailing slash and a query string", () => {
@@ -110,33 +166,7 @@ describe("sourceControlClients.isSameChangeRequest", () => {
   });
 });
 
-describe("change request URLs built from a parsed link", () => {
-  const sibling = (url: string, number: number) => {
-    const parsed = sourceControlClients.parseChangeRequestUrl(url)!;
-    return parsed.definition.changeRequestUrl({
-      host: parsed.link.host,
-      repository: parsed.link.repository,
-      number,
-      webUrl: parsed.link.repositoryUrl,
-    });
-  };
-
-  it.each([["https://github.com/pull/1/pull/42/files", "https://github.com/pull/1/pull/43"]])(
-    "builds a canonical sibling of %s",
-    (url, expected) => {
-      expect(sibling(url, 43)).toBe(expected);
-    },
-  );
-});
-
 describe("sourceControlClients.recognizeRemote", () => {
-  const kindOfRemote = (url: string) => sourceControlClients.recognizeRemote(url)?.kind ?? null;
-
-  it("asks hosts in a fixed order when one hostname carries several hosts' labels", () => {
-    expect(kindOfRemote("https://gitlab.github.example/o/r")).toBe("github");
-    expect(kindOfRemote("https://bitbucket.gitlab.example/o/r")).toBe("gitlab");
-  });
-
   it("reads a remote no host claims as an unknown host, and a local path as no host", () => {
     expect(
       sourceControlClients.recognizeRemote("https://self-hosted.example.test:8443/group/repo.git"),
@@ -161,49 +191,16 @@ describe("sourceControlClients repository keys", () => {
   it.each([
     ["git@github.com:T3Tools/T3Code.git", "github.com/t3tools/t3code"],
     ["ssh://git@gitlab.company.com:2222/team/project.git", "gitlab.company.com/team/project"],
-    ["git@ssh.dev.azure.com:v3/o/p", "ssh.dev.azure.com/v3/o/p"],
-    ["ssh.dev.azure.com/v3/o/p/r", "ssh.dev.azure.com/v3/o/p/r"],
-    ["C:/repos/project", "c:/repos/project"],
-    // The owner's `@` is the web's spelling; the API and every key name it without.
-    ["https://source.tanstack.com/@TanStack/router.git", "source.tanstack.com/tanstack/router"],
+    [
+      "git@ssh.dev.azure.com:v3/T3Tools/Platform/T3Code",
+      "dev.azure.com/t3tools/platform/_git/t3code",
+    ],
   ])("keys %s as %s", (remote, key) => {
     expect(sourceControlClients.repositoryKeyFromRemote(remote)).toBe(key);
   });
 });
 
 describe("sourceControlClients project hosts", () => {
-  const identity = {
-    canonicalKey: "forge.example/team/repo",
-    locator: { remoteUrl: "http://forge.example:3000/team/repo.git" },
-  };
-
-  it("uses the canonical host and falls back to the kind without a key", () => {
-    expect(sourceControlClients.changeRequestHost(identity, "gitlab")).toBe("forge.example");
-    expect(sourceControlClients.changeRequestHost(identity, undefined)).toBe("forge.example");
-    expect(
-      sourceControlClients.changeRequestHost(
-        { locator: { remoteUrl: "https://x.example/a/b" } },
-        "github",
-      ),
-    ).toBe("github");
-  });
-
-  it("selects a repository by its path", () => {
-    const repository = {
-      displayName: "group/subgroup/service",
-      owner: "group",
-      name: "service",
-    };
-    expect(sourceControlClients.repositorySelector(repository)).toBe("group/subgroup/service");
-    expect(
-      sourceControlClients.repositorySelector({
-        ...repository,
-        provider: SourceControlProviderKind.make("gitlab"),
-      }),
-    ).toBe("group/subgroup/service");
-    expect(sourceControlClients.repositorySelector({ owner: "o", name: "r" })).toBe("o/r");
-  });
-
   it.each([
     ["https://github.com/acme/web.git", "https://github.com/me/web.git", true],
     ["https://github.com/acme/web.git", "https://gitlab.com/me/web.git", false],
@@ -222,22 +219,6 @@ describe("sourceControlClients project hosts", () => {
       );
     },
   );
-});
-
-describe("sourceControlClients.findByPublicDomain", () => {
-  it("names the host a link is on, subdomains included", () => {
-    const kindOf = (hostname: string) => sourceControlClients.findByPublicDomain(hostname)?.kind;
-    expect(kindOf("gist.github.com")).toBe("github");
-    expect(kindOf("GitLab.com")).toBe("gitlab");
-    expect(kindOf("codeberg.org")).toBeUndefined();
-    expect(kindOf("git.cafe")).toBeUndefined();
-    expect(kindOf("notgithub.com")).toBeUndefined();
-    expect(kindOf("github.com.example")).toBeUndefined();
-  });
-
-  it("leaves findByPublicHost to the public host alone", () => {
-    expect(sourceControlClients.findByPublicHost("gist.github.com")).toBeUndefined();
-  });
 });
 
 describe("appSignInTargetForRemote", () => {

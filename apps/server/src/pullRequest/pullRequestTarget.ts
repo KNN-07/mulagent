@@ -1,4 +1,5 @@
 import type { OrchestrationProjectShell, SourceControlProviderKind } from "@t3tools/contracts";
+import { canonicalizeGitCafePullRequestUrl } from "@t3tools/source-control-definitions/registry";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
@@ -120,7 +121,7 @@ export const resolveTarget = Effect.fn("PullRequestsToolkit.resolveTarget")(func
     }
     return {
       ...normalizeThreadPullRequestKey(parsed),
-      url: input.url,
+      url: canonicalizeGitCafePullRequestUrl(input.url),
     } satisfies ResolvedTarget;
   }
   if (input.repository === undefined || input.number === undefined) {
@@ -168,6 +169,6 @@ export const resolveTarget = Effect.fn("PullRequestsToolkit.resolveTarget")(func
   }
   return {
     ...normalizeThreadPullRequestKey({ host, repository, number: input.number, url }),
-    url: url,
+    url: canonicalizeGitCafePullRequestUrl(url),
   } satisfies ResolvedTarget;
 });

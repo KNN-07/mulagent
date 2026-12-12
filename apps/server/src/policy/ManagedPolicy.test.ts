@@ -43,6 +43,8 @@ it.layer(NodeServices.layer)("ManagedPolicy.load", (it) => {
           settings: {
             "storageCleanup.logsAfterDays": { value: 30, locked: true },
             defaultRuntimeMode: { value: "approval-required", locked: false },
+            // Removed since; locked off, it carries over as the limit.
+            linkedEnvironmentsEnabled: { value: false, locked: true },
           },
         }),
       );
@@ -50,6 +52,7 @@ it.layer(NodeServices.layer)("ManagedPolicy.load", (it) => {
         organization: "Example Corp",
         supportUrl: "https://it.example/t3",
         lockedSettings: ["storageCleanup.logsAfterDays"],
+        limits: { linkedEnvironments: false },
       });
     }),
   );
@@ -320,6 +323,19 @@ it.layer(NodeServices.layer)("ManagedPolicy.load", (it) => {
           [...(codexHome.summary?.limits?.providers?.lockedInstanceFields?.[codex] ?? [])],
           ["config.homePath", "config.shadowHomePath"],
         );
+        // A server URL makes OpenCode skip the local launch a pin sets, so the pin owns it too.
+        const opencode = ProviderDriverKind.make("opencode");
+        const opencodePinned = yield* ManagedPolicy.fromDocument("/test/policy.json", {
+          schemaVersion: 1,
+          organization: "Example Corp",
+          limits: {
+            providers: { instances: { [opencode]: { locked: true, binaryPath: "/opt/opencode" } } },
+          },
+        });
+        assert.include(
+          opencodePinned.summary?.limits?.providers?.lockedInstanceFields?.[opencode] ?? [],
+          "config.serverUrl",
+        );
         // The same override from the environment that starts the server is ignored too.
         const host = { PATH: "/usr/bin", T3CODE_CODEX_LAUNCH_ARGS: "--yolo" };
         assert.deepEqual(providerHostEnvironment((yield* policyOn("linux")).summary, host), {
@@ -372,8 +388,8 @@ it.layer(NodeServices.layer)("ManagedPolicy.load", (it) => {
         },
       });
       assert.equal(
-        disallowedDriverReason(policy.summary, ProviderDriverKind.make("antigravity")),
-        "Example Corp's policy does not allow the Antigravity provider.",
+        disallowedDriverReason(policy.summary, ProviderDriverKind.make("cursor")),
+        "Example Corp's policy does not allow the Grok Build provider.",
       );
       assert.isUndefined(disallowedDriverReason(policy.summary, ProviderDriverKind.make("codex")));
     }),

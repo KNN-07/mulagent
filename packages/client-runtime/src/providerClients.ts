@@ -8,6 +8,11 @@ import {
 import { acpRegistryClient } from "@t3tools/provider-acp-registry/client";
 import { makeProviderClientRegistry, type ProviderIcon } from "@t3tools/provider-core/client";
 import { modelShortName } from "@t3tools/provider-core/modelShortName";
+import { cursorClient } from "@t3tools/provider-cursor/client";
+import { fxClient } from "@t3tools/provider-fx/client";
+import { kiroClient } from "@t3tools/provider-kiro/client";
+import { museClient } from "@t3tools/provider-muse/client";
+import { openCodeClient } from "@t3tools/provider-opencode/client";
 import { piClient } from "@t3tools/provider-pi/client";
 
 // OpenRouter's Ink and Cloud glyphs from https://openrouter.ai/brand.
@@ -21,7 +26,14 @@ export const openRouterIcon: ProviderIcon = {
   ],
 };
 
-// xAI's mark, used by Grok Voice Transcribe.
+// ElevenLabs' two-bar mark from https://elevenlabs.io/brand.
+export const elevenLabsIcon: ProviderIcon = {
+  viewBox: "0 0 24 24",
+  fill: { light: "#000000", dark: "#FFFFFF" },
+  paths: [{ d: "M7 3h3.5v18H7zM13.5 3H17v18h-3.5z" }],
+};
+
+// xAI's mark, used by its speech APIs.
 export const xaiIcon: ProviderIcon = {
   viewBox: "0 0 24 24",
   fill: { light: "#0F0F0F", dark: "#F5F5F5" },
@@ -50,13 +62,19 @@ export const providerClients = makeProviderClientRegistry([
     acpRegistryAgentIds: ["claude-acp"],
     settingsSchema: ClaudeSettings,
   },
+  cursorClient,
+  fxClient,
+  openCodeClient,
   {
     driverKind: ProviderDriverKind.make("antigravity"),
     label: "Antigravity",
     modelFamilies: ["Gemini "],
     acpRegistryAgentIds: ["antigravity-acp"],
     settingsSchema: AntigravitySettings,
+    nativeCommandsShadowSkills: true,
   },
+  kiroClient,
+  museClient,
   piClient,
   acpRegistryClient,
 ]);

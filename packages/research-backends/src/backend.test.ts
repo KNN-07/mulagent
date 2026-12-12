@@ -1,5 +1,5 @@
 import * as NodeSqlite from "node:sqlite";
-// @effect-diagnostics-next-line nodeBuiltinImport:off -- Tests use private, disposable OS directories.
+// oxlint-disable-next-line effecttsgo/node-builtin-import -- Tests use private, disposable OS directories.
 import * as NodeFSP from "node:fs/promises";
 import * as NodeOS from "node:os";
 import { BackendId, JobId, ResearchRunId } from "@t3tools/contracts";

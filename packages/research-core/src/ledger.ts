@@ -1,5 +1,5 @@
 import * as NodeSqlite from "node:sqlite";
-// @effect-diagnostics-next-line nodeBuiltinImport:off -- Draft identities are allocated inside synchronous ledger operations.
+// oxlint-disable-next-line effecttsgo/node-builtin-import -- Draft identities are allocated inside synchronous ledger operations.
 import * as NodeCrypto from "node:crypto";
 import { ResearchProjectId } from "@t3tools/contracts";
 import type {

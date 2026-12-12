@@ -1,5 +1,9 @@
+// oxlint-disable-next-line effecttsgo/node-builtin-import -- A synchronous digest inside the pure usage summary builder.
+import * as NodeCrypto from "node:crypto";
 import {
   defaultInstanceIdForDriver,
+  providerInstanceConfigEnabledFlag,
+  type ProviderInstanceConfig,
   ProviderInstanceId,
   resolveProviderInstanceEnabled,
   type UsageAccessRequest,
@@ -37,11 +41,13 @@ import * as ServerSettings from "../serverSettings.ts";
 import { BUILT_IN_USAGE_DRIVERS, type BuiltInUsageReadersEnv } from "../provider/builtInDrivers.ts";
 import type { ProviderDriver } from "@t3tools/provider-core/server/driver";
 import { mergeProviderInstanceEnvironment } from "@t3tools/provider-core/server/instanceEnvironment";
+import { expandHomePath } from "@t3tools/provider-core/server/pathExpansion";
 import type {
   ProviderUsageInstance,
   TranscriptUsageFormat,
   UsageRecord,
 } from "@t3tools/provider-core/server/usage";
+import { grokUsageFormat } from "./grokTranscriptUsage.ts";
 import {
   canonicalModelFilter,
   makeUsageDayFormatter,
@@ -116,6 +122,7 @@ const providerRateModels = new Map(
 const transcriptFormats = new Map(
   transcriptReaders.map(({ reader }) => [reader.provider, reader.format] as const),
 );
+transcriptFormats.set("grok", grokUsageFormat);
 
 interface TranscriptSource {
   readonly provider: UsageProviderKind;
@@ -158,6 +165,18 @@ const ScanCacheJson = Schema.fromJsonString(Schema.Unknown);
 const decodeScanCacheFile = Schema.decodeUnknownEffect(ScanCacheJson);
 const encodeUsageRecordKey = Schema.encodeSync(ScanCacheJson);
 const CachedSource = Schema.Struct({ dir: Schema.String, volumeId: Schema.String });
+
+// The retired Grok driver always resolves as disabled, so its usage follows the saved flags instead.
+function grokInstanceEnabled(
+  instance: Pick<ProviderInstanceConfig, "enabled" | "config">,
+): boolean {
+  const configEnabled = providerInstanceConfigEnabledFlag(instance.config);
+  return (
+    instance.enabled !== false &&
+    configEnabled !== false &&
+    (instance.enabled === true || configEnabled === true)
+  );
+}
 
 function isLaterRead(a: CachedFile, b: CachedFile): boolean {
   return a.mtimeMs > b.mtimeMs || (a.mtimeMs === b.mtimeMs && a.size > b.size);
@@ -746,6 +765,31 @@ export const make = Effect.gen(function* () {
         };
       }),
     );
+    // The retired ACP driver still has transcripts on disk. Honor existing usage grants.
+    const grokDirectories = yield* Effect.forEach(
+      Object.values(settings.providerInstances).filter(
+        (instance) =>
+          instance.driver === "grok" &&
+          instance.usageAccess === "allowed" &&
+          grokInstanceEnabled(instance),
+      ),
+      (instance) =>
+        Effect.gen(function* () {
+          const environment = yield* mergeProviderInstanceEnvironment(
+            instance.environment?.filter(({ name }) => name.toUpperCase() === "GROK_HOME"),
+            hostEnvironment,
+          );
+          const home = yield* HostProcess.HomeDirectory;
+          return {
+            dir: path.resolve(
+              expandHomePath(environment.GROK_HOME?.trim() || path.join(home, ".grok"), home),
+              "sessions",
+            ),
+            fileName: "updates.jsonl",
+          };
+        }),
+    );
+    sources.push({ provider: "grok", format: grokUsageFormat, directories: grokDirectories });
     for (const { provider, format, directories } of sources) {
       for (const { dir: directory, fileName, refreshing } of directories) {
         if (refreshing) {
@@ -922,7 +966,9 @@ export const make = Effect.gen(function* () {
         return [
           id,
           instance.driver,
-          resolveProviderInstanceEnabled(instance),
+          instance.driver === "grok"
+            ? grokInstanceEnabled(instance)
+            : resolveProviderInstanceEnabled(instance),
           instance.usageAccess ?? null,
           typeof instanceConfig?.["setupMode"] === "string" ? instanceConfig["setupMode"] : null,
           typeof instanceConfig?.["homePath"] === "string" ? instanceConfig["homePath"] : null,
@@ -1645,6 +1691,7 @@ export const make = Effect.gen(function* () {
                 ...saved,
                 sources: markedSources,
                 scanDurationMs: Math.max(0, finishedAtMs - startedAtMs),
+                revision: saved.revision ?? computeUsageSummaryRevision(input, saved.buckets),
               },
               fromMemory: true,
             };
@@ -2221,6 +2268,7 @@ export const make = Effect.gen(function* () {
     const pendingAccessRequests = yield* accessRequests(settings).pipe(
       Effect.provideContext(readerContext),
     );
+    const revision = computeUsageSummaryRevision(input, aggregated.buckets);
 
     const summary = {
       contractVersion: USAGE_CONTRACT_VERSION,
@@ -2234,6 +2282,7 @@ export const make = Effect.gen(function* () {
       scanDurationMs: Math.max(0, finishedAtMs - startedAtMs),
       ...(input.modelFilter === undefined ? {} : { modelFilter: input.modelFilter }),
       accessRequests: pendingAccessRequests,
+      revision,
     } satisfies UsageSummary;
 
     const isSettledSummary =
@@ -2300,7 +2349,7 @@ export const make = Effect.gen(function* () {
   const readSummary = Effect.fn("UsageService.readSummary")(function* (
     requested: UsageSummaryInput,
   ) {
-    const { modelFilter: requestedFilter, ...unfiltered } = requested;
+    const { modelFilter: requestedFilter, ifRevision, ...unfiltered } = requested;
     const modelFilter = canonicalModelFilter(requestedFilter);
     const input = modelFilter === undefined ? unfiltered : { ...unfiltered, modelFilter };
     const settings = yield* readSettings;
@@ -2328,10 +2377,38 @@ export const make = Effect.gen(function* () {
         return created;
       }),
     );
-    return yield* Deferred.await(deferred);
+    const summary = yield* Deferred.await(deferred);
+    if (
+      ifRevision !== undefined &&
+      summary.revision !== undefined &&
+      ifRevision === summary.revision
+    ) {
+      return { ...summary, buckets: [], notModified: true } satisfies UsageSummary;
+    }
+    return summary;
   });
 
   return { readSummary, refreshRates, awaitPersisted } as const;
 });
+
+const encodeRevisionPayload = Schema.encodeSync(Schema.fromJsonString(Schema.Unknown));
+
+function computeUsageSummaryRevision(input: UsageSummaryInput, buckets: unknown): string {
+  return NodeCrypto.createHash("sha256")
+    .update(
+      encodeRevisionPayload([
+        USAGE_CONTRACT_VERSION,
+        input.timeZone,
+        input.sinceDay,
+        input.untilDay,
+        input.resolution ?? "day",
+        input.sinceTime ?? null,
+        input.untilTime ?? null,
+        input.modelFilter ?? null,
+        buckets,
+      ]),
+    )
+    .digest("base64url");
+}
 
 export const layer = Layer.effect(UsageService, make);

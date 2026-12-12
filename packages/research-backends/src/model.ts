@@ -10,7 +10,7 @@ import {
 } from "@t3tools/contracts";
 import * as S from "effect/Schema";
 import { parse } from "yaml";
-// @effect-diagnostics-next-line nodeBuiltinImport:off -- The backend boundary runs directly on Node and exposes a Promise API.
+// oxlint-disable-next-line effecttsgo/node-builtin-import -- The backend boundary runs directly on Node and exposes a Promise API.
 import * as NodePath from "node:path";
 
 export const BackendConfig = ContractBackendConfig;
@@ -19,10 +19,13 @@ export class BackendConfigError extends S.TaggedError<BackendConfigError>()("Bac
   message: S.String,
 }) {}
 
+const decodeConfig = S.decodeUnknownSync(S.Struct({ backends: S.Array(BackendConfig) }), {
+  onExcessProperty: "error",
+});
+const isResourceRequest = S.is(ResourceRequest);
+
 export function parseConfig(source: string) {
-  const configs = S.decodeUnknownSync(S.Struct({ backends: S.Array(BackendConfig) }), {
-    onExcessProperty: "error",
-  })(parse(source)).backends;
+  const configs = decodeConfig(parse(source)).backends;
   const ids = new Set<string>();
   for (const c of configs) {
     validateConfig(c);
@@ -132,7 +135,7 @@ export function canServe(c: BackendConfig, r: ResourceRequest) {
   const d = c.description,
     n = r.nodes ?? 1;
   return (
-    S.is(ResourceRequest)(r) &&
+    isResourceRequest(r) &&
     Number.isFinite(r.hours) &&
     r.hours > 0 &&
     r.hours <= (d.maxWallHours ?? Infinity) &&

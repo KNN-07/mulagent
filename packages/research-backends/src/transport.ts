@@ -1,4 +1,4 @@
-// @effect-diagnostics-next-line nodeBuiltinImport:off -- The backend boundary runs directly on Node and exposes a Promise API.
+// oxlint-disable-next-line effecttsgo/node-builtin-import -- The backend boundary runs directly on Node and exposes a Promise API.
 import * as NodeChildProcess from "node:child_process";
 import { baseSshArgs, shellSingleQuote } from "@t3tools/ssh/command";
 export const quote = shellSingleQuote;

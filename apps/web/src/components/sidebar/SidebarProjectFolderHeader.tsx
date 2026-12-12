@@ -7,6 +7,7 @@ import { msg, T, useGT, useMessages, Var } from "gt-react";
 import { memo } from "react";
 
 import { cn } from "~/lib/utils";
+import { textDirection } from "~/textDirection";
 import { contextMenuSourceOf } from "../../contextMenuSource";
 import type { SidebarProjectSnapshot } from "../../sidebarProjectGrouping";
 import { useUiStateStore } from "../../uiStateStore";
@@ -76,8 +77,9 @@ export const SidebarProjectFolderHeader = memo(function SidebarProjectFolderHead
       className="group/project-folder relative mt-2 list-none first:mt-0"
     >
       <div
+        data-project-folder={group.projectKey}
         className={cn(
-          "flex h-8 w-full items-center gap-1 rounded-(--control-radius) pr-1 transition-colors",
+          "flex h-8 w-full items-center gap-1 rounded-(--control-radius) pr-1 transition-colors data-thread-move-over:bg-sidebar-row-hover data-thread-move-over:ring-1 data-thread-move-over:ring-inset data-thread-move-over:ring-primary/70",
           isActiveProject
             ? "bg-sidebar-row-hover text-sidebar-foreground"
             : "hover:bg-sidebar-row-hover",
@@ -110,6 +112,7 @@ export const SidebarProjectFolderHeader = memo(function SidebarProjectFolderHead
             className="size-4 shrink-0"
           />
           <span
+            dir={textDirection(group.displayName)}
             className={cn(
               "min-w-0 flex-1 truncate text-xs font-medium",
               isActiveProject ? "text-sidebar-foreground" : "text-sidebar-muted-foreground",

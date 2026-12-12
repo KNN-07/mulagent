@@ -4,7 +4,7 @@ import { parseElicitationForm, withOptionalChoices } from "./elicitationForm.ts"
 
 describe("parseElicitationForm", () => {
   it("asks each question once when a choice has a free-text companion field", () => {
-    // The form follows each choice `q<n>` with a free-text `q<n>__other` field.
+    // OMP's ask dialog follows each choice `q<n>` with a free-text `q<n>__other` field.
     const ask = (question: string, header: string) => ({
       type: "string",
       title: question,
@@ -56,6 +56,23 @@ describe("parseElicitationForm", () => {
     );
     assert.deepStrictEqual(singleUnderscore.content({ q0: "Only on Fridays" }), {
       q0_other: "Only on Fridays",
+    });
+
+    // With allowOther, typed text still goes to the folded companion, not the choice.
+    const allowOther = parseElicitationForm(
+      {
+        type: "object",
+        properties: {
+          framework: { type: "string", enum: ["react", "vue"] },
+          framework_other: { type: "string" },
+        },
+      },
+      "Pick a framework",
+      { allowOther: true },
+    );
+    assert(allowOther !== undefined);
+    assert.deepStrictEqual(allowOther.content({ framework: "svelte" }), {
+      framework_other: "svelte",
     });
 
     // A multi-select answer can carry options and free text together, so both fields stay.

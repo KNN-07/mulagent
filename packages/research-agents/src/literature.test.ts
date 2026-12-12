@@ -1,4 +1,4 @@
-// @effect-diagnostics-next-line nodeBuiltinImport:off - Load the recorded arXiv response from disk.
+// oxlint-disable-next-line effecttsgo/node-builtin-import -- Load the recorded arXiv response from disk.
 import * as NodeFSP from "node:fs/promises";
 import * as DateTime from "effect/DateTime";
 import { describe, expect, it, vi } from "vite-plus/test";

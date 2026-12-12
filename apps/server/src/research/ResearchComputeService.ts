@@ -1,6 +1,6 @@
 import * as Clock from "effect/Clock";
 import * as DateTime from "effect/DateTime";
-// @effect-diagnostics-next-line nodeBuiltinImport:off -- The scheduler stores a digest for authenticating the SDK callback.
+// oxlint-disable-next-line effecttsgo/node-builtin-import -- The scheduler stores a digest for authenticating the SDK callback.
 import * as NodeCrypto from "node:crypto";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
@@ -322,7 +322,9 @@ const make = Effect.gen(function* () {
         yield* fs.rename(temp, file);
       }),
     ).pipe(
-      Effect.mapError(() => new ResearchOperationError({ operation: "write backend config" })),
+      Effect.mapError(
+        (cause) => new ResearchOperationError({ operation: "write backend config", cause }),
+      ),
     );
     return installBackends(configs, next);
   }, Effect.uninterruptible);
@@ -965,7 +967,7 @@ const make = Effect.gen(function* () {
       .captureCheckpoint({ cwd, checkpointRef })
       .pipe(
         Effect.mapError(
-          () => new ResearchOperationError({ operation: "Capture trial checkpoint" }),
+          (cause) => new ResearchOperationError({ operation: "Capture trial checkpoint", cause }),
         ),
       );
     store.db
@@ -1038,7 +1040,8 @@ const make = Effect.gen(function* () {
         .captureCheckpoint({ cwd, checkpointRef })
         .pipe(
           Effect.mapError(
-            () => new ResearchOperationError({ operation: "Capture candidate checkpoint" }),
+            (cause) =>
+              new ResearchOperationError({ operation: "Capture candidate checkpoint", cause }),
           ),
         );
       const changedPaths = (yield* Effect.tryPromise({

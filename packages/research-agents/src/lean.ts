@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off - Lean runs as a subprocess from a Promise-based library.
+// oxlint-disable effecttsgo/node-builtin-import -- Lean runs as a subprocess from a Promise-based library.
 import * as NodeChildProcess from "node:child_process";
 import * as NodeFSP from "node:fs/promises";
 import * as NodeOS from "node:os";

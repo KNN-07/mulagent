@@ -13,6 +13,7 @@ import {
   nextProviderConfigWithFieldValue,
   reconcileRowsDraft,
   seedRowsDraft,
+  toCommandArgumentRows,
 } from "./ProviderSettingsForm";
 
 describe("ProviderSettingsForm helpers", () => {
@@ -35,17 +36,17 @@ describe("ProviderSettingsForm helpers", () => {
   });
 
   it("preserves unknown config keys while omitting empty configurable fields", () => {
-    const codex = providerClients.get(ProviderDriverKind.make("codex"));
-    expect(codex).toBeDefined();
+    const opencode = providerClients.get(ProviderDriverKind.make("opencode"));
+    expect(opencode).toBeDefined();
 
-    const binaryPath = deriveProviderSettingsFields(codex!).find(
-      (field) => field.key === "binaryPath",
+    const serverUrl = deriveProviderSettingsFields(opencode!).find(
+      (field) => field.key === "serverUrl",
     );
-    expect(binaryPath).toBeDefined();
+    expect(serverUrl).toBeDefined();
 
     const next = nextProviderConfigWithFieldValue(
-      { forkOwned: 1, binaryPath: "/usr/local/bin/codex" },
-      binaryPath!,
+      { forkOwned: 1, serverUrl: "http://127.0.0.1:4096" },
+      serverUrl!,
       "",
     );
 
@@ -93,5 +94,19 @@ describe("reconcileRowsDraft", () => {
     const next = reconcileRowsDraft(draft, ["c"], equal, toRows);
     expect(next.rows.map((row) => row.value)).toEqual(["c"]);
     expect(next.lastPublished).toBeUndefined();
+  });
+});
+
+describe("toCommandArgumentRows", () => {
+  it("keeps row ids across an outside edit unless a duplicate value lost a copy", () => {
+    const rows = toCommandArgumentRows(["--a", "--b", "--x", "--x"]);
+    const ids = rows.map((row) => row.id);
+
+    expect(toCommandArgumentRows(["--b", "--x", "--x"], rows).map((row) => row.id)).toEqual(
+      ids.slice(1),
+    );
+    const afterDuplicateRemoved = toCommandArgumentRows(["--a", "--b", "--x"], rows);
+    expect(afterDuplicateRemoved.map((row) => row.id).slice(0, 2)).toEqual(ids.slice(0, 2));
+    expect(ids).not.toContain(afterDuplicateRemoved[2]!.id);
   });
 });

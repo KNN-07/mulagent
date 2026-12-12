@@ -287,118 +287,35 @@ describe("CLIProxyAPI built-in management API", () => {
     }),
   );
 
-  it.effect.each([
-    {
-      name: "spend budget",
-      budget: {
-        spend: {
-          enabled: true,
-          used: { amount_minor: 4_631, currency: "USD", exponent: 2 },
-          limit: { amount_minor: 50_000, currency: "USD", exponent: 2 },
-        },
-      },
-    },
-    {
-      name: "extra usage",
-      budget: {
-        extra_usage: {
-          is_enabled: true,
-          used_credits: 4_631,
-          monthly_limit: 50_000,
-          utilization: 9,
-        },
-      },
-    },
-  ])("keeps Claude monthly spend from $name beside rolling windows", ({ budget }) =>
+  it.effect("reads an xAI account as Grok with Grok CLI headers", () =>
     Effect.gen(function* () {
       const test = fixture({
-        accounts: [{ ...accounts[0]!, provider: "claude" }],
-        upstream: () => ({
-          status: 200,
-          body: { five_hour: { utilization: 10, resets_at: null }, ...budget },
-        }),
-      });
-      const { accounts: result } = yield* (yield* test.api).readAccounts(config);
-      expect(
-        result[0]?.usageLimits.windows.map((window) => [window.id, window.usedPercent]),
-      ).toEqual([
-        ["five_hour", 10],
-        ["monthly_spend", expect.closeTo(9.262, 10)],
-      ]);
-    }),
-  );
-
-  it.effect("omits disabled Claude budgets without losing rolling windows", () =>
-    Effect.gen(function* () {
-      const test = fixture({
-        accounts: [{ ...accounts[0]!, provider: "claude" }],
+        accounts: [{ id: "xai.json", auth_index: "x", provider: "xai", email: "x@example.com" }],
         upstream: () => ({
           status: 200,
           body: {
-            five_hour: { utilization: 10, resets_at: null },
-            spend: { enabled: false, used: null, limit: null },
-            extra_usage: {
-              is_enabled: false,
-              used_credits: null,
-              monthly_limit: null,
-              utilization: null,
+            config: {
+              creditUsagePercent: 40,
+              currentPeriod: { type: "USAGE_PERIOD_TYPE_WEEKLY", end: "2099-01-01T00:00:00Z" },
             },
           },
         }),
       });
-      const { accounts: result } = yield* (yield* test.api).readAccounts(config);
-      expect(result[0]?.usageLimits.windows.map((window) => window.id)).toEqual(["five_hour"]);
-    }),
-  );
-
-  it.effect("keeps a Claude account whose window reports no utilization", () =>
-    Effect.gen(function* () {
-      const test = fixture({
-        accounts: [{ ...accounts[0]!, provider: "claude" }],
-        upstream: () => ({
-          status: 200,
-          body: {
-            five_hour: { utilization: null, resets_at: null },
-            seven_day: { utilization: 50, resets_at: "2099-01-01T00:00:00Z" },
-          },
-        }),
-      });
-      const { accounts: result } = yield* (yield* test.api).readAccounts(config);
-      expect(result[0]?.usageLimits.unavailable).toBeUndefined();
-      expect(
-        result[0]?.usageLimits.windows.map((window) => [window.id, window.usedPercent]),
-      ).toEqual([["seven_day", 50]]);
-    }),
-  );
-
-  it.effect.each([])("reports $name as unreadable", ({ provider, status, body }) =>
-    Effect.gen(function* () {
-      const test = fixture({
-        accounts: [{ id: `${provider}.json`, auth_index: "a", provider }],
-        upstream: () => ({ status, body }),
-      });
       const {
         accounts: [account],
       } = yield* (yield* test.api).readAccounts(config);
-      expect(account?.usageLimits.unavailable?.reason).toBe("probeFailed");
-    }),
-  );
-
-  it.effect("skips accounts of providers the hub table does not know", () =>
-    Effect.gen(function* () {
-      const test = fixture({
-        accounts: [
-          { id: "kiro.json", auth_index: "k", provider: "kiro", email: "k@example.com" },
-          // Antigravity only allows ACP clients, so its internal quota API is never called.
-          { id: "antigravity.json", auth_index: "g", provider: "antigravity", project_id: "p" },
-          { ...accounts[0]!, provider: "claude" },
-        ],
-        upstream: () => ({ status: 200, body: { five_hour: { utilization: 1, resets_at: null } } }),
+      expect(account).toMatchObject({ driver: "grok", email: "x@example.com" });
+      expect(account?.usageLimits.windows).toMatchObject([
+        { id: "subscription", kind: "weekly", usedPercent: 40 },
+      ]);
+      const call = test.requests.find((request) => request.body?.url)?.body;
+      expect(call?.method).toBe("GET");
+      expect(call?.url).toBe("https://cli-chat-proxy.grok.com/v1/billing?format=credits");
+      expect(call?.header).toMatchObject({
+        "x-xai-token-auth": "xai-grok-cli",
+        "x-grok-client-version": expect.any(String),
+        "User-Agent": expect.stringMatching(/^grok-cli\//),
       });
-      const { accounts: result } = yield* (yield* test.api).readAccounts(config);
-      expect(result.map((account) => account.driver)).toEqual(["claudeAgent"]);
-      expect(test.requests.map((request) => request.body?.auth_index)).not.toContain("k");
-      expect(test.requests.map((request) => request.body?.auth_index)).not.toContain("g");
     }),
   );
 

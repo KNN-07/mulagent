@@ -19,9 +19,9 @@ import { useNavigation } from "@react-navigation/native";
 import { useGT, useMessages } from "gt-react-native";
 import { useState } from "react";
 import { Platform, View } from "react-native";
+import { tryOpenExternalUrl } from "../../../lib/openExternalUrl";
 import Svg, { Path } from "react-native-svg";
 import { withUniwind } from "uniwind";
-import { tryOpenExternalUrl } from "../../../lib/openExternalUrl";
 
 import { SymbolView } from "../../../components/ui/AppSymbol";
 import { AppText as Text } from "../../../components/ui/AppText";
@@ -55,7 +55,7 @@ const TRACKER_MARKS: Partial<Record<string, { readonly box: number; readonly pat
 };
 
 /**
- * Standalone issue trackers for each selected environment: connect one with a
+ * Standalone issue trackers, such as Linear, for each selected environment: connect one with a
  * credential, then pick which of its scopes each project lists beside its repository's issues.
  */
 export function IssueTrackerSection(props: { readonly environments: readonly SettingsTarget[] }) {

@@ -1,4 +1,4 @@
-// @effect-diagnostics-next-line nodeBuiltinImport:off -- Role templates are package assets in source checkouts.
+// oxlint-disable-next-line effecttsgo/node-builtin-import -- Role templates are package assets in source checkouts.
 import * as NodeFSP from "node:fs/promises";
 import type { Role } from "./roles.ts";
 

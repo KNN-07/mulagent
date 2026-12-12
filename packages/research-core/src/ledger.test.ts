@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off -- Reopen a real SQLite file to exercise migration and restart semantics.
+// oxlint-disable effecttsgo/node-builtin-import -- Reopen a real SQLite file to exercise migration and restart semantics.
 import * as NodeFS from "node:fs";
 import * as NodeOS from "node:os";
 import * as NodePath from "node:path";

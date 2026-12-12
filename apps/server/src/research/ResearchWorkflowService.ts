@@ -1,6 +1,6 @@
 import { bundledWorkflows, validatedWorkflow, makeWorkflowGenerator } from "./workflowAuthoring.ts";
 import * as Compute from "./ResearchComputeService.ts";
-// @effect-diagnostics-next-line nodeBuiltinImport:off -- Workflow session identifiers are allocated inside synchronous ledger transactions.
+// oxlint-disable-next-line effecttsgo/node-builtin-import -- Workflow session identifiers are allocated inside synchronous ledger transactions.
 import * as NodeCrypto from "node:crypto";
 import * as FileSystem from "effect/FileSystem";
 import * as Path from "effect/Path";
@@ -321,7 +321,9 @@ const make = Effect.gen(function* () {
   };
   const getProject = (id: ProjectId) =>
     projects.get(id).pipe(
-      Effect.mapError(() => new ResearchOperationError({ operation: "read T3 project" })),
+      Effect.mapError(
+        (cause) => new ResearchOperationError({ operation: "read T3 project", cause }),
+      ),
       Effect.map(Option.getOrUndefined),
     );
   const dispatchLock = yield* Semaphore.make(1);
@@ -584,7 +586,9 @@ const make = Effect.gen(function* () {
         ? yield* fs.readFileString(workflowPath)
         : workflowSource(workflow);
     }).pipe(
-      Effect.mapError(() => new ResearchOperationError({ operation: "read research workflow" })),
+      Effect.mapError(
+        (cause) => new ResearchOperationError({ operation: "read research workflow", cause }),
+      ),
     );
     const parsed = yield* validatedWorkflow(source);
     const currentProject = yield* getProject(draft.projectId);

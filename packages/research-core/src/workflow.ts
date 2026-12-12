@@ -1,4 +1,4 @@
-// @effect-diagnostics-next-line nodeBuiltinImport:off -- Read bundled YAML before entering the synchronous state machine.
+// oxlint-disable-next-line effecttsgo/node-builtin-import -- Read bundled YAML before entering the synchronous state machine.
 import * as NodeFS from "node:fs";
 import { parse } from "yaml";
 import * as S from "effect/Schema";
@@ -15,6 +15,7 @@ import {
 import { exceedsGpuBudget, needsApproval } from "./gates.ts";
 import { evaluateLadder, type KillRule, type RungResult } from "./ladder.ts";
 
+const isNodeKind = S.is(NodeKind);
 const nonempty = S.String.check(S.isMinLength(1));
 const nodeDefinition = S.Struct({
   agent: nonempty,
@@ -177,7 +178,7 @@ export function advanceWorkflow(
       const parentIds = parents.flat().map((p) => p.id);
       if (def.k !== undefined && def.k > parentIds.length)
         throw new Error("Join threshold exceeds parent count for " + key);
-      const kind = def.kind ?? (S.is(NodeKind)(key) ? key : "custom");
+      const kind = def.kind ?? (isNodeKind(key) ? key : "custom");
       save({
         id: nextId(key, branchId),
         researchProjectId: project.id,

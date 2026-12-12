@@ -6,9 +6,9 @@ Report vulnerabilities privately using the instructions in the
 The rest of this file is for agents and maintainers auditing MulAgent or triaging
 a report. It says who is trusted with what, which boundaries a real finding
 crosses, and what is intended. The reasoning behind each boundary lives in
-[environment auth](docs/internals/environment-auth.md),
-[T3 Connect](docs/internals/t3-connect.md), and
-[remote environments](docs/internals/remote.md). Read those before you report a
+[environment auth](docs/internals/04_environment-auth.md),
+[T3 Connect](docs/internals/06_t3-connect.md), and
+[remote environments](docs/internals/05_remote.md). Read those before you report a
 finding in their area.
 
 ## The model in one paragraph
@@ -54,8 +54,10 @@ once it has one.
 4. **Guest escape.** A guest token reading another thread, acting beyond
    proposing messages, or surviving a closed or replaced share.
 5. **Revocation that doesn't take effect.** A revoked session, device key,
-   pairing link, or peer link that still works. The exception is documented:
-   signed asset URLs last until they expire.
+   pairing link, or peer link that still works. Documented exceptions: signed
+   asset URLs last until they expire, and a relay Worker isolate that already
+   accepted a host's environment credential keeps accepting it for up to 30
+   seconds after the credential or link is revoked.
 6. **Credential exposure.** Tokens or secrets reaching logs, traces, telemetry,
    the relay, socket URLs (outside short-lived tickets), the access read model,
    or error messages. A token sent to an address that has not answered as the
@@ -90,7 +92,31 @@ once it has one.
   the stated trust assumption; device approval is the mitigation.
 - `T3CODE_DEV_AUTH_TOKEN` and dev startup URLs are administrative by design and
   ignored outside development servers.
-- An attacker already running code as the same OS user.
+- A webhook URL is a credential for one task. Unless the task requires a
+  signature, whoever holds the URL can start that task's run, and the request's
+  content, within the route's limits, is theirs to choose. It is a finding when
+  a request starts a different task, runs without a signature the task
+  requires, or has its values treated as anything but untrusted data. Tokens in
+  or around the request remain covered by 6.
+- The machine owner's own configuration. Whoever sets a provider's launch
+  arguments, an environment variable, a binary path, or the endpoint or file T3
+  Code points at already holds the OS account, so a value weakening their own
+  setup is their choice. It is a finding when a narrower principal can set it
+  for them (a narrow client, an MCP client, an agent below full access,
+  repository content), when [managed policy](docs/user/managed-policy.md) locks
+  the setting and the value still applies, or when the value leaks (see 6).
+  Choosing a host does not make it trusted: what a configured endpoint can do
+  to the server or its clients stays in scope.
+- A custom frontend explicitly selected in the native desktop menu is trusted
+  app code, including future edits, until the user clears or replaces it.
+  Loading a frontend without that choice, or accepting a different server
+  identity at a saved address without approval, crosses that boundary.
+- An attacker already running code as the same OS user. That includes one whose
+  only move is to rewrite files that user owns outside a workspace: MulAgent's
+  data directory, its installed helpers, the user's own config. Another OS
+  account on the same machine is not this attacker; neither is repository
+  content or an agent below full access, which write inside a workspace without
+  holding the OS account.
 
 ## Where enforcement lives
 

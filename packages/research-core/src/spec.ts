@@ -1,4 +1,4 @@
-// @effect-diagnostics-next-line nodeBuiltinImport:off -- Specs are hashed inside synchronous SQLite transactions.
+// oxlint-disable-next-line effecttsgo/node-builtin-import -- Specs are hashed inside synchronous SQLite transactions.
 import * as NodeCrypto from "node:crypto";
 import type { ExperimentSpec } from "@t3tools/contracts";
 

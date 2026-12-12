@@ -23,6 +23,8 @@ import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 const CUSTOM_MODEL_PLACEHOLDER_BY_KIND: Partial<Record<ProviderDriverKind, string>> = {
   [ProviderDriverKind.make("codex")]: "gpt-6.7-codex-ultra-preview",
   [ProviderDriverKind.make("claudeAgent")]: "claude-sonnet-5",
+  [ProviderDriverKind.make("cursor")]: "claude-sonnet-4-6",
+  [ProviderDriverKind.make("opencode")]: "openai/gpt-5",
   [ProviderDriverKind.make("pi")]: "anthropic/claude-sonnet-5",
 };
 
@@ -36,7 +38,7 @@ function hasReasoningControl(model: ServerProviderModel): boolean {
 
 // Reasoning is the norm, so only its absence is labeled, and only when other models have it.
 // Custom and null capabilities are fallbacks or user-written, not discovered, so they prove nothing.
-// Alias slugs defer to the provider's own model choice, so reasoning is unknown.
+// Alias slugs ("default", Cursor's "auto") defer to the provider's own model choice, so reasoning is unknown.
 function describeModelCapabilities(
   model: ServerProviderModel,
   flagMissingReasoning: boolean,
@@ -177,13 +179,13 @@ export function ProviderModelsSection({
   ).length;
   const flagMissingReasoning = models.some(hasReasoningControl);
   const showFilter = models.length > FILTER_THRESHOLD;
-  const normalizedFilter = filter.trim().toLowerCase();
+  const normalizedFilter = filter.trim().normalize("NFC").toLowerCase();
   const isFiltering = showFilter && normalizedFilter.length > 0;
   const visibleModels = isFiltering
     ? displayModels.filter(
         (model) =>
-          model.name.toLowerCase().includes(normalizedFilter) ||
-          model.slug.toLowerCase().includes(normalizedFilter),
+          model.name.normalize("NFC").toLowerCase().includes(normalizedFilter) ||
+          model.slug.normalize("NFC").toLowerCase().includes(normalizedFilter),
       )
     : displayModels;
 

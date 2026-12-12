@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off - exercise the real byte reader.
+// oxlint-disable effecttsgo/node-builtin-import -- exercise the real byte reader.
 import * as NodeFSP from "node:fs/promises";
 import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
@@ -69,6 +69,31 @@ const codex = [
     },
   },
 ];
+const grok = {
+  timestamp: 1785578400,
+  params: {
+    sessionId: "s1",
+    _meta: { agentTimestampMs: 1785578400123 },
+    update: {
+      sessionUpdate: "turn_completed",
+      prompt_id: "p1",
+      usage: {
+        inputTokens: 100,
+        outputTokens: 99,
+        costUsdTicks: 2500000000,
+        modelUsage: {
+          "grok-4.5-build": {
+            inputTokens: 100,
+            outputTokens: 99,
+            cachedReadTokens: 20,
+            cacheCreationTokens: 5,
+            reasoningTokens: 10,
+          },
+        },
+      },
+    },
+  },
+};
 
 async function scan(
   lines: readonly unknown[],
@@ -148,13 +173,15 @@ describe("large usage records", () => {
     ]);
   });
 
-  it.each(["claude", "codex"] as const)(
+  it.each(["codex", "grok"] as const)(
     "matches ordinary %s records with large irrelevant fields in either order",
     async (provider) => {
       const small =
         provider === "codex"
           ? codex
-          : [{ ...claude(), message: { ...claude().message, content: [] } }];
+          : provider === "grok"
+            ? [grok]
+            : [{ ...claude(), message: { ...claude().message, content: [] } }];
       const expected = await scan(small, provider, "small");
       for (const first of [true, false]) {
         const large = small.map((record) =>

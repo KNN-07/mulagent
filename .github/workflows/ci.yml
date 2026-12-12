@@ -18,9 +18,7 @@ jobs:
           node-version-file: package.json
           run-install: false
       - run: vp i --frozen-lockfile
-      - run: vp run fmt:check
-      - run: vp run lint
-      - run: vp run typecheck
+      - run: vp run check
       - name: Install Chromium for browser tests
         working-directory: apps/web
         run: vp exec playwright install --with-deps chromium
