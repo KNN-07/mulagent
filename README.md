@@ -1,8 +1,6 @@
 <div align="center">
 
-<img src="assets/icon.svg" width="72" height="72" alt="MulAgent logo">
-
-# MulAgent
+<h1><a href="https://knn-07.github.io/mulagent/#trailer"><img src="site/assets/banner.webp" width="100%" alt="MulAgent — Autonomous ML research"></a></h1>
 
 **Run ML research overnight. Wake up to results you can trust.**
 
@@ -10,9 +8,12 @@ Give MulAgent a research goal. Agents survey the literature, propose and rank id
 experiments on whatever compute you have, and try to break every result before it reaches you.
 You only step in at the gates that matter.
 
-[Website](https://knn-07.github.io/mulagent/) · [Quickstart](#quickstart) · [Research setup](docs/user/research.md) · [How it works](docs/internals/research-harness.md)
+[Watch the trailer (1:20)](https://knn-07.github.io/mulagent/#trailer) · [Website](https://knn-07.github.io/mulagent/) · [Product tour](https://knn-07.github.io/mulagent/#screenshots) · [Quickstart](#quickstart) · [Research setup](docs/user/research.md) · [How it works](docs/internals/research-harness.md)
 
-![MulAgent research fleet: active loops, decision gates, claim reviews and compute backends](site/assets/fleet.png)
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="site/assets/tour/overview-dark.webp">
+  <img src="site/assets/tour/overview-light.webp" alt="Project overview with the research question, approval requests, best results, and swarm director">
+</picture>
 
 </div>
 
@@ -39,35 +40,50 @@ you can believe. MulAgent is built around the second problem.
 Talk to the loop like any agent, watch it work through runs, and answer decision questions before
 it spends compute on the next rung.
 
-![Research thread with run activity, a horizon comparison table and a decision question](site/assets/research-thread.png)
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="site/assets/tour/chat-dark.webp">
+  <img src="site/assets/tour/chat-light.webp" alt="Agent chat comparing planning horizons alongside live branch results">
+</picture>
 
 ### A workspace for every branch
 
 Each experiment branch gets its own git worktree, a results doc, a best-so-far chart and a live
 agent panel. Hillclimb mode edits only the files you allow, against an eval locked at a commit.
 
-![Branch workspace with run table, best-so-far chart and agent panel](site/assets/branch-workspace.png)
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="site/assets/tour/branch-dark.webp">
+  <img src="site/assets/tour/branch-light.webp" alt="Branch workspace with training progress, holdout scores, and agent activity">
+</picture>
 
 ### Claim review with the evidence attached
 
 Before anything leaves the harness, you see the claim, the runs behind it, every critic attack,
 Lean proof status and a venue checklist filled from the ledger.
 
-![Gate review showing a claim, critic attacks, Lean lemmas and evidence runs](site/assets/gate-review.png)
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="site/assets/tour/gate-dark.webp">
+  <img src="site/assets/tour/gate-light.webp" alt="Claim review with critic checks, Lean proofs, and links to the supporting runs">
+</picture>
 
 ### The whole tree, not just the winner
 
 The lineage view shows every branch from literature survey to merge: what was promoted up the
 toy → small → target scale ladder, what was pruned and why.
 
-![Lineage graph with branch lanes and the selected branch's scale ladder](site/assets/lineage.png)
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="site/assets/tour/lineage-dark.webp">
+  <img src="site/assets/tour/lineage-light.webp" alt="Experiment lineage showing promoted and pruned branches">
+</picture>
 
 ### A report where every number has a source
 
 The provenance report is one self-contained HTML file. Findings, run tables, charts, sweeps,
 Lean claims and costs are all rendered from ledger rows, each linked to its run.
 
-![Provenance report with findings, critic status and evidence runs](site/assets/report.png)
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="site/assets/tour/report-dark.webp">
+  <img src="site/assets/tour/report-light.webp" alt="Research report with the best results and the evidence for an approved finding">
+</picture>
 
 ## Features
 

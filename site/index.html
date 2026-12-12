@@ -3,852 +3,535 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>MulAgent — Autonomous ML Research Harness</title>
+    <title>MulAgent — Autonomous ML research</title>
     <meta
       name="description"
-      content="Open-source autonomous ML research harness. Agents survey literature, run experiments on any compute backend, cross-examine findings, and pause at human approval gates."
+      content="Give MulAgent a research question and a compute budget. Agents survey papers, run experiments and check claims against the evidence. Open source under MIT."
     />
-    <meta name="theme-color" content="#09090b" />
+    <meta name="theme-color" content="#faf5e9" />
     <link rel="icon" href="./assets/icon.svg" type="image/svg+xml" />
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link
-      href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap"
-      rel="stylesheet"
-    />
     <link rel="stylesheet" href="./styles.css" />
+    <script src="./main.js" defer></script>
   </head>
-  <body>
+  <body id="top">
     <a class="skip-link" href="#main">Skip to content</a>
-
-    <header class="site-header">
+    <svg class="symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+      <symbol id="play-icon" viewBox="0 0 24 24">
+        <path d="M6 4v16l14-8Z" fill="currentColor" />
+      </symbol>
+      <symbol id="pause-icon" viewBox="0 0 24 24">
+        <path d="M8 5v14m8-14v14" stroke-width="4" />
+      </symbol>
+      <symbol id="external" viewBox="0 0 24 24"><path d="M5 19 19 5M6 5h13v13" /></symbol>
+      <symbol id="arrow" viewBox="0 0 24 24"><path d="M3 12h18m-7-7 7 7-7 7" /></symbol>
+      <symbol id="expand" viewBox="0 0 24 24">
+        <path d="M3 9V3h6m6 0h6v6m0 6v6h-6m-6 0H3v-6" />
+      </symbol>
+    </svg>
+    <header>
       <div class="container header-inner">
-        <a class="brand" href="#top" aria-label="MulAgent home">
-          <img src="./assets/icon.svg" width="28" height="28" alt="" class="brand-mark" />
-          <span class="brand-name">MulAgent</span>
-        </a>
-
-        <nav class="site-nav" aria-label="Primary">
-          <a href="#loop">Loop</a>
-          <a href="#screenshots">Interface</a>
-          <a href="#backends">Backends</a>
-          <a href="#provenance">Provenance</a>
-          <a href="#quickstart">Quickstart</a>
-        </nav>
-
-        <a
-          class="btn btn-ghost btn-sm header-github"
-          href="https://github.com/KNN-07/mulagent"
-          target="_blank"
-          rel="noopener noreferrer"
+        <a class="brand" href="#top"
+          ><img src="./assets/icon.svg" width="42" height="32" alt="" />MulAgent</a
         >
+        <button
+          class="menu"
+          aria-expanded="false"
+          aria-controls="nav"
+          aria-label="Navigation menu"
+          hidden
+        >
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h18M3 17h18" /></svg>
+        </button>
+        <nav id="nav" aria-label="Primary">
+          <a href="#screenshots">Product tour</a>
+          <a href="#loop">How it works</a>
+          <a href="#backends">Compute</a>
+          <a href="https://github.com/KNN-07/mulagent/blob/main/docs/user/research.md"
+            >Docs <svg class="external" aria-hidden="true"><use href="#external" /></svg
+          ></a>
+        </nav>
+        <a class="button github" href="https://github.com/KNN-07/mulagent">
           <svg class="icon" viewBox="0 0 16 16" aria-hidden="true" fill="currentColor">
             <path
               d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27s1.36.09 2 .27c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8Z"
             />
           </svg>
-          <span>GitHub</span>
+          GitHub <svg class="external" aria-hidden="true"><use href="#external" /></svg>
         </a>
       </div>
     </header>
 
     <main id="main">
-      <!-- HERO -->
-      <section id="top" class="hero">
-        <div class="hero-glow" aria-hidden="true"></div>
-        <div class="container hero-inner">
-          <div class="eyebrow">
-            <span class="dot dot-indigo" aria-hidden="true"></span>
-            <span>Open source · MIT License</span>
-          </div>
-
-          <h1>Autonomous ML research, backed by a ledger.</h1>
-
-          <p class="hero-pitch">
-            Agents survey literature, run experiments on any compute backend, cross-examine claims
-            with an independent critic, and pause at human approval gates.
-          </p>
-
-          <div class="hero-actions">
-            <a class="btn btn-primary" href="#quickstart">Quickstart</a>
-            <a
-              class="btn btn-secondary"
-              href="https://github.com/KNN-07/mulagent"
-              target="_blank"
-              rel="noopener noreferrer"
-            >
-              <svg class="icon" viewBox="0 0 16 16" aria-hidden="true" fill="currentColor">
+      <section class="hero">
+        <div class="landscape" aria-hidden="true">
+          <div class="art">
+            <img src="./assets/alpine.webp" width="1983" height="793" fetchpriority="high" alt="" />
+            <svg class="ascent" viewBox="0 0 1983 793">
+              <defs>
                 <path
-                  d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27s1.36.09 2 .27c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8Z"
+                  id="trail"
+                  pathLength="1"
+                  d="M800 704 Q840 670 912 667 T1016 621 Q1034 603 991 600 T964 582 Q1002 566 1069 573 T1170 544 Q1188 510 1254 492 T1331 461 Q1350 445 1312 447 T1291 432 Q1315 419 1395 410 T1444 374 Q1420 360 1475 335 T1512 290 Q1506 273 1530 252 T1564 188"
                 />
-              </svg>
-              <span>View on GitHub</span>
-            </a>
+                <mask id="reveal">
+                  <use class="trace" href="#trail" stroke="white" stroke-width="12" />
+                </mask>
+              </defs>
+              <g mask="url(#reveal)">
+                <use href="#trail" stroke="#fff6e9" stroke-width="6" />
+                <use
+                  href="#trail"
+                  stroke="#e7470d"
+                  stroke-width="3.5"
+                  stroke-dasharray=".009 .007"
+                />
+              </g>
+              <g class="stops">
+                <circle cx="800" cy="704" r="9" />
+                <circle cx="1170" cy="544" r="9" />
+                <circle cx="1395" cy="410" r="9" />
+                <circle cx="1564" cy="188" r="11" />
+              </g>
+            </svg>
           </div>
-
-          <div class="hero-command" aria-label="Quickstart clone command">
-            <code
-              >git clone https://github.com/KNN-07/mulagent.git &amp;&amp; cd mulagent &amp;&amp; vp
-              i &amp;&amp; vp run dev</code
+        </div>
+        <div class="container">
+          <p class="label">Open source <span>/</span> MIT License</p>
+          <h1>Autonomous<br />ML <em>research</em><span>.</span></h1>
+          <p class="pitch">
+            Give MulAgent a question and a compute budget. Agents read papers, test ideas in
+            parallel, and bring you the evidence behind each claim.
+          </p>
+          <div class="actions">
+            <a class="button primary" href="#quickstart"
+              >Get started <svg aria-hidden="true"><use href="#arrow" /></svg
+            ></a>
+            <a
+              class="button watch"
+              href="./assets/launch.mp4"
+              aria-haspopup="dialog"
+              aria-controls="trailer"
+              ><svg aria-hidden="true"><use href="#play-icon" /></svg>Watch trailer
+              <span>1:20</span></a
             >
-            <button
-              type="button"
-              class="copy-btn"
-              data-copy="git clone https://github.com/KNN-07/mulagent.git && cd mulagent && vp i && vp run dev"
-              aria-label="Copy quickstart command"
-            >
-              Copy
-            </button>
           </div>
-
-          <figure class="hero-frame">
-            <div class="window-chrome" aria-hidden="true">
-              <span class="window-dot"></span>
-              <span class="window-dot"></span>
-              <span class="window-dot"></span>
-              <span class="window-title">MulAgent — Research fleet</span>
-            </div>
-            <button
-              type="button"
-              class="shot-trigger"
-              data-lightbox-src="./assets/fleet.png"
-              data-lightbox-title="Research fleet"
-              data-lightbox-caption="Active autonomous loops, GPU allocation across backends, pending decision questions, and ready-for-review claims."
-              aria-label="Inspect full-size screenshot of the Research fleet"
-            >
-              <img
-                src="./assets/fleet.png"
-                width="2880"
-                height="1800"
-                alt="MulAgent research fleet dashboard showing compute backends (SLURM, Modal, local), pending decision questions, ready-for-review claims, and running experiment branches."
-                decoding="async"
-                fetchpriority="high"
-              />
-            </button>
-            <figcaption class="frame-caption">
-              MulAgent web UI running with sample research data. Web and desktop clients open to the
-              research fleet; coding threads remain available from the sidebar.
-            </figcaption>
-          </figure>
         </div>
       </section>
 
-      <!-- HOW THE LOOP WORKS -->
-      <section id="loop" class="section">
+      <section id="screenshots" class="tour" aria-label="Product tour">
         <div class="container">
-          <div class="section-head">
-            <p class="section-kicker">Workflow DAG</p>
-            <h2>How the research loop works</h2>
-            <p class="section-lead">
-              Workflows are declarative YAML graphs (<code>research</code>, <code>reproduce</code>,
-              <code>survey</code>, <code>prove</code>, <code>hillclimb</code>). Every loop-back
-              creates new nodes so lineage stays acyclic and resumable from SQLite.
+          <div class="tour-heading">
+            <h2>Product tour</h2>
+            <span class="sample">Sample data</span>
+            <div class="theme" role="group" aria-label="Screenshot theme" hidden>
+              <button data-theme="light" aria-pressed="true">
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                  <circle cx="12" cy="12" r="4" />
+                  <path d="M12 1v3m0 16v3M1 12h3m16 0h3M4 4l2 2m12 12 2 2M4 20l2-2M18 6l2-2" /></svg
+                >Light
+              </button>
+              <button data-theme="dark" aria-pressed="false">
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                  <path d="M20.8 14A9 9 0 0 1 10 3.2 9 9 0 1 0 20.8 14Z" /></svg
+                >Dark
+              </button>
+            </div>
+          </div>
+          <div class="tour-layout">
+            <div class="tour-nav" hidden>
+              <select aria-label="Jump to a tour step">
+                <optgroup label="Plan a project">
+                  <option
+                    value="overview"
+                    data-focus="95% 95%"
+                    data-note="Set a budget and turn on the swarm director to share results and coordinate up to eight workers."
+                  >
+                    Project overview
+                  </option>
+                  <option
+                    value="fleet"
+                    data-focus="35% 14%"
+                    data-note="Check which projects are running, which need your input, and how much compute they’ve used."
+                  >
+                    Research projects
+                  </option>
+                  <option
+                    value="start"
+                    data-focus="50% 50%"
+                    data-note="Choose a workflow for research, reproduction, surveys, proofs, or optimization. Decide when agents need your approval."
+                  >
+                    Start research
+                  </option>
+                  <option
+                    value="literature"
+                    data-focus="42% 30%"
+                    data-note="Read the literature survey alongside its sources. Follow a citation to see which paper supports a claim."
+                  >
+                    Literature review
+                  </option>
+                  <option
+                    value="ideas"
+                    data-focus="95% 45%"
+                    data-note="Compare the proposed directions. Choose which ideas deserve the next round of compute."
+                  >
+                    Choose hypotheses
+                  </option>
+                </optgroup>
+                <optgroup label="Direct the work">
+                  <option
+                    value="map"
+                    data-focus="47% 57%"
+                    data-note="Follow a hypothesis from the research question through planning, testing, and review. Select a node to inspect it."
+                  >
+                    Research map
+                  </option>
+                  <option
+                    value="agents"
+                    data-focus="55% 22%"
+                    data-note="Find blocked branches on the board, see which agents are working, and jump into a conversation to change course."
+                  >
+                    Agents &amp; branch board
+                  </option>
+                  <option
+                    value="compute"
+                    data-focus="46% 31%"
+                    data-note="Check GPU availability, queue depth, and backend health across local machines, clusters, and cloud accounts."
+                  >
+                    Compute
+                  </option>
+                  <option
+                    value="backend"
+                    data-focus="50% 22%"
+                    data-note="Choose a local machine, GPU server, queue, or cloud GPU. Test the connection and set capacity and cost limits before saving."
+                  >
+                    Add a backend
+                  </option>
+                  <option
+                    value="threads"
+                    data-focus="33% 29%"
+                    data-note="See every conversation in the project, including the run or decision each agent is working on."
+                  >
+                    Project threads
+                  </option>
+                  <option
+                    value="chat"
+                    data-focus="55% 27%"
+                    data-note="Ask an agent to compare the same seeds across planning horizons. Its research panel keeps the branch and results in reach."
+                  >
+                    Agent chat
+                  </option>
+                  <option
+                    value="files"
+                    data-focus="61% 26%"
+                    data-note="Open code, evaluation files, and notes in the project workspace without leaving the research view."
+                  >
+                    Project files
+                  </option>
+                </optgroup>
+                <optgroup label="Run experiments">
+                  <option
+                    value="lineage"
+                    data-focus="32% 26%"
+                    data-note="See which branches advanced from toy to target scale, where others stopped, and what each one cost."
+                  >
+                    Lineage
+                  </option>
+                  <option
+                    value="yaml"
+                    data-focus="33% 25%"
+                    data-note="Inspect the workflow graph as YAML. Edit future steps directly or describe a revision in a prompt."
+                  >
+                    Workflow editor
+                  </option>
+                  <option
+                    value="branch"
+                    data-focus="56% 33%"
+                    data-note="Follow the current training step, loss, and holdout score. Compare provisional metrics with completed runs before steering the agent."
+                  >
+                    Branch workspace
+                  </option>
+                  <option
+                    value="autoresearch"
+                    data-focus="89% 39%"
+                    data-note="Run an optimization loop against a locked evaluation. Keep improvements, discard regressions, and pause or stop the loop at any time."
+                  >
+                    Autoresearch
+                  </option>
+                  <option
+                    value="log"
+                    data-focus="66% 15%"
+                    data-note="Search recent runs across projects. Filter by verdict to investigate crashes and failed checks."
+                  >
+                    All experiments
+                  </option>
+                  <option
+                    value="experiments"
+                    data-focus="40% 48%"
+                    data-note="Expand a run to inspect the metric, seed, commit, and integrity checks behind a result."
+                  >
+                    Run details
+                  </option>
+                </optgroup>
+                <optgroup label="Review &amp; share">
+                  <option
+                    value="thread"
+                    data-focus="38% 76%"
+                    data-note="Catch up on run activity, review a recommendation, and leave a note before the agent continues."
+                  >
+                    Research activity
+                  </option>
+                  <option
+                    value="gate"
+                    data-focus="41% 41%"
+                    data-note="Read the independent critic’s objections and inspect the evidence. Approve with a caveat, request more runs, or reject the claim."
+                  >
+                    Gate review
+                  </option>
+                  <option
+                    value="report"
+                    data-focus="44% 94%"
+                    data-note="Trace each approved finding back to the measurements, compare branches, and review Lean proofs and costs."
+                  >
+                    Evidence report
+                  </option>
+                  <option
+                    value="export"
+                    data-focus="99% 5%"
+                    data-note="Download an offline HTML report, JSON evidence, or a LaTeX draft. Sync a manuscript with Overleaf or export a Git bundle to move the project."
+                  >
+                    Export &amp; share
+                  </option>
+                </optgroup>
+              </select>
+              <div class="chapters"></div>
+            </div>
+            <div class="screen">
+              <a
+                class="shot"
+                href="./assets/tour/overview-light.webp"
+                aria-label="Enlarge screenshot"
+              >
+                <img
+                  src="./assets/tour/overview-light.webp"
+                  width="2880"
+                  height="1800"
+                  loading="lazy"
+                  alt="Project overview with a planning experiment, branch scores, and compute budget"
+                />
+                <svg aria-hidden="true"><use href="#expand" /></svg>
+              </a>
+              <div class="progress" aria-hidden="true"></div>
+            </div>
+            <div class="transport" hidden>
+              <button class="prev" aria-label="Previous step">
+                <svg aria-hidden="true"><use href="#arrow" /></svg>
+              </button>
+              <button class="play" aria-label="Play tour">
+                <svg aria-hidden="true"><use href="#play-icon" /></svg>
+              </button>
+              <button class="next" aria-label="Next step">
+                <svg aria-hidden="true"><use href="#arrow" /></svg>
+              </button>
+              <span class="count"></span>
+            </div>
+            <p class="caption" aria-live="polite" aria-atomic="true">
+              Set a question, compare results, and review the evidence.
             </p>
           </div>
+        </div>
+      </section>
 
-          <ol class="loop-grid">
-            <li class="loop-card">
-              <div class="loop-card-top">
-                <span class="step-num">01</span>
-                <span class="tag">goal</span>
-              </div>
-              <h3>Set the goal &amp; budget</h3>
+      <section class="section" id="loop">
+        <div class="container">
+          <p class="label">How it works</p>
+          <h2>From question to report.</h2>
+          <ol class="steps">
+            <li>
+              <svg viewBox="0 0 48 48" aria-hidden="true">
+                <circle cx="23" cy="25" r="17" />
+                <circle cx="23" cy="25" r="10" />
+                <path class="accent" d="M23 25 42 6m-7 7V6l6-5v6h6l-5 6Z" />
+              </svg>
+              <h3>Set the goal</h3>
               <p>
-                Enter a research goal, pick a workflow YAML, and configure your approval policy and
-                compute budget.
+                Ask a question, set a spending limit, and choose when agents should pause for your
+                approval.
               </p>
             </li>
-
-            <li class="loop-card">
-              <div class="loop-card-top">
-                <span class="step-num">02</span>
-                <span class="tag">scout · surveyor</span>
-              </div>
-              <h3>Survey papers</h3>
+            <li>
+              <svg viewBox="0 0 48 48" aria-hidden="true">
+                <path d="M10 11H5v32h25v-5M36 18V5H11v32h11m-5-25h13m-13 6h8m-8 6h3" />
+                <g class="accent">
+                  <circle cx="32" cy="29" r="9" />
+                  <path d="m39 36 7 7" />
+                </g>
+              </svg>
+              <h3>Pick a hypothesis</h3>
               <p>
-                Literature agents query Semantic Scholar, arXiv, and OpenAlex to synthesize
-                baselines, datasets, and open problems.
+                Agents search the literature and rank ideas in head-to-head comparisons. You choose
+                which ones to test.
               </p>
             </li>
-
-            <li class="loop-card">
-              <div class="loop-card-top">
-                <span class="step-num">03</span>
-                <span class="tag tag-amber">tournament · gate</span>
-              </div>
-              <h3>Idea tournament</h3>
+            <li>
+              <svg viewBox="0 0 48 48" aria-hidden="true">
+                <path d="M16 5h16M19 5v13L6 39q-2 4 3 4h30q5 0 3-4L29 18V5" />
+                <g class="accent">
+                  <path d="M13 28q5-3 11 0t11 0" />
+                  <circle cx="21" cy="35" r="1.5" />
+                  <circle cx="28" cy="23" r="1" />
+                </g>
+              </svg>
+              <h3>Run experiments</h3>
               <p>
-                The ideator runs an Elo tournament across candidate hypotheses. You choose which
-                directions advance at the first gate.
+                Agents lock the evaluation plan, reproduce the baseline, and test alternatives in
+                separate Git worktrees.
               </p>
             </li>
-
-            <li class="loop-card">
-              <div class="loop-card-top">
-                <span class="step-num">04</span>
-                <span class="tag">planner · specHash</span>
-              </div>
-              <h3>Freeze the plan</h3>
+            <li>
+              <svg viewBox="0 0 48 48" aria-hidden="true">
+                <path d="M34 19V5H7v37h17M13 13h15M13 20h11M13 27h5" />
+                <g class="accent">
+                  <circle cx="34" cy="32" r="11" />
+                  <path d="m29 32 3 3 7-7" />
+                </g>
+              </svg>
+              <h3>Review the evidence</h3>
               <p>
-                The planner produces an <code>ExperimentSpec</code> whose metric, split, seeds,
-                baseline, and locked eval are hashed before any run begins.
-              </p>
-            </li>
-
-            <li class="loop-card">
-              <div class="loop-card-top">
-                <span class="step-num">05</span>
-                <span class="tag tag-sky">fanout · worktrees</span>
-              </div>
-              <h3>Run branches on any compute</h3>
-              <p>
-                Experiment branches reproduce the baseline and fan out in isolated Git worktrees on
-                local, SSH, HPC, or cloud GPUs, alongside optional Lean proof branches.
-              </p>
-            </li>
-
-            <li class="loop-card">
-              <div class="loop-card-top">
-                <span class="step-num">06</span>
-                <span class="tag tag-green">integrity · critic</span>
-              </div>
-              <h3>Integrity checks &amp; cross-family critic</h3>
-              <p>
-                Automated checks verify spec hashes, data leakage, sanity, and bootstrap CIs. A
-                critic from a different model family tries to break every claim in a fresh context.
-              </p>
-            </li>
-
-            <li class="loop-card">
-              <div class="loop-card-top">
-                <span class="step-num">07</span>
-                <span class="tag tag-amber">gate: claims</span>
-              </div>
-              <h3>Approve claims at gates</h3>
-              <p>
-                Review run-level evidence, critic attacks, caveats, and Lean axiom checks. Approve
-                with notes, send back for more runs, or reject.
-              </p>
-            </li>
-
-            <li class="loop-card">
-              <div class="loop-card-top">
-                <span class="step-num">08</span>
-                <span class="tag tag-indigo">writer · ledger</span>
-              </div>
-              <h3>Assemble provenance report</h3>
-              <p>
-                Generate a sandboxed, self-contained HTML report with findings, run tables, inline
-                SVG best-so-far charts, and lineage—every number queried from the ledger.
+                A critic from a different model family checks claims against raw logs. Approve a
+                finding or send it back for more work.
               </p>
             </li>
           </ol>
-
-          <div class="workflow-panel">
-            <div class="workflow-panel-copy">
-              <p class="panel-label">Default workflow · <code>research.yaml</code></p>
-              <h3>Plain YAML, acyclic history, zero hidden state</h3>
-              <p>
-                Each node declares its agent role, upstream dependencies, optional human
-                <code>gate</code>, and execution mode (<code>fanout</code>, <code>tournament</code>,
-                <code>join</code>). Workflow agents execute as T3 threads on Claude, Codex, or
-                Gemini providers.
-              </p>
-              <div class="workflow-pills" aria-label="Built-in workflows">
-                <span class="pill">research.yaml</span>
-                <span class="pill">reproduce.yaml</span>
-                <span class="pill">survey.yaml</span>
-                <span class="pill">prove.yaml</span>
-                <span class="pill">hillclimb.yaml</span>
-              </div>
-            </div>
-            <div class="code-card">
-              <div class="code-card-head">
-                <span>packages/research-core/workflows/research.yaml</span>
-              </div>
-              <pre><code>name: research
-nodes:
-  search: { agent: scout, out: sources }
-  survey: { agent: surveyor, needs: [search], out: survey }
-  ideas: { agent: ideator, needs: [survey], mode: tournament, gate: pick-ideas, out: ranked-ideas }
-  plan: { agent: planner, needs: [ideas], out: specs }
-  repro: { agent: experimenter, needs: [plan] }
-  preflight: { agent: experimenter, needs: [repro] }
-  experiment: { agent: experimenter, needs: [preflight], mode: fanout }
-  prove: { agent: prover, needs: [plan] }
-  analyze: { agent: analyst, needs: [experiment], mode: join, k: 1 }
-  merge: { agent: analyst, needs: [analyze, prove], mode: join }
-  review: { agent: critic, needs: [merge] }
-  report: { agent: writer, needs: [review], gate: claims, out: report }</code></pre>
-            </div>
-          </div>
+          <a
+            class="text-link"
+            href="https://github.com/KNN-07/mulagent/tree/main/packages/research-core/workflows"
+            >Explore the five YAML workflows <svg aria-hidden="true"><use href="#external" /></svg
+          ></a>
         </div>
       </section>
 
-      <!-- PRODUCT SCREENSHOTS -->
-      <section id="screenshots" class="section section-alt">
-        <div class="container">
-          <div class="section-head">
-            <p class="section-kicker">Interface</p>
-            <h2>Every view from fleet to report</h2>
-            <p class="section-lead">
-              Captured directly from MulAgent’s UI with sample research data. Select a view or click
-              any screenshot to inspect it full size.
+      <section id="provenance" class="section">
+        <div class="container split">
+          <div>
+            <p class="label">Provenance</p>
+            <h2>Where did that <br />number come from?</h2>
+            <p>
+              Open a metric in the report to see the run behind it. The SQLite ledger keeps the full
+              history, including crashes and discarded trials.
             </p>
           </div>
-
-          <div class="filter-bar" role="tablist" aria-label="Filter product screenshots">
-            <button
-              type="button"
-              class="filter-btn is-active"
-              role="tab"
-              aria-selected="true"
-              data-filter="all"
-            >
-              All views (6)
-            </button>
-            <button
-              type="button"
-              class="filter-btn"
-              role="tab"
-              aria-selected="false"
-              data-filter="fleet"
-            >
-              Fleet
-            </button>
-            <button
-              type="button"
-              class="filter-btn"
-              role="tab"
-              aria-selected="false"
-              data-filter="thread"
-            >
-              Research thread
-            </button>
-            <button
-              type="button"
-              class="filter-btn"
-              role="tab"
-              aria-selected="false"
-              data-filter="workspace"
-            >
-              Branch workspace
-            </button>
-            <button
-              type="button"
-              class="filter-btn"
-              role="tab"
-              aria-selected="false"
-              data-filter="gate"
-            >
-              Gate review
-            </button>
-            <button
-              type="button"
-              class="filter-btn"
-              role="tab"
-              aria-selected="false"
-              data-filter="lineage"
-            >
-              Lineage
-            </button>
-            <button
-              type="button"
-              class="filter-btn"
-              role="tab"
-              aria-selected="false"
-              data-filter="report"
-            >
-              Report
-            </button>
-          </div>
-
-          <div class="gallery-grid" id="gallery-grid">
-            <article class="shot-card" data-view="fleet">
-              <button
-                type="button"
-                class="shot-trigger"
-                data-lightbox-src="./assets/fleet.png"
-                data-lightbox-title="Research fleet"
-                data-lightbox-caption="Monitor active autonomous loops, GPU allocation and queue depth across backends, waiting decision questions, and ready-for-review claims."
-                aria-label="Open full-size Research fleet screenshot"
-              >
-                <img
-                  src="./assets/fleet.png"
-                  width="2880"
-                  height="1800"
-                  alt="Research fleet view showing compute backends, GPU utilization, pending questions, ready claims, and active branches."
-                  loading="lazy"
-                  decoding="async"
-                />
-              </button>
-              <div class="shot-meta">
-                <div class="shot-title-row">
-                  <h3>Research fleet</h3>
-                  <span class="tag">overview</span>
-                </div>
-                <p>
-                  Monitor active autonomous loops, GPU allocation and queue depth across backends,
-                  waiting decision questions, and claims ready for review.
-                </p>
-              </div>
-            </article>
-
-            <article class="shot-card" data-view="thread">
-              <button
-                type="button"
-                class="shot-trigger"
-                data-lightbox-src="./assets/research-thread.png"
-                data-lightbox-title="Research thread"
-                data-lightbox-caption="Steer overnight loops from one thread with inline metric deltas, Lean proof completions, pruned branch notes, and structured gate questions."
-                aria-label="Open full-size Research thread screenshot"
-              >
-                <img
-                  src="./assets/research-thread.png"
-                  width="2880"
-                  height="1800"
-                  alt="Research thread view showing agent progress summary, metric comparison table, branch sidebar, and a structured decision question."
-                  loading="lazy"
-                  decoding="async"
-                />
-              </button>
-              <div class="shot-meta">
-                <div class="shot-title-row">
-                  <h3>Research thread</h3>
-                  <span class="tag">control</span>
-                </div>
-                <p>
-                  Steer overnight loops from one thread with inline metric deltas, Lean proof
-                  completions, pruned branch postmortems, and structured decision questions.
-                </p>
-              </div>
-            </article>
-
-            <article class="shot-card" data-view="workspace">
-              <button
-                type="button"
-                class="shot-trigger"
-                data-lightbox-src="./assets/branch-workspace.png"
-                data-lightbox-title="Branch workspace"
-                data-lightbox-caption="Inspect each branch's isolated Git worktree, locked evaluation files, live results table, best-so-far progression chart, and active agent session."
-                aria-label="Open full-size Branch workspace screenshot"
-              >
-                <img
-                  src="./assets/branch-workspace.png"
-                  width="2880"
-                  height="1800"
-                  alt="Branch workspace showing Git worktree files with a locked evaluation script, run results table, best-so-far chart, and live agent panel."
-                  loading="lazy"
-                  decoding="async"
-                />
-              </button>
-              <div class="shot-meta">
-                <div class="shot-title-row">
-                  <h3>Branch workspace</h3>
-                  <span class="tag tag-sky">worktree</span>
-                </div>
-                <p>
-                  Inspect each branch’s isolated Git worktree, locked evaluation files, run
-                  verdicts, best-so-far progression chart, and live agent session.
-                </p>
-              </div>
-            </article>
-
-            <article class="shot-card" data-view="gate">
-              <button
-                type="button"
-                class="shot-trigger"
-                data-lightbox-src="./assets/gate-review.png"
-                data-lightbox-title="Gate review"
-                data-lightbox-caption="Audit a claim backed by ledger run IDs, cross-family critic attacks and caveats, Lean verification axioms, and venue checklist before approving."
-                aria-label="Open full-size Gate review screenshot"
-              >
-                <img
-                  src="./assets/gate-review.png"
-                  width="2880"
-                  height="1800"
-                  alt="Gate review screen displaying a ledger-backed claim, four fresh-context critic checks, Lean theorem statuses, and approve or reject controls."
-                  loading="lazy"
-                  decoding="async"
-                />
-              </button>
-              <div class="shot-meta">
-                <div class="shot-title-row">
-                  <h3>Gate review</h3>
-                  <span class="tag tag-amber">approval</span>
-                </div>
-                <p>
-                  Audit each claim alongside ledger run IDs, fresh-context critic attacks and
-                  caveats, Lean formal verification axioms, and approve/send-back/reject actions.
-                </p>
-              </div>
-            </article>
-
-            <article class="shot-card" data-view="lineage">
-              <button
-                type="button"
-                class="shot-trigger"
-                data-lightbox-src="./assets/lineage.png"
-                data-lightbox-title="Lineage graph"
-                data-lightbox-caption="Trace every stage from literature survey and idea tournament through baseline reproduction, fan-out branches, scale-ladder promotion, and pruning."
-                aria-label="Open full-size Lineage graph screenshot"
-              >
-                <img
-                  src="./assets/lineage.png"
-                  width="2880"
-                  height="1800"
-                  alt="Lineage DAG view tracing literature survey, idea tournament, frozen plan, baseline reproduction, four branches, pruning, and merge gate."
-                  loading="lazy"
-                  decoding="async"
-                />
-              </button>
-              <div class="shot-meta">
-                <div class="shot-title-row">
-                  <h3>Lineage graph</h3>
-                  <span class="tag">dag</span>
-                </div>
-                <p>
-                  Trace every stage from literature survey and tournament through baseline
-                  reproduction, fan-out branches, scale-ladder promotion, pruning, and merge.
-                </p>
-              </div>
-            </article>
-
-            <article class="shot-card" data-view="report">
-              <button
-                type="button"
-                class="shot-trigger"
-                data-lightbox-src="./assets/report.png"
-                data-lightbox-title="Provenance report"
-                data-lightbox-caption="Sandboxed, self-contained HTML report rendered from ledger queries with findings, critic defenses, run-ID links, and full branch tables."
-                aria-label="Open full-size Provenance report screenshot"
-              >
-                <img
-                  src="./assets/report.png"
-                  width="2880"
-                  height="1800"
-                  alt="Sandboxed HTML provenance report displaying budget summary, critic-checked findings with linked run IDs, and branch run tables."
-                  loading="lazy"
-                  decoding="async"
-                />
-              </button>
-              <div class="shot-meta">
-                <div class="shot-title-row">
-                  <h3>Provenance report</h3>
-                  <span class="tag tag-green">sandboxed html</span>
-                </div>
-                <p>
-                  Sandboxed, self-contained HTML report generated directly from ledger runs with
-                  critic verdicts, run-ID-linked evidence, and complete branch and run tables.
-                </p>
-              </div>
-            </article>
+          <div class="details">
+            <details open>
+              <summary>What if the experiment changes?</summary>
+              <p>
+                MulAgent records a hash of the approved plan before spending compute. It flags
+                changes to the metric, data split, seeds, baseline, or evaluation code.
+              </p>
+            </details>
+            <details>
+              <summary>When is a result preliminary?</summary>
+              <p>
+                MulAgent labels a claim preliminary when it has fewer than three seeds or the
+                confidence interval for the gain crosses zero.
+              </p>
+            </details>
+            <details>
+              <summary>Can I check a theoretical claim?</summary>
+              <p>
+                Review the formal statement and its plain-language translation before a proof
+                attempt. The Lean 4 kernel checks the resulting proof against Mathlib.
+              </p>
+            </details>
+            <details>
+              <summary>What can I share?</summary>
+              <p>
+                Export a self-contained HTML report with findings, charts, critic feedback, and run
+                tables. Each reported metric links back to its evidence.
+              </p>
+            </details>
           </div>
         </div>
       </section>
 
-      <!-- COMPUTE BACKENDS -->
       <section id="backends" class="section">
-        <div class="container">
-          <div class="section-head">
-            <p class="section-kicker">Compute adapters</p>
-            <h2>Run experiments on any backend</h2>
-            <p class="section-lead">
-              Every backend implements the same <code>Backend</code> interface
-              (<code>describe</code>, <code>submit</code>, <code>status</code>, <code>logs</code>,
-              <code>cancel</code>, <code>fetch</code>). A scheduler matches each
-              <code>ResourceRequest</code> by cost, queue wait, and priority.
+        <div class="container split">
+          <div>
+            <p class="label">Compute</p>
+            <h2>Run on your hardware <br />or in the cloud.</h2>
+            <p>
+              Specify the resources an experiment needs. MulAgent matches jobs to available machines
+              based on cost, queue time, and priority.
             </p>
+            <a
+              class="text-link"
+              href="https://github.com/KNN-07/mulagent/blob/main/docs/user/research.md#configure-a-compute-backend"
+              >Configure a backend <svg aria-hidden="true"><use href="#external" /></svg
+            ></a>
           </div>
-
-          <div class="backend-grid">
-            <article class="backend-card">
-              <div class="backend-head">
-                <h3>Local</h3>
-                <span class="tag tag-green">process · container</span>
-              </div>
-              <p>
-                Run directly as a local process or inside Docker/Podman containers. Workspaces are
-                staged cleanly via <code>rsync</code> into an isolated <code>workRoot</code>.
-              </p>
-            </article>
-
-            <article class="backend-card">
-              <div class="backend-head">
-                <h3>SSH</h3>
-                <span class="tag">remote host</span>
-              </div>
-              <p>
-                Dispatch experiment jobs directly to remote GPU workstations and servers over SSH
-                with zero cluster control plane required.
-              </p>
-            </article>
-
-            <article class="backend-card">
-              <div class="backend-head">
-                <h3>SLURM &amp; PBS</h3>
-                <span class="tag tag-sky">multi-node hpc</span>
-              </div>
-              <p>
-                Generates HPC batch scripts with multi-node allocation (<code>--nodes</code> /
-                <code>select=</code>), checks queues via <code>squeue</code>, <code>sacct</code>,
-                and <code>qstat</code>, and supports preemption-safe checkpoints.
-              </p>
-            </article>
-
-            <article class="backend-card">
-              <div class="backend-head">
-                <h3>Kubernetes</h3>
-                <span class="tag">cluster jobs</span>
-              </div>
-              <p>
-                Submit, stream logs from, and cancel containerized training and evaluation workloads
-                on Kubernetes GPU clusters.
-              </p>
-            </article>
-
-            <article class="backend-card">
-              <div class="backend-head">
-                <h3>Modal</h3>
-                <span class="tag tag-indigo">serverless cloud</span>
-              </div>
-              <p>
-                Launch on-demand cloud GPU jobs through the Modal cloud backend adapter alongside
-                local or institutional compute.
-              </p>
-            </article>
-
-            <article class="backend-card">
-              <div class="backend-head">
-                <h3>RunPod</h3>
-                <span class="tag tag-indigo">cloud gpu</span>
-              </div>
-              <p>
-                Schedule cost-tracked GPU workers on RunPod through the unified cloud adapter and
-                cost-aware scheduler.
-              </p>
-            </article>
-          </div>
-
-          <div class="sdk-strip">
+          <dl>
             <div>
-              <h3>One job entrypoint &amp; Python SDK</h3>
-              <p>
-                Jobs run through <code>mulagent-job</code> and log metrics with the zero-dependency
-                <code>mulagent</code> Python SDK. Runs emit <code>METRIC name=value</code> lines and
-                post signed receipts over HTTP to the ledger, with optional W&amp;B and MLflow
-                mirroring.
-              </p>
+              <dt>Local</dt>
+              <dd>CPU, GPU, Docker, Podman</dd>
             </div>
-            <div class="sdk-tokens" aria-label="SDK capabilities">
-              <code>mulagent-job</code>
-              <code>METRIC name=value</code>
-              <code>MULAGENT_LEDGER_URL</code>
-              <code>W&amp;B · MLflow optional</code>
+            <div>
+              <dt>Remote</dt>
+              <dd>SSH, Ray Jobs</dd>
             </div>
-          </div>
+            <div>
+              <dt>Clusters</dt>
+              <dd>Slurm, PBS, Kubernetes</dd>
+            </div>
+            <div>
+              <dt>Cloud</dt>
+              <dd>Modal, RunPod, Colab, Hugging Face Jobs</dd>
+            </div>
+          </dl>
         </div>
       </section>
 
-      <!-- PROVENANCE RULES -->
-      <section id="provenance" class="section section-alt">
-        <div class="container">
-          <div class="section-head">
-            <p class="section-kicker">Non-negotiable rules</p>
-            <h2>Agents never type numbers.</h2>
-            <p class="section-lead">
-              Every module in MulAgent enforces six provenance invariants so autonomous loops remain
-              auditable, reproducible, and honest about failures.
+      <section class="section" id="quickstart">
+        <div class="container split">
+          <div>
+            <p class="label">Quickstart</p>
+            <h2>Run MulAgent locally.</h2>
+            <p>
+              After starting the server, open the pairing URL it prints. Add a folder and choose
+              <strong>Start research</strong> to ask your first question.
             </p>
+            <a
+              class="text-link"
+              href="https://github.com/KNN-07/mulagent/blob/main/docs/user/research.md"
+              >Read the setup guide <svg aria-hidden="true"><use href="#external" /></svg
+            ></a>
           </div>
-
-          <div class="rules-grid">
-            <article class="rule-card rule-card-featured">
-              <span class="rule-num">RULE 01</span>
-              <h3>Ledger-only provenance</h3>
-              <p>
-                Agents never type a result. Every number in a finding, UI table, or HTML report
-                comes from a <code>RunMetric</code> row in SQLite with its
-                <code>ResearchRunId</code>.
-              </p>
-            </article>
-
-            <article class="rule-card">
-              <span class="rule-num">RULE 02</span>
-              <h3>Doer and judge are separate</h3>
-              <p>
-                A critic in a fresh context from the opposite model family attempts to break each
-                finding—challenging seeds, baselines, leakage, and scope—before you see it.
-              </p>
-            </article>
-
-            <article class="rule-card">
-              <span class="rule-num">RULE 03</span>
-              <h3>Frozen, hashed specs</h3>
-              <p>
-                Approved <code>ExperimentSpec</code> records are hashed (<code>specHash</code>). The
-                integrity checker flags any run that altered the metric, split, seeds, baseline, or
-                pinned evaluation blob.
-              </p>
-            </article>
-
-            <article class="rule-card">
-              <span class="rule-num">RULE 04</span>
-              <h3>Every run is reported</h3>
-              <p>
-                Kept, discarded, crashed, and pruned runs are all recorded in the ledger and
-                rendered in reports—no silent cherry-picking.
-              </p>
-            </article>
-
-            <article class="rule-card">
-              <span class="rule-num">RULE 05</span>
-              <h3>3+ seeds and a confidence interval</h3>
-              <p>
-                Claims remain labelled preliminary until the integrity checker verifies all planned
-                seeds, at least three distinct seeds, and a bootstrap CI excluding zero.
-              </p>
-            </article>
-
-            <article class="rule-card">
-              <span class="rule-num">RULE 06</span>
-              <h3>State lives in the ledger</h3>
-              <p>
-                Never rely on an agent’s ephemeral context window. Workflow progress, runs, gates,
-                and receipts live in SQLite so any agent can crash and resume cleanly.
-              </p>
-            </article>
-          </div>
-
-          <div class="provenance-flow" aria-label="Provenance data flow">
-            <div class="flow-node">
-              <span class="flow-label">Job environment</span>
-              <code>seed · codeHash · dataHash · splitHash</code>
+          <div class="setup">
+            <h3>1. Install Vite+</h3>
+            <div class="snippet">
+              <pre><code>curl -fsSL https://vite.plus | bash</code></pre>
             </div>
-            <span class="flow-arrow" aria-hidden="true">→</span>
-            <div class="flow-node">
-              <span class="flow-label">SDK receipt</span>
-              <code>METRIC name=value + run bearer token</code>
-            </div>
-            <span class="flow-arrow" aria-hidden="true">→</span>
-            <div class="flow-node">
-              <span class="flow-label">SQLite ledger</span>
-              <code>RunMetric + ResearchRunId</code>
-            </div>
-            <span class="flow-arrow" aria-hidden="true">→</span>
-            <div class="flow-node">
-              <span class="flow-label">Gate &amp; HTML report</span>
-              <code>Ledger queries only · scripts disabled</code>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      <!-- QUICKSTART -->
-      <section id="quickstart" class="section">
-        <div class="container">
-          <div class="section-head">
-            <p class="section-kicker">Quickstart</p>
-            <h2>Run MulAgent locally</h2>
-            <p class="section-lead">
-              Requires Node 26, <code>vp</code>, and Python 3.10+ in your experiment environment.
-              Open <strong>Research → New project</strong> in the web or desktop client once
-              running.
-            </p>
-          </div>
-
-          <div class="quickstart-grid">
-            <div class="qs-step">
-              <div class="qs-step-head">
-                <span class="step-num">01</span>
-                <h3>Install Vite+, clone, and start</h3>
-              </div>
-              <div class="code-card">
-                <div class="code-card-head">
-                  <span>bash</span>
-                  <button
-                    type="button"
-                    class="copy-btn"
-                    data-copy="curl -fsSL https://vite.plus | bash
-git clone https://github.com/KNN-07/mulagent.git
-cd mulagent
-vp i
-vp run dev"
-                    aria-label="Copy install commands"
-                  >
-                    Copy
-                  </button>
-                </div>
-                <pre><code>curl -fsSL https://vite.plus | bash
-git clone https://github.com/KNN-07/mulagent.git
+            <h3>2. Open a new shell and start MulAgent</h3>
+            <div class="snippet">
+              <pre><code>git clone https://github.com/KNN-07/mulagent.git
 cd mulagent
 vp i
 vp run dev</code></pre>
-              </div>
-              <p class="qs-note">
-                Install Vite+ (<code>vp</code>) on Linux or macOS, then start the MulAgent server
-                and web UI against isolated local state and open the printed URL.
-              </p>
             </div>
-
-            <div class="qs-step">
-              <div class="qs-step-head">
-                <span class="step-num">02</span>
-                <h3>Install the Python SDK in your job env</h3>
-              </div>
-              <div class="code-card">
-                <div class="code-card-head">
-                  <span>bash</span>
-                  <button
-                    type="button"
-                    class="copy-btn"
-                    data-copy='pip install -e ./python/mulagent
-# Optional W&B and MLflow mirroring:
-pip install -e "./python/mulagent[wandb,mlflow]"'
-                    aria-label="Copy Python SDK install commands"
-                  >
-                    Copy
-                  </button>
-                </div>
-                <pre><code>pip install -e ./python/mulagent
-# Optional W&amp;B and MLflow mirroring:
-pip install -e "./python/mulagent[wandb,mlflow]"</code></pre>
-              </div>
-              <p class="qs-note">
-                Provides <code>mulagent-job</code> plus <code>init</code>, <code>log_metric</code>,
-                <code>log_params</code>, <code>seed_everything</code>, and code/data hashing
-                helpers.
-              </p>
+            <h3>3. Connect your compute</h3>
+            <p>
+              In <strong>Compute</strong>, choose <strong>Add backend</strong>. Install the SDK in
+              your experiment environment with Python 3.10 or later from the repository root.
+            </p>
+            <div class="snippet">
+              <pre><code>pip install -e ./python/mulagent</code></pre>
             </div>
-
-            <div class="qs-step qs-step-wide">
-              <div class="qs-step-head">
-                <span class="step-num">03</span>
-                <h3>Add a compute backend (<code>research-backends.yaml</code>)</h3>
-              </div>
-              <div class="code-card">
-                <div class="code-card-head">
-                  <span>research-backends.yaml (beside settings.json)</span>
-                  <button
-                    type="button"
-                    class="copy-btn"
-                    data-copy="backends:
-  - description:
-      id: local
-      kind: local
-      label: Local CPU
-      gpusTotal: 0
-      usdPerGpuHour: 0
-      healthy: true
-      preemptible: false
-    workRoot: /var/tmp/mulagent-jobs
-    maxConcurrent: 2
-    spendCapUsd: 0"
-                    aria-label="Copy research-backends.yaml example"
-                  >
-                    Copy
-                  </button>
-                </div>
+            <details>
+              <summary>Local CPU configuration example</summary>
+              <p>
+                For manual setup, replace the example image with your own. Save this as
+                <code>research-backends.yaml</code> beside <code>settings.json</code>, then choose
+                <strong>Refresh</strong> in Compute.
+              </p>
+              <div class="snippet">
                 <pre><code>backends:
   - description:
       id: local
@@ -860,95 +543,68 @@ pip install -e "./python/mulagent[wandb,mlflow]"</code></pre>
       preemptible: false
     workRoot: /var/tmp/mulagent-jobs
     maxConcurrent: 2
-    spendCapUsd: 0</code></pre>
+    spendCapUsd: 0
+    containerRuntime: docker
+    defaultImage: my-research-image:1</code></pre>
               </div>
-              <p class="qs-note">
-                Restart the server after adding <code>research-backends.yaml</code>. For workers on
-                another host or inside a container, set <code>MULAGENT_LEDGER_URL</code> in the
-                server environment to an HTTP(S) origin reachable from the worker.
-              </p>
-            </div>
+            </details>
           </div>
         </div>
       </section>
     </main>
 
-    <footer class="site-footer">
-      <div class="container footer-inner">
-        <div class="footer-brand">
-          <div class="brand">
-            <img src="./assets/icon.svg" width="24" height="24" alt="" class="brand-mark" />
-            <span class="brand-name">MulAgent</span>
-          </div>
-          <p class="footer-credits">
-            Open-source under the
-            <a
-              href="https://github.com/KNN-07/mulagent/blob/main/LICENSE"
-              target="_blank"
-              rel="noopener noreferrer"
-              >MIT License</a
-            >. An unofficial fork of
-            <a href="https://github.com/pingdotgg/t3code" target="_blank" rel="noopener noreferrer"
-              >T3 Code</a
-            >
-            (T3 Tools Inc.).
-          </p>
-        </div>
-
-        <nav class="footer-links" aria-label="Project links">
-          <a href="https://github.com/KNN-07/mulagent" target="_blank" rel="noopener noreferrer"
-            >GitHub</a
-          >
-          <a
-            href="https://github.com/KNN-07/mulagent/blob/main/docs/internals/research-harness.md"
-            target="_blank"
-            rel="noopener noreferrer"
-            >Architecture</a
-          >
-          <a
-            href="https://github.com/KNN-07/mulagent/blob/main/docs/user/research.md"
-            target="_blank"
-            rel="noopener noreferrer"
-            >User guide</a
-          >
-          <a
-            href="https://github.com/KNN-07/mulagent/blob/main/NOTICE"
-            target="_blank"
-            rel="noopener noreferrer"
-            >Notice</a
-          >
-          <a
-            href="https://github.com/KNN-07/mulagent/blob/main/LICENSE"
-            target="_blank"
-            rel="noopener noreferrer"
-            >MIT License</a
-          >
-        </nav>
+    <footer class="container">
+      <div>
+        <a class="brand" href="#top"
+          ><img src="./assets/icon.svg" width="36" height="28" alt="" />MulAgent</a
+        >
+        <p>
+          An unofficial fork of <a href="https://github.com/pingdotgg/t3code">T3 Code</a> by T3
+          Tools Inc.
+        </p>
       </div>
+      <nav aria-label="Project links">
+        <a href="https://github.com/KNN-07/mulagent">GitHub</a>
+        <a href="https://github.com/KNN-07/mulagent/blob/main/docs/internals/research-harness.md"
+          >Architecture</a
+        >
+        <a href="https://github.com/KNN-07/mulagent/blob/main/docs/user/research.md">User guide</a>
+        <a href="https://github.com/KNN-07/mulagent/blob/main/NOTICE">Notice</a>
+        <a href="https://github.com/KNN-07/mulagent/blob/main/LICENSE">MIT License</a>
+      </nav>
     </footer>
 
-    <dialog class="lightbox" id="lightbox" aria-labelledby="lightbox-title">
-      <div class="lightbox-inner">
-        <div class="lightbox-head">
-          <div>
-            <h2 id="lightbox-title" class="lightbox-title"></h2>
-            <p id="lightbox-caption" class="lightbox-caption"></p>
-          </div>
-          <button
-            type="button"
-            class="btn btn-ghost btn-sm"
-            id="lightbox-close"
-            aria-label="Close preview"
-          >
-            Close
-          </button>
-        </div>
-        <div class="lightbox-stage">
-          <img id="lightbox-img" alt="" width="2880" height="1800" />
-        </div>
+    <dialog id="trailer" aria-labelledby="trailer-title">
+      <div class="toolbar">
+        <strong id="trailer-title">MulAgent launch trailer</strong>
+        <a href="./assets/launch.mp4" download>Download MP4</a>
+        <button aria-label="Close trailer" autofocus>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 5 14 14M5 19 19 5" /></svg>
+        </button>
       </div>
+      <video
+        controls
+        playsinline
+        preload="none"
+        width="1920"
+        height="1080"
+        aria-labelledby="trailer-title"
+      >
+        <track kind="captions" srclang="en" label="English" src="./assets/launch.en.vtt" />
+      </video>
     </dialog>
 
-    <script src="./main.js" defer></script>
+    <dialog id="screenshot" aria-labelledby="dialog-title">
+      <div class="toolbar">
+        <strong id="dialog-title"></strong>
+        <a target="_blank" rel="noopener"
+          >Full size <svg aria-hidden="true"><use href="#external" /></svg
+        ></a>
+        <button aria-label="Close screenshot" autofocus>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 5 14 14M5 19 19 5" /></svg>
+        </button>
+      </div>
+      <div class="zoom"><img alt="" width="2880" height="1800" /></div>
+    </dialog>
   </body>
 </html>
