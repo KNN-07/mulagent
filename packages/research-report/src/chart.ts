@@ -1,6 +1,6 @@
 import type { Run, RunMetric } from "@t3tools/contracts";
 import { escapeAttr, escapeHtml, formatMetricNumber, runAnchorId } from "./html.ts";
-import { selectMetricForRun } from "./placeholders.ts";
+import { groupMetricsByRun, selectMetricForRun } from "./placeholders.ts";
 
 export type ChartPointKind = "keep" | "discard" | "crash" | "pending";
 
@@ -32,11 +32,16 @@ export interface ComputeBestSoFarOptions {
   readonly split?: RunMetric["split"] | undefined;
 }
 
+export function isKeptRun(run: Run): boolean {
+  return run.status === "finished" && run.verdict === "keep" && run.integrity !== "rejected";
+}
+
 function classifyPointKind(run: Run, metric: RunMetric | undefined): ChartPointKind {
-  if (run.verdict === "crash" || (run.status === "failed" && !metric)) {
+  if (run.status === "cancelled") return "discard";
+  if (run.verdict === "crash" || run.status === "failed") {
     return "crash";
   }
-  if (run.verdict === "keep" && metric && Number.isFinite(metric.value)) {
+  if (isKeptRun(run) && metric && Number.isFinite(metric.value)) {
     return "keep";
   }
   if (run.verdict === "pending" || run.status === "queued" || run.status === "running") {
@@ -67,10 +72,15 @@ export function computeBestSoFarSeries(
     finiteValues.push(opts.baseline);
   }
 
-  const points: BestSoFarPoint[] = sorted.map((run) => {
-    const metric = selectMetricForRun(metrics, run.id, opts.metric, { split: opts.split });
+  const byRun = groupMetricsByRun(metrics);
+  const points: BestSoFarPoint[] = [];
+  for (const run of sorted) {
+    const metric = selectMetricForRun(byRun.get(run.id) ?? [], run.id, opts.metric, {
+      split: opts.split,
+    });
     const value = metric && Number.isFinite(metric.value) ? metric.value : undefined;
     const kind = classifyPointKind(run, metric);
+    if (kind === "discard" && value === undefined) continue;
 
     if (kind === "crash") {
       crashCount += 1;
@@ -86,14 +96,14 @@ export function computeBestSoFarSeries(
       finiteValues.push(value);
     }
 
-    return {
+    points.push({
       runId: run.id,
       runNumber: run.number,
       kind,
       value,
       bestSoFar: currentBest,
-    };
-  });
+    });
+  }
 
   let yMin = 0;
   let yMax = 1;
@@ -266,7 +276,7 @@ export function renderBestSoFarSvg(series: BestSoFarSeries, opts?: RenderChartOp
       const bestText = formatMetricNumber(series.bestValue, precision);
       elements.push(
         `<a href="#${escapeAttr(runAnchorId(series.bestRunId))}" data-run-id="${escapeAttr(series.bestRunId)}">` +
-          `<text x="${fmt(bx)}" y="${fmt(Math.max(12, by - 8))}" text-anchor="middle" font-size="10" font-weight="500" fill="var(--fg-strong)" font-family="var(--font-mono)">${escapeHtml(bestText)}</text>` +
+          `<text x="${fmt(bx)}" y="${fmt(Math.max(12, by - 8))}" text-anchor="${bestIdx === 0 ? "start" : bestIdx === count - 1 ? "end" : "middle"}" font-size="10" font-weight="500" fill="var(--fg-strong)" font-family="var(--font-mono)">${escapeHtml(bestText)}</text>` +
           `</a>`,
       );
     }
@@ -285,6 +295,7 @@ export function renderBestSoFarSvg(series: BestSoFarSeries, opts?: RenderChartOp
   const ariaLabel = buildChartAriaLabel(series);
   const captionParts = [
     `Best ${series.metric} after each run`,
+    series.higherIsBetter ? "higher is better" : "lower is better",
     `${series.points.length} runs, ${series.keptCount} kept, ${series.crashCount} crashed`,
   ];
   if (opts?.scopeLabel) {

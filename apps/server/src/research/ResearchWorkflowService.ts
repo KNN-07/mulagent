@@ -24,6 +24,7 @@ import {
   type Gate,
   type ResearchBranch,
   type ResearchProject,
+  type Run,
   type WorkflowNode,
 } from "@t3tools/contracts";
 import { rolePrompt } from "@t3tools/research-agents/prompt";
@@ -36,6 +37,7 @@ import {
   evaluateLadder,
   parseWorkflow,
   parseKillRule,
+  workflowBranchId,
   workflowSource,
   type DefaultWorkflow,
   type WorkflowEvent,
@@ -148,6 +150,41 @@ const make = Effect.gen(function* () {
       );
     },
   );
+  const closeRevisions = (
+    snapshot: ReturnType<typeof ledger.snapshot>,
+    branchId: BranchId,
+    runs: readonly Run[] = [],
+  ) => {
+    const id = snapshot.project.id;
+    const revisions = db
+      .prepare(
+        "DELETE FROM research_finding_revisions WHERE project=? AND branch=? RETURNING finding",
+      )
+      .all(id, branchId);
+    const evidence = runs.filter(
+      (run) => run.status === "finished" && ["trusted", "preliminary"].includes(run.integrity),
+    );
+    for (const revision of revisions) {
+      const finding = snapshot.findings.find(({ id }) => id === revision.finding);
+      if (finding?.status !== "sent-back") continue;
+      if (!evidence.length && finding.critic.length) {
+        ledger.putFinding({
+          ...finding,
+          status: finding.critic.some((attack) => attack.landed)
+            ? "critic-broken"
+            : "critic-passed",
+        });
+        continue;
+      }
+      ledger.putFinding({
+        ...finding,
+        status: "draft",
+        critic: [],
+        criticModel: undefined,
+        evidenceRunIds: [...new Set([...finding.evidenceRunIds, ...evidence.map(({ id }) => id)])],
+      });
+    }
+  };
   const advance = (
     id: ResearchProjectId,
     inputs: readonly WorkflowEvent[],
@@ -241,6 +278,7 @@ const make = Effect.gen(function* () {
         case "promote-rung": {
           const b = snapshot.branches.find((b) => b.id === action.branchId)!;
           if (action.type === "prune-branch") {
+            closeRevisions(snapshot, action.branchId);
             compute.cancelBranch(id, action.branchId);
             ledger.recordCorrection(
               id,
@@ -313,11 +351,8 @@ const make = Effect.gen(function* () {
   const nodeBranch = (snapshot: ReturnType<typeof ledger.snapshot>, nodeId: string) => {
     const node = snapshot.nodes.find((n) => n.id === nodeId);
     if (!node) return;
-    return node.branchId
-      ? snapshot.branches.find((b) => b.id === node.branchId)
-      : node.agent === "experimenter" && snapshot.branches[0]?.kind === "hillclimb"
-        ? snapshot.branches[0]
-        : undefined;
+    const id = workflowBranchId(snapshot, node);
+    return snapshot.branches.find((b) => b.id === id);
   };
   const getProject = (id: ProjectId) =>
     projects.get(id).pipe(
@@ -413,11 +448,8 @@ const make = Effect.gen(function* () {
       const snapshot = ledger.snapshot(id);
       const node = snapshot.nodes.find((n) => n.id === row.node);
       if (node?.status !== "running") continue;
-      const branch =
-        nodeBranch(snapshot, node.id) ??
-        (node.agent === "experimenter" ? snapshot.branches[0] : undefined);
-      const owner = nodeBranch(snapshot, node.id);
-      if (owner?.paused || owner?.status === "pruned") continue;
+      const branch = nodeBranch(snapshot, node.id);
+      if (branch?.paused || branch?.status === "pruned") continue;
       const coding = node.agent === "experimenter" || node.agent === "coder";
       const role = coding ? "coder" : node.agent;
       if (role === "writer" && !(yield* reports.isPublishable(id))) continue;
@@ -704,17 +736,16 @@ const make = Effect.gen(function* () {
           const needsChanged =
             canonicalJson([...(before.needs ?? [])].sort()) !==
             canonicalJson([...(after?.needs ?? [])].sort());
-          if ((!after || before.agent !== after.agent || needsChanged) && startedKeys.has(key)) {
+          const fanoutChanged = (before.mode === "fanout") !== (after?.mode === "fanout");
+          if (
+            (!after || before.agent !== after.agent || needsChanged || fanoutChanged) &&
+            startedKeys.has(key)
+          ) {
             throw new ResearchOperationError({
-              operation: "Cannot remove or change agent or needs of started node " + key,
+              operation: "Cannot remove or change agent, needs, or fanout of started node " + key,
             });
           }
-          if (
-            !after ||
-            needsChanged ||
-            (before.mode === "fanout") !== (after.mode === "fanout") ||
-            before.needs?.some((n) => rebuild.has(n))
-          )
+          if (!after || needsChanged || fanoutChanged || before.needs?.some((n) => rebuild.has(n)))
             rebuild.add(key);
         }
         const remove = db.prepare("DELETE FROM workflow_nodes WHERE project=? AND id=?");
@@ -825,6 +856,8 @@ const make = Effect.gen(function* () {
         const id = find("findings", findingId),
           s = ledger.snapshot(id),
           f = s.findings.find((f) => f.id === findingId)!;
+        if (f.status !== "critic-passed" && f.status !== "critic-broken")
+          throw new ResearchOperationError({ operation: "Finding is not awaiting review" });
         if (
           status === "approved" &&
           (f.status !== "critic-passed" ||
@@ -844,45 +877,37 @@ const make = Effect.gen(function* () {
         ledger.putFinding(updated);
         if (note) ledger.recordCorrection(id, f.id, note, timestamp());
         if (status === "sent-back") {
-          const writer = s.nodes.findLast((node) => node.agent === "writer");
-          const evidence = s.runs.findLast((run) => f.evidenceRunIds.includes(run.id));
+          const candidates = new Set(
+            s.branches.filter((b) => b.status !== "pruned").map((b) => b.id),
+          );
+          const evidence = s.runs.findLast(
+            (run) => candidates.has(run.branchId) && f.evidenceRunIds.includes(run.id),
+          );
           const branch = s.branches.find((branch) => branch.id === evidence?.branchId);
           const source =
             branch &&
             s.nodes.findLast(
               (node) =>
-                node.branchId === branch.id &&
+                workflowBranchId(s, node) === branch.id &&
                 ["experiment", "hillclimb", "repro"].includes(node.key),
             );
-          if (
-            source &&
-            branch &&
-            branch.status !== "pruned" &&
-            !/^\s*(writer|revise|revision)\b/i.test(note ?? "")
-          ) {
-            ledger.putBranch({ ...branch, status: "running" });
-            db.prepare("INSERT OR REPLACE INTO research_finding_revisions VALUES(?,?,?)").run(
-              id,
-              branch.id,
-              f.id,
-            );
-            advance(id, [
-              {
-                type: "edit-node",
-                nodeId: source.id,
-                note: note ?? "Run additional evidence for " + f.claim,
-              },
-            ]);
-          } else if (writer) {
-            ledger.putFinding({ ...updated, status: f.status });
-            advance(id, [
-              {
-                type: "edit-node",
-                nodeId: writer.id,
-                note: note ?? "Revise the narrative for " + f.claim,
-              },
-            ]);
-          } else throw Error("No work can be scheduled for this finding");
+          if (!source || !branch)
+            throw new ResearchOperationError({
+              operation: "No experiment branch is available for more runs",
+            });
+          ledger.putBranch({ ...branch, status: "running" });
+          db.prepare("INSERT OR REPLACE INTO research_finding_revisions VALUES(?,?,?)").run(
+            id,
+            branch.id,
+            f.id,
+          );
+          advance(id, [
+            {
+              type: "edit-node",
+              nodeId: source.id,
+              note: note ?? "Run additional evidence for " + f.claim,
+            },
+          ]);
         }
         return updated;
       },
@@ -931,7 +956,7 @@ const make = Effect.gen(function* () {
           ledger.putBranch({ ...b, budgetGpuHours: b.budgetGpuHours - slice });
           ledger.putBranch(next);
           if (next.spec) ledger.putSpec(id, next.id, next.spec, next.spec.frozenAt!);
-          const source = s.nodes.findLast((n) => n.branchId === b.id);
+          const source = s.nodes.findLast((n) => workflowBranchId(s, n) === b.id);
           if (source && readFlow(s).nodes.repro?.mode !== "fanout") {
             const node = {
               ...source,
@@ -939,6 +964,10 @@ const make = Effect.gen(function* () {
               parentIds: [source.id],
               branchId: next.id,
               status: "running" as const,
+              startedAt: timestamp(),
+              endedAt: undefined,
+              summary: undefined,
+              verdict: undefined,
             };
             ledger.putNode(node);
             db.prepare("INSERT INTO research_sessions(node,project,thread) VALUES(?,?,?)").run(
@@ -1086,36 +1115,13 @@ const make = Effect.gen(function* () {
       (owner.spec &&
         owner.spentGpuHours + owner.spec.resources.gpus * owner.spec.resources.hours <=
           owner.budgetGpuHours);
-    const closeRevisions = () => {
-      for (const revision of db
-        .prepare("SELECT finding FROM research_finding_revisions WHERE project=? AND branch=?")
-        .all(id, owner.id)) {
-        const finding = snapshot.findings.find(({ id }) => id === revision.finding);
-        if (finding?.status !== "sent-back") continue;
-        const evidence = runs.filter(
-          (run) => run.status === "finished" && ["trusted", "preliminary"].includes(run.integrity),
-        );
-        ledger.putFinding({
-          ...finding,
-          status: "draft",
-          critic: [],
-          evidenceRunIds: [
-            ...new Set([...finding.evidenceRunIds, ...evidence.map(({ id }) => id)]),
-          ],
-        });
-      }
-      db.prepare("DELETE FROM research_finding_revisions WHERE project=? AND branch=?").run(
-        id,
-        owner.id,
-      );
-    };
     const prune = (reason: string): WorkflowEvent => {
-      closeRevisions();
+      closeRevisions(snapshot, owner.id, runs);
       return { type: "branch-pruned", branchId: owner.id, reason };
     };
     const done = (terminal: boolean): WorkflowEvent => {
       if (terminal) {
-        closeRevisions();
+        closeRevisions(snapshot, owner.id, runs);
         ledger.putBranch({ ...owner, status: "done" });
       }
       return { type: "node-finished", nodeId };
@@ -1223,9 +1229,7 @@ const make = Effect.gen(function* () {
       state.runs.some((r) => r.nodeId === nodeId && !r.endedAt);
     const deferredAtRead = isDeferred(snapshot);
     const ready = node?.status === "running" && !deferredAtRead && !awaitingEvaluation;
-    const owner =
-      nodeBranch(snapshot, nodeId) ??
-      (node?.agent === "experimenter" ? snapshot.branches[0] : undefined);
+    const owner = nodeBranch(snapshot, nodeId);
     const trial =
       owner?.kind === "hillclimb" &&
       node?.agent === "experimenter" &&
@@ -1300,16 +1304,15 @@ const make = Effect.gen(function* () {
         ? summary
         : undefined;
     if (narrative) yield* reports.html(id, narrative);
+    const attempts =
+      proof && ready && prepared?._tag === "Success"
+        ? decodeProofAttempts(output?.value).claims
+        : undefined;
     const proofs =
-      proof && ready
+      attempts && node
         ? yield* Effect.forEach(stages.approvedLeanClaims({ snapshot, node }), (claim) =>
             Effect.gen(function* () {
-              const attempt =
-                prepared?._tag === "Success"
-                  ? decodeProofAttempts(output?.value).claims.find(
-                      ({ name }) => name === claim.name,
-                    )
-                  : undefined;
+              const attempt = attempts.find(({ name }) => name === claim.name);
               const term = attempt?.proof ?? attempt?.counterexample;
               const counterexample = !attempt?.proof && !!attempt?.counterexample;
               const audit =
@@ -1338,9 +1341,7 @@ const make = Effect.gen(function* () {
           return;
         const snapshot = ledger.snapshot(id);
         const node = snapshot.nodes.find((n) => n.id === nodeId);
-        const owner =
-          nodeBranch(snapshot, nodeId) ??
-          (node?.agent === "experimenter" ? snapshot.branches[0] : undefined);
+        const owner = nodeBranch(snapshot, nodeId);
         if (node?.status === "running" && owner?.status !== "pruned" && !awaitingEvaluation) {
           changed = true;
           if (deferredAtRead || isDeferred(snapshot)) {

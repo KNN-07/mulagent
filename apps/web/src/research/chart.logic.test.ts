@@ -94,7 +94,7 @@ describe("chart.logic", () => {
     });
 
     expect(model.points.map((p) => p.runNumber)).toEqual([1, 2, 3, 4, 105]);
-    expect(model.ticks.map((tick) => tick.ordinal)).toEqual([1, 2, 3, 4, 5]);
+    expect(model.ticks.map((tick) => tick.runNumber)).toEqual([1, 2, 3, 4, 105]);
     expect(model.points.map((p) => p.kind)).toEqual([
       "kept",
       "discarded",

@@ -6,6 +6,7 @@ import { it, expect } from "@effect/vitest";
 import {
   BranchId,
   EventId,
+  FindingId,
   GateId,
   JobId,
   MessageId,
@@ -1138,6 +1139,7 @@ it.effect(
         evidenceRunIds: [evidence],
         preliminary: true,
       });
+      yield* flow.finding(finding.id, "rejected").pipe(Effect.flip);
       yield* finish(thread("merge"));
       const critique = Effect.fnUntraced(function* () {
         expect(initialMessages.get(thread("review"))).toContain("research_finding_evidence");
@@ -1154,7 +1156,7 @@ it.effect(
       const report = Context.get(ctx, Report.ResearchReportService);
       expect(yield* report.isPublishable(project.id)).toBe(false);
       expect(initialMessages.has(thread("report"))).toBe(false);
-      yield* flow.finding(finding.id, "sent-back", "Check another run.");
+      yield* flow.finding(finding.id, "sent-back", "Revise the experiment with another run.");
       expect(node("experiment", winner!.id).status).toBe("running");
       const evidenceRevision = yield* run("experiment", winner!.id);
       yield* finish(thread("analyze"));
@@ -1164,6 +1166,8 @@ it.effect(
         evidenceRevision,
       );
       yield* flow.finding(finding.id, "approved");
+      yield* flow.finding(finding.id, "sent-back").pipe(Effect.flip);
+      yield* flow.finding(finding.id, "rejected").pipe(Effect.flip);
       expect(yield* report.isPublishable(project.id)).toBe(true);
       const narrative =
         "Retained observation. ".repeat(250) + "Final score {{metric:" + evidence + ":score}}.";
@@ -1181,32 +1185,54 @@ it.effect(
       yield* flow.branch(fork.id, "prune", "Stop this follow-up");
       expect(store.ledger.decisionsJsonl(project.id)).toContain("Stop this follow-up");
 
-      const proof = yield* start("prove");
-      const proofSnapshot = () => store.snapshot(proof.id);
-      const proofNode = (key: string) =>
-        proofSnapshot().nodes.find(({ key: candidate }) => candidate === key)!;
-      const proofThread = (key: string) =>
-        ThreadId.make(
-          String(
-            store.db
-              .prepare("SELECT thread FROM research_sessions WHERE node=?")
-              .get(proofNode(key).id)?.thread,
-          ),
-        );
-      yield* finish(proof.threadId!, {
-        experiments: [],
-        informalTheorems: [{ name: "trivial", assumptions: [], conclusion: "True holds" }],
+      const recheck = {
+        ...snapshot().findings.find((f) => f.id === finding.id)!,
+        id: FindingId.make("recheck"),
+        status: "critic-passed" as const,
+      };
+      store.ledger.putFinding(recheck);
+      yield* flow.finding(recheck.id, "sent-back");
+      yield* flow.branch(winner!.id, "prune", "Stop this revision");
+      expect(snapshot().findings.find(({ id }) => id === recheck.id)?.status).toBe("critic-passed");
+      yield* flow.finding(recheck.id, "sent-back").pipe(Effect.flip);
+      yield* flow.finding(recheck.id, "rejected");
+      expect(yield* report.isPublishable(project.id)).toBe(true);
+
+      const startProof = Effect.fnUntraced(function* () {
+        const proof = yield* start("prove");
+        const proofSnapshot = () => store.snapshot(proof.id);
+        const proofNode = (key: string) =>
+          proofSnapshot().nodes.find(({ key: candidate }) => candidate === key)!;
+        const proofThread = (key: string) =>
+          ThreadId.make(
+            String(
+              store.db
+                .prepare("SELECT thread FROM research_sessions WHERE node=?")
+                .get(proofNode(key).id)?.thread,
+            ),
+          );
+        yield* finish(proof.threadId!, {
+          experiments: [],
+          informalTheorems: [{ name: "trivial", assumptions: [], conclusion: "True holds" }],
+        });
+        yield* finish(proofThread("formalize"), {
+          claims: [
+            { name: "trivial", statement: "True", backTranslation: "The truth proposition holds." },
+          ],
+        });
+        const leanGate = proofSnapshot().gates.find(({ kind }) => kind === "lean-statement")!;
+        expect(leanGate.body).toContain("The truth proposition holds.");
+        expect(proofNode("prove").status).toBe("pending");
+        yield* flow.answer(leanGate.id, { optionIds: [], note: "Needs work" }).pipe(Effect.flip);
+        yield* flow.answer(leanGate.id, { optionIds: ["proceed"] });
+        expect(proofNode("prove").status).toBe("running");
+        return { proofNode, proofThread, proofSnapshot };
       });
-      yield* finish(proofThread("formalize"), {
-        claims: [
-          { name: "trivial", statement: "True", backTranslation: "The truth proposition holds." },
-        ],
-      });
-      const leanGate = proofSnapshot().gates.find(({ kind }) => kind === "lean-statement")!;
-      expect(leanGate.body).toContain("The truth proposition holds.");
-      expect(proofNode("prove").status).toBe("pending");
-      yield* flow.answer(leanGate.id, { optionIds: ["proceed"] });
-      expect(proofNode("prove").status).toBe("running");
+      const interrupted = yield* startProof();
+      yield* flow.finishTurn(interrupted.proofThread("prove"), true);
+      expect(interrupted.proofNode("prove").status).toBe("failed");
+      expect(interrupted.proofNode("review").status).toBe("pruned");
+      const { proofNode, proofThread, proofSnapshot } = yield* startProof();
       yield* finish(proofThread("prove"), { claims: [{ name: "trivial", proof: "True.intro" }] });
       expect(proofSnapshot().leanClaims).toMatchObject([{ name: "trivial", status: "proven" }]);
       expect(proofNode("review").status).toBe("running");
@@ -1247,6 +1273,7 @@ it.effect(
         "failed",
       );
       expect(store.snapshot(unsupported.id).stageArtifacts).toEqual([]);
+      expect(store.snapshot(unsupported.id).branches[0]?.status).toBe("pruned");
       const noReproduction = yield* start("reproduce");
       yield* finish(noReproduction.threadId!, {
         experiments: [plannerDraft("goal", cpuSpec)],
@@ -1259,8 +1286,17 @@ it.effect(
             nodeId ===
             store.snapshot(noReproduction.id).nodes.find(({ key }) => key === "repro")?.id,
         );
+      const reproduction = store.snapshot(noReproduction.id).branches[0]!;
+      const forked = yield* flow.branch(reproduction.id, "fork");
+      expect(store.snapshot(noReproduction.id).nodes).toContainEqual(
+        expect.objectContaining({ branchId: forked.id, key: "repro", status: "running" }),
+      );
+      yield* flow.branch(forked.id, "prune");
       yield* finish(repro!.threadId);
       expect(store.snapshot(noReproduction.id).branches[0]?.status).toBe("pruned");
+      expect(store.snapshot(noReproduction.id).nodes.find((n) => n.key === "repro")?.status).toBe(
+        "pruned",
+      );
       expect(store.ledger.decisionsJsonl(noReproduction.id)).toContain("No passing run for repro");
       const source =
         "name: first\nnodes:\n  search: {agent: scout}\n  future: {agent: surveyor, needs: [search]}\n";
@@ -1280,6 +1316,9 @@ it.effect(
         ],
       });
       const rewired = source.replace("surveyor, needs: [search]", "scout");
+      yield* flow
+        .updateWorkflow(custom.id, source.replace("agent: scout", "agent: scout, mode: fanout"))
+        .pipe(Effect.flip);
       yield* flow.updateWorkflow(custom.id, rewired);
       expect(store.snapshot(custom.id).nodes.find((n) => n.key === "future")).toMatchObject({
         agent: "scout",

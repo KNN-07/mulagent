@@ -185,9 +185,9 @@ export function validateFindingEvidence(
   const metrics = finiteMetricKeys(evidenceMetrics.filter(({ runId }) => ids.has(runId)));
   for (const prose of [finding.claim, finding.scope, ...finding.caveats])
     verifyProse(prose, metrics);
-  let hasInterval = false;
-  if (finding.confidenceInterval) {
-    const { lower, upper } = finding.confidenceInterval;
+  const interval = finding.confidenceInterval;
+  if (interval) {
+    const { lower, upper } = interval;
     const low = allMetrics.get(metricKey(lower));
     const high = allMetrics.get(metricKey(upper));
     if (
@@ -203,19 +203,41 @@ export function validateFindingEvidence(
         "Confidence interval endpoints must be ordered ledger metrics from the finding's evidence",
       );
     }
-    hasInterval = true;
   }
-  const seeds = new Set(
-    finding.evidenceRunIds.flatMap((id) => {
-      const run = runs.get(id);
-      return run?.status === "finished" && run.integrity === "trusted" && run.seed !== undefined
-        ? [run.seed]
-        : [];
-    }),
-  );
-  if (!finding.preliminary && (seeds.size < 3 || !hasInterval)) {
+  if (finding.preliminary) return;
+
+  // A finding can cite other comparisons, but only the interval's cohort supports its seed count.
+  const anchor = interval && runs.get(interval.lower.runId);
+  const seeds = new Set<number>();
+  const cohort = new Set<Run["id"]>();
+  if (anchor?.codeHash && anchor.dataHash) {
+    for (const id of ids) {
+      const run = runs.get(id)!;
+      if (
+        run.status !== "finished" ||
+        run.integrity !== "trusted" ||
+        run.seed === undefined ||
+        run.researchProjectId !== anchor.researchProjectId ||
+        run.branchId !== anchor.branchId ||
+        run.nodeId !== anchor.nodeId ||
+        run.change !== anchor.change ||
+        run.scope !== anchor.scope ||
+        run.codeHash !== anchor.codeHash ||
+        run.dataHash !== anchor.dataHash
+      )
+        continue;
+      seeds.add(run.seed);
+      cohort.add(id);
+    }
+  }
+  if (
+    !interval ||
+    seeds.size < 3 ||
+    !cohort.has(interval.lower.runId) ||
+    !cohort.has(interval.upper.runId)
+  ) {
     throw new Error(
-      "A finding needs three distinct trusted seeds and a confidence interval to leave preliminary status",
+      "A finding needs three distinct trusted seeds and a confidence interval from the same comparison to leave preliminary status",
     );
   }
 }

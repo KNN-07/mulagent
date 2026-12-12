@@ -12,6 +12,7 @@ import type {
   WorkflowNode,
 } from "@t3tools/contracts";
 
+import { isKeptRun } from "@t3tools/research-report/chart";
 import { msg } from "gt-react";
 
 import { m, type MessageResolver } from "~/i18n/messages";
@@ -19,7 +20,14 @@ import { m, type MessageResolver } from "~/i18n/messages";
 import { latestMetricValueByRun } from "./chart.logic";
 import type { ResearchWorkspaceSnapshot } from "./client";
 
-export type ProjectStatusKind = "dormant" | "review-gate" | "waiting-question" | "running" | "done";
+export type ProjectStatusKind =
+  | "dormant"
+  | "review-gate"
+  | "waiting-question"
+  | "running"
+  | "failed"
+  | "pending"
+  | "done";
 
 export function isDormantResearchProject(project: Pick<ResearchProject, "goal">): boolean {
   return project.goal.trim().length === 0;
@@ -50,6 +58,12 @@ export function resolveProjectStatus(snapshot: ResearchWorkspaceSnapshot): Proje
   ) {
     return "running";
   }
+  if (
+    snapshot.nodes.some((node) => node.status === "failed") ||
+    snapshot.branches.some((branch) => branch.status === "failed")
+  )
+    return "failed";
+  if (snapshot.nodes.some((node) => node.status === "pending")) return "pending";
   return "done";
 }
 
@@ -74,8 +88,9 @@ export function deriveNeedsYouItems(
       items.push({ id: `finding:${finding.id}`, kind: "finding-review", finding });
     }
   }
+  const reviewing = items.length > 0;
   for (const gate of snapshot.gates) {
-    if (gate.status === "open" && gate.kind !== "claims") {
+    if (gate.status === "open" && (gate.kind !== "claims" || !reviewing)) {
       items.push({ id: `gate:${gate.id}`, kind: "gate-question", gate });
     }
   }
@@ -183,6 +198,7 @@ export function deriveBranchBestResult(
     const value = metricByRun.get(run.id);
     if (value === undefined || !Number.isFinite(value)) continue;
     measuredRunsCount += 1;
+    if (!isKeptRun(run)) continue;
     const isBetter =
       bestValue === null || (spec.higherIsBetter ? value > bestValue : value < bestValue);
     if (isBetter) {

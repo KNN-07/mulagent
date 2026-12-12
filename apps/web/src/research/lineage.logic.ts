@@ -9,6 +9,7 @@ import type {
   WorkflowNode,
 } from "@t3tools/contracts";
 
+import { isKeptRun } from "@t3tools/research-report/chart";
 import { latestMetricValueByRun } from "./chart.logic";
 
 export type LineageTone = "main" | "info" | "guest" | "muted" | "success" | "warning";
@@ -269,14 +270,14 @@ export function computeBranchStats(
   let pendingRuns = 0;
 
   for (const run of effectiveRuns) {
-    if (run.verdict === "keep") keptRuns += 1;
-    else if (run.verdict === "discard") discardedRuns += 1;
+    if (isKeptRun(run)) keptRuns += 1;
+    else if (run.verdict === "discard" || run.status === "cancelled") discardedRuns += 1;
     else if (run.verdict === "crash" || run.status === "failed") crashedRuns += 1;
-    else if (run.verdict === "checks-failed") checksFailedRuns += 1;
+    else if (run.verdict === "checks-failed" || run.integrity === "rejected") checksFailedRuns += 1;
     else pendingRuns += 1;
 
     const value = valuesByRun.get(run.id);
-    if (value !== undefined && Number.isFinite(value)) {
+    if (isKeptRun(run) && value !== undefined && Number.isFinite(value)) {
       if (bestMetric === null || (higherIsBetter ? value > bestMetric : value < bestMetric)) {
         bestMetric = value;
       }
@@ -288,11 +289,9 @@ export function computeBranchStats(
   const deltaVsBaseline =
     bestMetric !== null && baselineMetric !== null ? bestMetric - baselineMetric : null;
 
-  const backendId = branchRuns.find((run) => run.backendId !== undefined)?.backendId;
+  const backendId = branchRuns.findLast((run) => run.backendId !== undefined)?.backendId;
   const backendLabel =
-    (backendId ? backends.find((backend) => backend.id === backendId)?.label : undefined) ??
-    backends[0]?.label ??
-    "local";
+    backends.find((backend) => backend.id === backendId)?.label ?? backendId ?? "–";
 
   const currentRungIdx = SCALE_RUNGS.indexOf(branch.rung);
   const rungs: BranchScaleRungItem[] = SCALE_RUNGS.map((rung, index) => {

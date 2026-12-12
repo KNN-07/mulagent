@@ -423,6 +423,7 @@ export class MockResearchClient implements ResearchClient {
           number: run.number,
           change: run.change.slice(0, 160),
           verdict: run.verdict,
+          status: run.status,
           createdAt: run.createdAt,
         });
       }

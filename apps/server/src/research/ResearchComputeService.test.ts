@@ -189,6 +189,33 @@ it.effect(
     }).pipe(Effect.scoped, Effect.provide(config)),
 );
 
+it.effect("keeps queued jobs within the approved price after backend edits", () =>
+  Effect.gen(function* () {
+    const { compute, store, project, branch, t3Project } = yield* fixture(true);
+    using submit = vi
+      .spyOn(ComputeBackend.prototype, "submit")
+      .mockRejectedValue(Error("unexpected dispatch"));
+    yield* compute.setSpendSettings(t3Project, { riskGpuHours: 0.5 });
+    const id = yield* compute.submit(project, branch, ".", spec, 7, "queued");
+    const gate = store.snapshot(project).gates[0]!;
+    const current = (yield* compute.getBackendSetup()).configs[0]!;
+    yield* compute.save(
+      {
+        ...current,
+        description: { ...current.description, usdPerGpuHour: 3 },
+      },
+      current.description.id,
+    );
+    compute.resolveGate(gate.id, true);
+    yield* compute.tick();
+    expect(submit).not.toHaveBeenCalled();
+    expect(store.snapshot(project).runs.find((run) => run.id === id)).toMatchObject({
+      status: "failed",
+      computeUsd: 0,
+    });
+  }).pipe(Effect.scoped, Effect.provide(config)),
+);
+
 it.live("catches every deterministic planted research bug", () =>
   Effect.gen(function* () {
     const { compute, store, project, branch, t3Project, fs, path } = yield* fixture(true);
@@ -286,10 +313,13 @@ it.live("catches every deterministic planted research bug", () =>
       ...clean,
       id: ResearchRunId.make(`run-${seed}`),
       seed,
+      codeHash: "same-code",
+      dataHash: "same-data",
     }));
     const intervalRows = [
       { runId: run.id, name: "ci_lower", value: 0.5 },
       { runId: run.id, name: "ci_upper", value: 1 },
+      { runId: trusted[3]!.id, name: "upper_bound", value: 1 },
     ];
     const finding = {
       label: "Treatment improvement",
@@ -301,9 +331,12 @@ it.live("catches every deterministic planted research bug", () =>
       preliminary: false,
     };
     validateFindingEvidence(finding, trusted, intervalRows);
-    const rejectedFinding = (proposal: Parameters<typeof validateFindingEvidence>[0]) => {
+    const rejectedFinding = (
+      proposal: Parameters<typeof validateFindingEvidence>[0],
+      runs: readonly Run[] = trusted,
+    ) => {
       try {
-        validateFindingEvidence(proposal, trusted, intervalRows);
+        validateFindingEvidence(proposal, runs, intervalRows);
         return false;
       } catch (error) {
         return error instanceof Error && error.message.includes("three distinct trusted seeds");
@@ -326,6 +359,14 @@ it.live("catches every deterministic planted research bug", () =>
         pinResult.failure.message.includes("locked evaluation file differs") &&
         store.snapshot(project).runs.length === 0,
       "claim missing seeds": rejectedFinding({ ...finding, evidenceRunIds: [run.id] }),
+      "seeds pooled across variants": rejectedFinding(
+        finding,
+        trusted.map((trial, index) => ({ ...trial, change: `variant-${index % 2}` })),
+      ),
+      "interval endpoint from different data": rejectedFinding(
+        { ...finding, confidenceInterval: { lower: intervalRows[0]!, upper: intervalRows[2]! } },
+        trusted.map((trial) => (trial.seed === 10 ? { ...trial, dataHash: "other-data" } : trial)),
+      ),
       "claim missing confidence interval": rejectedFinding({
         ...finding,
         confidenceInterval: undefined,

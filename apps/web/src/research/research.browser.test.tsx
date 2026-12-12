@@ -1,5 +1,6 @@
 import {
   BranchId,
+  FindingId,
   ThreadId,
   EnvironmentId,
   ProjectId,
@@ -366,6 +367,17 @@ describe("research workspace browser interactions", () => {
       "release",
       environmentId,
     );
+    await screen.rerender(
+      <GateReviewView
+        environmentId={environmentId}
+        projectId={base.project.projectId}
+        findingId={FindingId.make("removed")}
+      />,
+    );
+    await expect.element(screen.getByText("Claim not found in this project.")).toBeVisible();
+    await expect
+      .element(screen.getByRole("button", { name: "Approve with note" }))
+      .not.toBeInTheDocument();
   });
 
   it("supports keyboard and pointer node selection in ProjectMapView", async () => {

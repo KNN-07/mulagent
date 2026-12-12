@@ -232,11 +232,94 @@ const metrics: RunMetric[] = [
 ];
 
 describe("renderReport", () => {
+  it("keeps retries, unrelated changes, and unverified runs out of a seed comparison", () => {
+    const first = { ...snapshot.runs[0]!, dataHash: "dataset" };
+    const branch = {
+      ...snapshot.branches[0]!,
+      spec: {
+        hypothesis: "Matched trials",
+        metric: "loss",
+        higherIsBetter: false,
+        baseline: 1,
+        seeds: [0, 1, 2],
+        specHash: "frozen",
+        resources: { gpus: 0, hours: 1 },
+        editable: [],
+        command: "evaluate",
+      },
+    };
+    const runs = [
+      first,
+      { ...first, id: r2, number: 2 },
+      { ...first, id: r3, number: 3, seed: 1, verdict: "discard" as const },
+      ...(
+        [
+          { change: "different" },
+          { codeHash: "other" },
+          { nodeId: n1 },
+          { integrity: "rejected" },
+          { status: "running" },
+          { seed: 9 },
+          { id: r4 },
+        ] as const
+      ).map((overrides, index) => ({
+        ...first,
+        id: `other-${index}` as ResearchRunId,
+        number: 4 + index,
+        seed: 2,
+        ...overrides,
+      })),
+    ];
+    const html = renderReport(
+      { ...snapshot, runs, branches: [branch], findings: [] },
+      runs.map((run) => ({
+        runId: run.id,
+        name: "loss",
+        value: run.id === r2 ? 0.4 : run.id === r3 ? 0.6 : 10,
+        split: "holdout",
+      })),
+      { runSpecHashes: new Map(runs.map((run) => [run.id, run.id === r4 ? "old" : "frozen"])) },
+    );
+    const comparison = html.split('id="sweeps"')[1]?.split("</section>")[0];
+    expect(comparison).toContain("0.500");
+    expect(comparison).toContain("(n=2)");
+    expect(comparison).toContain("preliminary");
+    expect(comparison).toContain('href="#run-r-003"');
+    expect(comparison).not.toContain('href="#run-r-001"');
+    expect(comparison).not.toContain("other-");
+    expect(html).toContain('id="run-r-001"');
+  });
+
   it("renders a self-contained HTML report with all sections, anchors, themes, and template resolution", () => {
     const approved = snapshot.findings[0]!;
     const html = renderReport(
       {
         ...snapshot,
+        literature: [{ id: "survey-paper", title: "Model <A>", authors: ["A"] }],
+        stageArtifacts: [
+          {
+            nodeId: n1,
+            kind: "survey",
+            output: {
+              taxonomy: [
+                {
+                  label: "Rollouts",
+                  claims: [{ claim: "Check <splits>", paperIds: ["survey-paper"] }],
+                },
+              ],
+              baselines: [
+                {
+                  method: "Baseline",
+                  dataset: "Mazes",
+                  metric: "Accuracy",
+                  result: "0.7",
+                  citation: { paperId: "survey-paper", page: 3 },
+                },
+              ],
+              openProblems: [],
+            },
+          },
+        ],
         findings: [
           approved,
           ...(["draft", "critic-passed", "critic-broken", "rejected", "sent-back"] as const).map(
@@ -281,6 +364,13 @@ describe("renderReport", () => {
 
     // Header
     expect(html).toContain("world-model-planning");
+    expect(html).toContain('href="#results"');
+    expect(html).toContain('id="results"');
+    expect(html).toContain("Check &lt;splits&gt;");
+    expect(html).toContain('href="#paper-1"');
+    expect(html).toContain('id="paper-1"');
+    expect(html).toContain("Model &lt;A&gt;");
+    expect(html).toContain("p. 3");
     expect(html).toContain("Improve OOD maze planning with latent rollouts");
     expect(html).toContain("ask-risky");
     expect(html).toContain("14.20 / 40 h");

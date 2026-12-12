@@ -8818,6 +8818,7 @@
   "3c508acf751e65ff": "記録された変更後の内容",
   "d3d4906c67de01ee": "エクスプローラー",
   "3a046338454e5d36": "ファイル",
+  "b9ae2f38d9313f20": [["hour"], " UTC: ", ["count"], " runs"],
   "7f924aaa7f57c4a4": [
     "Experiment starts per hour: ",
     ["total"],
@@ -8825,9 +8826,15 @@
     ["hours"],
     " UTC hours."
   ],
-  "b9ae2f38d9313f20": [["hour"], " UTC: ", ["count"], " runs"],
   "d2581e32e9a2cc12": "Target project for new thread",
   "48841a169b206225": [["count"], " listed"],
+  "81c23efb3853931e": [
+    "Review claim ",
+    {
+      "i": 1,
+      "v": "v"
+    }
+  ],
   "8bf95d40e85c2266": "実験は1時間から始まります",
   "1563fb232b58b4af": [
     "UTC window ",
@@ -9247,10 +9254,14 @@
     ["crashed"],
     " crashed."
   ],
-  "5fee7bb0ec840955": ["baseline ", ["value"]],
+  "e94eeaaf789dcb9a": "前の実行",
+  "07b388092a39923c": "次の実行",
+  "2e8cd9870c4e2999": "測定された操業はまだありません",
   "499f5b6994ee7e6e": "保存する",
   "0186bda8705b1304": "捨てられた",
   "3962ea64f09d31b9": "クラッシュ",
+  "3e998d199f3bc650": "高いほど良い",
+  "f92d972235b6af1a": "低いほど良い",
   "cf069330a0e55400": [
     "Run ",
     {
@@ -9624,11 +9635,13 @@
   "ad414fc76392e52b": "Filter experiment runs",
   "eb156f2118b33378": "Filter by run verdict",
   "a6e18af5da9eda38": "Filter project runs by verdict",
+  "d147ce8d57db19b4": ["Run ", ["number"], " · ", ["change"]],
   "ca2e8d81bc2c9f73": "実験ログ",
   "22573fb71940925b": "最新 50",
   "a65ad03dda72be9a": "すべて",
   "97585565390197f6": "破棄",
   "392c4e35d793d8d6": "クラッシュ",
+  "374dac09151d4578": "保留中",
   "18dae4ce93f7e45c": "この環境では実験が記録されていない。",
   "46aed879f994b082": "現在のフィルターにマッチしません。",
   "80d58a3fd4e4212a": "プロジェクト",
@@ -9646,6 +9659,7 @@
   ],
   "cbf991496dc9d1e9": "このフィルタで記録された実験は行いません。",
   "8747248ce40d33be": "ブランチ",
+  "e811fc4d5582d3c2": "指標",
   "3177b84b37339a25": "整合性",
   "d753cf1c548f618f": "GPU-h",
   "aa408f16c15fa563": [
@@ -9685,6 +9699,7 @@
   "afded852a1a4b1b8": "Done",
   "f474579c3d642994": "Choose a project to open its research overview, map, lineage, and experiment ledger.",
   "c876a52d35e9bda6": "ローカル環境",
+  "6e242802ae8c454e": "新しいプロジェクトで研究を開始",
   "90205c60aecc5c1b": [
     {
       "i": 1,
@@ -9745,21 +9760,12 @@
   ],
   "439348435bf0bdab": "研究プロジェクト",
   "995747538291c2cd": "コーディングスレッドを開始",
-  "6e242802ae8c454e": "新しいプロジェクトで研究を開始",
   "300b1f2194007587": "研究プロジェクトを閲覧するために環境を接続します。",
   "a51ed3ab39ec200b": ["Add the critic's caveat: ", ["caveat"]],
   "0f88b02022a0b6e2": "Add caveats, scope limits, or follow-up instructions for the writer",
   "02e5e4b5cceee879": "Approve with note",
   "7c8a0fdfed1733c0": "Evidence and venue checklist",
   "f8e5c61f2e8fb2f1": "Code release",
-  "3c424e59b5e7dc29": [
-    "Here is claim ",
-    {
-      "i": 1,
-      "v": "v"
-    },
-    " as the writer would state it. Every number comes from the ledger; nothing was typed by an agent."
-  ],
   "69db00b2eadb69f5": [
     {
       "i": 1,
@@ -9846,7 +9852,7 @@
   "bd88c7183bd05586": "公開する",
   "e4f53baf6c4e6129": "公開しない",
   "ceea5a3fde0ef45a": "未決定",
-  "be7f3e31e09d3d58": "このプロジェクトはまだ審査ゲートで申し立てられません。",
+  "5afb11526ee60510": "このプロジェクトに該当する主張がありません。",
   "e9c392f50299543c": "プロジェクト概要に戻る",
   "6b62c136d03c4e9a": "Workflow YAML",
   "453d9ab96f385252": "Describe how to revise the remaining workflow steps, e.g. add a critic check before report",
@@ -9939,8 +9945,8 @@
   "4e2010dab8bdc5de": "LLM USD/週",
   "9bc28986d9a93431": "研究ループの開始",
   "6c02c88968ba9072": "Selected workspace file",
+  "91d4bb5c268624f3": "更新",
   "0396c924aacbf051": "この環境ではプロジェクトワークスペースは利用できません。",
-  "41a7f241a4009903": "このプロジェクトで実験スレッドを開き、diffs を調べたり、ファイルを編集したり、このファイルを会話に添付したりします。",
   "629704db0d72cf9d": [
     "Browse workspace files from ",
     {
@@ -10072,6 +10078,7 @@
     },
     " GPU-h"
   ],
+  "5d1d588012e70b8d": "ワークフロー",
   "1b7c524fccf06537": "要対応",
   "a61c6e3cfbba4fdb": "今すぐ承認または入力を待っていません。",
   "e24bebfefcd863e2": [
@@ -10083,14 +10090,13 @@
   ],
   "e39a57514be028e9": "レビュー",
   "74a70575448e22cd": "ソリューション",
-  "0e7b09ea2d65ee8c": "最良の結果",
-  "2e8cd9870c4e2999": "測定された操業はまだありません",
-  "cad2f27682d2a5a5": [
+  "960e8f25e1d2c433": "採用した結果の最高値",
+  "eb1582ed3292c646": [
     {
       "i": 1,
       "v": "v"
     },
-    " holds"
+    " 件承認済み"
   ],
   "9cfe460f1f791320": [
     {
@@ -10249,13 +10255,6 @@
     " running"
   ],
   "5f659f53a3820e99": "グラフを開く",
-  "81c23efb3853931e": [
-    "Review claim ",
-    {
-      "i": 1,
-      "v": "v"
-    }
-  ],
   "d47988dbb47e3f71": "HTML レポートを開く",
   "d0b646f03899ecc8": "Research rail details",
   "89cf1c6a25c5a3e1": "Research experiment rail",
@@ -10324,10 +10323,9 @@
   "f9fc78850b1315ef": "Colab requires one supported GPU, a positive hourly cost and the provider VM image",
   "c6f2f859691f7894": "Cloud requires a local workspace, image and configured accelerator",
   "62a3bab1710874a6": "Configure the endpoint worker shape as one node",
-  "d147ce8d57db19b4": ["Run ", ["number"], " · ", ["change"]],
-  "29767521499fab37": ["Claim ", ["label"]],
   "beb5e34fb2881d2f": "Unassigned records",
   "42d56b5acf418261": [["runs"], " runs · ", ["claims"], " claims"],
+  "29767521499fab37": ["Claim ", ["label"]],
   "7fe503fa6d2d21d8": "Skipped due to invalid configuration",
   "0611b4a09605c107": "Ask at every step",
   "1bb3a5703b1bf1ef": "Autonomous",
@@ -11608,7 +11606,6 @@
   "c92235c56e643800": [["provider"], " プロバイダーの状態"],
   "05815aeb9e23e98e": [["provider"], " プロバイダーの状態を更新"],
   "c275e5918cdc607e": "更新しています...",
-  "91d4bb5c268624f3": "更新",
   "26138075430fb558": [["provider"], " プロバイダーのエラーを閉じる"],
   "03535c54a4d73230": [["provider"], " プロバイダーの警告を閉じる"],
   "b929b38be4ab615e": [["provider"], " プロバイダーの準備完了の通知を閉じる"],
@@ -22608,7 +22605,6 @@
   "4eee0e126aaba815": "再開の通知を閉じる",
   "2e39e8c8279662d7": "スレッドを今すぐ再開",
   "a8f30f631e2b010e": "環境との同期を待っています",
-  "374dac09151d4578": "保留中",
   "aca5896600bf173e": "現在、別のブランチをチェックアウトしています。",
   "f3e8ac2b1320c301": [
     {

@@ -14,6 +14,7 @@ import { launchProcess } from "./process.ts";
 import { batchScript, batchStatus } from "./batch.ts";
 import { manifest } from "./kubernetes.ts";
 import {
+  JobStagingError,
   validateConfig,
   maximumCost,
   checkJob,
@@ -121,6 +122,45 @@ export class ComputeBackend implements Backend {
   }> {
     return JSON.parse(await this.hostRun("cat", [this.dir(id) + "/metadata"]));
   }
+  private async stageWorkspace(dir: string, src: string, resumeFrom?: JobId) {
+    const c = this.config;
+    const work = dir + "/work";
+    if (!c.host && (dir.startsWith(src + "/") || src === "/"))
+      throw Error("workRoot must be outside the source tree");
+    await this.hostRun("mkdir", ["-p", c.workRoot]);
+    await this.hostRun("mkdir", ["-m", "700", dir]);
+    await this.hostRun("mkdir", [work]);
+    await this.run("rsync", [
+      "-rlt",
+      "--safe-links",
+      "--protect-args",
+      "--exclude=.git",
+      "--exclude=.ssh",
+      "--exclude=.aws",
+      "--exclude=.kube",
+      "--exclude=.t3",
+      "--exclude=.gnupg",
+      "--exclude=.env*",
+      "--exclude=/.mulagent-output",
+      "--exclude=node_modules",
+      "--",
+      src + "/",
+      this.remote(work + "/"),
+    ]);
+    if (resumeFrom) {
+      if (c.description.kind === "cloud") await this.cloud("fetch", this.dir(resumeFrom));
+      const previous = this.dir(resumeFrom) + "/work/.checkpoints";
+      await this.hostRun("sh", [
+        "-c",
+        "if test -d " +
+          quote(previous) +
+          "; then " +
+          shell(["rsync", "-rlt", "--safe-links", "--", previous + "/", work + "/.checkpoints/"]) +
+          "; fi",
+      ]);
+    }
+    await this.hostRun("touch", [dir + "/log"]);
+  }
   async submit(j: Job, id = JobId.make(NodeCrypto.randomUUID()), resumeFrom?: JobId) {
     const c = this.config,
       kind = c.description.kind;
@@ -161,41 +201,9 @@ export class ComputeBackend implements Backend {
         },
       };
     }
-    if (!c.host && (dir.startsWith(src + "/") || src === "/"))
-      throw Error("workRoot must be outside the source tree");
-    await this.hostRun("mkdir", ["-p", c.workRoot]);
-    await this.hostRun("mkdir", ["-m", "700", dir]);
-    await this.hostRun("mkdir", [work]);
-    await this.run("rsync", [
-      "-rlt",
-      "--safe-links",
-      "--protect-args",
-      "--exclude=.git",
-      "--exclude=.ssh",
-      "--exclude=.aws",
-      "--exclude=.kube",
-      "--exclude=.t3",
-      "--exclude=.gnupg",
-      "--exclude=.env*",
-      "--exclude=/.mulagent-output",
-      "--exclude=node_modules",
-      "--",
-      src + "/",
-      this.remote(work + "/"),
-    ]);
-    if (resumeFrom) {
-      if (kind === "cloud") await this.cloud("fetch", this.dir(resumeFrom));
-      const previous = this.dir(resumeFrom) + "/work/.checkpoints";
-      await this.hostRun("sh", [
-        "-c",
-        "if test -d " +
-          quote(previous) +
-          "; then " +
-          shell(["rsync", "-rlt", "--safe-links", "--", previous + "/", work + "/.checkpoints/"]) +
-          "; fi",
-      ]);
-    }
-    await this.hostRun("touch", [dir + "/log"]);
+    await this.stageWorkspace(dir, src, resumeFrom).catch((cause) => {
+      throw new JobStagingError({ cause });
+    });
     const writeMetadata = (native: string) =>
       this.hostRun(
         "sh",

@@ -23,7 +23,7 @@ export function resolveGate(gate: Gate, answer: Gate["answer"] | "skip", answere
   if (answer === "skip") return { ...gate, status: "skipped", answeredAt };
   if (
     !answer ||
-    (!answer.optionIds.length && !answer.note?.trim()) ||
+    (!answer.optionIds.length && (gate.kind !== "question" || !answer.note?.trim())) ||
     (!gate.multiSelect && answer.optionIds.length > 1) ||
     (gate.selectionLimit !== undefined &&
       (answer.optionIds.length === 0 || answer.optionIds.length > gate.selectionLimit)) ||

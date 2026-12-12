@@ -27,6 +27,7 @@ import { cn } from "~/lib/utils";
 import { useNowMinute } from "~/hooks/useNowMinute";
 
 import type { ResearchWorkspaceSnapshot } from "./client";
+import { isFindingReadyForReview } from "./overview.logic";
 import { DecisionQuestionCard } from "./DecisionQuestionCard";
 import { BRANCH_STATUS_LABELS, formatShortRelativeAge } from "./researchPresentation";
 import { ResearchStaleBanner, ResearchStatePanel } from "./ResearchResourceState";
@@ -60,18 +61,22 @@ function ThreadBody({
   const m = useMessages();
   const client = getResearchClient();
   const projectId = snapshot.project.projectId;
-  const referenceMs = Date.parse(snapshot.project.updatedAt);
   const nowMinute = useNowMinute();
+  const referenceMs = Date.parse(`${nowMinute}:00.000Z`);
   const workedLabel = snapshot.sessions
-    ? formatDuration(workedDuration(snapshot, Date.parse(`${nowMinute}:00.000Z`)), m)
+    ? formatDuration(workedDuration(snapshot, referenceMs), m)
     : snapshot.workedDurationLabel;
 
   const activeBranches = snapshot.branches.filter((branch) => branch.status === "running");
   const primaryBackend = snapshot.backends[0];
-  const gpusInUse = primaryBackend
-    ? Math.max(0, primaryBackend.gpusTotal - (primaryBackend.gpusFree ?? 0))
-    : 0;
-  const questionGates = snapshot.gates.filter((gate) => gate.kind !== "claims");
+  const gpusInUse =
+    primaryBackend?.gpusFree === undefined
+      ? "–"
+      : Math.max(0, primaryBackend.gpusTotal - primaryBackend.gpusFree);
+  const reviewableFinding = snapshot.findings.find(isFindingReadyForReview);
+  const questionGates = snapshot.gates.filter(
+    (gate) => gate.kind !== "claims" || !reviewableFinding,
+  );
 
   return (
     <div className="topbar-scroll-fade scrollbar-gutter-both min-h-0 flex-1 overflow-y-auto">
@@ -282,6 +287,7 @@ function ThreadBody({
               <DecisionQuestionCard
                 key={gate.id}
                 gate={gate}
+                environmentId={environmentId}
                 onAnswer={async (optionIds, note) => {
                   await client.answerGate(gate.id, optionIds, note, environmentId);
                 }}
@@ -388,7 +394,7 @@ function ThreadBody({
             <Separator className="my-1" />
 
             <div className="flex flex-col gap-1 p-1">
-              {snapshot.findings[0] ? (
+              {reviewableFinding ? (
                 <Button
                   size="sm"
                   variant="outline"
@@ -399,13 +405,13 @@ function ThreadBody({
                       params={{
                         environmentId,
                         projectId,
-                        findingId: snapshot.findings[0].id,
+                        findingId: reviewableFinding.id,
                       }}
                     />
                   }
                 >
                   <T>
-                    Review claim <Var>{snapshot.findings[0].label}</Var>
+                    Review claim <Var>{reviewableFinding.label}</Var>
                   </T>
                 </Button>
               ) : null}

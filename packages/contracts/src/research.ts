@@ -497,6 +497,33 @@ export const JobStatus = Schema.Struct({
 });
 export type JobStatus = typeof JobStatus.Type;
 
+export const ResearchSurveyClaim = Schema.Struct({
+  claim: Schema.NonEmptyString,
+  paperIds: Schema.Array(Schema.NonEmptyString).check(Schema.isMinLength(1)),
+});
+export const ResearchSurvey = Schema.Struct({
+  taxonomy: Schema.Array(
+    Schema.Struct({
+      label: Schema.NonEmptyString,
+      claims: Schema.Array(ResearchSurveyClaim).check(Schema.isMinLength(1)),
+    }),
+  ),
+  baselines: Schema.Array(
+    Schema.Struct({
+      method: Schema.NonEmptyString,
+      dataset: Schema.NonEmptyString,
+      metric: Schema.NonEmptyString,
+      result: Schema.NonEmptyString,
+      citation: Schema.Struct({
+        paperId: Schema.NonEmptyString,
+        page: Schema.Int.check(Schema.isGreaterThanOrEqualTo(1)),
+      }),
+    }),
+  ),
+  openProblems: Schema.Array(ResearchSurveyClaim),
+});
+export const isResearchSurvey = Schema.is(ResearchSurvey);
+
 export const ResearchPaper = Schema.Struct({
   id: TrimmedNonEmptyString,
   title: Schema.String,
@@ -677,6 +704,7 @@ export const ResearchActivity = Schema.Struct({
         number: PositiveInt,
         change: ActivityLabel,
         verdict: RunVerdict,
+        status: Schema.optional(Run.fields.status),
         createdAt: IsoDateTime,
       }),
     ).check(Schema.isMaxLength(50)),

@@ -103,6 +103,22 @@ describe("overview.logic", () => {
     expect(bestLower?.bestRun?.id).toBe(ResearchRunId.make("r-2"));
     expect(bestLower?.deltaVsBaseline).toBeCloseTo(-0.011, 5);
     expect(bestLower?.measuredRunsCount).toBe(2);
+    for (const change of [
+      { verdict: "discard" },
+      { integrity: "rejected" },
+      { status: "running" },
+    ] as const) {
+      const runs = lowerSnapshot.runs.map((run) =>
+        run.number === 2 ? { ...run, ...change } : run,
+      );
+      expect(
+        deriveBranchBestResult({ ...lowerSnapshot, runs }, lowerBetterBranch.id)?.bestValue,
+      ).toBe(0.995);
+    }
+    const publish = snapshot.gates.find((gate) => gate.kind === "claims")!;
+    expect(deriveNeedsYouItems({ ...snapshot, findings: [], gates: [publish] })).toMatchObject([
+      { kind: "gate-question", gate: publish },
+    ]);
   });
 
   it("groups per-run GPU hours by backend and omits untimestamped activity items", () => {

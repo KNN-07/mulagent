@@ -8733,6 +8733,7 @@
   "3c508acf751e65ff": "변경 후 기록된 내용",
   "d3d4906c67de01ee": "파일 탐색기",
   "3a046338454e5d36": "파일",
+  "b9ae2f38d9313f20": [["hour"], " UTC: ", ["count"], " runs"],
   "7f924aaa7f57c4a4": [
     "Experiment starts per hour: ",
     ["total"],
@@ -8740,9 +8741,15 @@
     ["hours"],
     " UTC hours."
   ],
-  "b9ae2f38d9313f20": [["hour"], " UTC: ", ["count"], " runs"],
   "d2581e32e9a2cc12": "Target project for new thread",
   "48841a169b206225": [["count"], " listed"],
+  "81c23efb3853931e": [
+    "Review claim ",
+    {
+      "i": 1,
+      "v": "v"
+    }
+  ],
   "8bf95d40e85c2266": "실험은 시간 당 시작",
   "1563fb232b58b4af": [
     "UTC window ",
@@ -9162,10 +9169,14 @@
     ["crashed"],
     " crashed."
   ],
-  "5fee7bb0ec840955": ["baseline ", ["value"]],
+  "e94eeaaf789dcb9a": "이전 실행",
+  "07b388092a39923c": "다음 실행",
+  "2e8cd9870c4e2999": "측정된 동작 없음",
   "499f5b6994ee7e6e": "뚱 베어",
   "0186bda8705b1304": "뚱 베어",
   "3962ea64f09d31b9": "기타 제품",
+  "3e998d199f3bc650": "높을수록 좋음",
+  "f92d972235b6af1a": "낮을수록 좋음",
   "cf069330a0e55400": [
     "Run ",
     {
@@ -9539,11 +9550,13 @@
   "ad414fc76392e52b": "Filter experiment runs",
   "eb156f2118b33378": "Filter by run verdict",
   "a6e18af5da9eda38": "Filter project runs by verdict",
+  "d147ce8d57db19b4": ["Run ", ["number"], " · ", ["change"]],
   "ca2e8d81bc2c9f73": "실험 로그",
   "22573fb71940925b": "최근 50",
   "a65ad03dda72be9a": "전체",
   "97585565390197f6": "취소",
   "392c4e35d793d8d6": "크래쉬",
+  "374dac09151d4578": "대기 중",
   "18dae4ce93f7e45c": "실험은 아직이 환경에 기록되지 않습니다.",
   "46aed879f994b082": "현재 필터와 일치하지 않습니다.",
   "80d58a3fd4e4212a": "프로젝트",
@@ -9561,6 +9574,7 @@
   ],
   "cbf991496dc9d1e9": "실험은이 필터에 기록되지 않습니다.",
   "8747248ce40d33be": "브랜치",
+  "e811fc4d5582d3c2": "지표",
   "3177b84b37339a25": "무결성",
   "d753cf1c548f618f": "GPU-h",
   "aa408f16c15fa563": [
@@ -9600,6 +9614,7 @@
   "afded852a1a4b1b8": "Done",
   "f474579c3d642994": "Choose a project to open its research overview, map, lineage, and experiment ledger.",
   "c876a52d35e9bda6": "로컬 환경",
+  "6e242802ae8c454e": "새 프로젝트에서 연구 시작",
   "90205c60aecc5c1b": [
     {
       "i": 1,
@@ -9660,21 +9675,12 @@
   ],
   "439348435bf0bdab": "연구 프로젝트",
   "995747538291c2cd": "코딩 스레드 시작",
-  "6e242802ae8c454e": "새 프로젝트에서 연구 시작",
   "300b1f2194007587": "연구 프로젝트를 검색하는 환경을 연결합니다.",
   "a51ed3ab39ec200b": ["Add the critic's caveat: ", ["caveat"]],
   "0f88b02022a0b6e2": "Add caveats, scope limits, or follow-up instructions for the writer",
   "02e5e4b5cceee879": "Approve with note",
   "7c8a0fdfed1733c0": "Evidence and venue checklist",
   "f8e5c61f2e8fb2f1": "Code release",
-  "3c424e59b5e7dc29": [
-    "Here is claim ",
-    {
-      "i": 1,
-      "v": "v"
-    },
-    " as the writer would state it. Every number comes from the ledger; nothing was typed by an agent."
-  ],
   "69db00b2eadb69f5": [
     {
       "i": 1,
@@ -9761,7 +9767,7 @@
   "bd88c7183bd05586": "공개",
   "e4f53baf6c4e6129": "비공개",
   "ceea5a3fde0ef45a": "미정",
-  "be7f3e31e09d3d58": "이 프로젝트의 검토 게이트에서 아직 기다리지 않습니다.",
+  "5afb11526ee60510": "이 프로젝트에서 주장을 찾을 수 없습니다.",
   "e9c392f50299543c": "프로젝트 개요",
   "6b62c136d03c4e9a": "Workflow YAML",
   "453d9ab96f385252": "Describe how to revise the remaining workflow steps, e.g. add a critic check before report",
@@ -9854,8 +9860,8 @@
   "4e2010dab8bdc5de": "LLM USD / 주",
   "9bc28986d9a93431": "연구 루프 시작",
   "6c02c88968ba9072": "Selected workspace file",
+  "91d4bb5c268624f3": "새로 고침",
   "0396c924aacbf051": "Project workspace는 이 환경에서 사용할 수 없습니다.",
-  "41a7f241a4009903": "이 프로젝트에서 실험 스레드를 열고 diffs, 편집 파일을 검사하거나 대화에 이 파일을 첨부합니다.",
   "629704db0d72cf9d": [
     "Browse workspace files from ",
     {
@@ -9987,6 +9993,7 @@
     },
     " GPU-h"
   ],
+  "5d1d588012e70b8d": "워크플로",
   "1b7c524fccf06537": "확인 필요",
   "a61c6e3cfbba4fdb": "승인 또는 입력을 기다리지 마십시오.",
   "e24bebfefcd863e2": [
@@ -9998,14 +10005,13 @@
   ],
   "e39a57514be028e9": "검토",
   "74a70575448e22cd": "이름 *",
-  "0e7b09ea2d65ee8c": "가장 좋은 결과",
-  "2e8cd9870c4e2999": "측정된 동작 없음",
-  "cad2f27682d2a5a5": [
+  "960e8f25e1d2c433": "채택된 최상의 결과",
+  "eb1582ed3292c646": [
     {
       "i": 1,
       "v": "v"
     },
-    " holds"
+    "개 승인됨"
   ],
   "9cfe460f1f791320": [
     {
@@ -10164,13 +10170,6 @@
     " running"
   ],
   "5f659f53a3820e99": "열린 그래프",
-  "81c23efb3853931e": [
-    "Review claim ",
-    {
-      "i": 1,
-      "v": "v"
-    }
-  ],
   "d47988dbb47e3f71": "HTML 보고서 열기",
   "d0b646f03899ecc8": "Research rail details",
   "89cf1c6a25c5a3e1": "Research experiment rail",
@@ -10239,10 +10238,9 @@
   "f9fc78850b1315ef": "Colab requires one supported GPU, a positive hourly cost and the provider VM image",
   "c6f2f859691f7894": "Cloud requires a local workspace, image and configured accelerator",
   "62a3bab1710874a6": "Configure the endpoint worker shape as one node",
-  "d147ce8d57db19b4": ["Run ", ["number"], " · ", ["change"]],
-  "29767521499fab37": ["Claim ", ["label"]],
   "beb5e34fb2881d2f": "Unassigned records",
   "42d56b5acf418261": [["runs"], " runs · ", ["claims"], " claims"],
+  "29767521499fab37": ["Claim ", ["label"]],
   "7fe503fa6d2d21d8": "Skipped due to invalid configuration",
   "0611b4a09605c107": "Ask at every step",
   "1bb3a5703b1bf1ef": "Autonomous",
@@ -11507,7 +11505,6 @@
   "c92235c56e643800": [["provider"], " 제공자 상태"],
   "05815aeb9e23e98e": [["provider"], " 제공자 상태 새로 고침"],
   "c275e5918cdc607e": "새로 고치는 중...",
-  "91d4bb5c268624f3": "새로 고침",
   "26138075430fb558": [["provider"], " 제공자 오류 닫기"],
   "03535c54a4d73230": [["provider"], " 제공자 경고 닫기"],
   "b929b38be4ab615e": [["provider"], " 제공자 준비 알림 닫기"],
@@ -22458,7 +22455,6 @@
   "4eee0e126aaba815": "깨어남 알림 닫기",
   "2e39e8c8279662d7": "지금 스레드 깨우기",
   "a8f30f631e2b010e": "환경과의 동기화를 기다리는 중",
-  "374dac09151d4578": "대기 중",
   "aca5896600bf173e": "현재 다른 브랜치를 체크아웃한 상태입니다.",
   "f3e8ac2b1320c301": [
     {

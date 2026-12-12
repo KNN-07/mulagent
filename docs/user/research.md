@@ -1,8 +1,45 @@
 # Running a research project
 
-Every project is a research project. Add a folder and MulAgent opens its research overview, with tabs for the map, lineage, threads, files and experiment log. Only **Add Project** in a draft’s own project picker moves the draft to the new project and keeps it open. The global command palette opens the new overview even when a draft is visible. Nothing runs until you enter a research question and choose **Start research**; the question is then fixed for that project. Each branch runs its experiments in a Git worktree. Open a gate to answer a question or approve a job. The sidebar's **Agents**, **Autoresearch**, **Compute** and **Experiment log** pages show work across every project, and you can pause or stop an autoresearch loop from its page; jobs already submitted still finish. The report includes claims approved at Gate 3 and links measured values to their runs and integrity verdicts. Finish reviewing every claim to include the writer’s narrative.
+Start with a question, a comparison, and a condition that would change your mind. For example, “Does the new policy outperform the baseline on unseen maps at the same training budget?” Decide how you will measure that before asking agents to try alternatives.
 
-Open **Project threads** to find every non-archived conversation in the project. Read the transcript and send follow-ups in chat. A branch with a linked thread shows the recipient for guidance and offers **Open in chat**. Select the project name above a conversation to return to its threads, or use the research rail to open the branch workspace or project overview.
+## Choose a workflow
+
+Add a folder to open its **Overview**. The global command palette opens the new overview even when a draft is visible. To move an existing draft and keep it open, use **Add Project** in that draft’s project picker. Enter the question and choose **Start research** when you are ready. The question is fixed once the project starts. To choose a preset, open **Research → Start research in a new project** on the machine that should run the work.
+
+| Goal                        | Preset      | What to review                                                                            |
+| --------------------------- | ----------- | ----------------------------------------------------------------------------------------- |
+| Understand prior work       | `survey`    | Read the cited themes, published baselines, and open questions in **Report**.             |
+| Check an existing result    | `reproduce` | Compare the reproduction with its reference under the same evaluation protocol.           |
+| Test competing explanations | `research`  | Choose ideas at the gate, then compare independent branches and review the claims.        |
+| Optimize a fixed evaluation | `hillclimb` | Pin the evaluator, limit editable files, and follow retained changes in **Autoresearch**. |
+| Check a formal statement    | `prove`     | Compare the statement and its back-translation before approving a proof attempt.          |
+
+## Follow a project from question to report
+
+| Stage                 | Where to work                                   | Decision or evidence                                                                                                                                                                          |
+| --------------------- | ----------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Frame the question    | **Overview**, **Compute**                       | Set the goal, approval policy, and spending limits. Check that a backend can run the proposed workload.                                                                                       |
+| Survey prior work     | **Threads**, **Report → Literature**            | Inspect source material and separate published results from your own measurements.                                                                                                            |
+| Select hypotheses     | **Map**, **Overview → Needs you**               | Compare proposed directions, answer questions, and choose what to investigate.                                                                                                                |
+| Freeze the plan       | **Lineage → YAML**, branch workspace, **Files** | Check dependencies, baseline, metric direction, evaluation split, seeds, and stop rule. Revise future steps before they start.                                                                |
+| Reproduce and run     | **Agents**, **Compute**, **Autoresearch**       | Follow the active roles and jobs. Resolve holds before allocating more compute.                                                                                                               |
+| Analyze               | **Overview**, **Experiment log**, **Lineage**   | Inspect a point on the chart or step between runs. Open the run number on the best result to see metrics, code, and integrity checks. Include failures and discarded changes in the analysis. |
+| Challenge conclusions | **Gate review**                                 | Read the critic’s objections and caveats. Approve, reject, or send a claim back for evidence.                                                                                                 |
+| Report and iterate    | **Report**, branch workspace                    | Refresh the report after a decision. Select a value to inspect its run. Fork a branch to investigate an alternative.                                                                          |
+
+Expand **Workflow** on the overview to read stage summaries. The counter includes finished, skipped, failed, and pruned steps. Check the status of each step before interpreting completion as success. In **Autoresearch**, pausing lets submitted jobs finish and prevents the next trial from starting. Stopping prunes the branch and requests cancellation of its jobs.
+
+## Adapt the comparison to your field
+
+- For **machine learning and reinforcement learning**, compare the same evaluation split or environment set, training budget, and seed plan. Keep the evaluation fixed when changing the model or policy.
+- For **quantitative research**, specify what information was available at each point in time. Record the evaluation window, reference model, and cost assumptions. Check later periods separately before drawing conclusions.
+- For **bioinformatics** on a public, de-identified benchmark, record the dataset release and preprocessing version. Group related samples together when defining evaluation splits and check whether the result transfers to a held-out cohort.
+
+The built-in experiment checks expect a training process, decreasing training loss, separate training and test IDs, and a matched holdout baseline. A standalone backtest or descriptive analysis may have no training loss. Use the survey, threads, and files for that work and document the field-specific checks separately. Do not invent training measurements to pass a gate.
+
+## Work with agents
+
+Each experiment branch works in its own Git worktree. Open **Project threads** to find every non-archived conversation in the project. Read the transcript and send follow-ups in chat. A branch with a linked thread shows the recipient for guidance and offers **Open in chat**. Select the project name above a conversation to return to its threads, or use the research rail to open the branch workspace or project overview.
 
 New installs group the sidebar by project. To switch an existing install, turn on **Boring sidebar (group by project)** in **Settings → Labs**.
 
@@ -10,7 +47,7 @@ In the full research workflow, MulAgent searches for papers, builds a cited surv
 
 The scout and novelty checks send search terms to arXiv, Semantic Scholar, alphaXiv, PubMed and the bioRxiv index on OpenAlex. Set `OPENALEX_API_KEY` on the server for a separate request allowance and broader OpenAlex searches. A search can continue when one index is unavailable. Ask an agent to search a specific index in chat and save relevant papers to the project. For example, ask "Search PubMed for recent papers on visual perception and save the closest matches."
 
-Each idea explains how it differs from prior work. Open **Prior work** in the report for an experiment to see its sources and the comparisons saved with its plan. The survey requires a page excerpt before it can cite a baseline score.
+Each idea explains how it differs from prior work. Open **Prior work** in the report for an experiment to see its sources and the comparisons saved with its plan. The survey requires a page excerpt before it can cite a baseline score. Select a citation in **Literature** to find the paper and expand its saved excerpts.
 
 MulAgent gives each frozen spec its own branch and a share of the project GPU-hour budget. A fork takes half of its parent's uncommitted budget. Each branch needs passing reproduction and preflight runs before it can try a variant. Analysis waits for every branch to finish and includes pruned branches and their postmortems. A stop rule can combine `minGain=0` and `maxGpuHours=4` to prune on the lower bound of the gain interval or the branch's GPU-hour spend.
 
@@ -31,7 +68,7 @@ From an authorized research MCP client, call `research_audit_provenance` with th
 approved finding text, or pass draft text to check it before publishing. The audit
 returns the percentage of numbers traced to the project's ledger and lists any
 untraced numbers or metric references with their location. The rendered report
-flags the same gaps inline.
+flags the same gaps inline. This checks numerical references. Review source citations and the interpretation of the results separately.
 
 Aim for 100%. Insert results with `{{metric:<runId>:<name>}}`. To check a literal
 in an existing draft, cite it as `0.92 [run:<runId>]`. The audit verifies that

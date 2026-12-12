@@ -115,6 +115,17 @@ export function validateConfig(c: BackendConfig) {
   if (d.kind === "cloud" && c.cloudProvider === "runpod" && (d.nodes ?? 1) !== 1)
     throw new BackendConfigError({ message: "Configure the endpoint worker shape as one node" });
 }
+export class JobStagingError extends S.TaggedError<JobStagingError>()("JobStagingError", {
+  cause: S.Defect(),
+}) {
+  override get message() {
+    return "Could not stage job workspace";
+  }
+}
+export const isJobStagingError = S.is(JobStagingError);
+export function preemptionLimit(c: BackendConfig, r: ResourceRequest) {
+  return r.preemptibleOk && c.description.preemptible ? (c.preemptionRetries ?? 1) : 0;
+}
 export function maximumCost(c: BackendConfig, r: ResourceRequest) {
   return (
     ((c.description.usdPerGpuHour * r.gpus + (c.baseUsdPerHour ?? 0)) * Math.ceil(r.hours * 3600)) /

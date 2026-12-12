@@ -2,7 +2,7 @@ import { BranchRecipient, ProjectThreadsLink } from "./ResearchThreadLinks";
 import { scopeProjectRef } from "@t3tools/client-runtime/environment";
 import type { BranchId, EnvironmentId, ProjectId, ResearchProjectId } from "@t3tools/contracts";
 import { Link } from "@tanstack/react-router";
-import { T, useGT, Var } from "gt-react";
+import { T, useGT, useMessages, Var } from "gt-react";
 import { ArrowUpIcon } from "lucide-react";
 import { useState, type FormEvent, type KeyboardEvent } from "react";
 
@@ -24,7 +24,7 @@ import {
   type MapVisualTone,
   type ResearchMapNode,
 } from "./map.logic";
-import { isDormantResearchProject } from "./overview.logic";
+import { isDormantResearchProject, isFindingReadyForReview } from "./overview.logic";
 import { formatShortRelativeAge } from "./researchPresentation";
 import { ResearchStaleBanner, ResearchStatePanel } from "./ResearchResourceState";
 import {
@@ -162,7 +162,8 @@ function ProjectMapBody({
   const [filter, setFilter] = useState<MapFilterMode>("all");
   const [requestedNodeId, setRequestedNodeId] = useState<string | null>(null);
 
-  const mapModel = buildResearchMap(snapshot, filter);
+  const m = useMessages();
+  const mapModel = buildResearchMap(snapshot, filter, m);
   const selectedId = resolveSelectedMapNodeId(mapModel.nodes, requestedNodeId);
   const selectedNode: ResearchMapNode | null =
     mapModel.nodes.find((node) => node.id === selectedId) ?? null;
@@ -175,22 +176,27 @@ function ProjectMapBody({
     ? (snapshot.branches.find((branch) => branch.id === selectedNode.branchId) ?? null)
     : null;
   const selectedFinding = selectedNode?.findingId
-    ? (snapshot.findings.find((finding) => finding.id === selectedNode.findingId) ?? null)
-    : null;
+    ? snapshot.findings.find((finding) => finding.id === selectedNode.findingId)
+    : selectedGate?.kind === "claims"
+      ? snapshot.findings.find(isFindingReadyForReview)
+      : null;
   const dormant = isDormantResearchProject(snapshot.project);
   const nowMinute = useNowMinute();
-  const referenceMs = Date.parse(snapshot.project.updatedAt) || Date.parse(`${nowMinute}:00.000Z`);
+  const referenceMs = Date.parse(`${nowMinute}:00.000Z`);
 
-  const handleNodeKeyDown = (event: KeyboardEvent, index: number) => {
-    if (event.key === "ArrowRight" || event.key === "ArrowDown") {
-      event.preventDefault();
-      const next = mapModel.nodes[(index + 1) % mapModel.nodes.length];
-      if (next) setRequestedNodeId(next.id);
-    } else if (event.key === "ArrowLeft" || event.key === "ArrowUp") {
-      event.preventDefault();
-      const prev = mapModel.nodes[(index - 1 + mapModel.nodes.length) % mapModel.nodes.length];
-      if (prev) setRequestedNodeId(prev.id);
-    }
+  const handleNodeKeyDown = (event: KeyboardEvent<HTMLButtonElement>, index: number) => {
+    const direction =
+      event.key === "ArrowRight" || event.key === "ArrowDown"
+        ? 1
+        : event.key === "ArrowLeft" || event.key === "ArrowUp"
+          ? -1
+          : 0;
+    if (!direction) return;
+    event.preventDefault();
+    const count = mapModel.nodes.length;
+    const next = (index + direction + count) % count;
+    setRequestedNodeId(mapModel.nodes[next]!.id);
+    event.currentTarget.parentElement?.querySelectorAll("button")[next]?.focus();
   };
 
   return (
@@ -238,125 +244,77 @@ function ProjectMapBody({
               </ToggleGroup>
             </div>
 
-            <div className="overflow-x-auto bg-background/60 p-4">
-              <svg
-                viewBox={`0 0 ${mapModel.width} ${mapModel.height}`}
-                className="block min-w-[680px] w-full"
+            <div className="scrollbar-gutter-both max-h-[60dvh] overflow-auto bg-background/60 p-3">
+              <div
+                className="relative mx-auto"
                 role="group"
                 aria-label={gt`Research hypothesis and evidence map`}
+                style={{ width: mapModel.width, height: mapModel.height }}
               >
-                {mapModel.edges.map((edge) => {
-                  const from = nodeById.get(edge.fromId);
-                  const to = nodeById.get(edge.toId);
-                  if (!from || !to) return null;
-                  return (
-                    <path
-                      key={edge.id}
-                      d={mapEdgeBezierPath(from, to)}
-                      fill="none"
-                      stroke="currentColor"
-                      strokeWidth={1.75}
-                      strokeDasharray={edge.dashed ? "5 5" : undefined}
-                      className={cn(TONE_SVG_CLASS[edge.tone], "opacity-75")}
-                    />
-                  );
-                })}
-
+                <svg
+                  viewBox={`0 0 ${mapModel.width} ${mapModel.height}`}
+                  className="pointer-events-none absolute inset-0 size-full"
+                  aria-hidden="true"
+                >
+                  {mapModel.edges.map((edge) => {
+                    const from = nodeById.get(edge.fromId);
+                    const to = nodeById.get(edge.toId);
+                    if (!from || !to) return null;
+                    return (
+                      <path
+                        key={edge.id}
+                        d={mapEdgeBezierPath(from, to)}
+                        fill="none"
+                        stroke="currentColor"
+                        strokeWidth={1.75}
+                        strokeDasharray={edge.dashed ? "5 5" : undefined}
+                        className={cn(TONE_SVG_CLASS[edge.tone], "opacity-75")}
+                      />
+                    );
+                  })}
+                </svg>
                 {mapModel.nodes.map((node, index) => {
                   const isSelected = node.id === selectedNode?.id;
-                  const shortLabel =
-                    node.label.length > 34 ? `${node.label.slice(0, 33)}…` : node.label;
-                  const shortSub =
-                    node.subtitle.length > 32 ? `${node.subtitle.slice(0, 31)}…` : node.subtitle;
-
                   return (
-                    <g
+                    <button
                       key={node.id}
-                      role="button"
-                      tabIndex={0}
+                      type="button"
                       aria-pressed={isSelected}
                       aria-label={`${node.label} (${node.statusText})`}
-                      className="cursor-pointer outline-none"
-                      onClick={() => setRequestedNodeId(node.id)}
-                      onKeyDown={(event) => {
-                        if (event.key === "Enter" || event.key === " ") {
-                          event.preventDefault();
-                          setRequestedNodeId(node.id);
-                          return;
-                        }
-                        handleNodeKeyDown(event, index);
-                      }}
-                    >
-                      {isSelected || node.tone === "waiting" ? (
-                        <circle
-                          cx={node.x}
-                          cy={node.y}
-                          r={isSelected ? 14 : 12}
-                          fill="none"
-                          stroke="currentColor"
-                          strokeWidth={1.5}
-                          className={cn(TONE_SVG_CLASS[node.tone], "opacity-50")}
-                        />
-                      ) : null}
-
-                      {node.kind === "claim" ? (
-                        <polygon
-                          points={`${node.x},${node.y - 8} ${node.x + 8},${node.y} ${node.x},${node.y + 8} ${node.x - 8},${node.y}`}
-                          fill="currentColor"
-                          className={TONE_SVG_CLASS[node.tone]}
-                        />
-                      ) : (
-                        <circle
-                          cx={node.x}
-                          cy={node.y}
-                          r={node.kind === "question" ? 7 : 5.5}
-                          fill={
-                            node.tone === "planned" || node.tone === "rejected"
-                              ? "var(--background)"
-                              : "currentColor"
-                          }
-                          stroke="currentColor"
-                          strokeWidth={2}
-                          strokeDasharray={
-                            node.tone === "planned" || node.tone === "rejected" ? "3 2" : undefined
-                          }
-                          className={
-                            node.kind === "question" ? "text-foreground" : TONE_SVG_CLASS[node.tone]
-                          }
-                        />
+                      className={cn(
+                        "absolute flex h-14 w-48 -translate-x-1/2 -translate-y-1/2 items-center gap-2.5 rounded-lg border bg-card px-3 text-left outline-none hover:border-foreground/50 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
+                        isSelected ? "border-foreground/60 shadow-sm" : "border-border",
                       )}
-
-                      <text
-                        x={node.x}
-                        y={node.y - 16}
-                        textAnchor="middle"
-                        fontSize="11.5"
-                        fontWeight={isSelected ? "600" : "500"}
-                        fill="currentColor"
-                        className="text-foreground"
-                      >
-                        {shortLabel}
-                      </text>
-                      <text
-                        x={node.x}
-                        y={node.y + 22}
-                        textAnchor="middle"
-                        fontSize="10"
-                        fill="currentColor"
-                        className={
-                          node.tone === "waiting"
-                            ? "text-warning-foreground"
-                            : node.tone === "rejected"
-                              ? "text-destructive-foreground"
-                              : "text-muted-foreground"
-                        }
-                      >
-                        {shortSub}
-                      </text>
-                    </g>
+                      style={{ left: node.x, top: node.y }}
+                      onClick={() => setRequestedNodeId(node.id)}
+                      onKeyDown={(event) => handleNodeKeyDown(event, index)}
+                    >
+                      <span
+                        aria-hidden="true"
+                        className={cn(
+                          "size-2 shrink-0 border border-current",
+                          node.kind === "claim" ? "rotate-45" : "rounded-full",
+                          node.tone === "rejected" || node.tone === "planned"
+                            ? "border-dashed"
+                            : "bg-current",
+                          TONE_SVG_CLASS[node.tone],
+                        )}
+                      />
+                      <span className="min-w-0">
+                        <span className="block truncate text-xs font-medium text-foreground">
+                          {node.label}
+                        </span>
+                        <span className="mt-0.5 block truncate text-2xs text-muted-foreground">
+                          {node.statusText}
+                          {node.subtitle && node.statusText !== node.subtitle
+                            ? ` · ${node.subtitle}`
+                            : ""}
+                        </span>
+                      </span>
+                    </button>
                   );
                 })}
-              </svg>
+              </div>
             </div>
 
             <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border px-4 py-2.5 text-xs text-muted-foreground">
@@ -448,7 +406,7 @@ function ProjectMapBody({
                 </div>
               ) : null}
 
-              {selectedGate ? (
+              {selectedGate && !selectedFinding ? (
                 <DecisionQuestionCard
                   key={selectedGate.id}
                   gate={selectedGate}
@@ -567,6 +525,7 @@ export function ProjectMapView({
     <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
       {snapshotResource.stale ? <ResearchStaleBanner status={snapshotResource.status} /> : null}
       <ProjectMapBody
+        key={JSON.stringify([environmentId, projectId])}
         environmentId={environmentId}
         projectId={projectId}
         snapshot={snapshotResource.data}

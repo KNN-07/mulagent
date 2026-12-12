@@ -259,7 +259,11 @@ export function ComputeView({ environmentId }: { readonly environmentId: Environ
   const setupConfigs = setupResource.data?.configs ?? [];
   const configError = canReadSetup ? setupResource.data?.configError : undefined;
   const canChangeSetup =
-    canManageBackends && !configError && backendsResource.status === "ready" && !reloading;
+    canManageBackends &&
+    !configError &&
+    (!canReadSetup || setupResource.status === "ready") &&
+    backendsResource.status === "ready" &&
+    !reloading;
   const jobs = activityResource.data?.jobs ?? [];
   const gpuSummary = computeGpuCapacitySummary(backends);
 
@@ -284,8 +288,6 @@ export function ComputeView({ environmentId }: { readonly environmentId: Environ
     : [];
   const nowMinute = useNowMinute();
   const referenceMs = Date.parse(`${nowMinute}:00.000Z`);
-
-  const isLoading = backendsResource.status === "loading" && activityResource.status === "loading";
 
   const refreshAll = () => {
     refreshResearchBackends(environmentId);
@@ -409,13 +411,11 @@ export function ComputeView({ environmentId }: { readonly environmentId: Environ
       {backendsResource.stale || activityResource.stale ? (
         <ResearchStaleBanner
           status={backendsResource.stale ? backendsResource.status : activityResource.status}
-          onRetry={refreshAll}
+          {...(backendsResource.stale ? { onRetry: refreshAll } : {})}
         />
       ) : null}
 
-      {isLoading ? (
-        <ResearchStatePanel status="loading" subject="compute backends" />
-      ) : !backendsResource.data && backendsResource.status !== "ready" ? (
+      {!backendsResource.data && backendsResource.status !== "ready" ? (
         <ResearchStatePanel
           status={backendsResource.status}
           error={backendsResource.error}
@@ -423,8 +423,17 @@ export function ComputeView({ environmentId }: { readonly environmentId: Environ
           onRetry={refreshAll}
         />
       ) : (
-        <div className="topbar-scroll-fade scrollbar-gutter-both min-h-0 flex-1 overflow-y-auto">
+        <div className="topbar-scroll-fade scrollbar-gutter-both @container min-h-0 flex-1 overflow-y-auto">
           <div className="mx-auto flex w-full max-w-7xl flex-col gap-5 px-4 pt-4 pb-10 sm:px-6">
+            {canReadSetup &&
+            setupResource.status !== "ready" &&
+            setupResource.status !== "loading" ? (
+              <ResearchStatePanel
+                status={setupResource.status}
+                error={setupResource.error}
+                onRetry={refreshAll}
+              />
+            ) : null}
             {configError ? (
               <Alert variant="warning" controlAlignment="first-line">
                 <AlertTriangleIcon aria-hidden="true" />
@@ -461,11 +470,11 @@ export function ComputeView({ environmentId }: { readonly environmentId: Environ
               </Alert>
             ) : null}
 
-            <div className="flex flex-col gap-5 lg:flex-row lg:items-start">
+            <div className="flex flex-col gap-5 @[60rem]:flex-row @[60rem]:items-start">
               <div className="flex min-w-0 flex-1 flex-col gap-5">
                 <section
                   aria-label={gt`Compute totals`}
-                  className="grid grid-cols-1 gap-3 sm:grid-cols-3"
+                  className="grid grid-cols-1 gap-3 @[30rem]:grid-cols-3"
                 >
                   <div className="rounded-xl border border-border bg-card p-4">
                     <div className="text-xs text-muted-foreground">
@@ -563,7 +572,7 @@ export function ComputeView({ environmentId }: { readonly environmentId: Environ
                       </Empty>
                     </div>
                   ) : (
-                    <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+                    <div className="grid grid-cols-1 gap-3 @[36rem]:grid-cols-2">
                       {backends.map((backend) => {
                         const existingConfig = configById.get(backend.id);
                         return (
@@ -600,12 +609,21 @@ export function ComputeView({ environmentId }: { readonly environmentId: Environ
                     <h2 id="compute-jobs-heading" className="text-sm font-semibold text-foreground">
                       <T>Jobs</T>
                     </h2>
-                    <span className="text-xs text-muted-foreground tabular-nums">
-                      {gt`${{ count: jobs.length }} shown (up to 50)`}
-                    </span>
+                    {activityResource.data ? (
+                      <span className="text-xs text-muted-foreground tabular-nums">
+                        {gt`${{ count: jobs.length }} shown (up to 50)`}
+                      </span>
+                    ) : null}
                   </div>
 
-                  {jobs.length === 0 ? (
+                  {!activityResource.data ? (
+                    <ResearchStatePanel
+                      status={
+                        activityResource.status === "ready" ? "error" : activityResource.status
+                      }
+                      error={activityResource.error}
+                    />
+                  ) : jobs.length === 0 ? (
                     <div className="rounded-xl border border-border bg-card p-6 text-center text-xs text-muted-foreground">
                       <T>No active or recent jobs reported by this environment.</T>
                     </div>
@@ -691,7 +709,7 @@ export function ComputeView({ environmentId }: { readonly environmentId: Environ
               {selectedBackend ? (
                 <aside
                   aria-label={gt`Selected backend details`}
-                  className="w-full shrink-0 lg:sticky lg:top-4 lg:w-80"
+                  className="w-full shrink-0 @[60rem]:sticky @[60rem]:top-4 @[60rem]:w-80"
                 >
                   <div className="flex flex-col gap-4 rounded-xl border border-border bg-card p-4">
                     <div className="flex items-start justify-between gap-2">
@@ -812,7 +830,7 @@ export function ComputeView({ environmentId }: { readonly environmentId: Environ
                       <h3 className="text-xs font-medium text-muted-foreground">
                         <T>Jobs on this backend</T>
                       </h3>
-                      {selectedBackendJobs.length === 0 ? (
+                      {!activityResource.data ? null : selectedBackendJobs.length === 0 ? (
                         <p className="text-xs text-muted-foreground">
                           <T>No jobs listed on this backend.</T>
                         </p>

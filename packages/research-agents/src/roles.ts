@@ -4,6 +4,8 @@ import {
   LeanClaim,
   ResearchPriorWork,
   ResearchRunId,
+  ResearchSurvey,
+  ResearchSurveyClaim,
   Run,
   RunMetric,
   TrimmedNonEmptyString,
@@ -14,7 +16,6 @@ import { Paper } from "./papers.ts";
 
 const text = Schema.NonEmptyString;
 const texts = Schema.Array(text);
-const nonemptyTexts = texts.check(Schema.isMinLength(1));
 const nonnegative = Schema.Number.check(Schema.isGreaterThanOrEqualTo(0), Schema.isFinite());
 const overlap = nonnegative.check(Schema.isLessThanOrEqualTo(1));
 const metricRef = RunMetric.mapFields(Struct.pick(["runId", "name"]));
@@ -31,7 +32,6 @@ export const IdeaCard = Schema.Struct({
 
 export type IdeaCard = typeof IdeaCard.Type;
 
-const citedClaim = Schema.Struct({ claim: text, paperIds: nonemptyTexts });
 const excerpt = Schema.Struct({ page: Schema.Int.check(Schema.isGreaterThanOrEqualTo(1)), text });
 const literature = Schema.Array(Paper);
 const paperWithExcerpts = Schema.Struct({ paper: Paper, excerpts: Schema.Array(excerpt) });
@@ -64,30 +64,13 @@ export const roleSchemas = {
   },
   surveyor: {
     input: Schema.Struct({ goal: text, papers: Schema.Array(paperWithExcerpts) }),
-    output: Schema.Struct({
-      taxonomy: Schema.Array(
-        Schema.Struct({
-          label: text,
-          claims: Schema.Array(citedClaim).check(Schema.isMinLength(1)),
-        }),
-      ),
-      baselines: Schema.Array(
-        Schema.Struct({
-          method: text,
-          dataset: text,
-          metric: text,
-          result: text,
-          citation: Schema.Struct({ paperId: text, page: excerpt.fields.page }),
-        }),
-      ),
-      openProblems: Schema.Array(citedClaim),
-    }),
+    output: ResearchSurvey,
   },
   ideator: {
     input: Schema.Struct({
       goal: text,
       papers: literature,
-      gaps: Schema.Array(citedClaim),
+      gaps: Schema.Array(ResearchSurveyClaim),
       budgetGpuHours: Schema.optional(nonnegative),
     }),
     output: Schema.Struct({ ideas: Schema.Array(IdeaCard).check(Schema.isMinLength(1)) }),

@@ -1,8 +1,10 @@
 import type { EnvironmentId } from "@t3tools/contracts";
-import { Link } from "@tanstack/react-router";
+import { useState } from "react";
+import { Link, useNavigate } from "@tanstack/react-router";
 import { msg, T, useGT, useMessages, Var } from "gt-react";
 import {
   CpuIcon,
+  MessageSquareTextIcon,
   FileSpreadsheetIcon,
   FlaskConicalIcon,
   LayersIcon,
@@ -20,13 +22,39 @@ import { useNowMinute } from "~/hooks/useNowMinute";
 import { useProjects } from "~/state/entities";
 import { useEnvironments, usePrimaryEnvironmentId } from "~/state/environments";
 
+import { NewResearchProjectDialog } from "./NewResearchProjectDialog";
+import { ResearchStaleBanner, ResearchStatePanel } from "./ResearchResourceState";
+import { useCanOperateResearch } from "./rpcClient";
 import { isDormantResearchProject } from "./overview.logic";
 import { computeFleetMetrics, groupFleetSessions } from "./fleet.logic";
 import { formatShortRelativeAge } from "./researchPresentation";
 import { useResearchActivity, useResearchBackends, useResearchProjects } from "./researchStore";
 
-interface FleetViewProps {
-  readonly onOpenNewProject: () => void;
+function NewProjectAction({ environmentId }: { readonly environmentId: EnvironmentId }) {
+  const [open, setOpen] = useState(false);
+  const navigate = useNavigate();
+  const canOperate = useCanOperateResearch(environmentId);
+  return (
+    <>
+      <Button size="xs" variant="default" disabled={!canOperate} onClick={() => setOpen(true)}>
+        <PlusIcon aria-hidden="true" />
+        <span className="max-sm:sr-only">
+          <T>Start research in a new project</T>
+        </span>
+      </Button>
+      <NewResearchProjectDialog
+        open={open}
+        onOpenChange={setOpen}
+        environmentId={environmentId}
+        onCreated={(created) => {
+          void navigate({
+            to: "/research/env/$environmentId/projects/$projectId",
+            params: { environmentId, projectId: created.projectId },
+          });
+        }}
+      />
+    </>
+  );
 }
 
 const FLEET_GROUPS = [
@@ -39,9 +67,11 @@ const FLEET_GROUPS = [
 function EnvironmentProjectSection({
   environmentId,
   environmentLabel,
+  showNewProject,
 }: {
   readonly environmentId: EnvironmentId;
   readonly environmentLabel: string;
+  readonly showNewProject?: boolean;
 }) {
   const allProjects = useProjects();
   const m = useMessages();
@@ -104,10 +134,19 @@ function EnvironmentProjectSection({
             <FileSpreadsheetIcon aria-hidden="true" />
             <T>Experiment log</T>
           </Button>
+          {showNewProject ? <NewProjectAction environmentId={environmentId} /> : null}
         </div>
       </div>
 
-      {metrics ? (
+      {researchProjects.stale || activity.stale ? (
+        <ResearchStaleBanner
+          status={researchProjects.stale ? researchProjects.status : activity.status}
+        />
+      ) : null}
+      {researchProjects.status !== "ready" && !researchProjects.data ? (
+        <ResearchStatePanel status={researchProjects.status} error={researchProjects.error} />
+      ) : null}
+      {metrics && backends.data ? (
         <div className="flex flex-wrap gap-x-5 gap-y-1 text-xs text-muted-foreground tabular-nums">
           <span>
             <T>
@@ -185,7 +224,7 @@ function EnvironmentProjectSection({
         </div>
       ) : null}
 
-      {envProjects.length === 0 ? (
+      {!researchProjects.data ? null : envProjects.length === 0 ? (
         <p className="rounded-xl border border-border bg-card px-4 py-3 text-xs text-muted-foreground">
           <T>No projects registered in this environment yet.</T>
         </p>
@@ -194,12 +233,19 @@ function EnvironmentProjectSection({
           {envProjects.map((project) => {
             const research = researchProjects.byT3ProjectId.get(project.id);
             const dormant = !research || isDormantResearchProject(research);
+            const state =
+              grouped &&
+              FLEET_GROUPS.find(
+                ([group]) =>
+                  group !== "running" &&
+                  grouped[group].some((session) => session.projectId === project.id),
+              );
             return (
               <Link
                 key={project.id}
                 to="/research/env/$environmentId/projects/$projectId"
                 params={{ environmentId, projectId: project.id }}
-                className="flex flex-col justify-between gap-3 rounded-xl border border-border bg-card p-4 transition-colors hover:bg-accent/40"
+                className="flex min-w-0 flex-col justify-between gap-3 rounded-xl border border-border bg-card p-4 transition-colors hover:bg-accent/40"
               >
                 <div className="flex items-start justify-between gap-2">
                   <div className="flex min-w-0 items-center gap-2">
@@ -208,8 +254,19 @@ function EnvironmentProjectSection({
                       {project.title}
                     </span>
                   </div>
-                  <Badge size="sm" variant={dormant ? "outline" : "info"}>
-                    {dormant ? <T>Ready to start</T> : <T>Active</T>}
+                  <Badge
+                    size="sm"
+                    variant={
+                      dormant
+                        ? "outline"
+                        : state?.[0] === "done"
+                          ? "secondary"
+                          : state
+                            ? "warning"
+                            : "info"
+                    }
+                  >
+                    {dormant ? <T>Ready to start</T> : state ? m(state[1]) : <T>Active</T>}
                   </Badge>
                 </div>
 
@@ -222,7 +279,7 @@ function EnvironmentProjectSection({
                 </p>
 
                 <div className="flex items-center justify-between gap-2 text-2xs text-muted-foreground tabular-nums">
-                  <span>
+                  <span className="truncate">
                     {research ? (
                       research.uncappedCompute ? (
                         <T>
@@ -251,10 +308,12 @@ function EnvironmentProjectSection({
   );
 }
 
-export function FleetView({ onOpenNewProject }: FleetViewProps) {
+export function FleetView() {
   const gt = useGT();
   const { environments } = useEnvironments();
   const primaryEnvironmentId = usePrimaryEnvironmentId();
+  const singleEnvironment =
+    environments.length > 1 ? null : (environments[0]?.environmentId ?? primaryEnvironmentId);
 
   return (
     <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
@@ -264,18 +323,20 @@ export function FleetView({ onOpenNewProject }: FleetViewProps) {
       >
         <div className="flex min-w-0 flex-1 items-center gap-2">
           <FlaskConicalIcon aria-hidden="true" className="size-4 text-muted-foreground" />
-          <h1 className="text-sm font-semibold text-foreground">
+          <h1 className="truncate text-sm font-semibold text-foreground">
             <T>Research projects</T>
           </h1>
         </div>
         <div className="flex shrink-0 items-center gap-2 [-webkit-app-region:no-drag]">
           <Button size="xs" variant="outline" render={<Link to="/" search={{ mode: "coding" }} />}>
-            <T>Start a coding thread</T>
+            <span className="max-md:sr-only">
+              <T>Start a coding thread</T>
+            </span>
+            <MessageSquareTextIcon className="md:hidden" aria-hidden="true" />
           </Button>
-          <Button size="xs" variant="default" onClick={onOpenNewProject}>
-            <PlusIcon aria-hidden="true" />
-            <T>Start research in a new project</T>
-          </Button>
+          {singleEnvironment ? (
+            <NewProjectAction key={singleEnvironment} environmentId={singleEnvironment} />
+          ) : null}
         </div>
       </WorkspacePageHeader>
 
@@ -302,6 +363,7 @@ export function FleetView({ onOpenNewProject }: FleetViewProps) {
                 key={env.environmentId}
                 environmentId={env.environmentId}
                 environmentLabel={env.label}
+                showNewProject={environments.length > 1}
               />
             ))
           )}

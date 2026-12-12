@@ -22,6 +22,7 @@ import { Toggle, ToggleGroup } from "~/components/ui/toggle-group";
 import { useNowMinute } from "~/hooks/useNowMinute";
 import { cn } from "~/lib/utils";
 
+import { isDormantResearchProject, isFindingReadyForReview } from "./overview.logic";
 import type { ResearchWorkspaceSnapshot } from "./client";
 import {
   buildLineageGraph,
@@ -270,7 +271,7 @@ function WorkflowYamlPanel({
               rows={2}
               value={revisePrompt}
               onChange={(event) => setRevisePrompt(event.target.value)}
-              disabled={!canOperate || saving}
+              disabled={!canOperate || saving || generating}
               placeholder={gt`Describe how to revise the remaining workflow steps, e.g. add a critic check before report`}
             />
           </div>
@@ -378,7 +379,7 @@ function LineageBody({
 
   const nowMinute = useNowMinute();
   const { lanes, rows } = buildLineageGraph(snapshot.nodes, snapshot.branches);
-  const referenceMs = Date.parse(snapshot.project.updatedAt) || Date.parse(`${nowMinute}:00.000Z`);
+  const referenceMs = Date.parse(`${nowMinute}:00.000Z`);
 
   const resolvedBranchId = resolveSelectedBranchId(snapshot.branches, requestedBranchId);
   const selectedBranch = resolvedBranchId
@@ -402,7 +403,15 @@ function LineageBody({
     : undefined;
 
   const gutterWidth = Math.max(44, LANE_START_X * 2 + Math.max(0, lanes.length - 1) * LANE_STEP_X);
-  const defaultFindingId = snapshot.findings[0]?.id;
+  const defaultFindingId = snapshot.findings.find(isFindingReadyForReview)?.id;
+  const sessionByNode = new Map(
+    snapshot.sessions?.map((session) => [session.nodeId, session.threadId]),
+  );
+  const gateByNode = new Map(
+    snapshot.gates
+      .filter((gate) => gate.status === "open" && gate.nodeId)
+      .map((gate) => [gate.nodeId, gate]),
+  );
 
   const saveKillRule = (branchId: BranchId, rule: string | null) => {
     if (!canOperate || mutating) return;
@@ -420,7 +429,7 @@ function LineageBody({
   };
 
   const handleFork = () => {
-    if (!canOperate || !selectedBranch || mutating) return;
+    if (!canOperate || !selectedBranch?.spec?.frozenAt || mutating) return;
     setMutating(true);
     void client.forkBranch(selectedBranch.id, undefined, environmentId).then(
       (forked) => {
@@ -512,6 +521,25 @@ function LineageBody({
                     const isBranchSelected =
                       row.node.branchId !== undefined && row.node.branchId === selectedBranch?.id;
                     const isPruned = row.node.status === "pruned";
+                    const gate = gateByNode.get(row.node.id);
+                    const threadId = sessionByNode.get(row.node.id);
+                    const content = (
+                      <>
+                        <span
+                          className={cn(
+                            "truncate text-sm font-medium",
+                            isPruned ? "text-muted-foreground line-through" : "text-foreground",
+                          )}
+                        >
+                          {row.node.title}
+                        </span>
+                        {row.node.summary ? (
+                          <span className="truncate text-xs text-muted-foreground">
+                            {row.node.summary}
+                          </span>
+                        ) : null}
+                      </>
+                    );
                     const nodeX = LANE_START_X + row.laneIndex * LANE_STEP_X;
                     const bridgeY =
                       row.bridgeSpan?.kind === "merge" ? NODE_CENTER_Y + 10 : NODE_CENTER_Y;
@@ -530,7 +558,8 @@ function LineageBody({
                             height={ROW_SVG_HEIGHT}
                             viewBox={`0 0 ${gutterWidth} ${ROW_SVG_HEIGHT}`}
                             aria-hidden="true"
-                            className="shrink-0"
+                            className="shrink-0 max-sm:max-w-18"
+                            preserveAspectRatio="none"
                           >
                             {row.bridgeSpan ? (
                               <line
@@ -581,31 +610,27 @@ function LineageBody({
                             />
                           </svg>
 
-                          <button
-                            type="button"
-                            onClick={() => {
-                              if (row.node.branchId) {
-                                setRequestedBranchId(row.node.branchId);
-                              }
-                            }}
-                            className="flex min-w-0 flex-1 cursor-pointer flex-col py-1.5 text-left"
-                          >
-                            <span
-                              className={cn(
-                                "truncate text-sm font-medium",
-                                isPruned ? "text-muted-foreground line-through" : "text-foreground",
-                              )}
+                          {row.node.branchId ? (
+                            <button
+                              type="button"
+                              onClick={() => setRequestedBranchId(row.node.branchId ?? null)}
+                              className="flex min-w-0 flex-1 cursor-pointer flex-col py-1.5 text-left"
                             >
-                              {row.node.title}
-                            </span>
-                            {row.node.summary ? (
-                              <span className="truncate text-xs text-muted-foreground">
-                                {row.node.summary}
-                              </span>
-                            ) : null}
-                          </button>
+                              {content}
+                            </button>
+                          ) : threadId ? (
+                            <Link
+                              to="/$environmentId/$threadId"
+                              params={{ environmentId, threadId }}
+                              className="flex min-w-0 flex-1 flex-col py-1.5 hover:underline"
+                            >
+                              {content}
+                            </Link>
+                          ) : (
+                            <div className="flex min-w-0 flex-1 flex-col py-1.5">{content}</div>
+                          )}
 
-                          {row.node.status === "waiting-gate" && defaultFindingId ? (
+                          {gate?.kind === "claims" && defaultFindingId ? (
                             <Button
                               size="xs"
                               variant="warning-outline"
@@ -632,6 +657,19 @@ function LineageBody({
                             >
                               <T>Review gate</T>
                             </Button>
+                          ) : gate ? (
+                            <Button
+                              size="xs"
+                              variant="warning-outline"
+                              render={
+                                <Link
+                                  to="/research/env/$environmentId/projects/$projectId"
+                                  params={{ environmentId, projectId: snapshot.project.projectId }}
+                                />
+                              }
+                            >
+                              <T>Review gate</T>
+                            </Button>
                           ) : row.node.status === "waiting-question" ? (
                             <span className="shrink-0 font-mono text-xs text-warning-foreground">
                               <T>waiting</T>
@@ -652,7 +690,7 @@ function LineageBody({
                             </span>
                           ) : null}
 
-                          <span className="w-10 shrink-0 text-right text-xs text-muted-foreground tabular-nums">
+                          <span className="w-10 shrink-0 text-right text-xs text-muted-foreground tabular-nums max-sm:hidden">
                             {formatShortRelativeAge(
                               row.node.endedAt ?? row.node.startedAt,
                               referenceMs,
@@ -735,7 +773,7 @@ function LineageBody({
               <WorkflowYamlPanel
                 environmentId={environmentId}
                 snapshot={snapshot}
-                canOperate={canOperate}
+                canOperate={canOperate && !isDormantResearchProject(snapshot.project)}
               />
             )}
           </main>
@@ -971,7 +1009,7 @@ function LineageBody({
                     size="sm"
                     variant="ghost"
                     className="w-full justify-start"
-                    disabled={!canOperate || mutating}
+                    disabled={!canOperate || mutating || !selectedBranch.spec?.frozenAt}
                     onClick={handleFork}
                   >
                     <GitForkIcon aria-hidden="true" />
@@ -1038,7 +1076,7 @@ export function LineageView({
     <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
       {snapshotResource.stale ? <ResearchStaleBanner status={snapshotResource.status} /> : null}
       <LineageBody
-        key={snapshotResource.data.project.id}
+        key={JSON.stringify([environmentId, snapshotResource.data.project.id])}
         environmentId={environmentId}
         projectId={projectId}
         snapshot={snapshotResource.data}

@@ -1,28 +1,55 @@
 import type { ExperimentSpec, Run, RunMetric } from "@t3tools/contracts";
-import { T, useGT, Var } from "gt-react";
+import { T, useGT, useMessages, Var } from "gt-react";
+import { ChevronLeftIcon, ChevronRightIcon } from "lucide-react";
+import { Button } from "~/components/ui/button";
 import { useState } from "react";
 
-import { computeBestSoFarChart, DEFAULT_CHART_GEOMETRY, type BestSoFarPoint } from "./chart.logic";
-import { formatMetricValue } from "./researchPresentation";
+import {
+  computeBestSoFarChart,
+  DEFAULT_CHART_GEOMETRY,
+  type BestSoFarChartModel,
+} from "./chart.logic";
+import {
+  formatMetricCompact,
+  runVerdictLabel,
+  INTEGRITY_VERDICT_LABELS,
+} from "./researchPresentation";
 
 interface BestSoFarChartProps {
+  readonly model?: BestSoFarChartModel;
   readonly runs: ReadonlyArray<Run>;
   readonly metrics: ReadonlyArray<RunMetric>;
   readonly spec: Pick<ExperimentSpec, "metric" | "higherIsBetter" | "baseline">;
   readonly scopeLabel?: string | undefined;
 }
 
-export function BestSoFarChart({ runs, metrics, spec, scopeLabel }: BestSoFarChartProps) {
+export function BestSoFarChart({
+  runs,
+  metrics,
+  spec,
+  scopeLabel,
+  model: suppliedModel,
+}: BestSoFarChartProps) {
   const gt = useGT();
-  const [selectedRunNumber, setSelectedRunNumber] = useState<number | null>(null);
-  const model = computeBestSoFarChart(runs, metrics, spec, DEFAULT_CHART_GEOMETRY);
+  const m = useMessages();
+  const [selectedId, setSelectedId] = useState<Run["id"] | null>(null);
+  const model = suppliedModel ?? computeBestSoFarChart(runs, metrics, spec);
+  const selectedPoint =
+    model.points.find((point) => point.runId === selectedId) ??
+    model.bestPoint ??
+    model.points.at(-1);
+  const selectedIndex = selectedPoint ? model.points.indexOf(selectedPoint) : -1;
+  const selectedRun = runs.find((run) => run.id === selectedPoint?.runId);
 
-  const selectedPoint: BestSoFarPoint | null =
-    selectedRunNumber === null
-      ? model.bestPoint
-      : (model.points.find((point) => point.runNumber === selectedRunNumber) ?? model.bestPoint);
+  if (!selectedPoint || !selectedRun) {
+    return (
+      <p className="py-6 text-center text-xs text-muted-foreground">
+        <T>No measured runs yet</T>
+      </p>
+    );
+  }
 
-  const chartDescription = gt`Best ${{ metric: spec.metric }} after each run: ${{ best: formatMetricValue(model.bestValue) }} across ${{ total: model.counts.total }} runs, ${{ kept: model.counts.kept }} kept, ${{ crashed: model.counts.crashed }} crashed.`;
+  const chartDescription = gt`Best ${{ metric: spec.metric }} after each run: ${{ best: formatMetricCompact(model.bestValue, spec.metric) }} across ${{ total: model.counts.total }} runs, ${{ kept: model.counts.kept }} kept, ${{ crashed: model.counts.crashed }} crashed.`;
 
   return (
     <div className="flex flex-col gap-2">
@@ -52,19 +79,12 @@ export function BestSoFarChart({ runs, metrics, spec, scopeLabel }: BestSoFarCha
                 aria-hidden="true"
               />
               <T>
-                baseline <Var>{formatMetricValue(model.baselineValue)}</Var>
+                baseline <Var>{formatMetricCompact(model.baselineValue, spec.metric)}</Var>
               </T>
             </span>
           ) : null}
         </div>
-        {selectedPoint ? (
-          <span className="font-mono text-foreground tabular-nums">
-            <T>
-              Run <Var>{selectedPoint.runNumber}</Var>:{" "}
-              <Var>{formatMetricValue(selectedPoint.value)}</Var>
-            </T>
-          </span>
-        ) : null}
+        <span>{spec.higherIsBetter ? <T>Higher is better</T> : <T>Lower is better</T>}</span>
       </div>
 
       <svg
@@ -93,15 +113,6 @@ export function BestSoFarChart({ runs, metrics, spec, scopeLabel }: BestSoFarCha
               strokeDasharray="3 3"
               opacity={0.7}
             />
-            <text
-              x={model.plotRight}
-              y={model.baselineY - 5}
-              textAnchor="end"
-              fontSize="9"
-              fill="currentColor"
-            >
-              {gt`baseline ${{ value: formatMetricValue(model.baselineValue) }}`}
-            </text>
           </g>
         ) : null}
 
@@ -115,15 +126,24 @@ export function BestSoFarChart({ runs, metrics, spec, scopeLabel }: BestSoFarCha
           />
         ) : null}
 
+        <line
+          x1={selectedPoint.x}
+          x2={selectedPoint.x}
+          y1={DEFAULT_CHART_GEOMETRY.padTop}
+          y2={model.xAxisY}
+          stroke="currentColor"
+          className="text-muted-foreground/50"
+          strokeDasharray="2 3"
+        />
         {model.points.map((point) => {
-          const isSelected = selectedPoint?.runNumber === point.runNumber;
+          const isSelected = selectedPoint.runId === point.runId;
           if (point.kind === "crash") {
             return (
               <g
                 key={point.runId}
                 className="cursor-pointer text-destructive"
-                onMouseEnter={() => setSelectedRunNumber(point.runNumber)}
-                onClick={() => setSelectedRunNumber(point.runNumber)}
+                onMouseEnter={() => setSelectedId(point.runId)}
+                onClick={() => setSelectedId(point.runId)}
               >
                 <path
                   d={`M${point.x - 3} ${point.y - 3}l6 6M${point.x + 3} ${point.y - 3}l-6 6`}
@@ -143,8 +163,8 @@ export function BestSoFarChart({ runs, metrics, spec, scopeLabel }: BestSoFarCha
                 r={isSelected ? 3.5 : 2.5}
                 fill="currentColor"
                 className="cursor-pointer text-info"
-                onMouseEnter={() => setSelectedRunNumber(point.runNumber)}
-                onClick={() => setSelectedRunNumber(point.runNumber)}
+                onMouseEnter={() => setSelectedId(point.runId)}
+                onClick={() => setSelectedId(point.runId)}
               />
             );
           }
@@ -160,8 +180,8 @@ export function BestSoFarChart({ runs, metrics, spec, scopeLabel }: BestSoFarCha
               strokeWidth={1.2}
               strokeDasharray={point.kind === "running" ? "1.5 1.5" : undefined}
               className="cursor-pointer text-muted-foreground"
-              onMouseEnter={() => setSelectedRunNumber(point.runNumber)}
-              onClick={() => setSelectedRunNumber(point.runNumber)}
+              onMouseEnter={() => setSelectedId(point.runId)}
+              onClick={() => setSelectedId(point.runId)}
             />
           );
         })}
@@ -170,24 +190,63 @@ export function BestSoFarChart({ runs, metrics, spec, scopeLabel }: BestSoFarCha
           <text
             x={model.bestPoint.x}
             y={Math.max(12, model.bestPoint.y - 7)}
-            textAnchor="middle"
+            textAnchor={
+              model.bestPoint.x < 45
+                ? "start"
+                : model.bestPoint.x > DEFAULT_CHART_GEOMETRY.width - 45
+                  ? "end"
+                  : "middle"
+            }
             fontSize="9"
             fill="currentColor"
             className="text-foreground"
           >
-            {formatMetricValue(model.bestValue)}
+            {formatMetricCompact(model.bestValue, spec.metric)}
           </text>
         ) : null}
 
         <g fontSize="9" fill="currentColor" textAnchor="middle" className="text-muted-foreground">
           {model.ticks.map((tick) => (
-            <text key={tick.ordinal} x={tick.x} y={DEFAULT_CHART_GEOMETRY.height - 8}>
-              {tick.ordinal}
+            <text key={tick.runNumber} x={tick.x} y={DEFAULT_CHART_GEOMETRY.height - 8}>
+              {tick.runNumber}
             </text>
           ))}
         </g>
       </svg>
 
+      <div className="flex items-center gap-2 rounded-lg border border-border bg-background/60 px-2 py-1.5 text-xs">
+        <Button
+          size="icon-xs"
+          variant="ghost-muted"
+          aria-label={gt`Previous run`}
+          disabled={selectedIndex <= 0}
+          onClick={() => setSelectedId(model.points[selectedIndex - 1]!.runId)}
+        >
+          <ChevronLeftIcon aria-hidden="true" />
+        </Button>
+        <div className="min-w-0 flex-1" aria-live="polite">
+          <div className="flex flex-wrap items-center gap-x-2 text-muted-foreground">
+            <span className="font-mono font-medium text-foreground tabular-nums">
+              <T>
+                Run <Var>{selectedPoint.runNumber}</Var>:{" "}
+                <Var>{formatMetricCompact(selectedPoint.value, spec.metric)}</Var>
+              </T>
+            </span>
+            <span>{runVerdictLabel(selectedRun, m)}</span>
+            <span>{m(INTEGRITY_VERDICT_LABELS[selectedRun.integrity])}</span>
+          </div>
+          <p className="wrap-anywhere">{selectedPoint.change}</p>
+        </div>
+        <Button
+          size="icon-xs"
+          variant="ghost-muted"
+          aria-label={gt`Next run`}
+          disabled={selectedIndex >= model.points.length - 1}
+          onClick={() => setSelectedId(model.points[selectedIndex + 1]!.runId)}
+        >
+          <ChevronRightIcon aria-hidden="true" />
+        </Button>
+      </div>
       <p className="text-xs text-muted-foreground">
         {scopeLabel ? (
           <T>

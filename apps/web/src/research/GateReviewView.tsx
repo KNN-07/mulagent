@@ -5,8 +5,9 @@ import type {
   FindingId,
   ProjectId,
   ResearchProjectId,
-  RunMetric,
+  IntegrityVerdict,
 } from "@t3tools/contracts";
+import { selectMetricForRun } from "@t3tools/research-report/placeholders";
 import { Link } from "@tanstack/react-router";
 import { T, useGT, useMessages, Var } from "gt-react";
 import { ArrowUpIcon } from "lucide-react";
@@ -28,6 +29,7 @@ import { Textarea } from "~/components/ui/textarea";
 import { cn } from "~/lib/utils";
 
 import type { ResearchWorkspaceSnapshot } from "./client";
+import { isFindingReadyForReview } from "./overview.logic";
 import { venueChecklist } from "./snapshot.logic";
 import {
   FINDING_STATUS_LABELS,
@@ -50,11 +52,6 @@ interface GateReviewViewProps {
   readonly projectId?: ProjectId;
   readonly researchProjectId?: ResearchProjectId;
   readonly findingId: FindingId;
-}
-
-function primaryMetricForRun(metrics: ReadonlyArray<RunMetric>, runId: string): number | null {
-  const match = metrics.find((row) => row.runId === runId && !row.name.startsWith("baseline_"));
-  return match?.value ?? null;
 }
 
 function GateReviewBody({
@@ -94,23 +91,25 @@ function GateReviewBody({
     );
   };
 
-  const evidenceRuns = finding.evidenceRunIds
-    .map((runId) => snapshot.runs.find((run) => run.id === runId))
-    .filter((run): run is NonNullable<typeof run> => run !== undefined);
-  const visibleEvidence = showAllEvidence ? evidenceRuns : evidenceRuns.slice(0, 3);
-  const hiddenCount = Math.max(0, evidenceRuns.length - visibleEvidence.length);
-
+  const runsById = new Map(snapshot.runs.map((run) => [run.id, run]));
+  const evidenceRuns = finding.evidenceRunIds.map((id) => runsById.get(id));
+  const visibleEvidence = showAllEvidence
+    ? finding.evidenceRunIds
+    : finding.evidenceRunIds.slice(0, 3);
+  const hiddenCount = evidenceRuns.length - visibleEvidence.length;
   const landedCount = finding.critic.filter((attack) => attack.landed).length;
-  const trustedIntegrity =
-    evidenceRuns.length > 0 && evidenceRuns.every((run) => run.integrity === "trusted")
-      ? "trusted"
-      : "preliminary";
-
-  const canApprove =
-    finding.status === "critic-passed" &&
-    canApproveResearchFinding(finding.evidenceRunIds, snapshot.runs);
+  const canReview = isFindingReadyForReview(finding);
+  const checked = canApproveResearchFinding(finding.evidenceRunIds, snapshot.runs);
+  const integrity: IntegrityVerdict = evidenceRuns.some((run) => run?.integrity === "rejected")
+    ? "rejected"
+    : !checked
+      ? "unchecked"
+      : evidenceRuns.every((run) => run?.integrity === "trusted")
+        ? "trusted"
+        : "preliminary";
+  const canApprove = finding.status === "critic-passed" && checked;
   const handleAction = (action: "approve" | "send-back" | "reject") => {
-    if (!canOperate || submitting || (action === "approve" && !canApprove)) return;
+    if (!canOperate || !canReview || submitting || (action === "approve" && !canApprove)) return;
     setSubmitting(true);
     const trimmed = note.trim() || undefined;
     const op =
@@ -174,12 +173,11 @@ function GateReviewBody({
           ) : null}
 
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <p className="text-sm text-muted-foreground">
+            <h1 className="text-base font-semibold text-foreground">
               <T>
-                Here is claim <Var>{finding.label}</Var> as the writer would state it. Every number
-                comes from the ledger; nothing was typed by an agent.
+                Claim <Var>{finding.label}</Var>
               </T>
-            </p>
+            </h1>
             <Badge variant={findingStatusBadgeVariant(finding.status)}>
               {m(FINDING_STATUS_LABELS[finding.status])}
             </Badge>
@@ -202,13 +200,15 @@ function GateReviewBody({
             </span>
             <span
               className={
-                trustedIntegrity === "trusted"
+                integrity === "trusted"
                   ? "text-success-foreground"
-                  : "text-warning-foreground"
+                  : integrity === "rejected"
+                    ? "text-destructive-foreground"
+                    : "text-warning-foreground"
               }
             >
               <T>
-                integrity: <Var>{m(INTEGRITY_VERDICT_LABELS[trustedIntegrity])}</Var>
+                integrity: <Var>{m(INTEGRITY_VERDICT_LABELS[integrity])}</Var>
               </T>
             </span>
           </div>
@@ -296,62 +296,67 @@ function GateReviewBody({
             </section>
           ) : null}
 
-          <div className="flex flex-wrap items-center gap-2 pt-1">
-            <Button
-              size="sm"
-              variant="default"
-              disabled={!canOperate || submitting || !canApprove}
-              onClick={() => void handleAction("approve")}
-            >
-              <T>Approve with note</T>
-            </Button>
-            <Button
-              size="sm"
-              variant="outline"
-              disabled={!canOperate || submitting}
-              onClick={() => void handleAction("send-back")}
-            >
-              <T>Send back for more runs</T>
-            </Button>
-            <Button
-              size="sm"
-              variant="destructive-outline"
-              disabled={!canOperate || submitting}
-              onClick={() => void handleAction("reject")}
-            >
-              <T>Reject</T>
-            </Button>
-          </div>
-
-          <form onSubmit={handleComposerSubmit} className="mt-1 flex flex-col gap-2">
-            <Label htmlFor="gate-writer-note" className="sr-only">
-              <T>Note to the writer</T>
-            </Label>
-            <div className="rounded-2xl border border-border bg-card p-3">
-              <Textarea
-                id="gate-writer-note"
-                unstyled
-                rows={2}
-                value={note}
-                onChange={(event) => setNote(event.target.value)}
-                placeholder={gt`Add caveats, scope limits, or follow-up instructions for the writer`}
-              />
-              <div className="mt-2 flex items-center justify-between gap-2 text-xs text-muted-foreground">
-                <span>
-                  <T>Note to writer</T>
-                </span>
+          {canReview ? (
+            <>
+              <div className="flex flex-wrap items-center gap-2 pt-1">
                 <Button
-                  type="submit"
-                  size="icon-sm-pill"
-                  variant="secondary"
-                  aria-label={gt`Approve with note`}
+                  size="sm"
+                  variant="default"
                   disabled={!canOperate || submitting || !canApprove}
+                  onClick={() => void handleAction("approve")}
                 >
-                  <ArrowUpIcon aria-hidden="true" />
+                  <T>Approve with note</T>
+                </Button>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  disabled={!canOperate || submitting}
+                  onClick={() => void handleAction("send-back")}
+                >
+                  <T>Send back for more runs</T>
+                </Button>
+                <Button
+                  size="sm"
+                  variant="destructive-outline"
+                  disabled={!canOperate || submitting}
+                  onClick={() => void handleAction("reject")}
+                >
+                  <T>Reject</T>
                 </Button>
               </div>
-            </div>
-          </form>
+
+              <form onSubmit={handleComposerSubmit} className="mt-1 flex flex-col gap-2">
+                <Label htmlFor="gate-writer-note" className="sr-only">
+                  <T>Note to the writer</T>
+                </Label>
+                <div className="rounded-2xl border border-border bg-card p-3">
+                  <Textarea
+                    id="gate-writer-note"
+                    unstyled
+                    rows={2}
+                    value={note}
+                    disabled={!canOperate || submitting}
+                    onChange={(event) => setNote(event.target.value)}
+                    placeholder={gt`Add caveats, scope limits, or follow-up instructions for the writer`}
+                  />
+                  <div className="mt-2 flex items-center justify-between gap-2 text-xs text-muted-foreground">
+                    <span>
+                      <T>Note to writer</T>
+                    </span>
+                    <Button
+                      type="submit"
+                      size="icon-sm-pill"
+                      variant="secondary"
+                      aria-label={gt`Approve with note`}
+                      disabled={!canOperate || submitting || !canApprove}
+                    >
+                      <ArrowUpIcon aria-hidden="true" />
+                    </Button>
+                  </div>
+                </div>
+              </form>
+            </>
+          ) : null}
         </main>
 
         <aside
@@ -371,44 +376,53 @@ function GateReviewBody({
             </div>
 
             <div className="flex flex-col gap-0.5">
-              {visibleEvidence.map((run) => {
-                const value = primaryMetricForRun(snapshot.metrics, run.id);
-                return projectId ? (
+              {visibleEvidence.map((id) => {
+                const run = runsById.get(id);
+                const branch = snapshot.branches.find(
+                  (candidate) => candidate.id === run?.branchId,
+                );
+                const metric =
+                  branch?.spec && selectMetricForRun(snapshot.metrics, id, branch.spec.metric);
+                const content = (
+                  <>
+                    <span className="flex items-center justify-between gap-2">
+                      <code className="wrap-anywhere font-mono text-2xs">{id}</code>
+                      <span className="shrink-0 text-muted-foreground">
+                        {m(INTEGRITY_VERDICT_LABELS[run?.integrity ?? "unchecked"])}
+                      </span>
+                    </span>
+                    {metric ? (
+                      <span className="flex justify-between gap-2 text-muted-foreground">
+                        <span className="truncate">
+                          {metric.name}
+                          {metric.split ? ` · ${metric.split}` : ""}
+                        </span>
+                        <span className="font-mono text-foreground tabular-nums">
+                          {formatMetricValue(metric.value)}
+                        </span>
+                      </span>
+                    ) : null}
+                  </>
+                );
+                if (!branch) {
+                  return (
+                    <div key={id} className="px-2.5 py-2 text-xs text-muted-foreground">
+                      {content}
+                    </div>
+                  );
+                }
+                return (
                   <Link
-                    key={run.id}
+                    key={id}
                     to="/research/env/$environmentId/projects/$projectId/branches/$branchId"
                     params={{
                       environmentId,
-                      projectId,
-                      branchId: run.branchId,
+                      projectId: snapshot.project.projectId,
+                      branchId: branch.id,
                     }}
-                    className="flex items-center gap-2.5 rounded-lg px-2.5 py-1.5 text-xs hover:bg-accent/50"
+                    className="flex min-w-0 flex-col gap-1 rounded-lg px-2.5 py-2 text-xs hover:bg-accent/50"
                   >
-                    <code className="font-mono text-muted-foreground">{run.id}</code>
-                    <span className="min-w-0 flex-1 truncate text-foreground">
-                      {run.scope ?? run.change}
-                    </span>
-                    <span className="font-mono text-muted-foreground tabular-nums">
-                      {formatMetricValue(value)}
-                    </span>
-                  </Link>
-                ) : (
-                  <Link
-                    key={run.id}
-                    to="/research/$researchProjectId/branches/$branchId"
-                    params={{
-                      researchProjectId: snapshot.project.id,
-                      branchId: run.branchId,
-                    }}
-                    className="flex items-center gap-2.5 rounded-lg px-2.5 py-1.5 text-xs hover:bg-accent/50"
-                  >
-                    <code className="font-mono text-muted-foreground">{run.id}</code>
-                    <span className="min-w-0 flex-1 truncate text-foreground">
-                      {run.scope ?? run.change}
-                    </span>
-                    <span className="font-mono text-muted-foreground tabular-nums">
-                      {formatMetricValue(value)}
-                    </span>
+                    {content}
                   </Link>
                 );
               })}
@@ -543,15 +557,13 @@ export function GateReviewView({
     );
   }
 
-  const finding =
-    resource.data.findings.find((candidate) => candidate.id === findingId) ??
-    resource.data.findings[0];
+  const finding = resource.data.findings.find((candidate) => candidate.id === findingId);
 
   if (!finding) {
     return (
       <div className="flex flex-1 flex-col items-center justify-center gap-3 p-8 text-center text-sm text-muted-foreground">
         <p>
-          <T>No claims are waiting at a review gate for this project yet.</T>
+          <T>Claim not found in this project.</T>
         </p>
         <Button
           size="sm"
@@ -580,7 +592,7 @@ export function GateReviewView({
     <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
       {resource.stale ? <ResearchStaleBanner status={resource.status} /> : null}
       <GateReviewBody
-        key={finding.id}
+        key={JSON.stringify([environmentId, resource.data.project.id, finding.id])}
         environmentId={environmentId}
         projectId={projectId}
         snapshot={resource.data}

@@ -7,6 +7,7 @@ function ResearchEnvProjectFilesRoute() {
   const { environmentId, projectId } = Route.useParams();
   return (
     <ProjectFilesView
+      key={JSON.stringify([environmentId, projectId])}
       environmentId={EnvironmentId.make(environmentId)}
       projectId={ProjectId.make(projectId)}
     />

@@ -77,10 +77,10 @@ export function ReportView({
         />
       ) : null}
 
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border px-4 py-2.5 text-xs">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border px-4 py-1.5 text-xs">
         <div className="flex flex-wrap items-center gap-2 text-muted-foreground">
           <ShieldCheckIcon aria-hidden="true" className="size-4 text-success" />
-          <span>
+          <span className="max-sm:sr-only">
             <T>
               Sandboxed HTML report generated from <Var>{runCount}</Var> ledger runs
             </T>
@@ -104,7 +104,8 @@ export function ReportView({
       <div className="min-h-0 flex-1 bg-background p-3 sm:p-4">
         <iframe
           title={gt`Research report for ${{ title: projectTitle }}`}
-          srcDoc={reportResource.data}
+          // Fragment links in srcdoc otherwise navigate the iframe to the parent app.
+          srcDoc={reportResource.data.replace("<head>", '<head><base href="about:srcdoc">')}
           sandbox=""
           className="h-full w-full rounded-xl border border-border bg-card"
         />

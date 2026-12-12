@@ -40,9 +40,9 @@ import {
   APPROVAL_MODE_LABELS,
   BRANCH_STATUS_LABELS,
   branchStatusBadgeVariant,
-  formatMetricValue,
+  formatMetricCompact,
   INTEGRITY_VERDICT_LABELS,
-  RUN_VERDICT_LABELS,
+  runVerdictLabel,
   runVerdictBadgeVariant,
   SCALE_RUNG_LABELS,
 } from "./researchPresentation";
@@ -106,6 +106,8 @@ function BranchWorkspaceBody({
   const [selectedSessionId, setSelectedSessionId] = useState(extras.sessions[0]?.id ?? "");
   const [showAllRuns, setShowAllRuns] = useState(false);
   const [constraintText, setConstraintText] = useState("");
+  const [sending, setSending] = useState(false);
+  const [resolvingEdit, setResolvingEdit] = useState(false);
   const [mobilePane, setMobilePane] = useState<MobilePane>("doc");
   const selectedSession =
     extras.sessions.find((session) => session.id === selectedSessionId) ?? extras.sessions[0];
@@ -140,10 +142,30 @@ function BranchWorkspaceBody({
   const handleSendConstraint = (event: FormEvent) => {
     event.preventDefault();
     const trimmed = constraintText.trim();
-    if (!branch?.threadId || !canOperate || !trimmed) return;
-    void client
-      .postMessage(snapshot.project.id, trimmed, branchId, environmentId)
-      .then(() => setConstraintText(""), reportMutationError);
+    if (!branch?.threadId || !canOperate || !trimmed || sending) return;
+    setSending(true);
+    void client.postMessage(snapshot.project.id, trimmed, branchId, environmentId).then(
+      () => {
+        setConstraintText("");
+        setSending(false);
+      },
+      (error) => {
+        reportMutationError(error);
+        setSending(false);
+      },
+    );
+  };
+
+  const resolveEdit = (action: "keep" | "undo") => {
+    if (!canOperate || resolvingEdit || !pendingEdit) return;
+    setResolvingEdit(true);
+    void client.resolvePendingEdit(snapshot.project.id, branchId, action, environmentId).then(
+      () => setResolvingEdit(false),
+      (error) => {
+        reportMutationError(error);
+        setResolvingEdit(false);
+      },
+    );
   };
 
   if (!branch) {
@@ -440,13 +462,15 @@ function BranchWorkspaceBody({
                     </Badge>
                   </div>
                   <p className="mt-2 text-xs leading-relaxed text-muted-foreground">
-                    <T>
-                      Edits only{" "}
-                      <code className="font-mono text-foreground">
-                        <Var>{spec?.editable.join(", ")}</Var>
-                      </code>
-                      .
-                    </T>{" "}
+                    {spec?.editable.length ? (
+                      <T>
+                        Edits only{" "}
+                        <code className="font-mono text-foreground">
+                          <Var>{spec?.editable.join(", ")}</Var>
+                        </code>
+                        .
+                      </T>
+                    ) : null}{" "}
                     {spec?.lockedEval ? (
                       <T>
                         <code className="font-mono text-foreground">
@@ -461,7 +485,7 @@ function BranchWorkspaceBody({
                     ) : null}{" "}
                     {spec?.baseline !== undefined ? (
                       <T>
-                        Baseline <Var>{formatMetricValue(spec.baseline)}</Var>.
+                        Baseline <Var>{formatMetricCompact(spec.baseline, spec.metric)}</Var>.
                       </T>
                     ) : null}{" "}
                     {branch.killRule ?? spec?.stopRule}
@@ -499,12 +523,12 @@ function BranchWorkspaceBody({
                             </TableCell>
                             <TableCell className="text-right">
                               <span className="font-mono tabular-nums">
-                                {formatMetricValue(metricVal)}
+                                {formatMetricCompact(metricVal, spec?.metric)}
                               </span>
                             </TableCell>
                             <TableCell className="text-right">
                               <Badge size="sm" variant={runVerdictBadgeVariant(run.verdict)}>
-                                {m(RUN_VERDICT_LABELS[run.verdict])}
+                                {runVerdictLabel(run, m)}
                               </Badge>
                             </TableCell>
                           </TableRow>
@@ -634,8 +658,8 @@ function BranchWorkspaceBody({
                             : "text-muted-foreground",
                       )}
                     >
-                      {m(RUN_VERDICT_LABELS[run.verdict])}{" "}
-                      {value !== undefined ? formatMetricValue(value) : ""}
+                      {runVerdictLabel(run, m)}{" "}
+                      {value !== undefined ? formatMetricCompact(value, spec?.metric) : ""}
                     </span>
                   </div>
                 );
@@ -710,24 +734,16 @@ function BranchWorkspaceBody({
                 <Button
                   size="xs"
                   variant="ghost-muted"
-                  disabled={!canOperate}
-                  onClick={() =>
-                    void client
-                      .resolvePendingEdit(snapshot.project.id, branchId, "undo", environmentId)
-                      .catch(reportMutationError)
-                  }
+                  disabled={!canOperate || resolvingEdit}
+                  onClick={() => resolveEdit("undo")}
                 >
                   <T>Undo</T>
                 </Button>
                 <Button
                   size="xs"
                   variant="default"
-                  disabled={!canOperate}
-                  onClick={() =>
-                    void client
-                      .resolvePendingEdit(snapshot.project.id, branchId, "keep", environmentId)
-                      .catch(reportMutationError)
-                  }
+                  disabled={!canOperate || resolvingEdit}
+                  onClick={() => resolveEdit("keep")}
                 >
                   <T>Keep</T>
                 </Button>
@@ -751,6 +767,7 @@ function BranchWorkspaceBody({
                   unstyled
                   rows={2}
                   value={constraintText}
+                  disabled={!canOperate || sending}
                   onChange={(event) => setConstraintText(event.target.value)}
                   placeholder={gt`Add a constraint, or let the loop continue`}
                 />
@@ -771,7 +788,7 @@ function BranchWorkspaceBody({
                     variant="secondary"
                     aria-label={gt`Send constraint`}
                     className="ml-auto"
-                    disabled={!canOperate || constraintText.trim().length === 0}
+                    disabled={!canOperate || sending || constraintText.trim().length === 0}
                   >
                     <ArrowUpIcon aria-hidden="true" />
                   </Button>
@@ -827,7 +844,7 @@ export function BranchWorkspaceView({
     <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
       {resource.stale ? <ResearchStaleBanner status={resource.status} /> : null}
       <BranchWorkspaceBody
-        key={`${resource.data.project.id}:${branchId}`}
+        key={JSON.stringify([environmentId, resource.data.project.id, branchId])}
         environmentId={environmentId}
         snapshot={resource.data}
         branchId={branchId}

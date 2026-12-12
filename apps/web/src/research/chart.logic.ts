@@ -1,6 +1,7 @@
 import type { ExperimentSpec, ResearchRunId, Run, RunMetric } from "@t3tools/contracts";
 
-import { selectMetricForRun } from "@t3tools/research-report/placeholders";
+import { isKeptRun } from "@t3tools/research-report/chart";
+import { groupMetricsByRun, selectMetricForRun } from "@t3tools/research-report/placeholders";
 
 export interface ChartGeometry {
   readonly width: number;
@@ -34,7 +35,7 @@ export interface BestSoFarPoint {
 }
 
 export interface BestSoFarTick {
-  readonly ordinal: number;
+  readonly runNumber: number;
   readonly x: number;
 }
 
@@ -64,13 +65,7 @@ export function latestMetricValueByRun(
   metrics: ReadonlyArray<RunMetric>,
   metricName: string,
 ): ReadonlyMap<ResearchRunId, number> {
-  const byRun = new Map<ResearchRunId, RunMetric[]>();
-  for (const row of metrics) {
-    if (!Number.isFinite(row.value)) continue;
-    const rows = byRun.get(row.runId);
-    if (rows) rows.push(row);
-    else byRun.set(row.runId, [row]);
-  }
+  const byRun = groupMetricsByRun(metrics.filter((row) => Number.isFinite(row.value)));
   const result = new Map<ResearchRunId, number>();
   for (const [runId, rows] of byRun) {
     const metric = selectMetricForRun(rows, runId, metricName);
@@ -84,19 +79,21 @@ function isImprovement(candidate: number, currentBest: number, higherIsBetter: b
 }
 
 function classifyPoint(run: Run, value: number | null): ChartPointKind {
+  if (run.status === "cancelled") return "discarded";
   if (run.verdict === "crash" || run.status === "failed") return "crash";
   if (run.status === "running" || run.status === "queued" || run.verdict === "pending") {
     return "running";
   }
-  if (run.verdict === "keep" && value !== null) return "kept";
+  if (isKeptRun(run) && value !== null) return "kept";
   return "discarded";
 }
 
 function computeTicks(points: ReadonlyArray<BestSoFarPoint>): ReadonlyArray<BestSoFarTick> {
-  const stride = Math.max(1, Math.ceil((points.length - 1) / 5));
-  return points.flatMap((point, index) =>
-    index % stride === 0 ? [{ ordinal: index + 1, x: point.x }] : [],
-  );
+  const count = Math.min(points.length, 6);
+  return Array.from({ length: count }, (_, i) => {
+    const point = points[Math.round((i * (points.length - 1)) / Math.max(1, count - 1))]!;
+    return { runNumber: point.runNumber, x: point.x };
+  });
 }
 
 export function computeBestSoFarChart(
@@ -153,7 +150,7 @@ export function computeBestSoFarChart(
   const domainSpan = maxDomain - minDomain || 1;
 
   const toX = (index: number): number => {
-    if (rawRows.length <= 1) return plotLeft;
+    if (rawRows.length <= 1) return (plotLeft + plotRight) / 2;
     return plotLeft + (index / (rawRows.length - 1)) * (plotRight - plotLeft);
   };
 
@@ -198,7 +195,12 @@ export function computeBestSoFarChart(
       y,
     };
     points.push(point);
-    if (row.kind === "kept" && row.rawValue !== null && runningBest === row.rawValue) {
+    if (
+      row.kind === "kept" &&
+      row.rawValue !== null &&
+      runningBest === row.rawValue &&
+      bestPoint?.value !== runningBest
+    ) {
       bestPoint = point;
     }
   }

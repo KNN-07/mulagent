@@ -41,6 +41,16 @@ export interface PlaceholderResolutionResult {
   readonly untracedNumbers: ReadonlyArray<{ readonly text: string; readonly offset: number }>;
 }
 
+export function groupMetricsByRun(metrics: readonly RunMetric[]) {
+  const groups = new Map<RunMetric["runId"], RunMetric[]>();
+  for (const metric of metrics) {
+    const rows = groups.get(metric.runId);
+    if (rows) rows.push(metric);
+    else groups.set(metric.runId, [metric]);
+  }
+  return groups;
+}
+
 export interface SelectMetricOptions {
   readonly split?: RunMetric["split"] | undefined;
 }

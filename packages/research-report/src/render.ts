@@ -1,3 +1,4 @@
+import { isResearchSurvey } from "@t3tools/contracts";
 import type {
   Finding,
   LeanClaim,
@@ -16,7 +17,7 @@ import {
   renderLinkedNumber,
   runAnchorId,
 } from "./html.ts";
-import { resolvePlaceholders, selectMetricForRun } from "./placeholders.ts";
+import { groupMetricsByRun, resolvePlaceholders, selectMetricForRun } from "./placeholders.ts";
 import type { RenderReportOptions, SweepRowSpec, SweepTableSpec } from "./types.ts";
 
 const REPORT_CSS = `
@@ -83,9 +84,53 @@ a:hover { color: var(--fg-strong); text-decoration: underline; text-decoration-c
   padding: 32px 24px 64px;
   display: flex;
   flex-direction: column;
-  gap: 32px;
+  gap: 24px;
+  overflow-wrap: anywhere;
 }
 
+[id] { scroll-margin-top: 56px; }
+.report-nav {
+  display: flex;
+  gap: 20px;
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  overflow-x: auto;
+  background: var(--bg);
+  border-bottom: 1px solid var(--border);
+  font-size: 13px;
+  white-space: nowrap;
+}
+.report-nav a { padding: 10px 0; color: var(--muted-2); }
+.report-nav a:hover, .result-row:hover strong { color: var(--accent); }
+summary { cursor: pointer; color: var(--muted-2); font-size: 13px; }
+summary:hover { color: var(--fg-strong); }
+details[open] summary { margin-bottom: 12px; }
+.report-shell > *, .section > *, .branch-card > * { min-width: 0; }
+.result-row { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: 20px; padding: 10px 0; }
+.result-row + .result-row { border-top: 1px solid var(--border); }
+.result-row .mono { display: block; }
+.result-score { text-align: right; }
+.result-score .metric-ref { font-size: 16px; }
+.result-row .badge { min-width: 86px; justify-content: center; }
+@media (max-width: 560px) {
+  .report-shell { padding: 16px 14px 32px; gap: 16px; }
+  .report-title { line-height: 1.25; }
+  .result-row { gap: 8px; grid-template-columns: minmax(0, 1fr) auto; }
+  .result-row .badge { grid-column: 2; }
+  .section-head { flex-wrap: wrap; }
+  table.data-table { min-width: 480px; }
+  .report-shell .cost-grid { grid-template-columns: minmax(0, 1fr); }
+}
+@media print {
+  .report-nav { display: none; }
+  .finding-card, .chart-figure, tr { break-inside: avoid; }
+  .table-wrap { overflow: visible; }
+}
+
+.sources { margin: 0; padding-left: 26px; font-size: 13px; }
+.sources li { padding: 10px; border-top: 1px solid var(--border); }
+.sources li::marker { color: var(--muted); }
 .report-header {
   display: flex;
   flex-direction: column;
@@ -294,7 +339,13 @@ table.data-table td {
 }
 table.data-table th.num,
 table.data-table td.num { text-align: right; font-family: var(--font-mono); font-size: 12px; }
-table.data-table tr:target { background: var(--surface-3); }
+table.data-table tr:target, .sources li:target, .lineage-item:target, .branch-card:target {
+  background: color-mix(in srgb, var(--accent) 9%, var(--surface));
+  box-shadow: inset 3px 0 var(--accent);
+}
+table.data-table td.num { white-space: nowrap; }
+table.data-table td:first-child { padding-left: 6px; }
+table.data-table td:nth-child(2) { min-width: 130px; }
 
 .chart-figure { margin: 4px 0 0; }
 .best-chart { display: block; max-width: 600px; height: auto; }
@@ -513,7 +564,7 @@ function renderHeader(snapshot: ResearchSnapshot, opts?: RenderReportOptions): s
         ? "badge-amber"
         : "";
 
-  return `<header class="report-header">
+  return `<header class="report-header" id="top">
   <div class="header-top">
     <span class="project-mark" aria-hidden="true">${escapeHtml(monogram)}</span>
     <span>${escapeHtml(project.title)}</span>
@@ -523,9 +574,9 @@ function renderHeader(snapshot: ResearchSnapshot, opts?: RenderReportOptions): s
   <h1 class="report-title">${escapeHtml(title)}</h1>
   ${project.goal ? `<p class="report-goal">${escapeHtml(project.goal)}</p>` : ""}
   <div class="meta-strip">
-    <span class="meta-item">GPU budget: <strong>${formatMetricNumber(project.spent.gpuHours, 2)} / ${formatMetricNumber(project.budget.gpuHours, 2)} h</strong></span>
-    <span class="meta-item">Compute spend: <strong>$${formatMetricNumber(project.spent.usd, 2)} / $${formatMetricNumber(project.budget.usd, 2)}</strong></span>
-    <span class="meta-item">LLM spend: <strong>$${formatMetricNumber(project.spent.llmUsd, 2)} / $${formatMetricNumber(project.budget.llmUsdPerWeek, 2)} wk</strong></span>
+    <span class="meta-item">GPU budget: <strong>${formatMetricNumber(project.spent.gpuHours, 2)}${project.uncappedCompute ? " h · uncapped" : ` / ${formatMetricNumber(project.budget.gpuHours, 2)} h`}</strong></span>
+    <span class="meta-item">Compute spend: <strong>$${formatMetricNumber(project.spent.usd, 2)}${project.uncappedCompute ? " · uncapped" : ` / $${formatMetricNumber(project.budget.usd, 2)}`}</strong></span>
+    <span class="meta-item">LLM spend: <strong>$${formatMetricNumber(project.spent.llmUsd, 2)} · weekly cap $${formatMetricNumber(project.budget.llmUsdPerWeek, 2)}</strong></span>
     <span class="meta-item">Branches: <strong>${branches.length}</strong></span>
     <span class="meta-item">Runs: <strong>${runs.length}</strong></span>
     <span class="meta-item">Findings: <strong>${findings.length}</strong></span>
@@ -564,6 +615,51 @@ export function listApprovedClaims(findings: readonly Finding[]): readonly Findi
   return findings.filter((finding) => finding.status === "approved");
 }
 
+function renderLiterature(snapshot: ResearchSnapshot): string {
+  const papers = snapshot.literature ?? [];
+  const survey = snapshot.stageArtifacts?.findLast((item) => item.kind === "survey")?.output;
+  const bibliography = new Map(papers.map((paper, index) => [paper.id, index + 1]));
+  const cite = (id: string) => {
+    const number = bibliography.get(id);
+    return number
+      ? `<a class="tone-accent" href="#paper-${number}">[${number}]</a>`
+      : `<span class="metric-error">${escapeHtml(id)}</span>`;
+  };
+  const sections: string[] = [];
+  if (isResearchSurvey(survey)) {
+    const groups = [...survey.taxonomy];
+    if (survey.openProblems.length)
+      groups.push({ label: "Open questions", claims: survey.openProblems });
+    for (const { label, claims } of groups) {
+      sections.push(
+        `<div><strong>${escapeHtml(label)}</strong><ul>${claims.map(({ claim, paperIds }) => `<li>${escapeHtml(claim)} ${paperIds.map(cite).join(" ")}</li>`).join("")}</ul></div>`,
+      );
+    }
+    if (survey.baselines.length) {
+      sections.push(
+        `<div class="table-wrap"><table class="data-table"><caption>Published baselines</caption><thead><tr><th>Method</th><th>Dataset</th><th>Metric</th><th>Reported result</th><th>Source</th></tr></thead><tbody>${survey.baselines.map(({ method, dataset, metric, result, citation }) => `<tr><td>${escapeHtml(method)}</td><td>${escapeHtml(dataset)}</td><td>${escapeHtml(metric)}</td><td>${escapeHtml(result)}</td><td>${cite(citation.paperId)} p. ${citation.page}</td></tr>`).join("")}</tbody></table></div>`,
+      );
+    }
+  }
+  if (!papers.length && !sections.length) return "";
+  return `<section class="section" id="literature">
+    <div class="section-head"><h2 class="section-title">Literature review</h2><span class="section-sub">${papers.length} ${papers.length === 1 ? "source" : "sources"}</span></div>
+    ${sections.join("")}
+    <ol class="sources">${papers
+      .map(
+        (
+          paper,
+          index,
+        ) => `<li id="paper-${index + 1}"><strong>${escapeHtml(paper.title)}</strong> ${paper.year ?? ""}
+      <div class="muted">${escapeHtml(paper.authors.slice(0, 3).join(", "))}${paper.authors.length > 3 ? " et al." : ""}</div>
+      <span class="mono">${escapeHtml(paper.url || paper.doi || paper.id)}</span>
+      ${paper.excerpts?.map(({ page, text }) => `<details><summary>Page ${page}</summary>${escapeHtml(text)}</details>`).join("") ?? ""}
+      ${paper.abstract ? `<details><summary>Abstract</summary>${escapeHtml(paper.abstract)}</details>` : ""}</li>`,
+      )
+      .join("")}</ol>
+  </section>`;
+}
+
 function renderFindingsSection(
   snapshot: ResearchSnapshot,
   metrics: ReadonlyArray<RunMetric>,
@@ -572,6 +668,8 @@ function renderFindingsSection(
 ): string {
   const { findings, runs } = snapshot;
   const runMap = new Map(runs.map((r) => [r.id, r]));
+  const branches = new Map(snapshot.branches.map((branch) => [branch.id, branch]));
+  const byRun = groupMetricsByRun(metrics);
 
   if (findings.length === 0) {
     return `<section class="section" id="findings">
@@ -596,15 +694,25 @@ function renderFindingsSection(
       const evidenceChips = finding.evidenceRunIds
         .map((runId) => {
           const run = runMap.get(runId);
+          if (!run) return `<span class="metric-error">Missing run ${escapeHtml(runId)}</span>`;
+          const spec = opts?.branchSpecs?.[run.branchId];
+          const rows = byRun.get(run.id) ?? [];
           const metricName =
-            opts?.primaryMetric ?? inferPrimaryMetricForRuns(run ? [run] : [], metrics);
-          const row = metricName ? selectMetricForRun(metrics, runId, metricName) : undefined;
-          const numHtml =
-            row && Number.isFinite(row.value)
-              ? renderLinkedNumber(runId, formatMetricNumber(row.value, precision), row.name)
-              : `<a class="metric-ref" href="#${escapeAttr(runAnchorId(runId))}" data-run-id="${escapeAttr(runId)}">run ${escapeHtml(run ? String(run.number) : runId)}</a>`;
-          const prefix = run ? `r#${run.number}` : runId;
-          return `<span><a href="#${escapeAttr(runAnchorId(runId))}" data-run-id="${escapeAttr(runId)}" class="mono muted-2">${escapeHtml(prefix)}</a>: ${numHtml}</span>`;
+            spec?.metric ??
+            branches.get(run.branchId)?.spec?.metric ??
+            opts?.primaryMetric ??
+            inferPrimaryMetricForRuns([run], rows);
+          const metric = metricName
+            ? selectMetricForRun(rows, runId, metricName, { split: spec?.split })
+            : undefined;
+          const label = metric
+            ? `${metric.name} ${formatMetricNumber(metric.value, precision)}`
+            : run.change;
+          return renderLinkedNumber(
+            runId,
+            `#${run.number} · ${label} · ${run.integrity}`,
+            metric?.name,
+          );
         })
         .join("");
 
@@ -627,16 +735,15 @@ function renderFindingsSection(
       return `<article class="finding-card" id="finding-${escapeAttr(finding.id)}">
   <div class="finding-head">
     <span class="badge">${escapeHtml(finding.label)}</span>
-    <span class="badge ${badgeClassForFindingStatus(finding.status)}">${escapeHtml(finding.status)}</span>
-    <span class="badge">approval: approved</span>
+    <span class="badge ${badgeClassForFindingStatus(finding.status)}">approval: approved</span>
     <span class="muted">scope: ${renderProse(finding.scope)}</span>
     ${finding.preliminary ? '<span class="badge">Preliminary</span>' : ""}
     ${finding.criticModel ? `<span class="muted">critic: ${escapeHtml(finding.criticModel)}</span>` : ""}
     <span class="muted" style="margin-left:auto">${finding.critic.length} attacks · ${landedCount} landed</span>
   </div>
   <blockquote class="finding-claim">${renderProse(finding.claim)}</blockquote>
-  ${evidenceChips ? `<div class="evidence-row"><span>Evidence (${finding.evidenceRunIds.length} runs):</span>${evidenceChips}</div>` : ""}
-  ${criticItems ? `<ol class="critic-list">${criticItems}</ol>` : ""}
+  ${evidenceChips ? `<div class="evidence-row"><span>Evidence (${finding.evidenceRunIds.length} ${finding.evidenceRunIds.length === 1 ? "run" : "runs"})</span>${evidenceChips}</div>` : ""}
+  ${criticItems ? `<details><summary>Critic review (${finding.critic.length})</summary><ol class="critic-list">${criticItems}</ol></details>` : ""}
   ${caveatsHtml}
 </article>`;
     })
@@ -656,10 +763,11 @@ function renderRunRow(
   metrics: ReadonlyArray<RunMetric>,
   primaryMetric: string | undefined,
   precision: number,
+  split?: RunMetric["split"],
 ): string {
   const rowMetrics = metrics.filter((m) => m.runId === run.id && Number.isFinite(m.value));
   const primary = primaryMetric
-    ? selectMetricForRun(metrics, run.id, primaryMetric)
+    ? selectMetricForRun(rowMetrics, run.id, primaryMetric, { split })
     : rowMetrics[0];
 
   const metricCell =
@@ -712,7 +820,9 @@ function renderBranchSections(
   metrics: ReadonlyArray<RunMetric>,
   opts: RenderReportOptions | undefined,
   precision: number,
-): string {
+) {
+  const results: string[] = [];
+  const byRun = groupMetricsByRun(metrics);
   const runsByBranch = new Map<string, Run[]>();
   for (const run of snapshot.runs) {
     const list = runsByBranch.get(run.branchId) ?? [];
@@ -727,9 +837,10 @@ function renderBranchSections(
   for (const branch of snapshot.branches) {
     handledBranchIds.add(branch.id);
     const branchRuns = [...(runsByBranch.get(branch.id) ?? [])].sort((a, b) => a.number - b.number);
-    const spec = opts?.branchSpecs?.[branch.id];
+    const spec = { ...branch.spec, ...opts?.branchSpecs?.[branch.id] };
+    const branchMetrics = branchRuns.flatMap((run) => byRun.get(run.id) ?? []);
     const primaryMetric =
-      spec?.metric ?? opts?.primaryMetric ?? inferPrimaryMetricForRuns(branchRuns, metrics);
+      spec?.metric ?? opts?.primaryMetric ?? inferPrimaryMetricForRuns(branchRuns, branchMetrics);
     const higherIsBetter = spec?.higherIsBetter ?? opts?.higherIsBetter ?? true;
     const baseline = spec?.baseline ?? opts?.baselines?.[branch.id] ?? opts?.baseline;
 
@@ -738,20 +849,40 @@ function renderBranchSections(
       primaryMetric !== undefined &&
       branchRuns.length > 0;
 
-    const chartHtml = showChart
-      ? renderBestSoFarSvg(
-          computeBestSoFarSeries(branchRuns, metrics, {
-            metric: primaryMetric,
-            higherIsBetter,
-            baseline,
-            split: spec?.split,
-          }),
-          { precision, scopeLabel: `${branch.rung} rung` },
-        )
+    const series = showChart
+      ? computeBestSoFarSeries(branchRuns, branchMetrics, {
+          metric: primaryMetric,
+          higherIsBetter,
+          baseline,
+          split: spec.split,
+        })
+      : undefined;
+    const chartHtml = series?.points.length
+      ? renderBestSoFarSvg(series, { precision, scopeLabel: `${branch.rung} rung` })
       : "";
+    const best = series?.bestRunId
+      ? branchRuns.find((run) => run.id === series.bestRunId)
+      : undefined;
+    if (series && best && series.bestValue !== undefined) {
+      const delta = baseline !== undefined ? series.bestValue - baseline : undefined;
+      const gain = delta === undefined ? undefined : higherIsBetter ? delta : -delta;
+      const tone =
+        gain === undefined || gain === 0 ? "muted" : gain > 0 ? "tone-green" : "tone-red";
+      results.push(`<div class="result-row">
+        <a href="#branch-${escapeAttr(branch.id)}"><strong>${escapeHtml(branch.label)} · ${escapeHtml(branch.title)}</strong>
+          <span class="mono muted-2">${escapeHtml(series.metric)} ${higherIsBetter ? "↑" : "↓"} · #${best.number} · ${escapeHtml(best.change)}</span>
+        </a>
+        <div class="result-score">${renderLinkedNumber(best.id, formatMetricNumber(series.bestValue, precision), series.metric)}
+          ${delta !== undefined && baseline !== undefined ? `<span class="mono ${tone}">${formatSignedNumber(delta, precision)} vs ${formatMetricNumber(baseline, precision)}</span>` : ""}
+        </div>
+        <span class="badge ${badgeClassForIntegrity(best.integrity)}">${escapeHtml(best.integrity)}</span>
+      </div>`);
+    }
 
     const rowsHtml = branchRuns
-      .map((run) => renderRunRow(run, metrics, primaryMetric, precision))
+      .map((run) =>
+        renderRunRow(run, byRun.get(run.id) ?? [], primaryMetric, precision, spec.split),
+      )
       .join("\n");
 
     const tableHtml =
@@ -789,7 +920,7 @@ function renderBranchSections(
     <span class="badge ${badgeClassForBranchStatus(branch.status)}">${escapeHtml(branch.status)}</span>
     <span class="badge">${escapeHtml(branch.rung)}</span>
     ${branch.gitBranch ? `<span class="mono muted">${escapeHtml(branch.gitBranch)}</span>` : ""}
-    <span class="muted" style="margin-left:auto">${formatMetricNumber(branch.spentGpuHours, 2)} / ${formatMetricNumber(branch.budgetGpuHours, 2)} GPU-h</span>
+    <span class="muted" style="margin-left:auto">${formatMetricNumber(branch.spentGpuHours, 2)}${snapshot.project.uncappedCompute ? " GPU-h · uncapped" : ` / ${formatMetricNumber(branch.budgetGpuHours, 2)} GPU-h`}</span>
   </div>
   ${branch.killRule ? `<div class="muted" style="font-size:12px">Kill rule: ${escapeHtml(branch.killRule)}</div>` : ""}
   ${references?.length ? `<details style="overflow-wrap:anywhere"><summary>Prior work (${references.length})</summary><ol>${references.join("")}</ol></details>` : ""}
@@ -803,7 +934,7 @@ function renderBranchSections(
     const sorted = [...orphanRuns].sort((a, b) => a.number - b.number);
     const primaryMetric = opts?.primaryMetric ?? inferPrimaryMetricForRuns(sorted, metrics);
     const rowsHtml = sorted
-      .map((run) => renderRunRow(run, metrics, primaryMetric, precision))
+      .map((run) => renderRunRow(run, byRun.get(run.id) ?? [], primaryMetric, precision))
       .join("\n");
     branchCards.push(`<article class="branch-card" id="branch-${escapeAttr(branchId)}">
   <div class="branch-head">
@@ -827,13 +958,20 @@ function renderBranchSections(
 </article>`);
   }
 
-  return `<section class="section" id="branches">
+  const summary = results.length
+    ? `<section class="section" id="results">
+    <div class="section-head"><h2 class="section-title">Best kept results</h2><span class="section-sub">Change from each branch’s baseline</span></div>
+    <div>${results.join("")}</div>
+  </section>`
+    : "";
+  const branches = `<section class="section" id="branches">
   <div class="section-head">
     <h2 class="section-title">Branches &amp; runs</h2>
     <span class="section-sub">${snapshot.branches.length} branches · ${snapshot.runs.length} total runs</span>
   </div>
   ${branchCards.length > 0 ? branchCards.join("\n") : `<p class="muted">No branches recorded.</p>`}
 </section>`;
+  return { summary, branches };
 }
 
 function collectRunValues(
@@ -843,7 +981,7 @@ function collectRunValues(
   split?: RunMetric["split"],
 ): Array<{ readonly runId: string; readonly value: number }> {
   const out: Array<{ readonly runId: string; readonly value: number }> = [];
-  for (const runId of runIds) {
+  for (const runId of new Set(runIds)) {
     const row = selectMetricForRun(metrics, runId, metricName, { split });
     if (row && Number.isFinite(row.value)) {
       out.push({ runId, value: row.value });
@@ -924,7 +1062,8 @@ function renderSweepRow(
   }
 
   return `<tr>
-  <td>${escapeHtml(row.label)}${row.note ? ` <span class="muted" style="font-size:11px">(${escapeHtml(row.note)})</span>` : ""}</td>
+  <td>${escapeHtml(row.label)}${row.note ? ` <span class="muted" style="font-size:11px">(${escapeHtml(row.note)})</span>` : ""}
+    <details><summary>Source runs</summary>${[...treatmentPoints, ...baselinePoints].map((point) => renderLinkedNumber(point.runId, point.runId, metricName)).join(" · ")}</details></td>
   <td class="num">${treatmentHtml}</td>
   <td class="num">${baselineHtml}</td>
   <td class="num">${deltaHtml}</td>
@@ -937,57 +1076,77 @@ function synthesizeBranchSweeps(
   metrics: ReadonlyArray<RunMetric>,
   opts?: RenderReportOptions,
 ): ReadonlyArray<SweepTableSpec> {
-  const groups = new Map<
-    string,
-    { label: string; branchId: string; metric: string; runIds: string[] }
-  >();
-  const branchMap = new Map(snapshot.branches.map((b) => [b.id, b]));
-
+  const groups = new Map<string, Map<number, Run>>();
+  const branches = new Map(snapshot.branches.map((branch) => [branch.id, branch]));
+  const byRun = groupMetricsByRun(metrics);
   for (const run of snapshot.runs) {
-    if (run.verdict === "crash" || run.seed === undefined) continue;
-    const branch = branchMap.get(run.branchId);
-    const metric =
-      opts?.branchSpecs?.[run.branchId]?.metric ??
-      opts?.primaryMetric ??
-      inferPrimaryMetricForRuns([run], metrics);
-    if (!metric) continue;
-    const scopeKey = run.scope ?? branch?.rung ?? "default";
-    const key = `${run.branchId}::${scopeKey}::${metric}`;
-    const existing = groups.get(key) ?? {
-      label: `${branch?.label ?? run.branchId} (${scopeKey})`,
-      branchId: run.branchId,
-      metric,
-      runIds: [],
-    };
-    existing.runIds.push(run.id);
-    groups.set(key, existing);
-  }
-
-  const rows: SweepRowSpec[] = [];
-  for (const group of groups.values()) {
-    if (group.runIds.length < 2) continue;
-    const baseline =
-      opts?.branchSpecs?.[group.branchId]?.baseline ??
-      opts?.baselines?.[group.branchId] ??
-      opts?.baseline;
-    rows.push({
-      label: group.label,
-      metric: group.metric,
-      treatmentRunIds: group.runIds,
-      ...(baseline !== undefined ? { baselineValue: baseline } : {}),
+    const spec = branches.get(run.branchId)?.spec;
+    if (
+      !spec?.specHash ||
+      opts?.runSpecHashes?.get(run.id) !== spec.specHash ||
+      run.status !== "finished" ||
+      (run.verdict !== "keep" && run.verdict !== "discard") ||
+      (run.integrity !== "trusted" && run.integrity !== "preliminary") ||
+      !run.nodeId ||
+      !run.codeHash ||
+      !run.dataHash ||
+      run.seed === undefined ||
+      !spec.seeds.includes(run.seed)
+    )
+      continue;
+    const point = selectMetricForRun(byRun.get(run.id) ?? [], run.id, spec.metric, {
+      split: "holdout",
     });
+    if (!point || !Number.isFinite(point.value)) continue;
+    const key = JSON.stringify([
+      run.branchId,
+      run.nodeId,
+      run.scope,
+      run.change,
+      run.codeHash,
+      run.dataHash,
+    ]);
+    const seeds = groups.get(key) ?? new Map<number, Run>();
+    // A retry replaces its seed's observation, never an independent sample.
+    const prior = seeds.get(run.seed);
+    if (!prior || prior.number < run.number) seeds.set(run.seed, run);
+    groups.set(key, seeds);
   }
-
-  if (rows.length === 0) return [];
-  return [
-    {
-      title: "Multi-seed sweep summary",
-      subtitle: "Aggregated across runs with distinct seeds",
-      metric: rows[0]?.metric ?? opts?.primaryMetric ?? "metric",
-      higherIsBetter: opts?.higherIsBetter ?? true,
-      rows,
-    },
-  ];
+  const tables = new Map<string, SweepRowSpec[]>();
+  for (const seeds of groups.values()) {
+    if (seeds.size < 2) continue;
+    const runs = [...seeds.values()];
+    const first = runs[0]!;
+    const branch = branches.get(first.branchId)!;
+    const spec = branch.spec!;
+    const preliminary =
+      seeds.size < 3 ||
+      !spec.seeds.every((seed) => seeds.has(seed)) ||
+      runs.some((run) => run.integrity !== "trusted");
+    const rows = tables.get(branch.id) ?? [];
+    rows.push({
+      label: [first.change, first.scope].filter(Boolean).join(" · "),
+      treatmentRunIds: runs.map((run) => run.id),
+      baselineValue: spec.baseline,
+      note: preliminary ? "preliminary" : undefined,
+    });
+    tables.set(branch.id, rows);
+  }
+  return snapshot.branches.flatMap((branch) => {
+    const rows = tables.get(branch.id);
+    return rows && branch.spec
+      ? [
+          {
+            title: `${branch.label} · ${branch.title}`,
+            subtitle: "Holdout scores across distinct seeds",
+            metric: branch.spec.metric,
+            higherIsBetter: branch.spec.higherIsBetter,
+            split: "holdout" as const,
+            rows,
+          },
+        ]
+      : [];
+  });
 }
 
 function renderSweepsSection(
@@ -1024,7 +1183,7 @@ function renderSweepsSection(
           <th class="num">Treatment</th>
           <th class="num">Baseline</th>
           <th class="num">Delta</th>
-          <th class="num">95% CI</th>
+          <th class="num">95% CI of mean</th>
         </tr>
       </thead>
       <tbody>${rowsHtml}</tbody>
@@ -1036,7 +1195,7 @@ function renderSweepsSection(
 
   return `<section class="section" id="sweeps">
   <div class="section-head">
-    <h2 class="section-title">Horizon &amp; sweep tables</h2>
+    <h2 class="section-title">Experiment comparisons</h2>
     <span class="section-sub">${sweeps.length} table${sweeps.length === 1 ? "" : "s"}</span>
   </div>
   ${tablesHtml}
@@ -1086,16 +1245,6 @@ function renderLineageSection(snapshot: ResearchSnapshot): string {
 
 function renderLeanSection(snapshot: ResearchSnapshot): string {
   const { leanClaims } = snapshot;
-  if (leanClaims.length === 0) {
-    return `<section class="section" id="lean">
-  <div class="section-head">
-    <h2 class="section-title">Lean formalization</h2>
-    <span class="section-sub">0 claims</span>
-  </div>
-  <p class="muted">No Lean claims recorded.</p>
-</section>`;
-  }
-
   const rows = leanClaims
     .map((claim) => {
       const axiomsText =
@@ -1145,7 +1294,7 @@ function renderCostsSection(snapshot: ResearchSnapshot): string {
   <td><a href="#branch-${escapeAttr(b.id)}">${escapeHtml(b.label)} · ${escapeHtml(b.title)}</a></td>
   <td><span class="badge">${escapeHtml(b.rung)}</span></td>
   <td class="num">${formatMetricNumber(b.spentGpuHours, 2)}</td>
-  <td class="num">${formatMetricNumber(b.budgetGpuHours, 2)}</td>
+  <td class="num">${project.uncappedCompute ? "Uncapped" : formatMetricNumber(b.budgetGpuHours, 2)}</td>
 </tr>`,
     )
     .join("\n");
@@ -1160,17 +1309,17 @@ function renderCostsSection(snapshot: ResearchSnapshot): string {
     <div class="cost-card">
       <div class="cost-label">Project GPU hours</div>
       <div class="cost-value">${formatMetricNumber(project.spent.gpuHours, 2)} h</div>
-      <div class="cost-sub">of ${formatMetricNumber(project.budget.gpuHours, 2)} h budget · ${formatMetricNumber(runGpuTotal, 2)} h across runs</div>
+      <div class="cost-sub">${project.uncappedCompute ? "Uncapped" : `of ${formatMetricNumber(project.budget.gpuHours, 2)} h budget`} · ${formatMetricNumber(runGpuTotal, 2)} h across runs</div>
     </div>
     <div class="cost-card">
       <div class="cost-label">Compute spend</div>
       <div class="cost-value">$${formatMetricNumber(project.spent.usd, 2)}</div>
-      <div class="cost-sub">of $${formatMetricNumber(project.budget.usd, 2)} USD budget</div>
+      <div class="cost-sub">${project.uncappedCompute ? "Uncapped" : `of $${formatMetricNumber(project.budget.usd, 2)} USD budget`}</div>
     </div>
     <div class="cost-card">
       <div class="cost-label">LLM spend</div>
       <div class="cost-value">$${formatMetricNumber(project.spent.llmUsd, 2)}</div>
-      <div class="cost-sub">of $${formatMetricNumber(project.budget.llmUsdPerWeek, 2)} / week · $${formatMetricNumber(runLlmTotal, 2)} on runs</div>
+      <div class="cost-sub">Weekly cap $${formatMetricNumber(project.budget.llmUsdPerWeek, 2)} · $${formatMetricNumber(runLlmTotal, 2)} on runs</div>
     </div>
   </div>
   ${
@@ -1243,19 +1392,41 @@ export function renderReport(
   opts?: RenderReportOptions,
 ): string {
   snapshot = { ...snapshot, findings: listApprovedClaims(snapshot.findings) };
-  const precision = opts?.precision ?? 3;
+  const precision =
+    opts?.precision ??
+    (metrics.some(({ value }) => Math.abs(value - Number(value.toFixed(3))) > 1e-9) ? 5 : 3);
   const title = opts?.title ?? snapshot.project.title;
 
+  const { summary, branches } = renderBranchSections(snapshot, metrics, opts, precision);
+  const sweeps = renderSweepsSection(snapshot, metrics, opts, precision);
+  const literature = renderLiterature(snapshot);
+  const showRuns = snapshot.runs.length > 0 || snapshot.branches.length > 0;
+  const showFindings = snapshot.findings.length > 0 || showRuns;
+  const navigation = `<nav aria-label="Report sections" class="report-nav">
+    <a href="#top">Overview</a>
+    ${summary ? '<a href="#results">Results</a>' : ""}
+    ${opts?.template !== undefined ? '<a href="#narrative">Narrative</a>' : ""}
+    ${showFindings ? '<a href="#findings">Findings</a>' : ""}
+    ${sweeps ? '<a href="#sweeps">Comparisons</a>' : ""}
+    ${showRuns ? '<a href="#branches">Runs</a>' : ""}
+    ${literature ? '<a href="#literature">Literature</a>' : ""}
+    <a href="#lineage">Lineage</a>
+    ${snapshot.leanClaims.length ? '<a href="#lean">Proofs</a>' : ""}
+    <a href="#costs">Costs</a>
+  </nav>`;
   const sections = [
     renderHeader(snapshot, opts),
+    navigation,
+    summary,
     opts?.template !== undefined
       ? renderNarrativeSection(opts.template, snapshot, metrics, precision)
       : "",
-    renderFindingsSection(snapshot, metrics, opts, precision),
-    renderBranchSections(snapshot, metrics, opts, precision),
-    renderSweepsSection(snapshot, metrics, opts, precision),
+    showFindings ? renderFindingsSection(snapshot, metrics, opts, precision) : "",
+    sweeps,
+    showRuns ? branches : "",
+    literature,
     renderLineageSection(snapshot),
-    renderLeanSection(snapshot),
+    snapshot.leanClaims.length ? renderLeanSection(snapshot) : "",
     renderCostsSection(snapshot),
   ]
     .filter(Boolean)

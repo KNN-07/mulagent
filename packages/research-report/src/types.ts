@@ -27,6 +27,7 @@ export interface SweepTableSpec {
 }
 
 export interface RenderReportOptions {
+  readonly runSpecHashes?: ReadonlyMap<string, string>;
   readonly title?: string | undefined;
   readonly template?: string | undefined;
   readonly primaryMetric?: string | undefined;

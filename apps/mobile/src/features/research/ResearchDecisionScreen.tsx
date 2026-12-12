@@ -16,6 +16,7 @@ import { Button } from "../../components/ui/Button";
 import { FitSheet } from "../../components/ui/FitSheet";
 import { SheetHeader } from "../../components/ui/SheetHeader";
 import { useAtomCommand } from "../../state/use-atom-command";
+import { useRemoteEnvironmentRuntime } from "../../state/use-remote-environment-registry";
 import { researchRpc } from "./researchState";
 
 type ResearchDecisionParams = {
@@ -32,10 +33,14 @@ export function ResearchDecisionScreen({ route }: StaticScreenProps<ResearchDeci
   );
   const snapshot = AsyncResult.isSuccess(state) ? state.value : undefined;
   const canOperate = useAtomValue(researchRpc.answer.permissionAtom(environmentId));
-  const gates = snapshot?.gates.filter((gate) => gate.status === "open") ?? [];
+  const connected = useRemoteEnvironmentRuntime(environmentId)?.connectionState === "connected";
   const findings =
     snapshot?.findings.filter(
       (finding) => finding.status === "critic-passed" || finding.status === "critic-broken",
+    ) ?? [];
+  const gates =
+    snapshot?.gates.filter(
+      (gate) => gate.status === "open" && (gate.kind !== "claims" || findings.length === 0),
     ) ?? [];
   const answer = useAtomCommand(researchRpc.answer.command, { reportFailure: false });
   const approve = useAtomCommand(researchRpc.approve.command, { reportFailure: false });
@@ -44,9 +49,10 @@ export function ResearchDecisionScreen({ route }: StaticScreenProps<ResearchDeci
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
   const inFlight = useRef(false);
+  const disabled = !canOperate || !connected || busy;
 
   async function submit(action: () => Promise<{ readonly _tag: "Success" | "Failure" }>) {
-    if (!canOperate || inFlight.current) return;
+    if (disabled || inFlight.current) return false;
     inFlight.current = true;
     setBusy(true);
     setFailed(false);
@@ -54,6 +60,7 @@ export function ResearchDecisionScreen({ route }: StaticScreenProps<ResearchDeci
     setFailed(result._tag === "Failure");
     setBusy(false);
     inFlight.current = false;
+    return result._tag === "Success";
   }
 
   return (
@@ -85,17 +92,21 @@ export function ResearchDecisionScreen({ route }: StaticScreenProps<ResearchDeci
             {gt`Couldn’t submit the research decision.`}
           </Text>
         ) : null}
-        {snapshot && !canOperate ? (
+        {!connected ? (
+          <Text className="text-foreground-muted">
+            {gt`Reconnect to the environment and try again.`}
+          </Text>
+        ) : snapshot && !canOperate ? (
           <Text className="text-foreground-muted">
             {gt`You don’t have permission to submit research decisions.`}
           </Text>
         ) : null}
         {findings.map((finding) => (
           <FindingReview
-            key={finding.id}
+            key={`${environmentId}:${researchProjectId}:${finding.id}`}
             finding={finding}
             runs={snapshot?.runs ?? []}
-            disabled={!canOperate || busy}
+            disabled={disabled}
             onApprove={(note) =>
               void submit(() =>
                 approve({
@@ -124,11 +135,11 @@ export function ResearchDecisionScreen({ route }: StaticScreenProps<ResearchDeci
         ))}
         {gates.map((gate) => (
           <GateDecision
-            key={gate.id}
+            key={`${environmentId}:${researchProjectId}:${gate.id}`}
             gate={gate}
-            disabled={!canOperate || busy}
+            disabled={disabled}
             onAnswer={(optionIds, note) =>
-              void submit(() =>
+              submit(() =>
                 answer({
                   environmentId,
                   input: { gateId: gate.id, optionIds, ...(note ? { note } : {}) },
@@ -164,14 +175,23 @@ function DecisionNote(props: {
 function GateDecision(props: {
   readonly gate: Gate;
   readonly disabled: boolean;
-  readonly onAnswer: (optionIds: readonly string[], note?: string) => void;
+  readonly onAnswer: (optionIds: readonly string[], note?: string) => Promise<boolean>;
 }) {
-  const { gate, disabled, onAnswer } = props;
+  const { gate } = props;
   const gt = useGT();
   const [selection, setSelection] = useState<readonly string[]>([]);
   const [note, setNote] = useState("");
+  const [answered, setAnswered] = useState(false);
+  const disabled = props.disabled || answered;
   const selectionFull =
-    gate.selectionLimit !== undefined && selection.length >= gate.selectionLimit;
+    gate.multiSelect &&
+    gate.selectionLimit !== undefined &&
+    selection.length >= gate.selectionLimit;
+  const freeText = gate.kind === "question" && gate.options.length === 0;
+  const reply = note.trim();
+  const submitAnswer = async (optionIds: readonly string[]) => {
+    if (!disabled && (await props.onAnswer(optionIds, reply || undefined))) setAnswered(true);
+  };
   const hold = gate.kind === "budget" ? computeHoldOptions(gate) : undefined;
   return (
     <View className="gap-3 rounded-2xl bg-grouped-card p-4">
@@ -187,13 +207,13 @@ function GateDecision(props: {
             label={gt`Approve compute`}
             tone="primary"
             disabled={disabled}
-            onPress={() => onAnswer(["proceed"])}
+            onPress={() => void submitAnswer(["proceed"])}
           />
           <Button
             label={gt`Cancel compute`}
             tone="secondary"
             disabled={disabled}
-            onPress={() => onAnswer(["stop"])}
+            onPress={() => void submitAnswer(["stop"])}
           />
         </>
       ) : (
@@ -227,8 +247,8 @@ function GateDecision(props: {
           <Button
             label={gt`Submit decision`}
             tone="primary"
-            disabled={disabled || selection.length === 0}
-            onPress={() => onAnswer(selection, note.trim() || undefined)}
+            disabled={disabled || (freeText ? !reply : selection.length === 0)}
+            onPress={() => void submitAnswer(selection)}
           />
         </>
       )}

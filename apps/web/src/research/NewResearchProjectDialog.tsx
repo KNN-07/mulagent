@@ -233,6 +233,7 @@ function NewResearchProjectForm({
               <Input
                 id="new-research-title"
                 value={title}
+                disabled={submitting}
                 onChange={(event) => setTitle(event.target.value)}
                 placeholder={gt`e.g. world-model-planning`}
               />
@@ -247,6 +248,7 @@ function NewResearchProjectForm({
                 rows={3}
                 required
                 value={goal}
+                disabled={submitting}
                 onChange={(event) => setGoal(event.target.value)}
                 placeholder={gt`Describe the hypothesis, benchmark, baseline, or theorem to investigate`}
               />
@@ -258,6 +260,7 @@ function NewResearchProjectForm({
               </Label>
               <Select
                 value={workflow}
+                disabled={submitting}
                 onValueChange={(next) => {
                   if (typeof next === "string") {
                     if (next !== "custom") cancelWorkflowGeneration();
@@ -294,7 +297,7 @@ function NewResearchProjectForm({
                     rows={2}
                     value={workflowPrompt}
                     onChange={(event) => setWorkflowPrompt(event.target.value)}
-                    disabled={!canOperate || submitting}
+                    disabled={!canOperate || submitting || generatingWorkflow}
                     placeholder={
                       hasWorkflowSource
                         ? gt`Describe changes to apply to the workflow below`
@@ -377,6 +380,7 @@ function NewResearchProjectForm({
               </legend>
               <RadioGroup
                 value={approvalMode}
+                disabled={submitting}
                 onValueChange={(next) => {
                   if (next === "ask-always" || next === "ask-risky" || next === "autonomous") {
                     setApprovalMode(next);

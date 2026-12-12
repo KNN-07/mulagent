@@ -231,6 +231,29 @@ it("reserves the full wall time before dispatch and never spends a second attemp
   expect(a.jobs).toHaveLength(1);
   expect(s.status(t)?.phase).toBe("budget-exhausted");
 });
+it("releases capacity after a staging failure but preserves uncertain submissions", async () => {
+  const c = { ...config(), spendCapUsd: 1 };
+  const input = { ...job, resources: { gpus: 1, hours: 1 } };
+  let failAt = "rsync";
+  const backend = new ComputeBackend(c, async (program) => {
+    if (program === failAt) throw Error("lost connection");
+    return "";
+  });
+  using db = new NodeSqlite.DatabaseSync(":memory:");
+  const queue = new Scheduler([backend], db);
+  const first = queue.enqueue(input);
+  await expect(queue.tick()).rejects.toThrow("Backend operations failed");
+  expect(queue.status(first)).toMatchObject({ phase: "failed", native: null });
+  expect(queue.hasOutstandingWork(c.description.id)).toBe(false);
+
+  failAt = "sbatch";
+  const second = queue.enqueue(input);
+  await expect(queue.tick()).rejects.toThrow("Backend operations failed");
+  expect(queue.status(second)?.phase).toBe("uncertain");
+  expect(queue.hasOutstandingWork(c.description.id)).toBe(true);
+  expect(() => queue.enqueue(input)).toThrow("budget");
+});
+
 it("uses the original adapter for assigned jobs and the edited adapter for new jobs", async () => {
   const original = fixture("cluster", 0, 0);
   const edited = fixture("cluster", 1, 0);

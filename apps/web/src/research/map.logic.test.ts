@@ -16,6 +16,22 @@ describe("map.logic", () => {
     expect(model.counts.hypotheses).toBe(snapshot.branches.length);
     expect(model.nodes.some((node) => node.kind === "claim")).toBe(true);
     expect(model.edges.length).toBeGreaterThan(0);
+    const decision = snapshot.gates.find((gate) => gate.kind === "claims")!;
+    expect(model.nodes.find((node) => node.workflowNodeId === decision.nodeId)?.gateId).toBe(
+      decision.id,
+    );
+    const claim = snapshot.findings[0]!;
+    const secondBranchRun = snapshot.runs.find((run) => run.branchId === snapshot.branches[1]!.id)!;
+    const comparison = buildResearchMap({
+      ...snapshot,
+      findings: [{ ...claim, evidenceRunIds: [...claim.evidenceRunIds, secondBranchRun.id] }],
+    });
+    const sources = comparison.edges
+      .filter((edge) => edge.toId === `finding:${claim.id}`)
+      .map((edge) => edge.fromId);
+    expect(sources).toContain(`wf:${secondBranchRun.nodeId}`);
+    const firstRun = snapshot.runs.find((run) => run.id === claim.evidenceRunIds[0]);
+    expect(sources).toContain(`wf:${firstRun?.nodeId}`);
 
     const claimsOnly = buildResearchMap(snapshot, "claims");
     expect(

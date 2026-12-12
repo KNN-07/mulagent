@@ -103,11 +103,15 @@ export type WorkflowAction =
 
 const instanceKey = (key: string, branch?: BranchId) => JSON.stringify([key, branch ?? null]);
 
+export function workflowBranchId(snapshot: ResearchSnapshot, node: WorkflowNode) {
+  return node.branchId ?? (node.agent === "experimenter" ? snapshot.branches[0]?.id : undefined);
+}
+
 export function advanceWorkflow(
   flow: Workflow,
   snapshot: ResearchSnapshot,
   events: readonly WorkflowEvent[] = [],
-  gpuThreshold = 20,
+  gpuThreshold = snapshot.project.riskGpuHours ?? 20,
 ) {
   const project = snapshot.project;
   const latest = new Map<string, WorkflowNode>();
@@ -124,11 +128,6 @@ export function advanceWorkflow(
   const nextId = (key: string, branch?: BranchId, revision = 1) =>
     WorkflowNodeId.make(JSON.stringify([project.id, key, branch ?? null, revision]));
   const pruned = new Set(snapshot.branches.filter((b) => b.status === "pruned").map((b) => b.id));
-  const ownedBranch = (n: WorkflowNode) =>
-    n.branchId ??
-    (n.agent === "experimenter" && snapshot.branches[0]?.kind === "hillclimb"
-      ? snapshot.branches[0].id
-      : undefined);
   const closePendingGates = (node: WorkflowNode) => {
     const ids = new Set(
       snapshot.gates.filter((g) => g.nodeId === node.id && g.status === "open").map((g) => g.id),
@@ -141,7 +140,7 @@ export function advanceWorkflow(
     pruned.add(branch);
     for (const n of latest.values())
       if (
-        ownedBranch(n) === branch &&
+        workflowBranchId(snapshot, n) === branch &&
         !["done", "skipped", "failed", "pruned"].includes(n.status)
       ) {
         if (n.status === "waiting-gate" || n.status === "waiting-question") closePendingGates(n);
@@ -340,10 +339,11 @@ export function advanceWorkflow(
         } else if (event.proceed && current === gateId(n, "budget")) start(n);
         else {
           if (current === gateId(n, "overrun")) actions.push({ type: "cancel-node", nodeId: n.id });
-          save({
-            ...n,
-            status: event.proceed || stored?.kind === "lean-statement" ? "done" : "pruned",
-          });
+          const proceed = event.proceed || stored?.kind === "lean-statement";
+          save({ ...n, status: proceed ? "done" : "pruned" });
+          const branch = workflowBranchId(snapshot, n);
+          if (!proceed && branch && n.agent === "experimenter")
+            prune(branch, "Experiment decision declined");
         }
         break;
       }
@@ -353,12 +353,11 @@ export function advanceWorkflow(
     materialize(key);
     for (let n of latest.values()) {
       if (n.key !== key || n.status !== "pending") continue;
-      const branch = ownedBranch(n);
+      const branch = workflowBranchId(snapshot, n);
       if (branch && pruned.has(branch)) {
         save({ ...n, status: "pruned" });
         continue;
       }
-      if (snapshot.branches.some((b) => b.id === branch && b.paused)) continue;
       const def = flow.nodes[n.key]!;
       if (def.mode === "join" && !persisted.has(n.id)) {
         const needs = new Set(def.needs);
@@ -375,8 +374,12 @@ export function advanceWorkflow(
       const done = statuses.filter((s) => s === "done" || s === "skipped").length;
       const lost = statuses.filter((s) => s === "failed" || s === "pruned").length;
       const terminalJoin = def.mode === "join" && def.k === undefined;
-      if (!terminalJoin && statuses.length - lost < required) save({ ...n, status: "pruned" });
-      else if ((terminalJoin ? done + lost : done) >= required) {
+      if (!terminalJoin && statuses.length - lost < required) {
+        if (branch && n.agent === "experimenter" && n.key === "repro")
+          prune(branch, "Reproduction prerequisites not met");
+        else save({ ...n, status: "pruned" });
+      } else if ((terminalJoin ? done + lost : done) >= required) {
+        if (snapshot.branches.some((b) => b.id === branch && b.paused)) continue;
         if (
           !project.uncappedCompute &&
           (def.gate === "budget" || exceedsGpuBudget(def.budget_hours ?? 0, gpuThreshold))

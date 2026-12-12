@@ -42,6 +42,11 @@ export function DecisionQuestionCard({
   );
   const [note, setNote] = useState(gate.answer?.note ?? "");
   const [submitting, setSubmitting] = useState(false);
+  const canAnswer =
+    canOperate &&
+    !submitting &&
+    (selectedIds.length > 0 ||
+      (gate.options.length === 0 && gate.kind === "question" && note.trim().length > 0));
   const selectionFull =
     gate.selectionLimit !== undefined && selectedIds.length >= gate.selectionLimit;
 
@@ -58,7 +63,7 @@ export function DecisionQuestionCard({
   };
 
   const handleContinue = () => {
-    if (!canOperate || selectedIds.length === 0 || submitting) return;
+    if (!canAnswer) return;
     setSubmitting(true);
     void onAnswer(selectedIds, note.trim() || undefined).then(
       () => setSubmitting(false),
@@ -146,7 +151,11 @@ export function DecisionQuestionCard({
       <h2 id={headingId} className="mt-1.5 font-medium text-foreground">
         {gate.title}
       </h2>
-      {gate.body ? <p className="mt-1 text-xs text-muted-foreground">{gate.body}</p> : null}
+      {gate.body ? (
+        <p className="mt-1 text-xs whitespace-pre-wrap text-muted-foreground [overflow-wrap:anywhere]">
+          {gate.body}
+        </p>
+      ) : null}
 
       <fieldset className="mt-3 flex flex-col gap-1 border-0 p-0">
         <legend className="sr-only">{gate.title}</legend>
@@ -163,7 +172,7 @@ export function DecisionQuestionCard({
                 <Checkbox
                   id={controlId}
                   checked={checked}
-                  disabled={!checked && selectionFull}
+                  disabled={!canOperate || submitting || (!checked && selectionFull)}
                   onCheckedChange={(next) => toggleMultiOption(option.id, next === true)}
                 />
                 <span className="min-w-0 flex-1">{option.label}</span>
@@ -177,6 +186,7 @@ export function DecisionQuestionCard({
           })
         ) : (
           <RadioGroup
+            disabled={!canOperate || submitting}
             value={selectedIds[0] ?? ""}
             onValueChange={(value) => {
               if (typeof value === "string" && value.length > 0) {
@@ -206,7 +216,7 @@ export function DecisionQuestionCard({
         )}
       </fieldset>
 
-      {!compact ? (
+      {!compact || gate.options.length === 0 ? (
         <div className="mt-3 flex flex-col gap-1.5">
           <Label htmlFor={noteInputId} className="sr-only">
             <T>Optional note for the agent</T>
@@ -215,6 +225,7 @@ export function DecisionQuestionCard({
             id={noteInputId}
             size="sm"
             value={note}
+            disabled={!canOperate || submitting}
             onChange={(event) => setNote(event.target.value)}
             placeholder={gt`Optional note or constraint`}
           />
@@ -230,12 +241,7 @@ export function DecisionQuestionCard({
         >
           <T>Skip</T>
         </Button>
-        <Button
-          size="sm"
-          variant="default"
-          disabled={!canOperate || submitting || selectedIds.length === 0}
-          onClick={handleContinue}
-        >
+        <Button size="sm" variant="default" disabled={!canAnswer} onClick={handleContinue}>
           <T>Continue</T>
         </Button>
       </div>

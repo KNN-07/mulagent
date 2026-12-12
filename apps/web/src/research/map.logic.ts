@@ -11,13 +11,21 @@ import type {
   WorkflowNodeId,
 } from "@t3tools/contracts";
 
+import { isKeptRun } from "@t3tools/research-report/chart";
 import { msg } from "gt-react";
 
 import { m, type MessageResolver } from "~/i18n/messages";
 
+import { resolveProjectStatus } from "./overview.logic";
 import { latestMetricValueByRun } from "./chart.logic";
 import type { ResearchWorkspaceSnapshot } from "./client";
-import { formatMetricCompact } from "./researchPresentation";
+import {
+  BRANCH_STATUS_LABELS,
+  FINDING_STATUS_LABELS,
+  NODE_STATUS_LABELS,
+  runVerdictLabel,
+  formatMetricCompact,
+} from "./researchPresentation";
 
 export type MapFilterMode = "all" | "open" | "claims";
 
@@ -80,8 +88,8 @@ function toneForBranch(branch: ResearchBranch, hasWaitingGate: boolean): MapVisu
   }
 }
 
-function toneForWorkflowNode(node: WorkflowNode): MapVisualTone {
-  switch (node.status) {
+function toneForWorkflowNode(status: WorkflowNode["status"]): MapVisualTone {
+  switch (status) {
     case "done":
       return "supported";
     case "running":
@@ -99,7 +107,7 @@ function toneForWorkflowNode(node: WorkflowNode): MapVisualTone {
 }
 
 function toneForFinding(finding: Finding): MapVisualTone {
-  if (finding.status === "approved" || finding.status === "critic-passed") return "claim";
+  if (finding.status === "approved") return "claim";
   if (finding.status === "rejected" || finding.status === "critic-broken") return "rejected";
   return "waiting";
 }
@@ -109,7 +117,12 @@ function matchesFilter(node: ResearchMapNode, filter: MapFilterMode): boolean {
   if (filter === "claims") {
     return node.kind === "claim" || node.tone === "claim" || node.tone === "supported";
   }
-  return node.tone === "running" || node.tone === "waiting" || node.tone === "planned";
+  return (
+    node.gateId !== undefined ||
+    node.tone === "running" ||
+    node.tone === "waiting" ||
+    node.tone === "planned"
+  );
 }
 
 export function buildResearchMap(
@@ -151,275 +164,231 @@ export function buildResearchMap(
       const list = nodesByBranchId.get(wfNode.branchId) ?? [];
       list.push(wfNode);
       nodesByBranchId.set(wfNode.branchId, list);
-    } else if (!wfNode.branchId) {
+    } else {
       unassignedNodes.push(wfNode);
     }
   }
 
-  // Match findings to branches via evidenceRunIds.
-  const findingsByBranchId = new Map<BranchId, Finding[]>();
-  const unassignedFindings: Finding[] = [];
   const runById = new Map(snapshot.runs.map((run) => [run.id, run] as const));
-  for (const finding of snapshot.findings) {
-    const matchedBranchIds = new Set<BranchId>();
-    for (const runId of finding.evidenceRunIds) {
-      const run = runById.get(runId);
-      if (run && branchById.has(run.branchId)) {
-        matchedBranchIds.add(run.branchId);
-      }
-    }
-    const primaryBranch = [...matchedBranchIds][0];
-    if (primaryBranch) {
-      const list = findingsByBranchId.get(primaryBranch) ?? [];
-      list.push(finding);
-      findingsByBranchId.set(primaryBranch, list);
-    } else {
-      unassignedFindings.push(finding);
-    }
+  const sourceByRunId = new Map<ResearchRunId, string>();
+  const runsByNode = new Map<WorkflowNodeId, ResearchRunId[]>();
+  for (const run of snapshot.runs) {
+    if (!run.nodeId) continue;
+    const ids = runsByNode.get(run.nodeId) ?? [];
+    ids.push(run.id);
+    runsByNode.set(run.nodeId, ids);
   }
 
-  const lanesCount = Math.max(
-    1,
-    snapshot.branches.length + (unassignedRuns.length > 0 || unassignedFindings.length > 0 ? 1 : 0),
-  );
-  const LANE_SPACING_Y = 128;
-  const TOP_PAD = 72;
-  const height = Math.max(360, TOP_PAD * 2 + (lanesCount - 1) * LANE_SPACING_Y);
-  const width = 920;
-
   const rootId = "question:root";
-  const rootY = Math.round(height / 2);
-  nodes.push({
+  const rowHeight = 72;
+  const columnWidth = 220;
+  let row = 0;
+  const addNode = (node: ResearchMapNode, parents: ReadonlyArray<string>) => {
+    if (!matchesFilter(node, filter)) return;
+    nodes.push(node);
+    for (const source of parents) {
+      edges.push({
+        id: `edge:${source}->${node.id}`,
+        fromId: source,
+        toId: node.id,
+        tone: node.tone,
+        dashed: node.tone === "planned" || node.tone === "rejected",
+      });
+    }
+  };
+  const nodeIds = new Set(snapshot.nodes.map((node) => node.id));
+  const addStage = (stage: WorkflowNode, fallback: string, branchId?: BranchId) => {
+    const id = `wf:${stage.id}`;
+    const gate = openGateByNodeId.get(stage.id);
+    const linkedRunIds = runsByNode.get(stage.id) ?? [];
+    const parents = stage.parentIds.filter((pid) => nodeIds.has(pid)).map((pid) => `wf:${pid}`);
+    const before = nodes.length;
+    addNode(
+      {
+        id,
+        kind: "workflow-node",
+        label: stage.title,
+        subtitle: stage.verdict ?? stage.summary ?? stage.kind,
+        statusText: resolve(NODE_STATUS_LABELS[stage.status]),
+        tone: gate ? "waiting" : toneForWorkflowNode(stage.status),
+        x: columnWidth * (branchId ? 2.5 : 1.5),
+        y: (row + 0.5) * rowHeight,
+        ...(branchId ? { branchId } : {}),
+        workflowNodeId: stage.id,
+        ...(gate ? { gateId: gate.id } : {}),
+        linkedRunIds,
+      },
+      parents.length ? parents : [fallback],
+    );
+    if (nodes.length !== before) {
+      row++;
+      for (const runId of linkedRunIds) sourceByRunId.set(runId, id);
+    }
+  };
+
+  for (const stage of unassignedNodes) addStage(stage, rootId);
+
+  for (const branch of snapshot.branches) {
+    const branchId = branch.id;
+    const id = `branch:${branchId}`;
+    const stages = nodesByBranchId.get(branchId) ?? [];
+    const runs = runsByBranchId.get(branchId) ?? [];
+    const gate = stages.map((stage) => openGateByNodeId.get(stage.id)).find(Boolean);
+    const start = row;
+    const before = nodes.length;
+    addNode(
+      {
+        id,
+        kind: "branch",
+        label: branch.spec?.hypothesis || `${branch.label} · ${branch.title}`,
+        subtitle: `${branch.label} · ${branch.rung}`,
+        statusText: gate
+          ? resolve(NODE_STATUS_LABELS["waiting-gate"])
+          : resolve(BRANCH_STATUS_LABELS[branch.status]),
+        tone: toneForBranch(branch, !!gate),
+        x: columnWidth * 1.5,
+        y: (start + 0.5) * rowHeight,
+        branchId,
+        ...(gate ? { gateId: gate.id } : {}),
+        linkedRunIds: runs.map((run) => run.id),
+      },
+      [
+        branch.parentBranchId && branchById.has(branch.parentBranchId)
+          ? `branch:${branch.parentBranchId}`
+          : rootId,
+      ],
+    );
+    if (nodes.length !== before) {
+      for (const run of runs) sourceByRunId.set(run.id, id);
+    }
+    for (const stage of stages) addStage(stage, id, branchId);
+    if (!stages.length && runs.length) {
+      const values = branch.spec
+        ? latestMetricValueByRun(snapshot.metrics, branch.spec.metric)
+        : null;
+      for (const run of [...runs].sort((a, b) => a.number - b.number).slice(-2)) {
+        const value = values?.get(run.id);
+        const tone = isKeptRun(run)
+          ? "supported"
+          : run.status === "queued"
+            ? "planned"
+            : run.status === "running"
+              ? "running"
+              : "rejected";
+        const runId = `run:${run.id}`;
+        const previous = nodes.length;
+        addNode(
+          {
+            id: runId,
+            kind: "run",
+            label: resolve(msg`Run ${{ number: run.number }} · ${{ change: run.change }}`),
+            subtitle:
+              value !== undefined && branch.spec
+                ? `${branch.spec.metric} ${formatMetricCompact(value, branch.spec.metric)}`
+                : runVerdictLabel(run, resolve),
+            statusText: runVerdictLabel(run, resolve),
+            tone,
+            x: columnWidth * 2.5,
+            y: (row + 0.5) * rowHeight,
+            branchId,
+            runId: run.id,
+            linkedRunIds: [run.id],
+          },
+          [id],
+        );
+        if (nodes.length !== previous) {
+          sourceByRunId.set(run.id, runId);
+          row++;
+        }
+      }
+    }
+    if (row === start && nodes.length !== before) row++;
+  }
+
+  const unassignedFindings = snapshot.findings.filter(
+    (finding) =>
+      !finding.evidenceRunIds.some((id) => {
+        const run = runById.get(id);
+        return run && branchById.has(run.branchId);
+      }),
+  );
+  const groupId = "unassigned:group";
+  if (unassignedRuns.length || unassignedFindings.length) {
+    addNode(
+      {
+        id: groupId,
+        kind: "unassigned",
+        label: resolve(msg("Unassigned records")),
+        subtitle: resolve(
+          msg`${{ runs: unassignedRuns.length }} runs · ${{ claims: unassignedFindings.length }} claims`,
+        ),
+        statusText: resolve(msg("Unassigned records")),
+        tone: "planned",
+        x: columnWidth * 1.5,
+        y: (row + 0.5) * rowHeight,
+        linkedRunIds: unassignedRuns.map((run) => run.id),
+      },
+      [rootId],
+    );
+    row++;
+  }
+
+  const visibleById = new Map(nodes.map((node) => [node.id, node]));
+  const claimX = nodes.some((node) => node.x > columnWidth * 2)
+    ? columnWidth * 3.5
+    : columnWidth * 2.5;
+  let nextClaimY = rowHeight / 2;
+  for (const finding of snapshot.findings) {
+    const sources = new Set<string>();
+    const branchIds = new Set<BranchId>();
+    for (const runId of finding.evidenceRunIds) {
+      const run = runById.get(runId);
+      if (run && branchById.has(run.branchId)) branchIds.add(run.branchId);
+      const source = sourceByRunId.get(runId);
+      if (source) sources.add(source);
+    }
+    if (sources.size === 0)
+      sources.add(branchIds.size === 0 && visibleById.has(groupId) ? groupId : rootId);
+    const branchId = branchIds.size === 1 ? [...branchIds][0] : undefined;
+    const y = Math.max(nextClaimY, visibleById.get([...sources][0]!)?.y ?? 0);
+    const before = nodes.length;
+    addNode(
+      {
+        id: `finding:${finding.id}`,
+        kind: "claim",
+        label: resolve(msg`Claim ${{ label: finding.label }}`),
+        subtitle: finding.claim,
+        statusText: resolve(FINDING_STATUS_LABELS[finding.status]),
+        tone: toneForFinding(finding),
+        x: claimX,
+        y,
+        ...(branchId ? { branchId } : {}),
+        findingId: finding.id,
+        linkedRunIds: finding.evidenceRunIds,
+      },
+      [...sources],
+    );
+    if (nodes.length !== before) nextClaimY = y + rowHeight;
+  }
+
+  const height = Math.max(2 * rowHeight, row * rowHeight, nextClaimY - rowHeight / 2);
+  const status = resolveProjectStatus(snapshot);
+  const rootStatus =
+    status === "review-gate" ? "waiting-gate" : status === "dormant" ? "pending" : status;
+  nodes.unshift({
     id: rootId,
     kind: "question",
     label: snapshot.project.goal.trim() || snapshot.project.title,
     subtitle: snapshot.project.workflow,
-    statusText: snapshot.project.goal.trim() ? "active" : "dormant",
-    tone: snapshot.project.goal.trim() ? "supported" : "planned",
-    x: 110,
-    y: rootY,
+    statusText: resolve(NODE_STATUS_LABELS[rootStatus]),
+    tone: toneForWorkflowNode(rootStatus),
+    x: columnWidth / 2,
+    y: Math.min(height / 2, rowHeight * 2.5),
     linkedRunIds: [],
   });
-
-  snapshot.branches.forEach((branch, laneIndex) => {
-    const laneY = TOP_PAD + laneIndex * LANE_SPACING_Y;
-    const branchWfNodes = [...(nodesByBranchId.get(branch.id) ?? [])].sort((a, b) => {
-      const ta = Date.parse(a.startedAt ?? "");
-      const tb = Date.parse(b.startedAt ?? "");
-      if (!Number.isNaN(ta) && !Number.isNaN(tb) && ta !== tb) return ta - tb;
-      return a.id.localeCompare(b.id);
-    });
-    const branchRuns = [...(runsByBranchId.get(branch.id) ?? [])].sort(
-      (a, b) => a.number - b.number,
-    );
-    const branchFindings = findingsByBranchId.get(branch.id) ?? [];
-
-    const waitingGate = branchWfNodes
-      .map((wfNode) => openGateByNodeId.get(wfNode.id))
-      .find((gate): gate is Gate => gate !== undefined);
-    const branchTone = toneForBranch(branch, waitingGate !== undefined);
-    const branchNodeId = `branch:${branch.id}`;
-
-    nodes.push({
-      id: branchNodeId,
-      kind: "branch",
-      label: branch.spec?.hypothesis || `${branch.label} · ${branch.title}`,
-      subtitle: `${branch.label} · ${branch.rung}`,
-      statusText: waitingGate ? "waiting" : branch.status,
-      tone: branchTone,
-      x: 310,
-      y: laneY,
-      branchId: branch.id,
-      ...(waitingGate ? { gateId: waitingGate.id } : {}),
-      linkedRunIds: branchRuns.map((run) => run.id),
-    });
-
-    const parentNodeId =
-      branch.parentBranchId && branchById.has(branch.parentBranchId)
-        ? `branch:${branch.parentBranchId}`
-        : rootId;
-    edges.push({
-      id: `edge:${parentNodeId}->${branchNodeId}`,
-      fromId: parentNodeId,
-      toId: branchNodeId,
-      tone: branchTone,
-      dashed: branchTone === "rejected" || branchTone === "planned",
-    });
-
-    // Middle column: workflow nodes or latest runs for this branch.
-    const metricMap = branch.spec
-      ? latestMetricValueByRun(snapshot.metrics, branch.spec.metric)
-      : new Map<ResearchRunId, number>();
-
-    let lastStepIds: string[] = [branchNodeId];
-
-    if (branchWfNodes.length > 0) {
-      const wfIdToMapId = new Map<WorkflowNodeId, string>();
-      const stepCount = branchWfNodes.length;
-      branchWfNodes.forEach((wfNode, idx) => {
-        const mapId = `wf:${wfNode.id}`;
-        wfIdToMapId.set(wfNode.id, mapId);
-        const stepX = stepCount === 1 ? 530 : 480 + Math.round((idx / (stepCount - 1)) * 150);
-        const spreadY =
-          stepCount > 1 && idx % 2 === 1 ? laneY + 26 : stepCount > 1 ? laneY - 22 : laneY;
-        const gate = openGateByNodeId.get(wfNode.id);
-        const nodeRuns = branchRuns.filter((run) => run.nodeId === wfNode.id);
-        const tone = toneForWorkflowNode(wfNode);
-
-        nodes.push({
-          id: mapId,
-          kind: "workflow-node",
-          label: wfNode.title,
-          subtitle: wfNode.verdict ?? wfNode.summary ?? wfNode.kind,
-          statusText: wfNode.status,
-          tone,
-          x: stepX,
-          y: spreadY,
-          branchId: branch.id,
-          workflowNodeId: wfNode.id,
-          ...(gate ? { gateId: gate.id } : {}),
-          linkedRunIds: nodeRuns.map((run) => run.id),
-        });
-
-        const resolvedParents = wfNode.parentIds
-          .map((pid) => wfIdToMapId.get(pid))
-          .filter((id): id is string => id !== undefined);
-        const edgeSources = resolvedParents.length > 0 ? resolvedParents : [branchNodeId];
-        for (const sourceId of edgeSources) {
-          edges.push({
-            id: `edge:${sourceId}->${mapId}`,
-            fromId: sourceId,
-            toId: mapId,
-            tone,
-            dashed: tone === "rejected" || tone === "planned",
-          });
-        }
-      });
-      lastStepIds = [wfIdToMapId.get(branchWfNodes.at(-1)!.id) ?? branchNodeId];
-    } else if (branchRuns.length > 0) {
-      const displayRuns = branchRuns.slice(-2);
-      lastStepIds = [];
-      displayRuns.forEach((run, idx) => {
-        const mapId = `run:${run.id}`;
-        const value = metricMap.get(run.id);
-        const tone: MapVisualTone =
-          run.verdict === "keep"
-            ? "supported"
-            : run.verdict === "crash" || run.verdict === "checks-failed"
-              ? "rejected"
-              : run.status === "running"
-                ? "running"
-                : "planned";
-        const yOffset = displayRuns.length === 2 ? (idx === 0 ? -24 : 24) : 0;
-        nodes.push({
-          id: mapId,
-          kind: "run",
-          label: resolve(msg`Run ${{ number: run.number }} · ${{ change: run.change }}`),
-          subtitle:
-            value !== undefined && branch.spec
-              ? `${branch.spec.metric} ${formatMetricCompact(value, branch.spec.metric)}`
-              : run.verdict,
-          statusText: run.verdict,
-          tone,
-          x: 540,
-          y: laneY + yOffset,
-          branchId: branch.id,
-          runId: run.id,
-          linkedRunIds: [run.id],
-        });
-        edges.push({
-          id: `edge:${branchNodeId}->${mapId}`,
-          fromId: branchNodeId,
-          toId: mapId,
-          tone,
-          dashed: tone === "rejected" || tone === "planned",
-        });
-        lastStepIds.push(mapId);
-      });
-    }
-
-    // Right column: findings / claims supported by runs on this branch.
-    branchFindings.forEach((finding, fIdx) => {
-      const findingMapId = `finding:${finding.id}`;
-      const tone = toneForFinding(finding);
-      nodes.push({
-        id: findingMapId,
-        kind: "claim",
-        label: resolve(msg`Claim ${{ label: finding.label }}`),
-        subtitle: finding.claim,
-        statusText: finding.status,
-        tone,
-        x: 780,
-        y: laneY + fIdx * 48,
-        branchId: branch.id,
-        findingId: finding.id,
-        linkedRunIds: finding.evidenceRunIds,
-      });
-      for (const sourceId of lastStepIds) {
-        edges.push({
-          id: `edge:${sourceId}->${findingMapId}`,
-          fromId: sourceId,
-          toId: findingMapId,
-          tone,
-          dashed: tone === "rejected",
-        });
-      }
-    });
-  });
-
-  // Unassigned findings or runs remain visible in a dedicated lane so no ledger record is lost.
-  if (unassignedRuns.length > 0 || unassignedFindings.length > 0) {
-    const laneY = TOP_PAD + snapshot.branches.length * LANE_SPACING_Y;
-    const groupNodeId = "unassigned:group";
-    nodes.push({
-      id: groupNodeId,
-      kind: "unassigned",
-      label: resolve(msg("Unassigned records")),
-      subtitle: resolve(
-        msg`${{ runs: unassignedRuns.length }} runs · ${{ claims: unassignedFindings.length }} claims`,
-      ),
-      statusText: "unassigned",
-      tone: "planned",
-      x: 310,
-      y: laneY,
-      linkedRunIds: unassignedRuns.map((run) => run.id),
-    });
-    edges.push({
-      id: `edge:${rootId}->${groupNodeId}`,
-      fromId: rootId,
-      toId: groupNodeId,
-      tone: "planned",
-      dashed: true,
-    });
-    unassignedFindings.forEach((finding, idx) => {
-      const mapId = `finding:${finding.id}`;
-      const tone = toneForFinding(finding);
-      nodes.push({
-        id: mapId,
-        kind: "claim",
-        label: resolve(msg`Claim ${{ label: finding.label }}`),
-        subtitle: finding.claim,
-        statusText: finding.status,
-        tone,
-        x: 780,
-        y: laneY + idx * 44,
-        findingId: finding.id,
-        linkedRunIds: finding.evidenceRunIds,
-      });
-      edges.push({
-        id: `edge:${groupNodeId}->${mapId}`,
-        fromId: groupNodeId,
-        toId: mapId,
-        tone,
-        dashed: true,
-      });
-    });
-  }
-
-  const visibleNodes = nodes.filter((node) => matchesFilter(node, filter));
-  const visibleIds = new Set(visibleNodes.map((node) => node.id));
+  const width = nodes.reduce((right, node) => Math.max(right, node.x + columnWidth / 2), 0);
   const visibleEdges = edges.filter(
-    (edge) => visibleIds.has(edge.fromId) && visibleIds.has(edge.toId),
+    (edge) => edge.fromId === rootId || visibleById.has(edge.fromId),
   );
 
   // A critic-passed claim still waits at the review gate; only approval makes it hold.
@@ -435,7 +404,7 @@ export function buildResearchMap(
   return {
     width,
     height,
-    nodes: visibleNodes,
+    nodes,
     edges: visibleEdges,
     counts: {
       hypotheses: snapshot.branches.length,
@@ -456,12 +425,15 @@ export function resolveSelectedMapNodeId(
   if (requestedId && nodes.some((node) => node.id === requestedId)) {
     return requestedId;
   }
-  const waitingNode = nodes.find((node) => node.gateId !== undefined || node.tone === "waiting");
+  const waitingNode =
+    nodes.find((node) => node.gateId !== undefined) ??
+    nodes.find((node) => node.kind !== "question" && node.tone === "waiting");
   if (waitingNode) return waitingNode.id;
   return nodes[1]?.id ?? nodes[0]?.id ?? null;
 }
 
 export function mapEdgeBezierPath(from: ResearchMapNode, to: ResearchMapNode): string {
-  const dx = Math.max(40, Math.round((to.x - from.x) * 0.5));
+  if (to.x === from.x) return `M ${from.x} ${from.y} V ${to.y}`;
+  const dx = Math.round((to.x - from.x) * 0.5);
   return `M ${from.x} ${from.y} C ${from.x + dx} ${from.y}, ${to.x - dx} ${to.y}, ${to.x} ${to.y}`;
 }

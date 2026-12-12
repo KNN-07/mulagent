@@ -95,10 +95,11 @@ it.effect("projects session time and fleet spend and persists review choices", (
           createdAt: at,
           gpuHours: 2,
           llmUsd: 3,
+          computeUsd: 4,
         },
         spec.specHash,
       );
-      store.ledger.putCost(runId, { tokens: 0, gpuHours: 2, usd: 4 });
+      store.ledger.recordCompletedRunSpend(store.ledger.snapshot(project.id).runs[0]!);
       store.ledger.putJob(project.id, {
         id: JobId.make("job"),
         runId,
@@ -139,6 +140,7 @@ it.effect("projects session time and fleet spend and persists review choices", (
       computeUsd: 4,
       unpricedGpuHours: [],
     });
+    expect(activity({ threadIds: [], view: "log" }, now).recentRuns?.[0]?.status).toBe("finished");
     expect(activity({ threadIds: [threadId] }, now).threads[0]?.workStartedAt).toBeUndefined();
     expect(
       activity({ threadIds: [threadId], includeWorked: true }, now).threads[0]?.workStartedAt,

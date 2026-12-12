@@ -158,13 +158,16 @@ export function makeActivityQuery(db: NodeSqlite.DatabaseSync) {
   const recentRuns =
     db.prepare(`SELECT r.project AS researchProjectId,r.branch AS branchId,r.id AS runId,
       json_extract(r.payload,'$.number') AS number,substr(json_extract(r.payload,'$.change'),1,160) AS change,
-      json_extract(r.payload,'$.verdict') AS verdict,${created("r")} AS createdAt
+      json_extract(r.payload,'$.verdict') AS verdict,${status("r")} AS status,${created("r")} AS createdAt
     FROM runs r WHERE ${eligible("r.project")} ORDER BY ${created("r")} DESC,r.id DESC LIMIT 50`);
   const fleetSessions = db.prepare(`
     WITH candidates AS (
       SELECT g.project,'gate:'||g.id AS id,json_extract(g.payload,'$.title') AS title,
         'waiting-question' AS groupKey,NULL AS findingId,NULL AS branchId,${created("g")} AS updatedAt
-      FROM gates g WHERE ${status("g")}='open' AND json_extract(g.payload,'$.kind')!='claims'
+      FROM gates g WHERE ${status("g")}='open'
+        AND (json_extract(g.payload,'$.kind')!='claims' OR NOT EXISTS(
+          SELECT 1 FROM findings f WHERE f.project=g.project AND ${status("f")} IN ('critic-passed','critic-broken')
+        ))
       UNION ALL
       SELECT f.project,'finding:'||f.id,json_extract(f.payload,'$.label'),
         'ready-review',f.id,NULL,NULL FROM findings f WHERE ${status("f")} IN ('critic-passed','critic-broken')
@@ -197,7 +200,8 @@ export function makeActivityQuery(db: NodeSqlite.DatabaseSync) {
   const dailySpend = db.prepare(`
     SELECT count(*) AS runs,min(${created("r")}) AS firstAt,
       coalesce(sum(json_extract(r.payload,'$.llmUsd')),0) AS llmUsd,
-      coalesce(sum(c.usd),0) AS computeUsd
+      coalesce(sum(coalesce(json_extract(r.payload,'$.computeUsd'),
+        max(0,c.usd-json_extract(r.payload,'$.llmUsd')))),0) AS computeUsd
     FROM runs r LEFT JOIN costs c ON c.run=r.id
     WHERE ${created("r")}>=? AND ${created("r")}<=? AND ${eligible("r.project")}
   `);
@@ -212,7 +216,7 @@ export function makeActivityQuery(db: NodeSqlite.DatabaseSync) {
       sum(json_extract(r.payload,'$.gpuHours')) AS gpuHours
     FROM runs r LEFT JOIN costs c ON c.run=r.id
     WHERE ${created("r")}>=? AND ${created("r")}<=? AND ${eligible("r.project")}
-      AND c.run IS NULL AND json_extract(r.payload,'$.gpuHours')>0
+      AND c.run IS NULL AND json_extract(r.payload,'$.computeUsd') IS NULL AND json_extract(r.payload,'$.gpuHours')>0
       AND json_extract(r.payload,'$.backendId') IS NOT NULL
     GROUP BY backendId ORDER BY gpuHours DESC,backendId LIMIT 50
   `);

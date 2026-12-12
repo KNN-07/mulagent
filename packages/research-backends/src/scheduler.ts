@@ -3,7 +3,9 @@ import * as NodeCrypto from "node:crypto";
 import * as NodeSqlite from "node:sqlite";
 import { type BackendId, JobId } from "@t3tools/contracts";
 import {
+  isJobStagingError,
   maximumCost,
+  preemptionLimit,
   checkJob,
   type Backend,
   type BackendConfig,
@@ -20,6 +22,7 @@ interface Ticket {
   config: string | null;
   retries: number;
 }
+type DispatchPolicy = (ticket: string) => boolean | { readonly maximumUsd: number };
 const cost = (b: Backend, j: Job) => maximumCost(b.config, j.resources);
 export class Scheduler {
   readonly db: NodeSqlite.DatabaseSync;
@@ -108,19 +111,28 @@ export class Scheduler {
     });
     return eligible.sort((a, b) => a.score - b.score)[0]?.b;
   }
-  private claim(canDispatch: (ticket: string) => boolean) {
+  private claim(canDispatch: DispatchPolicy) {
     this.db.exec("BEGIN IMMEDIATE");
     try {
       const rows = this.db
         .prepare("SELECT * FROM backend_queue WHERE phase='waiting' ORDER BY priority DESC,rowid")
         .all() as unknown as Ticket[];
       for (const row of rows) {
-        if (!canDispatch(row.id)) continue;
+        const policy = canDispatch(row.id);
+        if (!policy) continue;
         const assigned = row.backend ? this.assignedBackend(row) : undefined;
-        const candidates = row.backend ? (assigned ? [assigned] : []) : this.backends;
-        if (!candidates.length) continue;
-        const j: Job = JSON.parse(row.job),
-          b = this.choose(j, candidates);
+        const available = row.backend ? (assigned ? [assigned] : []) : this.backends;
+        if (!available.length) continue;
+        const j: Job = JSON.parse(row.job);
+        // A queued job may see new prices or retry policies after backend edits.
+        const candidates =
+          policy === true
+            ? available
+            : available.filter((backend) => {
+                const retries = Math.min(row.retries, preemptionLimit(backend.config, j.resources));
+                return cost(backend, j) * (1 + retries) <= policy.maximumUsd;
+              });
+        const b = this.choose(j, candidates);
         if (!b) {
           if (!candidates.some((candidate) => this.withinBudget(candidate, j))) {
             this.db
@@ -190,7 +202,7 @@ export class Scheduler {
             (b.config.baseUsdPerHour ?? 0)),
       );
   }
-  async tick(canDispatch: (ticket: string) => boolean = () => true, now = Date.now) {
+  async tick(canDispatch: DispatchPolicy = () => true, now = Date.now) {
     const failures: unknown[] = [];
     for (const row of this.db
       .prepare("SELECT * FROM backend_queue WHERE phase='cancel-requested'")
@@ -253,7 +265,7 @@ export class Scheduler {
       const retry =
         s.preempted &&
         row.retries > 0 &&
-        (!job.runId || (b.config.preemptionRetries ?? 1) >= attempts);
+        (!job.runId || preemptionLimit(b.config, job.resources) >= attempts);
       this.db.exec("BEGIN IMMEDIATE");
       try {
         this.recordUsage(row, b, s, true, now());
@@ -289,6 +301,26 @@ export class Scheduler {
           throw e;
         }
       } catch (e) {
+        if (isJobStagingError(e)) {
+          this.db.exec("BEGIN IMMEDIATE");
+          try {
+            this.db
+              .prepare(
+                "UPDATE backend_attempt SET outcome='staging-failed',usd=0,native=NULL WHERE rowid=?",
+              )
+              .run(attempt);
+            this.db
+              .prepare(`UPDATE backend_queue SET native=?,phase=CASE WHEN phase='cancel-requested' THEN 'cancelled' ELSE 'failed' END
+                WHERE id=? AND native=? AND phase IN ('submitting','cancel-requested')`)
+              .run(row.native, row.id, jobId);
+            this.db.exec("COMMIT");
+          } catch (error) {
+            this.db.exec("ROLLBACK");
+            throw error;
+          }
+          failures.push(e);
+          continue;
+        }
         // A lost submit response may still have started a billed job.
         this.db
           .prepare(

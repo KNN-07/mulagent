@@ -1,6 +1,11 @@
 import { scopeProjectRef } from "@t3tools/client-runtime/environment";
+import {
+  deriveLogicalProjectKeyFromSettings,
+  derivePhysicalProjectKey,
+  selectProjectGroupingSettings,
+} from "@t3tools/client-runtime/state/project-grouping";
 import type { EnvironmentId, ProjectId, ResearchProjectId } from "@t3tools/contracts";
-import { Link, Outlet, useLocation, useNavigate, useParams } from "@tanstack/react-router";
+import { Link, Outlet, useLocation, useParams } from "@tanstack/react-router";
 import { T, useGT, Var } from "gt-react";
 import {
   FileSpreadsheetIcon,
@@ -16,7 +21,6 @@ import {
   ShieldCheckIcon,
   WaypointsIcon,
 } from "lucide-react";
-import { createContext, use, useState } from "react";
 
 import { ProjectFavicon } from "~/components/ProjectFavicon";
 import { Button } from "~/components/ui/button";
@@ -24,10 +28,10 @@ import { SidebarInset } from "~/components/ui/sidebar";
 import { WorkspacePageHeader } from "~/components/WorkspacePageHeader";
 import { isElectron } from "~/env";
 import { useNewThreadHandler } from "~/hooks/useHandleNewThread";
+import { useClientSettings } from "~/hooks/useSettings";
 import { cn } from "~/lib/utils";
-import { useProject, useProjects, useThreadShellsForProjectRefs } from "~/state/entities";
+import { useProject, useThreadShellsForProjectRefs } from "~/state/entities";
 
-import { NewResearchProjectDialog } from "./NewResearchProjectDialog";
 import { isFindingReadyForReview } from "./overview.logic";
 import { projectMonogram } from "./researchPresentation";
 import {
@@ -35,18 +39,6 @@ import {
   useResearchSnapshot,
   useResolvedResearchEnvironmentId,
 } from "./researchStore";
-
-interface ResearchShellActions {
-  readonly openNewProjectDialog: () => void;
-}
-
-const ResearchShellContext = createContext<ResearchShellActions>({
-  openNewProjectDialog: () => undefined,
-});
-
-export function useResearchShellActions(): ResearchShellActions {
-  return use(ResearchShellContext);
-}
 
 type ProjectSectionRoute =
   | "/research/env/$environmentId/projects/$projectId"
@@ -81,6 +73,10 @@ function BreadcrumbSeparator() {
   );
 }
 
+function revealActiveTab(tab: HTMLAnchorElement | null) {
+  tab?.scrollIntoView({ block: "nearest", inline: "nearest" });
+}
+
 function ScopedProjectHeader({
   environmentId,
   projectId,
@@ -97,6 +93,7 @@ function ScopedProjectHeader({
   const handleNewThread = useNewThreadHandler();
   const projectRef = scopeProjectRef(environmentId, projectId);
   const t3Project = useProject(projectRef);
+  const grouping = useClientSettings(selectProjectGroupingSettings);
   const projectThreads = useThreadShellsForProjectRefs([projectRef]);
   const projectsResource = useResearchProjects(environmentId);
   const researchProject = projectsResource.byT3ProjectId.get(projectId) ?? null;
@@ -227,8 +224,12 @@ function ScopedProjectHeader({
               aria-label={gt`Project settings for ${{ project: displayTitle }}`}
               render={
                 <Link
-                  to="/projects/$projectKey"
-                  params={{ projectKey: `${environmentId}:${projectId}` }}
+                  to="/settings/projects"
+                  search={{
+                    project: deriveLogicalProjectKeyFromSettings(t3Project, grouping),
+                    machine: environmentId,
+                    checkout: derivePhysicalProjectKey(t3Project),
+                  }}
                 />
               }
             >
@@ -262,6 +263,7 @@ function ScopedProjectHeader({
               key={section.suffix}
               to={section.to}
               params={{ environmentId, projectId }}
+              ref={active ? revealActiveTab : undefined}
               aria-current={active ? "page" : undefined}
               className={sectionTabClass(active)}
             >
@@ -277,6 +279,7 @@ function ScopedProjectHeader({
           <Link
             to="/research/env/$environmentId/projects/$projectId/gates/$findingId"
             params={{ environmentId, projectId, findingId: gateFindingId }}
+            ref={isGatePage ? revealActiveTab : undefined}
             aria-current={isGatePage ? "page" : undefined}
             className={sectionTabClass(isGatePage)}
           >
@@ -355,57 +358,29 @@ function LegacyProjectHeader({
 }
 
 export function ResearchShell() {
-  const navigate = useNavigate();
   const params = useParams({ strict: false }) as {
     readonly environmentId?: string;
     readonly projectId?: string;
     readonly researchProjectId?: string;
   };
-  const projects = useProjects();
-  const [dialogOpen, setDialogOpen] = useState(false);
 
   const scopedEnvId = params.environmentId ? (params.environmentId as EnvironmentId) : null;
-  const researchEnvironmentId = useResolvedResearchEnvironmentId(scopedEnvId);
   const scopedProjectId = params.projectId ? (params.projectId as ProjectId) : null;
   const legacyResearchId = params.researchProjectId
     ? (params.researchProjectId as ResearchProjectId)
     : null;
 
   return (
-    <ResearchShellContext value={{ openNewProjectDialog: () => setDialogOpen(true) }}>
-      <SidebarInset className="h-dvh min-h-0 overflow-hidden overscroll-y-none">
-        <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-x-hidden bg-background">
-          {scopedEnvId && scopedProjectId ? (
-            <ScopedProjectHeader environmentId={scopedEnvId} projectId={scopedProjectId} />
-          ) : legacyResearchId ? (
-            <LegacyProjectHeader researchProjectId={legacyResearchId} />
-          ) : null}
+    <SidebarInset className="h-dvh min-h-0 overflow-hidden overscroll-y-none">
+      <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-x-hidden bg-background">
+        {scopedEnvId && scopedProjectId ? (
+          <ScopedProjectHeader environmentId={scopedEnvId} projectId={scopedProjectId} />
+        ) : legacyResearchId ? (
+          <LegacyProjectHeader researchProjectId={legacyResearchId} />
+        ) : null}
 
-          <Outlet />
-        </div>
-
-        <NewResearchProjectDialog
-          open={dialogOpen}
-          onOpenChange={setDialogOpen}
-          environmentId={researchEnvironmentId}
-          onCreated={(created) => {
-            const environmentId =
-              researchEnvironmentId ??
-              projects.find((project) => project.id === created.projectId)?.environmentId;
-            if (environmentId) {
-              void navigate({
-                to: "/research/env/$environmentId/projects/$projectId",
-                params: { environmentId, projectId: created.projectId },
-              });
-              return;
-            }
-            void navigate({
-              to: "/research/$researchProjectId",
-              params: { researchProjectId: created.id },
-            });
-          }}
-        />
-      </SidebarInset>
-    </ResearchShellContext>
+        <Outlet />
+      </div>
+    </SidebarInset>
   );
 }

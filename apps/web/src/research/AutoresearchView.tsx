@@ -48,7 +48,7 @@ import { useNowMinute } from "~/hooks/useNowMinute";
 import { cn } from "~/lib/utils";
 
 import { BestSoFarChart } from "./BestSoFarChart";
-import { latestMetricValueByRun } from "./chart.logic";
+import { computeBestSoFarChart } from "./chart.logic";
 import type { ResearchWorkspaceSnapshot } from "./client";
 import {
   APPROVAL_MODE_LABELS,
@@ -56,8 +56,10 @@ import {
   branchStatusBadgeVariant,
   formatMetricCompact,
   formatShortRelativeAge,
+  JOB_STATE_LABELS,
+  jobStateBadgeVariant,
   projectMonogram,
-  RUN_VERDICT_LABELS,
+  runVerdictLabel,
   runVerdictBadgeVariant,
 } from "./researchPresentation";
 import { ResearchStaleBanner, ResearchStatePanel } from "./ResearchResourceState";
@@ -65,22 +67,40 @@ import {
   getResearchClient,
   reportMutationError,
   useResearchActivity,
+  useResearchProjects,
   useResearchSnapshot,
 } from "./researchStore";
 import { useCanOperateResearch } from "./rpcClient";
+
+function RunOutcome({ run }: { readonly run: Run }) {
+  const m = useMessages();
+  const state = run.status === "queued" || run.status === "cancelled" ? run.status : null;
+  return (
+    <Badge
+      size="sm"
+      variant={state ? jobStateBadgeVariant(state) : runVerdictBadgeVariant(run.verdict)}
+    >
+      {runVerdictLabel(run, m)}
+    </Badge>
+  );
+}
 
 function ActiveLoopWorkspace({
   environmentId,
   snapshot,
   branch,
+  stale,
+  onFork,
 }: {
   readonly environmentId: EnvironmentId;
   readonly snapshot: ResearchWorkspaceSnapshot;
   readonly branch: ResearchBranch;
+  readonly stale: boolean;
+  readonly onFork: (branch: ResearchBranch) => void;
 }) {
   const gt = useGT();
   const m = useMessages();
-  const canOperate = useCanOperateResearch(environmentId);
+  const canOperate = useCanOperateResearch(environmentId) && !stale;
   const client = getResearchClient();
 
   const [expandedRunId, setExpandedRunId] = useState<Run["id"] | null>(null);
@@ -100,34 +120,18 @@ function ActiveLoopWorkspace({
   const runningJob = runningRun
     ? (snapshot.jobs.find((job) => job.runId === runningRun.id && job.state === "running") ?? null)
     : null;
-  const metricValues = spec
-    ? latestMetricValueByRun(snapshot.metrics, spec.metric)
-    : new Map<Run["id"], number>();
-
-  let bestValue: number | null = null;
-  let keptCount = 0;
-  for (const run of branchRuns) {
-    if (run.verdict === "keep") keptCount += 1;
-    const val = metricValues.get(run.id);
-    if (val !== undefined && Number.isFinite(val)) {
-      if (
-        bestValue === null ||
-        ((spec?.higherIsBetter ?? true) ? val > bestValue : val < bestValue)
-      ) {
-        bestValue = val;
-      }
-    }
-  }
-
-  const baselineValue =
-    spec?.baseline !== undefined && Number.isFinite(spec.baseline) ? spec.baseline : null;
+  const chart = spec ? computeBestSoFarChart(branchRuns, snapshot.metrics, spec) : null;
+  const metricValues = new Map(chart?.points.map((point) => [point.runId, point.value]));
+  const bestValue = chart?.bestValue ?? null;
+  const keptCount = chart?.counts.kept ?? 0;
+  const baselineValue = chart?.baselineValue ?? null;
   const deltaVsBaseline =
     bestValue !== null && baselineValue !== null ? bestValue - baselineValue : null;
   const deltaIsGood =
     deltaVsBaseline !== null &&
     ((spec?.higherIsBetter ?? true) ? deltaVsBaseline >= 0 : deltaVsBaseline <= 0);
   const nowMinute = useNowMinute();
-  const referenceMs = Date.parse(snapshot.project.updatedAt) || Date.parse(`${nowMinute}:00.000Z`);
+  const referenceMs = Date.parse(`${nowMinute}:00.000Z`);
 
   const handleTogglePause = () => {
     if (!canOperate || mutating || branch.status !== "running") return;
@@ -160,7 +164,10 @@ function ActiveLoopWorkspace({
     if (!canOperate || mutating) return;
     setMutating(true);
     void client.forkBranch(branch.id, undefined, environmentId).then(
-      () => setMutating(false),
+      (fork) => {
+        setMutating(false);
+        onFork(fork);
+      },
       (error) => {
         reportMutationError(error);
         setMutating(false);
@@ -211,6 +218,8 @@ function ActiveLoopWorkspace({
           <Badge size="sm" variant={paused ? "warning" : branchStatusBadgeVariant(branch.status)}>
             {paused ? (
               <T>Paused</T>
+            ) : branch.status !== "running" ? (
+              m(BRANCH_STATUS_LABELS[branch.status])
             ) : branchRuns[0] ? (
               <T>
                 <Var>{m(APPROVAL_MODE_LABELS[snapshot.project.approvalMode])}</Var> · Run{" "}
@@ -249,7 +258,7 @@ function ActiveLoopWorkspace({
             <Button
               size="xs"
               variant="outline"
-              disabled={!canOperate || mutating}
+              disabled={!canOperate || mutating || !spec?.frozenAt}
               onClick={handleFork}
             >
               <GitForkIcon aria-hidden="true" />
@@ -259,8 +268,8 @@ function ActiveLoopWorkspace({
         </div>
       </div>
 
-      <div className="topbar-scroll-fade scrollbar-gutter-both min-h-0 flex-1 overflow-y-auto">
-        <div className="mx-auto grid w-full max-w-7xl grid-cols-1 gap-5 px-4 pt-4 pb-10 sm:px-6 lg:grid-cols-[1.35fr_1fr]">
+      <div className="topbar-scroll-fade scrollbar-gutter-both @container min-h-0 flex-1 overflow-y-auto">
+        <div className="mx-auto grid w-full max-w-7xl grid-cols-1 gap-5 px-4 pt-4 pb-10 sm:px-6 @[58rem]:grid-cols-[1.35fr_1fr]">
           <div className="flex min-w-0 flex-col gap-4">
             {paused ? (
               <div className="rounded-xl border border-warning/30 bg-warning-surface/40 px-4 py-2.5 text-xs text-warning-foreground">
@@ -349,7 +358,11 @@ function ActiveLoopWorkspace({
                   </>
                 ) : (
                   <span className="text-muted-foreground">
-                    <T>Job running. Step telemetry not yet reported.</T>
+                    {runningRun.status === "queued" ? (
+                      m(JOB_STATE_LABELS.queued)
+                    ) : (
+                      <T>Job running. Step telemetry not yet reported.</T>
+                    )}
                   </span>
                 )}
               </div>
@@ -368,6 +381,7 @@ function ActiveLoopWorkspace({
                     <div key={run.id} className="flex flex-col">
                       <button
                         type="button"
+                        aria-expanded={isExpanded}
                         onClick={() =>
                           setExpandedRunId((current) => (current === run.id ? null : run.id))
                         }
@@ -395,13 +409,11 @@ function ActiveLoopWorkspace({
                         <span className="shrink-0 font-mono text-foreground tabular-nums">
                           {val !== undefined ? formatMetricCompact(val, spec?.metric) : "-"}
                         </span>
-                        <Badge size="sm" variant={runVerdictBadgeVariant(run.verdict)}>
-                          {m(RUN_VERDICT_LABELS[run.verdict])}
-                        </Badge>
+                        <RunOutcome run={run} />
                       </button>
 
                       {isExpanded ? (
-                        <div className="flex flex-col gap-1.5 border-t border-border/60 bg-background/60 px-9 py-2.5 font-mono text-xs text-muted-foreground">
+                        <div className="flex flex-col gap-1.5 wrap-anywhere border-t border-border/60 bg-background/60 px-9 py-2.5 font-mono text-xs text-muted-foreground">
                           {spec?.command ? <div>$ {spec.command}</div> : null}
                           <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
                             <span>id: {run.id}</span>
@@ -425,7 +437,7 @@ function ActiveLoopWorkspace({
               projectId={snapshot.project.projectId}
               branch={branch}
             />
-            {branch.threadId && (
+            {branch.threadId && branch.status === "running" && (
               <form
                 onSubmit={handleSendConstraint}
                 className="flex flex-col gap-2 rounded-xl border border-border bg-card p-3.5"
@@ -491,9 +503,9 @@ function ActiveLoopWorkspace({
                 ) : null}
               </div>
 
-              <div className="grid grid-cols-3 gap-2">
+              <div className="grid grid-cols-[repeat(auto-fit,minmax(7rem,1fr))] gap-2 wrap-anywhere">
                 <div className="rounded-lg border border-border bg-background/70 p-2.5">
-                  <div className="truncate text-2xs text-muted-foreground">
+                  <div className="text-2xs text-muted-foreground">
                     {spec ? (
                       <T>
                         Best <Var>{spec.metric}</Var>
@@ -539,8 +551,13 @@ function ActiveLoopWorkspace({
                 </div>
               </div>
 
-              {spec ? (
-                <BestSoFarChart runs={branchRuns} metrics={snapshot.metrics} spec={spec} />
+              {spec && chart ? (
+                <BestSoFarChart
+                  runs={branchRuns}
+                  metrics={snapshot.metrics}
+                  spec={spec}
+                  model={chart}
+                />
               ) : null}
 
               <div className="rounded-lg border border-border bg-background/50 p-1.5">
@@ -576,9 +593,7 @@ function ActiveLoopWorkspace({
                           </span>
                         </TableCell>
                         <TableCell className="text-right">
-                          <Badge size="sm" variant={runVerdictBadgeVariant(run.verdict)}>
-                            {m(RUN_VERDICT_LABELS[run.verdict])}
-                          </Badge>
+                          <RunOutcome run={run} />
                         </TableCell>
                       </TableRow>
                     ))}
@@ -627,10 +642,12 @@ function SelectedLoopLoader({
   environmentId,
   researchProjectId,
   branchId,
+  onFork,
 }: {
   readonly environmentId: EnvironmentId;
   readonly researchProjectId: ResearchProjectId;
   readonly branchId: BranchId;
+  readonly onFork: (branch: ResearchBranch) => void;
 }) {
   const snapshotResource = useResearchSnapshot(environmentId, researchProjectId);
 
@@ -653,10 +670,12 @@ function SelectedLoopLoader({
     <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
       {snapshotResource.stale ? <ResearchStaleBanner status={snapshotResource.status} /> : null}
       <ActiveLoopWorkspace
-        key={`${researchProjectId}:${branchId}`}
+        key={`${environmentId}:${researchProjectId}:${branchId}:${branch.threadId ?? ""}`}
         environmentId={environmentId}
         snapshot={snapshotResource.data}
         branch={branch}
+        stale={snapshotResource.stale}
+        onFork={onFork}
       />
     </div>
   );
@@ -664,6 +683,7 @@ function SelectedLoopLoader({
 
 export function AutoresearchView({ environmentId }: { readonly environmentId: EnvironmentId }) {
   const activityResource = useResearchActivity(environmentId, { threadIds: [], view: "loops" });
+  const projects = useResearchProjects(environmentId);
   const loops = activityResource.data?.loops ?? [];
   const [selectedKey, setSelectedKey] = useState<string | null>(null);
 
@@ -706,9 +726,13 @@ export function AutoresearchView({ environmentId }: { readonly environmentId: En
                     key={key}
                     size="xs"
                     variant={isSelected ? "secondary" : "ghost-muted"}
+                    aria-pressed={isSelected}
                     onClick={() => setSelectedKey(key)}
                   >
-                    {loop.title}
+                    {loop.paused ? <PauseIcon aria-hidden="true" /> : null}
+                    {projects.byResearchId.get(loop.researchProjectId)?.title ??
+                      loop.researchProjectId}{" "}
+                    / {loop.title}
                   </Button>
                 );
               })}
@@ -743,6 +767,7 @@ export function AutoresearchView({ environmentId }: { readonly environmentId: En
           environmentId={environmentId}
           researchProjectId={activeLoop.researchProjectId}
           branchId={activeLoop.branchId}
+          onFork={(branch) => setSelectedKey(`${branch.researchProjectId}:${branch.id}`)}
         />
       )}
     </div>

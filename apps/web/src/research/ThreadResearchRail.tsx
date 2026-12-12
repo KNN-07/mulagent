@@ -30,7 +30,7 @@ import {
   branchStatusBadgeVariant,
   formatMetricCompact,
   formatShortRelativeAge,
-  RUN_VERDICT_LABELS,
+  runVerdictLabel,
   runVerdictBadgeVariant,
 } from "./researchPresentation";
 import { ResearchStaleBanner, ResearchStatePanel } from "./ResearchResourceState";
@@ -94,7 +94,7 @@ function MatchedBranchSection({
     : undefined;
   const pendingEdit = snapshot.pendingEdits?.[branch.id] ?? null;
   const nowMinute = useNowMinute();
-  const referenceMs = Date.parse(snapshot.project.updatedAt) || Date.parse(`${nowMinute}:00.000Z`);
+  const referenceMs = Date.parse(`${nowMinute}:00.000Z`);
 
   const handleResolvePendingEdit = (action: "keep" | "undo") => {
     if (!canOperate || resolvingEdit) return;
@@ -309,7 +309,7 @@ function MatchedBranchSection({
                       {formatMetricCompact(metricValues.get(run.id), spec?.metric)}
                     </span>
                     <Badge size="sm" variant={runVerdictBadgeVariant(run.verdict)}>
-                      {m(RUN_VERDICT_LABELS[run.verdict])}
+                      {runVerdictLabel(run, m)}
                     </Badge>
                   </div>
                 </div>

@@ -68,7 +68,18 @@ const make = Effect.gen(function* () {
     narrative?: string,
   ) {
     const s = yield* read(id);
+    const runSpecHashes = yield* Effect.try({
+      try: () =>
+        new Map(
+          store.db
+            .prepare("SELECT run,hash FROM run_specs WHERE project=?")
+            .all(id)
+            .map((row) => [String(row.run), String(row.hash)]),
+        ),
+      catch: () => new ResearchOperationError({ operation: "read run specifications" }),
+    });
     return renderReport(s, s.metrics, {
+      runSpecHashes,
       template: reportNarrative(s, narrative),
       sweeps: s.sweeps,
       branchSpecs: Object.fromEntries(s.branches.flatMap((b) => (b.spec ? [[b.id, b.spec]] : []))),

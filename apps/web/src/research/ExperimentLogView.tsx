@@ -5,7 +5,8 @@ import type {
   Run,
   RunVerdict,
 } from "@t3tools/contracts";
-import { Link } from "@tanstack/react-router";
+import { groupMetricsByRun, selectMetricForRun } from "@t3tools/research-report/placeholders";
+import { Link, useLocation } from "@tanstack/react-router";
 import { T, useGT, useMessages, Var } from "gt-react";
 import {
   ChevronDownIcon,
@@ -38,7 +39,7 @@ import {
   formatMetricCompact,
   formatShortRelativeAge,
   INTEGRITY_VERDICT_LABELS,
-  RUN_VERDICT_LABELS,
+  runVerdictLabel,
   runVerdictBadgeVariant,
 } from "./researchPresentation";
 import { ResearchStaleBanner, ResearchStatePanel } from "./ResearchResourceState";
@@ -73,7 +74,7 @@ export function GlobalExperimentLogView({
     );
   });
   const nowMinute = useNowMinute();
-  const referenceMs = runs[0] ? Date.parse(runs[0].createdAt) : Date.parse(`${nowMinute}:00.000Z`);
+  const referenceMs = Date.parse(`${nowMinute}:00.000Z`);
 
   return (
     <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
@@ -114,27 +115,35 @@ export function GlobalExperimentLogView({
                 />
               </div>
 
-              <ToggleGroup
-                aria-label={gt`Filter by run verdict`}
-                value={[verdictFilter]}
-                onValueChange={(next) => {
-                  const first = next[0] as VerdictFilter | undefined;
-                  if (first) setVerdictFilter(first);
-                }}
-              >
-                <Toggle value="all">
-                  <T>All</T>
-                </Toggle>
-                <Toggle value="keep">
-                  <T>Keep</T>
-                </Toggle>
-                <Toggle value="discard">
-                  <T>Discard</T>
-                </Toggle>
-                <Toggle value="crash">
-                  <T>Crash</T>
-                </Toggle>
-              </ToggleGroup>
+              <div className="max-w-full overflow-x-auto">
+                <ToggleGroup
+                  aria-label={gt`Filter by run verdict`}
+                  value={[verdictFilter]}
+                  onValueChange={(next) => {
+                    const first = next[0] as VerdictFilter | undefined;
+                    if (first) setVerdictFilter(first);
+                  }}
+                >
+                  <Toggle value="all">
+                    <T>All</T>
+                  </Toggle>
+                  <Toggle value="keep">
+                    <T>Keep</T>
+                  </Toggle>
+                  <Toggle value="discard">
+                    <T>Discard</T>
+                  </Toggle>
+                  <Toggle value="crash">
+                    <T>Crash</T>
+                  </Toggle>
+                  <Toggle value="checks-failed">
+                    <T>Checks failed</T>
+                  </Toggle>
+                  <Toggle value="pending">
+                    <T>Pending</T>
+                  </Toggle>
+                </ToggleGroup>
+              </div>
             </div>
 
             {filteredRuns.length === 0 ? (
@@ -150,10 +159,10 @@ export function GlobalExperimentLogView({
                 <Table>
                   <TableHeader>
                     <TableRow>
-                      <TableHead>
+                      <TableHead className="max-sm:hidden">
                         <T>Run</T>
                       </TableHead>
-                      <TableHead>
+                      <TableHead className="max-sm:hidden">
                         <T>Project</T>
                       </TableHead>
                       <TableHead>
@@ -162,7 +171,7 @@ export function GlobalExperimentLogView({
                       <TableHead>
                         <T>Verdict</T>
                       </TableHead>
-                      <TableHead className="text-right">
+                      <TableHead className="text-right max-sm:hidden">
                         <T>Age</T>
                       </TableHead>
                       <TableHead className="text-right">
@@ -175,23 +184,30 @@ export function GlobalExperimentLogView({
                       const project = projectsResource.byResearchId.get(run.researchProjectId);
                       return (
                         <TableRow key={run.runId}>
-                          <TableCell>
+                          <TableCell className="max-sm:hidden">
                             <span className="font-mono text-xs tabular-nums">#{run.number}</span>
                           </TableCell>
-                          <TableCell>
+                          <TableCell className="max-sm:hidden">
                             <span className="text-xs font-medium text-foreground">
                               {project?.title ?? run.researchProjectId}
                             </span>
                           </TableCell>
-                          <TableCell className="max-w-md whitespace-normal">
+                          <TableCell className="max-w-md wrap-anywhere whitespace-normal sm:min-w-36">
+                            <div className="text-2xs text-muted-foreground sm:hidden">
+                              #{run.number} · {project?.title ?? run.researchProjectId} ·{" "}
+                              {formatShortRelativeAge(run.createdAt, referenceMs)}
+                            </div>
                             <span className="text-xs text-foreground">{run.change}</span>
                           </TableCell>
                           <TableCell>
                             <Badge size="sm" variant={runVerdictBadgeVariant(run.verdict)}>
-                              {m(RUN_VERDICT_LABELS[run.verdict])}
+                              {runVerdictLabel(
+                                { status: run.status ?? "finished", verdict: run.verdict },
+                                m,
+                              )}
                             </Badge>
                           </TableCell>
-                          <TableCell className="text-right">
+                          <TableCell className="text-right max-sm:hidden">
                             <span className="font-mono text-xs text-muted-foreground tabular-nums">
                               {formatShortRelativeAge(run.createdAt, referenceMs) || "-"}
                             </span>
@@ -205,6 +221,7 @@ export function GlobalExperimentLogView({
                                   <Link
                                     to="/research/env/$environmentId/projects/$projectId/experiments"
                                     params={{ environmentId, projectId: project.projectId }}
+                                    hash={`run-${run.runId}`}
                                   />
                                 }
                               >
@@ -239,15 +256,28 @@ export function GlobalExperimentLogView({
   );
 }
 
-function ProjectExperimentLogBody({ snapshot }: { readonly snapshot: ResearchWorkspaceSnapshot }) {
+function revealRun(row: HTMLTableRowElement | null) {
+  row?.scrollIntoView({ block: "nearest" });
+}
+
+function ProjectExperimentLogBody({
+  snapshot,
+  hash,
+}: {
+  readonly snapshot: ResearchWorkspaceSnapshot;
+  readonly hash: string;
+}) {
   const gt = useGT();
   const m = useMessages();
   const [verdictFilter, setVerdictFilter] = useState<VerdictFilter>("all");
-  const [expandedRunId, setExpandedRunId] = useState<Run["id"] | null>(null);
+  const [expandedRunId, setExpandedRunId] = useState<Run["id"] | null>(
+    () => snapshot.runs.find((run) => `run-${run.id}` === hash)?.id ?? null,
+  );
 
   const branchById = new Map(snapshot.branches.map((branch) => [branch.id, branch] as const));
   const backendById = new Map(snapshot.backends.map((backend) => [backend.id, backend] as const));
 
+  const metricsByRun = groupMetricsByRun(snapshot.metrics);
   const orderedRuns = [...snapshot.runs].sort(
     (a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt) || b.number - a.number,
   );
@@ -255,7 +285,7 @@ function ProjectExperimentLogBody({ snapshot }: { readonly snapshot: ResearchWor
     verdictFilter === "all" ? true : run.verdict === verdictFilter,
   );
   const nowMinute = useNowMinute();
-  const referenceMs = Date.parse(snapshot.project.updatedAt) || Date.parse(`${nowMinute}:00.000Z`);
+  const referenceMs = Date.parse(`${nowMinute}:00.000Z`);
 
   return (
     <div className="topbar-scroll-fade scrollbar-gutter-both min-h-0 flex-1 overflow-y-auto">
@@ -273,30 +303,35 @@ function ProjectExperimentLogBody({ snapshot }: { readonly snapshot: ResearchWor
             </p>
           </div>
 
-          <ToggleGroup
-            aria-label={gt`Filter project runs by verdict`}
-            value={[verdictFilter]}
-            onValueChange={(next) => {
-              const first = next[0] as VerdictFilter | undefined;
-              if (first) setVerdictFilter(first);
-            }}
-          >
-            <Toggle value="all">
-              <T>All</T>
-            </Toggle>
-            <Toggle value="keep">
-              <T>Keep</T>
-            </Toggle>
-            <Toggle value="discard">
-              <T>Discard</T>
-            </Toggle>
-            <Toggle value="crash">
-              <T>Crash</T>
-            </Toggle>
-            <Toggle value="checks-failed">
-              <T>Checks failed</T>
-            </Toggle>
-          </ToggleGroup>
+          <div className="max-w-full overflow-x-auto">
+            <ToggleGroup
+              aria-label={gt`Filter project runs by verdict`}
+              value={[verdictFilter]}
+              onValueChange={(next) => {
+                const first = next[0] as VerdictFilter | undefined;
+                if (first) setVerdictFilter(first);
+              }}
+            >
+              <Toggle value="all">
+                <T>All</T>
+              </Toggle>
+              <Toggle value="keep">
+                <T>Keep</T>
+              </Toggle>
+              <Toggle value="discard">
+                <T>Discard</T>
+              </Toggle>
+              <Toggle value="crash">
+                <T>Crash</T>
+              </Toggle>
+              <Toggle value="checks-failed">
+                <T>Checks failed</T>
+              </Toggle>
+              <Toggle value="pending">
+                <T>Pending</T>
+              </Toggle>
+            </ToggleGroup>
+          </div>
         </div>
 
         {filteredRuns.length === 0 ? (
@@ -309,25 +344,28 @@ function ProjectExperimentLogBody({ snapshot }: { readonly snapshot: ResearchWor
               <TableHeader>
                 <TableRow>
                   <TableHead className="w-8" />
-                  <TableHead>
+                  <TableHead className="max-sm:hidden">
                     <T>Run</T>
                   </TableHead>
-                  <TableHead>
+                  <TableHead className="max-sm:hidden">
                     <T>Branch</T>
                   </TableHead>
                   <TableHead>
                     <T>Change</T>
                   </TableHead>
+                  <TableHead className="text-right">
+                    <T>Metric</T>
+                  </TableHead>
                   <TableHead>
                     <T>Verdict</T>
                   </TableHead>
-                  <TableHead>
+                  <TableHead className="max-sm:hidden">
                     <T>Integrity</T>
                   </TableHead>
-                  <TableHead className="text-right">
+                  <TableHead className="text-right max-sm:hidden">
                     <T>GPU-h</T>
                   </TableHead>
-                  <TableHead className="text-right">
+                  <TableHead className="text-right max-sm:hidden">
                     <T>Age</T>
                   </TableHead>
                 </TableRow>
@@ -337,56 +375,85 @@ function ProjectExperimentLogBody({ snapshot }: { readonly snapshot: ResearchWor
                   const branch = branchById.get(run.branchId);
                   const backend = run.backendId ? backendById.get(run.backendId) : undefined;
                   const isExpanded = expandedRunId === run.id;
-                  const runMetrics = snapshot.metrics.filter((metric) => metric.runId === run.id);
+                  const runMetrics = metricsByRun.get(run.id) ?? [];
+                  const metric = branch?.spec
+                    ? selectMetricForRun(runMetrics, run.id, branch.spec.metric)
+                    : undefined;
 
                   return (
                     <Fragment key={run.id}>
                       <TableRow
+                        id={`run-${run.id}`}
+                        ref={hash === `run-${run.id}` ? revealRun : undefined}
                         className="cursor-pointer"
                         onClick={() =>
                           setExpandedRunId((current) => (current === run.id ? null : run.id))
                         }
                       >
                         <TableCell>
-                          {isExpanded ? (
-                            <ChevronDownIcon
-                              aria-hidden="true"
-                              className="size-3.5 text-muted-foreground"
-                            />
-                          ) : (
-                            <ChevronRightIcon
-                              aria-hidden="true"
-                              className="size-3.5 text-muted-foreground"
-                            />
-                          )}
+                          <Button
+                            variant="ghost-muted"
+                            size="icon-xs"
+                            aria-expanded={isExpanded}
+                            aria-label={gt`Run ${{ number: run.number }} · ${{ change: run.change }}`}
+                          >
+                            {isExpanded ? (
+                              <ChevronDownIcon
+                                aria-hidden="true"
+                                className="size-3.5 text-muted-foreground"
+                              />
+                            ) : (
+                              <ChevronRightIcon
+                                aria-hidden="true"
+                                className="size-3.5 text-muted-foreground"
+                              />
+                            )}
+                          </Button>
                         </TableCell>
-                        <TableCell>
+                        <TableCell className="max-sm:hidden">
                           <span className="font-mono text-xs tabular-nums">#{run.number}</span>
                         </TableCell>
-                        <TableCell>
-                          <span className="text-xs text-muted-foreground">
+                        <TableCell className="max-sm:hidden">
+                          <span className="block min-w-24 max-w-40 text-xs wrap-anywhere whitespace-normal text-muted-foreground">
                             {branch ? `${branch.label} · ${branch.title}` : run.branchId}
                           </span>
                         </TableCell>
-                        <TableCell className="max-w-md whitespace-normal">
+                        <TableCell className="max-w-md wrap-anywhere whitespace-normal sm:min-w-36">
+                          <div className="text-2xs text-muted-foreground sm:hidden">
+                            #{run.number} · {branch?.label ?? run.branchId}
+                          </div>
                           <span className="text-xs font-medium text-foreground">{run.change}</span>
                         </TableCell>
                         <TableCell>
-                          <Badge size="sm" variant={runVerdictBadgeVariant(run.verdict)}>
-                            {m(RUN_VERDICT_LABELS[run.verdict])}
-                          </Badge>
+                          <div className="text-right font-mono text-xs tabular-nums">
+                            {metric ? (
+                              <>
+                                {formatMetricCompact(metric.value, metric.name)}
+                                <div className="max-w-24 truncate text-2xs text-muted-foreground">
+                                  {metric.name}
+                                </div>
+                              </>
+                            ) : (
+                              "-"
+                            )}
+                          </div>
                         </TableCell>
                         <TableCell>
+                          <Badge size="sm" variant={runVerdictBadgeVariant(run.verdict)}>
+                            {runVerdictLabel(run, m)}
+                          </Badge>
+                        </TableCell>
+                        <TableCell className="max-sm:hidden">
                           <span className="text-xs text-muted-foreground">
                             {m(INTEGRITY_VERDICT_LABELS[run.integrity])}
                           </span>
                         </TableCell>
-                        <TableCell className="text-right">
+                        <TableCell className="text-right max-sm:hidden">
                           <span className="font-mono text-xs tabular-nums">
                             {run.gpuHours.toFixed(2)}
                           </span>
                         </TableCell>
-                        <TableCell className="text-right">
+                        <TableCell className="text-right max-sm:hidden">
                           <span className="font-mono text-xs text-muted-foreground tabular-nums">
                             {formatShortRelativeAge(run.createdAt, referenceMs) || "-"}
                           </span>
@@ -395,9 +462,14 @@ function ProjectExperimentLogBody({ snapshot }: { readonly snapshot: ResearchWor
 
                       {isExpanded ? (
                         <TableRow>
-                          <TableCell colSpan={8} className="whitespace-normal">
+                          <TableCell colSpan={9} className="wrap-anywhere whitespace-normal">
                             <div className="flex flex-col gap-3 rounded-lg bg-background/70 p-3 text-xs">
                               <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-muted-foreground">
+                                <span className="sm:hidden">
+                                  {branch?.title} · {m(INTEGRITY_VERDICT_LABELS[run.integrity])} ·{" "}
+                                  {run.gpuHours.toFixed(2)} <T>GPU-h</T> ·{" "}
+                                  {formatShortRelativeAge(run.createdAt, referenceMs)}
+                                </span>
                                 <span className="font-mono">
                                   <T>
                                     Run ID: <Var>{run.id}</Var>
@@ -450,11 +522,12 @@ function ProjectExperimentLogBody({ snapshot }: { readonly snapshot: ResearchWor
                                   <div className="flex flex-wrap gap-2">
                                     {runMetrics.map((metric, idx) => (
                                       <span
-                                        key={`${metric.name}:${metric.step ?? idx}:${metric.split ?? ""}`}
+                                        key={`${metric.name}:${metric.step ?? idx}:${metric.split ?? ""}:${metric.value}`}
                                         className="rounded-md border border-border bg-card px-2 py-1 font-mono text-foreground tabular-nums"
                                       >
                                         {metric.name}
-                                        {metric.split ? ` (${metric.split})` : ""}:{" "}
+                                        {metric.split ? ` (${metric.split})` : ""}
+                                        {metric.step !== undefined ? ` #${metric.step}` : ""}:{" "}
                                         {formatMetricCompact(metric.value, metric.name)}
                                       </span>
                                     ))}
@@ -484,7 +557,7 @@ function ProjectExperimentLogBody({ snapshot }: { readonly snapshot: ResearchWor
                                             className="size-3.5 text-destructive"
                                           />
                                         )}
-                                        <span className="font-mono text-foreground">
+                                        <span className="shrink-0 font-mono text-foreground">
                                           {check.name}
                                         </span>
                                         <span className="text-muted-foreground">
@@ -520,6 +593,7 @@ export function ProjectExperimentLogView({
   readonly projectId: ProjectId;
   readonly explicitResearchProjectId?: ResearchProjectId;
 }) {
+  const hash = useLocation({ select: (location) => location.hash });
   const projectsResource = useResearchProjects(environmentId);
   const resolvedResearchId =
     explicitResearchProjectId ?? projectsResource.byT3ProjectId.get(projectId)?.id ?? null;
@@ -548,7 +622,11 @@ export function ProjectExperimentLogView({
   return (
     <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
       {snapshotResource.stale ? <ResearchStaleBanner status={snapshotResource.status} /> : null}
-      <ProjectExperimentLogBody snapshot={snapshotResource.data} />
+      <ProjectExperimentLogBody
+        key={`${resolvedResearchId}:${hash}`}
+        snapshot={snapshotResource.data}
+        hash={hash}
+      />
     </div>
   );
 }

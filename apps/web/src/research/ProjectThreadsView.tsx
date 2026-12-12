@@ -36,9 +36,7 @@ export function ProjectThreadsView({ environmentId, projectId }: ProjectThreadsV
     (activityResource.data?.threads ?? []).map((entry) => [entry.threadId, entry] as const),
   );
   const nowMinute = useNowMinute();
-  const referenceMs = visibleThreads[0]
-    ? Date.parse(visibleThreads[0].updatedAt)
-    : Date.parse(`${nowMinute}:00.000Z`);
+  const referenceMs = Date.parse(`${nowMinute}:00.000Z`);
 
   return (
     <div className="topbar-scroll-fade scrollbar-gutter-both min-h-0 flex-1 overflow-y-auto">
@@ -95,7 +93,7 @@ export function ProjectThreadsView({ environmentId, projectId }: ProjectThreadsV
               const workEnd = activity?.workEndedAt
                 ? Date.parse(activity.workEndedAt)
                 : activity?.status === "running"
-                  ? Date.parse(`${nowMinute}:00.000Z`)
+                  ? referenceMs
                   : workStart;
               return (
                 <Link
@@ -109,7 +107,7 @@ export function ProjectThreadsView({ environmentId, projectId }: ProjectThreadsV
                       <span className="truncate font-medium text-foreground">{thread.title}</span>
                       {thread.branch ? (
                         <Badge size="sm" variant="outline">
-                          {thread.branch}
+                          <span className="max-w-40 truncate">{thread.branch}</span>
                         </Badge>
                       ) : null}
                     </div>
@@ -120,9 +118,11 @@ export function ProjectThreadsView({ environmentId, projectId }: ProjectThreadsV
                             ? "mt-0.5 truncate text-xs text-warning-foreground"
                             : subtitle.tone === "success"
                               ? "mt-0.5 truncate text-xs text-success-foreground"
-                              : subtitle.tone === "info"
-                                ? "mt-0.5 truncate text-xs text-info-foreground"
-                                : "mt-0.5 truncate text-xs text-muted-foreground"
+                              : subtitle.tone === "error"
+                                ? "mt-0.5 truncate text-xs text-destructive-foreground"
+                                : subtitle.tone === "info"
+                                  ? "mt-0.5 truncate text-xs text-info-foreground"
+                                  : "mt-0.5 truncate text-xs text-muted-foreground"
                         }
                       >
                         {subtitle.text}

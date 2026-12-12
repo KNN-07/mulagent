@@ -72,6 +72,17 @@ it("completes a writer in a saved workflow that still declares a claims gate", (
   expect(r.node("report").status).toBe("done");
 });
 
+it("settles single-branch reproduction steps when the branch is stopped", () => {
+  const r = runner(loadWorkflow("reproduce"));
+  r.step();
+  r.step({ type: "node-finished", nodeId: r.node("plan").id });
+  expect(r.node("repro").status).toBe("running");
+  r.step({ type: "branch-pruned", branchId: branch.id });
+  expect(r.node("repro").status).toBe("pruned");
+  expect(r.node("review").status).toBe("pruned");
+  expect(r.node("report").status).toBe("pruned");
+});
+
 it("waits for a gate, fans out per branch, joins after k successes and ignores late events", () => {
   const flow = parseWorkflow(
     "name: demo\nnodes:\n  plan: {agent: planner, gate: pick-ideas}\n  test: {agent: runner, mode: fanout, needs: [plan]}\n  review: {agent: critic, mode: join, k: 1, needs: [test]}",
@@ -103,11 +114,11 @@ it("waits for a gate, fans out per branch, joins after k successes and ignores l
 });
 it("pauses autonomous work at the GPU threshold and creates fresh nodes for a loop-back", () => {
   const flow = parseWorkflow(
-    "name: demo\nnodes:\n  plan: {agent: planner, budget_hours: 21}\n  review: {agent: critic, needs: [plan], gate: claims}",
+    "name: demo\nnodes:\n  plan: {agent: planner, budget_hours: 11}\n  review: {agent: critic, needs: [plan], gate: claims}",
   );
   const r = runner(flow, {
     ...snapshot,
-    project: { ...snapshot.project, approvalMode: "autonomous" },
+    project: { ...snapshot.project, approvalMode: "autonomous", riskGpuHours: 10 },
   });
   expect(r.step()).toMatchObject([{ type: "open-gate", kind: "budget" }]);
   const plan = r.node("plan");
@@ -115,8 +126,8 @@ it("pauses autonomous work at the GPU threshold and creates fresh nodes for a lo
     r.step({ type: "gate-answered", nodeId: plan.id, gateId: r.gate(), proceed: true }),
   ).toMatchObject([{ agent: "planner" }]);
   const estimateGate = r.gate();
-  expect(r.step({ type: "budget-exceeded", nodeId: plan.id, gpuHours: 20 })).toEqual([]);
-  expect(r.step({ type: "budget-exceeded", nodeId: plan.id, gpuHours: 21 })).toMatchObject([
+  expect(r.step({ type: "budget-exceeded", nodeId: plan.id, gpuHours: 10 })).toEqual([]);
+  expect(r.step({ type: "budget-exceeded", nodeId: plan.id, gpuHours: 11 })).toMatchObject([
     { type: "pause-node" },
     { type: "open-gate" },
   ]);

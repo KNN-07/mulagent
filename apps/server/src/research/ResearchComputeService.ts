@@ -50,6 +50,7 @@ import {
   canServe,
   researchExecution,
   maximumCost,
+  preemptionLimit,
   execute,
   type Backend,
   type Job,
@@ -726,8 +727,9 @@ const make = Effect.gen(function* () {
   });
   const tick = Effect.fn("ResearchComputeService.tick")(function* () {
     const dispatchable = store.db.prepare(`
-      SELECT r.project, json_extract(p.payload,'$.budget.llmUsdPerWeek') llmCap
+      SELECT r.project, res.usd, json_extract(p.payload,'$.budget.llmUsdPerWeek') llmCap
       FROM research_job_inputs i JOIN runs r ON r.id=i.run JOIN projects p ON p.id=r.project
+      JOIN research_reservations res ON res.run=r.id
       JOIN branches b ON b.project=r.project AND b.id=r.branch
       JOIN research_project_visibility v ON v.project=r.project
       WHERE i.ticket=? AND v.archived=0 AND coalesce(json_extract(b.payload,'$.paused'),0)=0
@@ -738,10 +740,10 @@ const make = Effect.gen(function* () {
           (ticket) => {
             if (stopped()) return false;
             const row = dispatchable.get(ticket);
-            return (
-              !!row &&
+            return row &&
               weeklyLlmUsd(ResearchProjectId.make(String(row.project))) < Number(row.llmCap)
-            );
+              ? { maximumUsd: Number(row.usd) }
+              : false;
           },
           () => clock.currentTimeMillisUnsafe(),
         ),
@@ -1126,9 +1128,7 @@ const make = Effect.gen(function* () {
         const token = NodeCrypto.randomBytes(32).toString("hex");
         const eligible = fitBackends(frozen);
         const retries = (backend: ComputeBackend) =>
-          frozen.resources.preemptibleOk && backend.config.description.preemptible
-            ? (backend.config.preemptionRetries ?? 1)
-            : 0;
+          preemptionLimit(backend.config, frozen.resources);
         const retryCount = Math.max(...eligible.map(retries));
         const usd = Math.max(
             ...eligible.map((b) => maximumCost(b.config, frozen.resources) * (1 + retries(b))),
@@ -1352,6 +1352,19 @@ const make = Effect.gen(function* () {
         operation: "research run unavailable in this project",
       });
     const ticket = row.ticket == null ? undefined : scheduler.status(String(row.ticket));
+    if (ticket?.phase === "budget-exhausted")
+      return {
+        text: "No configured backend could run this job within the reserved budget.",
+        truncated: false,
+      };
+    if (
+      ticket?.phase === "failed" &&
+      scheduler.attempts(String(row.ticket)).at(-1)?.outcome === "staging-failed"
+    )
+      return {
+        text: "Could not stage the job workspace. Check the source folder, backend workspace and rsync connection.",
+        truncated: false,
+      };
     if (!ticket?.native) return { text: "", truncated: false };
     const archived = store.db
       .prepare("SELECT text,truncated FROM research_job_logs WHERE job=? AND run=?")

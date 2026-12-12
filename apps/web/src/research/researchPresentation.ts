@@ -9,6 +9,7 @@ import type {
   LeanClaim,
   NodeStatus,
   ResearchActivity,
+  Run,
   RunVerdict,
   ScaleRung,
 } from "@t3tools/contracts";
@@ -77,7 +78,7 @@ export const SCALE_RUNG_LABELS: Record<ScaleRung, string | Msg> = {
   target: msg({ context: "experiment scale ladder rung" })`target`,
 };
 
-export const RUN_VERDICT_LABELS: Record<RunVerdict, string | Msg> = {
+const RUN_VERDICT_LABELS: Record<RunVerdict, string | Msg> = {
   keep: msg({ context: "experiment run verdict" })`keep`,
   discard: msg({ context: "experiment run verdict" })`discard`,
   crash: msg({ context: "experiment run verdict" })`crash`,
@@ -173,6 +174,17 @@ export function findingStatusBadgeVariant(status: Finding["status"]): ResearchBa
   }
 }
 
+export function runVerdictLabel(
+  run: Pick<Run, "status" | "verdict">,
+  resolve: MessageResolver = m,
+): string {
+  return resolve(
+    run.status === "queued" || run.status === "cancelled"
+      ? JOB_STATE_LABELS[run.status]
+      : RUN_VERDICT_LABELS[run.verdict],
+  );
+}
+
 export function runVerdictBadgeVariant(verdict: RunVerdict): ResearchBadgeVariant {
   switch (verdict) {
     case "keep":
@@ -205,12 +217,15 @@ export function formatMetricCompact(value: number | null | undefined, metricName
   if (value === null || value === undefined || !Number.isFinite(value)) return "-";
   const lower = (metricName ?? "").toLowerCase();
   if (
-    (lower.includes("rate") || lower.includes("acc") || lower.includes("success")) &&
+    /(?:^|[./_:-])(?:acc|accuracy|success|error_rate|win_rate|hit_rate|pass_rate)(?:$|[./_:-])/.test(
+      lower,
+    ) &&
     value >= 0 &&
     value <= 1
   ) {
     return `${(value * 100).toFixed(1)}%`;
   }
+  if (value !== 0 && Math.abs(value) < 0.0001) return value.toExponential(3);
   if (Math.abs(value) >= 100) return value.toFixed(1);
   if (Math.abs(value) >= 10) return value.toFixed(2);
   return value.toFixed(4);

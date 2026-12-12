@@ -184,15 +184,15 @@ class ScopedResearchCache {
     ResearchResource<ReadonlyArray<BackendDescription>>
   >();
   private readonly backendsListeners = new Map<EnvironmentId, Set<() => void>>();
-  private readonly backendsRequestSeq = new Map<EnvironmentId, number>();
+  private readonly backendsRequests = new Map<EnvironmentId, symbol>();
 
   private readonly backendSetupByEnv = new Map<EnvironmentId, ResearchResource<BackendSetup>>();
   private readonly backendSetupListeners = new Map<EnvironmentId, Set<() => void>>();
-  private readonly backendSetupRequestSeq = new Map<EnvironmentId, number>();
+  private readonly backendSetupRequests = new Map<EnvironmentId, symbol>();
 
   private readonly reportsByKey = new Map<string, ResearchResource<string>>();
   private readonly reportListeners = new Map<string, Set<() => void>>();
-  private readonly reportRequestSeq = new Map<string, number>();
+  private readonly reportRequests = new Map<string, symbol>();
 
   constructor(initialClient: ResearchClient) {
     this.researchClient = initialClient;
@@ -221,15 +221,15 @@ class ScopedResearchCache {
   }
 
   refreshBackends(environmentId: EnvironmentId): void {
-    const nextSeq = (this.backendsRequestSeq.get(environmentId) ?? 0) + 1;
-    this.backendsRequestSeq.set(environmentId, nextSeq);
+    const request = Symbol();
+    this.backendsRequests.set(environmentId, request);
     const previous = this.backendsByEnv.get(environmentId);
     if (!previous) {
       this.backendsByEnv.set(environmentId, LOADING_BACKENDS);
     }
     void this.researchClient.listBackends(environmentId).then(
       (backends) => {
-        if (this.backendsRequestSeq.get(environmentId) !== nextSeq) return;
+        if (this.backendsRequests.get(environmentId) !== request) return;
         this.backendsByEnv.set(environmentId, {
           status: "ready",
           data: backends,
@@ -239,7 +239,7 @@ class ScopedResearchCache {
         this.emitBackends(environmentId);
       },
       (error) => {
-        if (this.backendsRequestSeq.get(environmentId) !== nextSeq) return;
+        if (this.backendsRequests.get(environmentId) !== request) return;
         const prior = this.backendsByEnv.get(environmentId);
         this.backendsByEnv.set(environmentId, {
           status: classifyResearchError(error),
@@ -267,7 +267,7 @@ class ScopedResearchCache {
       listeners.delete(listener);
       if (listeners.size === 0) {
         this.backendsListeners.delete(environmentId);
-        this.backendsRequestSeq.delete(environmentId);
+        this.backendsRequests.delete(environmentId);
       }
     };
   }
@@ -279,15 +279,15 @@ class ScopedResearchCache {
   }
 
   refreshBackendSetup(environmentId: EnvironmentId): void {
-    const nextSeq = (this.backendSetupRequestSeq.get(environmentId) ?? 0) + 1;
-    this.backendSetupRequestSeq.set(environmentId, nextSeq);
+    const request = Symbol();
+    this.backendSetupRequests.set(environmentId, request);
     const previous = this.backendSetupByEnv.get(environmentId);
     if (!previous) {
       this.backendSetupByEnv.set(environmentId, LOADING_BACKEND_SETUP);
     }
     void this.researchClient.getBackendSetup(environmentId).then(
       (setup) => {
-        if (this.backendSetupRequestSeq.get(environmentId) !== nextSeq) return;
+        if (this.backendSetupRequests.get(environmentId) !== request) return;
         this.backendSetupByEnv.set(environmentId, {
           status: "ready",
           data: setup,
@@ -297,7 +297,7 @@ class ScopedResearchCache {
         this.emitBackendSetup(environmentId);
       },
       (error) => {
-        if (this.backendSetupRequestSeq.get(environmentId) !== nextSeq) return;
+        if (this.backendSetupRequests.get(environmentId) !== request) return;
         const prior = this.backendSetupByEnv.get(environmentId);
         this.backendSetupByEnv.set(environmentId, {
           status: classifyResearchError(error),
@@ -325,7 +325,7 @@ class ScopedResearchCache {
       listeners.delete(listener);
       if (listeners.size === 0) {
         this.backendSetupListeners.delete(environmentId);
-        this.backendSetupRequestSeq.delete(environmentId);
+        this.backendSetupRequests.delete(environmentId);
       }
     };
   }
@@ -336,15 +336,15 @@ class ScopedResearchCache {
 
   refreshReportHtml(environmentId: EnvironmentId, projectId: ResearchProjectId): void {
     const key = scopedReportKey(environmentId, projectId);
-    const nextSeq = (this.reportRequestSeq.get(key) ?? 0) + 1;
-    this.reportRequestSeq.set(key, nextSeq);
+    const request = Symbol();
+    this.reportRequests.set(key, request);
     const prior = this.reportsByKey.get(key);
     if (!prior) {
       this.reportsByKey.set(key, LOADING_REPORT);
     }
     void this.researchClient.getReportHtml(projectId, environmentId).then(
       (html) => {
-        if (this.reportRequestSeq.get(key) !== nextSeq) return;
+        if (this.reportRequests.get(key) !== request) return;
         this.reportsByKey.set(key, {
           status: "ready",
           data: html,
@@ -354,7 +354,7 @@ class ScopedResearchCache {
         this.emitReport(key);
       },
       (error) => {
-        if (this.reportRequestSeq.get(key) !== nextSeq) return;
+        if (this.reportRequests.get(key) !== request) return;
         const existing = this.reportsByKey.get(key);
         this.reportsByKey.set(key, {
           status: classifyResearchError(error),
@@ -388,7 +388,7 @@ class ScopedResearchCache {
       if (listeners.size === 0) {
         this.reportListeners.delete(key);
         this.reportsByKey.delete(key);
-        this.reportRequestSeq.delete(key);
+        this.reportRequests.delete(key);
       }
     };
   }
