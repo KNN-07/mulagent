@@ -266,6 +266,9 @@ h1 span {
   left: 65%;
   translate: -65% 0;
 }
+.art img {
+  width: 100%;
+}
 .ascent {
   position: absolute;
   inset: 0;
@@ -920,7 +923,7 @@ dialog::backdrop {
 
 @media (min-width: 1900px) {
   .hero {
-    min-height: 35vw;
+    min-height: 36.5vw;
   }
   .art {
     top: 15%;
