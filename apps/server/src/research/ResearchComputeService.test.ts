@@ -557,6 +557,9 @@ it.effect(
         configError: expect.stringContaining("Invalid YAML"),
       });
 
+      expect((yield* compute.save(setupConfig).pipe(Effect.flip)).operation).toContain("reload");
+      expect(yield* fs.readFileString(file)).toBe(invalid);
+
       yield* fs.writeFileString(file, stringify({ backends: [setupConfig] }));
       expect(yield* compute.reload()).toEqual({ configs: [setupConfig] });
       expect(yield* compute.sample()).toEqual([
@@ -572,6 +575,8 @@ it.effect(
         expect(setup.configs).toEqual([setupConfig]);
         expect(setup.configError).toBeDefined();
         expect(setup.configError).not.toContain("private-config-value");
+        yield* compute.remove(setupConfig.description.id).pipe(Effect.flip);
+        expect(yield* fs.readFileString(file)).toBe(source);
         expect(compute.descriptions()).toEqual([
           expect.objectContaining({ id: setupConfig.description.id, gpusFree: 0 }),
         ]);
@@ -591,11 +596,49 @@ it.effect("names the missing provider tool when Colab or Modal is not installed"
       }),
     );
     const colab = yield* compute.startColabSignIn().pipe(Effect.flip);
-    expect(colab.operation).toBe("The Colab CLI is not installed on the server");
+    expect(colab.operation).toContain("google-colab-cli");
+    expect((yield* compute.getCloudAccount("modal").pipe(Effect.flip)).operation).toContain(
+      "Install modal",
+    );
     const modal = yield* compute
       .connectCloudProvider({ provider: "modal", credentials: { tokenId: "id", tokenSecret: "s" } })
       .pipe(Effect.flip);
-    expect(modal.operation).toBe("The modal Python package is not installed on the server");
+    expect(modal.operation).toContain("Install modal");
+  }).pipe(Effect.provide(dependencies)),
+);
+
+it.effect("prefers a saved Modal login and returns to the server login after disconnect", () =>
+  Effect.gen(function* () {
+    const { loadCompute } = yield* setupFixture;
+    const compute = yield* loadCompute.pipe(
+      Effect.provideService(
+        Compute.ResearchBackendExecute,
+        async (_program, args, _stdin, _signal, env) => {
+          if (args.at(-2) === "tools") return "server-login";
+          return JSON.stringify({
+            gpuTypes: [],
+            accountLabel: env?.MODAL_TOKEN_ID ? "saved" : "server",
+          });
+        },
+      ),
+    );
+    expect(yield* compute.getCloudAccount("modal")).toMatchObject({
+      connected: true,
+      serverLogin: true,
+      accountLabel: "server",
+    });
+    yield* compute.connectCloudProvider({
+      provider: "modal",
+      credentials: { tokenId: "id", tokenSecret: "secret" },
+    });
+    const saved = yield* compute.getCloudAccount("modal");
+    expect(saved.accountLabel).toBe("saved");
+    expect(saved).not.toHaveProperty("serverLogin");
+    yield* compute.disconnectCloudProvider("modal");
+    expect(yield* compute.getCloudAccount("modal")).toMatchObject({
+      serverLogin: true,
+      accountLabel: "server",
+    });
   }).pipe(Effect.provide(dependencies)),
 );
 
@@ -603,6 +646,9 @@ it.effect("saves YAML and rejects duplicate IDs before changing the file", () =>
   Effect.gen(function* () {
     const { fs, file, loadCompute } = yield* setupFixture;
     const compute = yield* loadCompute;
+    const invalid = yield* compute.save({ ...setupConfig, allowBare: false }).pipe(Effect.flip);
+    expect(invalid.operation).toContain("sandbox");
+    expect(yield* fs.exists(file)).toBe(false);
     expect(yield* compute.save(setupConfig)).toEqual({ configs: [setupConfig] });
     const source = yield* fs.readFileString(file);
     expect(parseConfig(source)).toEqual([setupConfig]);
@@ -727,6 +773,7 @@ it.effect(
           Compute.ResearchBackendExecute,
           async (_program, args, stdin, _signal, env) => {
             expect(JSON.stringify([args, stdin])).not.toContain(key);
+            if (_program !== "python3" || args.at(-2) === "tools") return "";
             const action = args.at(-2)!;
             calls.push(action);
             if (env?.RUNPOD_API_KEY !== key) throw Error("bad token " + env?.RUNPOD_API_KEY);

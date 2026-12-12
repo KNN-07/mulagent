@@ -362,3 +362,57 @@ it("records a dedicated Colab VM and open network in research job metadata", asy
       new ComputeBackend({ ...cfg, description: { ...cfg.description, accelerator: "invalid" } }),
   ).toThrow("supported GPU");
 });
+
+it("submits Ray jobs without exposing run credentials in dashboard data and recovers by submission ID", async () => {
+  const ray = {
+    ...config("ray"),
+    description: { ...config("ray").description, nodes: 1 },
+    endpoint: "http://127.0.0.1:8265",
+    allowBare: true,
+  };
+  expect(() => new ComputeBackend({ ...ray, allowBare: false })).toThrow(BackendConfigError);
+  expect(() => new ComputeBackend({ ...ray, endpoint: "https://user:pass@host" })).toThrow(
+    BackendConfigError,
+  );
+  const id = JobId.make("11111111-1111-1111-1111-111111111111");
+  let metadata = "";
+  let script = "";
+  let submitted = "";
+  const run = async (program: string, args: readonly string[], input?: string) => {
+    if (program === "cat") return metadata;
+    if (program === "sh" && args.at(-1)?.endsWith("ray-job.sh")) script = input!;
+    if (program === "sh" && args[1]?.includes("/metadata")) metadata = input!;
+    if (program === "python3") {
+      if (args.at(-2) === "jobs/") {
+        submitted = input!;
+        return JSON.stringify({ submission_id: "ma-" + id });
+      }
+      if (args.at(-2) === "jobs/ma-" + id)
+        return '{"status":"SUCCEEDED","driver_exit_code":0,"start_time":1000,"end_time":2000}';
+    }
+    return "";
+  };
+  await new ComputeBackend(ray, run).submit(
+    {
+      ...job,
+      runId: ResearchRunId.make("ray-test"),
+      env: { MULAGENT_TOKEN: "private-run-token" },
+      resources: { ...job.resources, nodes: 1 },
+    },
+    id,
+  );
+  expect(script).toContain("private-run-token");
+  expect(submitted).not.toContain("private-run-token");
+  expect(JSON.parse(submitted)).toMatchObject({
+    submission_id: "ma-" + id,
+    entrypoint_num_cpus: 4,
+    entrypoint_num_gpus: 8,
+    entrypoint_memory: 16 * 1024 ** 3,
+  });
+  expect(await new ComputeBackend(ray, run).status(id)).toMatchObject({
+    state: "succeeded",
+    exitCode: 0,
+    startedAt: "1970-01-01T00:00:01.000Z",
+    endedAt: "1970-01-01T00:00:02.000Z",
+  });
+});

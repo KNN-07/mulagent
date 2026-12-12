@@ -142,6 +142,12 @@ const configDetail = (error: unknown) => {
   return "Expected a backends list with valid backend settings";
 };
 
+function validateSetup(config: BackendConfig) {
+  validateConfig(config);
+  if (!researchExecution(config, { gpus: 0, hours: 1 }))
+    throw new BackendConfigError({ message: "Backend has no configured research sandbox" });
+}
+
 const probeFailure = (error: unknown) => {
   // Command output can contain credentials, paths, and environment values.
   const line =
@@ -312,6 +318,10 @@ const make = Effect.gen(function* () {
   const persistBackends = Effect.fn("ResearchComputeService.persistBackends")(function* (
     configs: readonly BackendConfig[],
   ) {
+    if (setup.configError)
+      return yield* new ResearchOperationError({
+        operation: "Fix and reload research-backends.yaml before changing backends",
+      });
     const next = yield* prepareBackends(configs);
     yield* Effect.scoped(
       Effect.gen(function* () {
@@ -334,7 +344,7 @@ const make = Effect.gen(function* () {
     replaceId?: BackendId,
   ) {
     yield* Effect.try({
-      try: () => validateConfig(config),
+      try: () => (replaceId === undefined ? validateSetup(config) : validateConfig(config)),
       catch: (error) => new ResearchOperationError({ operation: configDetail(error) }),
     });
     const { configs } = setup;
@@ -384,11 +394,7 @@ const make = Effect.gen(function* () {
           "config",
           Effect.try({
             try: () => {
-              validateConfig(config);
-              if (!researchExecution(config, { gpus: 0, hours: 1 }))
-                throw new BackendConfigError({
-                  message: "Backend has no configured research sandbox",
-                });
+              validateSetup(config);
               if (config.cloudProvider === "colab")
                 return "Dedicated disposable VM with open network access";
             },

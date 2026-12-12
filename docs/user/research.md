@@ -74,11 +74,31 @@ Each destination receives a message when a question, gate, compute hold, or clai
 
 ## Configure a compute backend
 
-Open **Research → Compute** to add, test, edit, and remove compute backends. **Test** checks whether the default configuration can run a research job, then checks the connection, workspace, and available capacity. For local, SSH, Slurm, and PBS backends, select a container runtime and default image, or explicitly allow jobs without a container. For Kubernetes and RunPod, configure network isolation on the backend before enabling the corresponding switch. Edits apply to new jobs. Wait for active jobs to finish before removing a backend or changing its ID.
+Open **Compute** and choose the machine that hosts your project. Each machine manages its own backends and cloud accounts. **Local** runs jobs on that machine, even when you open MulAgent from another device. Choose **GPU server** to reach another host over SSH from the selected machine.
 
-Cloud accounts belong to the connected environment. In **Compute**, connect RunPod with an API key to see your USD balance and GPU rates. Connect Modal with a token ID and secret to see published GPU prices. Modal does not report a credit balance. For Colab, open the Google sign-in link on any device and paste the displayed code back into Compute. Colab shows your compute-unit balance and current account-wide hourly rate. Each Colab research job runs in a dedicated disposable VM with open network access. Install the Colab CLI for the server’s Python 3 interpreter and put its `colab` command on the server’s path. Choose one GPU and set an hourly USD budget rate. The cost estimate uses $0.10 per compute unit.
+Choose **Add backend** and enter a display label. MulAgent suggests an unused ID. For local, SSH, Slurm, and PBS backends, select a container runtime and default image or explicitly allow jobs without a container. For Kubernetes and RunPod, configure network isolation on the cluster or endpoint before enabling the corresponding switch.
 
-To configure backends by hand, edit `research-backends.yaml` beside the environment’s `settings.json` and choose **Refresh** in **Compute**. If the file has an error, the last valid configuration stays active. A local CPU backend can use this configuration.
+**Add backend** checks the configuration, connection, staging directory, and capacity before saving. **Test connection** runs the same checks without saving or submitting a job. If a check fails, correct the setting and try again. Edits apply to new jobs. Wait for active jobs to finish before removing a backend or changing its ID.
+
+### Ray Jobs
+
+Choose **Queue system → Ray Jobs**. Enter the [Ray dashboard](https://docs.ray.io/en/latest/cluster/running-applications/job-submission/api.html) address as seen from the submission machine. To submit through SSH, enter the Ray head node’s SSH alias and use its local dashboard address. The submission machine needs Python 3 and the workers need `sh` and `timeout`. Use the same shared workspace path on the submission machine and every worker so MulAgent can collect logs and artifacts. Only allow direct execution on workers you trust.
+
+MulAgent uses the submission machine’s [Ray token](https://docs.ray.io/en/latest/ray-core/internals/token-authentication.html) for `http://127.0.0.1:8265` by default. For another authenticated dashboard, set `RAY_DASHBOARD_URL` on the submission machine to the exact address you enter. Use HTTPS or SSH for remote access. The token stays on that machine.
+
+### Cloud GPUs
+
+If the server already has an active Modal token profile or a RunPod API key in its environment, Compute checks that account and shows **Server login**. Choose **Use another account** to supply separate credentials. Disconnecting the saved account restores the server login. Jobs on that machine share the provider account.
+
+The machine hosting your project needs `python3` and `rsync`. Install the provider package for that Python interpreter or put the command from its virtual environment on the server’s `PATH`.
+
+- **RunPod** uses the [Serverless API](https://docs.runpod.io/serverless/endpoints/operation-reference) directly. Connect with an API key and enter the ID of an endpoint configured with the [MulAgent worker](../../packages/research-backends/src/runpod_worker.py). The connection check reads endpoint health without starting a worker.
+- **Modal** uses the [Modal Python package and CLI](https://modal.com/docs/guide) (`modal`). Connect with a token ID and secret to see published GPU prices. Modal does not report a credit balance.
+- **Colab** uses the [Google Colab CLI](https://github.com/googlecolab/google-colab-cli) (`google-colab-cli`, command `colab`). Open the Google sign-in link on any device and paste the verification code back into Compute. Colab reports your compute-unit balance and account-wide hourly usage. Choose one GPU and set an estimated hourly rate in USD. The cost estimate uses $0.10 per compute unit. Each job runs in a dedicated disposable VM with open network access.
+
+### File configuration
+
+To configure backends by hand, edit `research-backends.yaml` beside the environment’s `settings.json` and choose **Refresh** in **Compute**. If the file has an error, the last valid configuration stays active. Fix the file and reload it before making changes in Compute. A local CPU backend can use this configuration.
 
 ```yaml
 backends:
@@ -97,7 +117,7 @@ backends:
     defaultImage: my-research-image:1
 ```
 
-Choose an absolute, writable `workRoot` outside the project checkout. Local jobs use `rsync` to stage the workspace. Install Python and the MulAgent SDK in your image. The SDK writes authenticated receipts and declared artifacts into the job workspace for the server to collect. Docker and Podman jobs disable container networking by default. A backend can select a configured network by adding its name to `networks` and setting `network` to that name. On Kubernetes and RunPod, set `isolatedNetwork: true` after configuring egress isolation at the cluster or endpoint. For jobs that you want to run directly on a host, set `allowBare: true` and omit the image.
+Choose an absolute, writable `workRoot` outside the project checkout. MulAgent uses `rsync` to stage the workspace. For SSH destinations, install it on both machines. Install Python and the MulAgent SDK in your image. The SDK writes authenticated receipts and declared artifacts into the job workspace for the server to collect. Docker and Podman jobs disable container networking by default. A backend can select a configured network by adding its name to `networks` and setting `network` to that name. On Kubernetes and RunPod, set `isolatedNetwork: true` after configuring egress isolation at the cluster or endpoint. For jobs that you want to run directly on a host, set `allowBare: true` and omit the image.
 
 Preemptible backends retry once by default and pass the previous attempt’s `MULAGENT_CHECKPOINT_DIR` to the retry. Set `preemptionRetries` to change the retry limit.
 

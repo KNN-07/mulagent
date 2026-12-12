@@ -303,7 +303,15 @@ export const ResourceRequest = Schema.Struct({
 });
 export type ResourceRequest = typeof ResourceRequest.Type;
 
-export const BackendKind = Schema.Literals(["local", "ssh", "slurm", "pbs", "kubernetes", "cloud"]);
+export const BackendKind = Schema.Literals([
+  "local",
+  "ssh",
+  "slurm",
+  "pbs",
+  "kubernetes",
+  "ray",
+  "cloud",
+]);
 export type BackendKind = typeof BackendKind.Type;
 
 export const BackendDescription = Schema.Struct({
@@ -327,6 +335,7 @@ export type CloudProvider = typeof CloudProvider.Type;
 export const ColabGpuTypes = ["T4", "L4", "G4", "H100", "A100"] as const;
 export const CloudAccount = Schema.Struct({
   connected: Schema.Boolean,
+  serverLogin: Schema.optional(Schema.Boolean),
   accountLabel: Schema.optional(Schema.String),
   balance: Schema.optional(
     Schema.Struct({ amount: Schema.Finite, unit: Schema.Literals(["usd", "compute_units"]) }),
@@ -395,6 +404,15 @@ export const BackendConfig = Schema.Struct({
   endpoint: Schema.optional(Schema.String),
 });
 export type BackendConfig = typeof BackendConfig.Type;
+
+export function isRayDashboardUrl(value: string) {
+  try {
+    const url = new URL(value);
+    return /^https?:\/\/[^/?#@\s\\]+\/?$/.test(value) && !!url.hostname;
+  } catch {
+    return false;
+  }
+}
 
 export function researchExecution(c: BackendConfig, resources: ResourceRequest) {
   const { kind } = c.description;

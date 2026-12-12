@@ -72,6 +72,7 @@ import {
   QUEUE_SCHEDULER_LABELS,
   QUEUE_SCHEDULERS,
   queueSchedulerForKind,
+  suggestBackendId,
   switchCloudProvider,
   switchDraftKind,
   validateAndBuildBackendConfig,
@@ -95,6 +96,7 @@ interface BackendSetupDialogProps {
   readonly open: boolean;
   readonly onOpenChange: (open: boolean) => void;
   readonly environmentId: EnvironmentId;
+  readonly machineLabel: string;
   readonly initialConfig: BackendConfig | null;
   readonly existingIds: ReadonlySet<string>;
   readonly onSaved: (setup: BackendSetup, savedId: BackendId) => void;
@@ -166,12 +168,14 @@ function SwitchField({
   id,
   label,
   description,
+  error,
   checked,
   onCheckedChange,
 }: {
   readonly id: string;
   readonly label: ReactNode;
   readonly description: ReactNode;
+  readonly error?: string | undefined;
   readonly checked: boolean;
   readonly onCheckedChange: (checked: boolean) => void;
 }) {
@@ -183,13 +187,19 @@ function SwitchField({
         <p id={descriptionId} className="m-0 mt-0.5 text-xs leading-snug text-muted-foreground">
           {description}
         </p>
+        {error ? (
+          <p id={`${id}-error`} className="mt-1 text-xs text-destructive-foreground">
+            {error}
+          </p>
+        ) : null}
       </div>
       <div className="shrink-0 pt-0.5">
         <Switch
           id={id}
           checked={checked}
           onCheckedChange={onCheckedChange}
-          aria-describedby={descriptionId}
+          aria-invalid={error ? true : undefined}
+          aria-describedby={describedBy(descriptionId, error && `${id}-error`)}
         />
       </div>
     </div>
@@ -206,11 +216,13 @@ function CloudAccountPanel({
   environmentId,
   provider,
   selectedAccelerator,
+  onAccountChange,
   onSelectGpu,
 }: {
   readonly environmentId: EnvironmentId;
   readonly provider: CloudProviderChoice;
   readonly selectedAccelerator: string;
+  readonly onAccountChange: () => void;
   readonly onSelectGpu: (gpu: CloudGpuOption) => void;
 }) {
   const gt = useGT();
@@ -225,6 +237,7 @@ function CloudAccountPanel({
   const [submitting, setSubmitting] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
 
+  const [replaceLogin, setReplaceLogin] = useState(false);
   const [apiKey, setApiKey] = useState("");
   const [tokenId, setTokenId] = useState("");
   const [tokenSecret, setTokenSecret] = useState("");
@@ -270,6 +283,7 @@ function CloudAccountPanel({
 
   const loading = loadState === null || loadState.tick !== refreshTick;
   const account = loadState?.account ?? null;
+  const replacing = replaceLogin && account?.serverLogin;
   const visibleError =
     actionError ?? (loadState !== null && loadState.tick === refreshTick ? loadState.error : null);
 
@@ -293,6 +307,8 @@ function CloudAccountPanel({
       .then(
         (nextAccount) => {
           setApiKey("");
+          onAccountChange();
+          setReplaceLogin(false);
           setLoadState({ tick: refreshTick, account: nextAccount, error: null });
           setSubmitting(false);
         },
@@ -322,6 +338,8 @@ function CloudAccountPanel({
         (nextAccount) => {
           setTokenId("");
           setTokenSecret("");
+          onAccountChange();
+          setReplaceLogin(false);
           setLoadState({ tick: refreshTick, account: nextAccount, error: null });
           setSubmitting(false);
         },
@@ -381,6 +399,8 @@ function CloudAccountPanel({
           setColabFlow(null);
           setColabCode("");
           setColabExpired(false);
+          onAccountChange();
+          setReplaceLogin(false);
           setLoadState({ tick: refreshTick, account: nextAccount, error: null });
           setSubmitting(false);
         },
@@ -409,15 +429,9 @@ function CloudAccountPanel({
           setColabFlow(null);
           setColabCode("");
           setColabExpired(false);
-          setLoadState({
-            tick: refreshTick,
-            account: {
-              connected: false,
-              gpuTypes: [],
-              checkedAt: new Date().toISOString(),
-            },
-            error: null,
-          });
+          onAccountChange();
+          setLoadState(null);
+          setRefreshTick((prev) => prev + 1);
           setSubmitting(false);
         },
         (error) => {
@@ -444,6 +458,11 @@ function CloudAccountPanel({
               <Badge size="sm" variant="success">
                 <T>Connected</T>
               </Badge>
+              {account.serverLogin ? (
+                <span className="text-xs text-muted-foreground">
+                  <T>Server login</T>
+                </span>
+              ) : null}
               {account.accountLabel ? (
                 <span className="min-w-0 truncate text-xs text-muted-foreground">
                   {account.accountLabel}
@@ -473,16 +492,34 @@ function CloudAccountPanel({
               <RefreshCwIcon aria-hidden="true" />
               {loading ? <T>Refreshing…</T> : <T>Refresh</T>}
             </Button>
-            <Button
-              type="button"
-              size="xs"
-              variant="ghost-destructive"
-              disabled={submitting}
-              onClick={handleDisconnect}
-            >
-              <LogOutIcon aria-hidden="true" />
-              <T>Disconnect</T>
-            </Button>
+            {account.serverLogin ? (
+              <Button
+                type="button"
+                size="xs"
+                variant="outline"
+                disabled={loading || submitting}
+                onClick={() => {
+                  setApiKey("");
+                  setTokenId("");
+                  setTokenSecret("");
+                  setActionError(null);
+                  setReplaceLogin(!replacing);
+                }}
+              >
+                {replacing ? <T>Use server login</T> : <T>Use another account</T>}
+              </Button>
+            ) : (
+              <Button
+                type="button"
+                size="xs"
+                variant="ghost-destructive"
+                disabled={submitting}
+                onClick={handleDisconnect}
+              >
+                <LogOutIcon aria-hidden="true" />
+                <T>Disconnect</T>
+              </Button>
+            )}
           </div>
         ) : null}
       </div>
@@ -500,7 +537,7 @@ function CloudAccountPanel({
             Checking <Var>{providerName}</Var> account status…
           </T>
         </p>
-      ) : account?.connected ? (
+      ) : account?.connected && !replacing ? (
         <div className="flex min-w-0 flex-col gap-3">
           <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 rounded-lg border border-border/70 bg-background/60 px-3 py-2 text-xs">
             {account.balance ? (
@@ -1053,7 +1090,7 @@ function TestConnectionSection({
 
       {testStale ? (
         <p className="m-0 text-2xs text-warning-foreground">
-          <T>Configuration changed since the last test. Re-test or save directly.</T>
+          <T>Configuration changed since the last test.</T>
         </p>
       ) : null}
     </section>
@@ -1068,6 +1105,7 @@ function BackendSetupForm({
   open,
   onOpenChange,
   environmentId,
+  machineLabel,
   initialConfig,
   existingIds,
   onSaved,
@@ -1101,13 +1139,17 @@ function BackendSetupForm({
   const activeCard = backendCardForKind(draft.kind);
   const activeQueueScheduler = queueSchedulerForKind(draft.kind) ?? lastQueueScheduler;
 
-  const validation = validateAndBuildBackendConfig(draft, {
-    existingIds,
-    replaceId,
-    resolve: m,
-  });
+  const suggestedId = isEditing ? "" : suggestBackendId(draft.label, existingIds);
+  const validation = validateAndBuildBackendConfig(
+    { ...draft, id: draft.id.trim() || suggestedId },
+    {
+      existingIds,
+      replaceId,
+      resolve: m,
+    },
+  );
   const visibleErrors = showValidation ? validation.errors : {};
-  const currentFingerprint = JSON.stringify(draft);
+  const currentFingerprint = JSON.stringify(validation.config);
   const testResult = testState?.result ?? null;
   const testStale = testState !== null && testState.fingerprint !== currentFingerprint;
 
@@ -1155,49 +1197,43 @@ function BackendSetupForm({
     return null;
   };
 
-  const handleTestConnection = () => {
+  const submit = async (mode: "test" | "save") => {
     if (!canManage || testing || saving) return;
     const config = ensureValidConfig();
     if (!config) return;
-    const fingerprint = currentFingerprint;
-    setTesting(true);
     setSubmitError(null);
-    void getResearchClient()
-      .testBackend(config, environmentId)
-      .then(
-        (result) => {
-          setTestState({ fingerprint, result });
-          setTesting(false);
-        },
-        (error) => {
-          setSubmitError(errorMessage(error));
-          reportMutationError(error);
-          setTesting(false);
-        },
-      );
+    try {
+      if (mode === "test" || (!isEditing && (testStale || !testResult?.healthy))) {
+        setTestState(null);
+        setTesting(true);
+        const result = await getResearchClient().testBackend(config, environmentId);
+        setTesting(false);
+        setTestState({ fingerprint: currentFingerprint, result });
+        if (mode === "test" || !result.healthy) {
+          requestAnimationFrame(() => {
+            formRef.current
+              ?.querySelector("#backend-connection-test-heading")
+              ?.scrollIntoView({ block: "center" });
+          });
+          return;
+        }
+        if (!formRef.current) return;
+      }
+      setSaving(true);
+      const setup = await getResearchClient().saveBackend(config, replaceId, environmentId);
+      onOpenChange(false);
+      onSaved(setup, config.description.id);
+    } catch (error) {
+      setTesting(false);
+      setSaving(false);
+      setSubmitError(errorMessage(error));
+      reportMutationError(error);
+    }
   };
 
   const handleSubmit = (event: FormEvent) => {
     event.preventDefault();
-    if (!canManage || saving || testing) return;
-    const config = ensureValidConfig();
-    if (!config) return;
-    setSaving(true);
-    setSubmitError(null);
-    void getResearchClient()
-      .saveBackend(config, replaceId, environmentId)
-      .then(
-        (setup) => {
-          setSaving(false);
-          onOpenChange(false);
-          onSaved(setup, config.description.id);
-        },
-        (error) => {
-          setSubmitError(errorMessage(error));
-          reportMutationError(error);
-          setSaving(false);
-        },
-      );
+    void submit("save");
   };
 
   const isCloud = draft.kind === "cloud";
@@ -1211,7 +1247,8 @@ function BackendSetupForm({
         ? "Podman"
         : gt({ context: "no container runtime selected" })`None`;
 
-  const showHostField = draft.kind === "ssh" || draft.kind === "slurm" || draft.kind === "pbs";
+  const showHostField =
+    draft.kind === "ssh" || draft.kind === "slurm" || draft.kind === "pbs" || draft.kind === "ray";
   const supportsContainerRuntime =
     draft.kind === "local" ||
     draft.kind === "ssh" ||
@@ -1226,7 +1263,9 @@ function BackendSetupForm({
       draft.networks.trim().length > 0 ||
       draft.network.length > 0);
   const showNodesAdvanced =
-    draft.kind !== "slurm" && !(isCloud && (draft.cloudProvider === "runpod" || isColab));
+    draft.kind !== "slurm" &&
+    draft.kind !== "ray" &&
+    !(isCloud && (draft.cloudProvider === "runpod" || isColab));
   const showPreemptionRetries = draft.preemptible || draft.preemptionRetries.trim().length > 0;
 
   const workRootHint =
@@ -1289,22 +1328,14 @@ function BackendSetupForm({
                 </T>
               ) : (
                 <T>
-                  Choose a backend type, connect or configure its workspace and capacity, and
-                  optionally test connectivity.
+                  <Var>{machineLabel}</Var> will test the connection before adding this backend.
                 </T>
               )}
             </DialogDescription>
           </DialogHeader>
 
-          <DialogPanel>
-            {submitError ? (
-              <Alert variant="error">
-                <AlertTriangleIcon aria-hidden="true" />
-                <AlertDescription>{submitError}</AlertDescription>
-              </Alert>
-            ) : null}
-
-            <FormSection headingId="backend-section-basics" title={<T>Basics</T>}>
+          <DialogPanel inert={testing || saving}>
+            <div className="flex min-w-0 flex-col gap-3">
               <fieldset className="flex min-w-0 flex-col gap-2 border-0 p-0">
                 <legend className="mb-1 text-xs font-medium text-foreground">
                   <T>Backend type</T>
@@ -1349,18 +1380,6 @@ function BackendSetupForm({
               </fieldset>
 
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                <Field id="backend-id" label={<T>Backend ID</T>} error={visibleErrors.id}>
-                  <Input
-                    id="backend-id"
-                    font="mono"
-                    value={draft.id}
-                    onChange={(event) => updateField("id", event.target.value)}
-                    placeholder={isCloud ? `${draft.cloudProvider}-gpu` : "local-gpu"}
-                    aria-invalid={visibleErrors.id ? true : undefined}
-                    aria-describedby={describedBy(visibleErrors.id && "backend-id-error")}
-                  />
-                </Field>
-
                 <Field id="backend-label" label={<T>Display label</T>} error={visibleErrors.label}>
                   <Input
                     id="backend-label"
@@ -1368,7 +1387,7 @@ function BackendSetupForm({
                     onChange={(event) => updateField("label", event.target.value)}
                     placeholder={
                       isCloud
-                        ? gt`e.g. RunPod A100`
+                        ? `${CLOUD_PROVIDER_LABELS[draft.cloudProvider]} A100`
                         : draft.kind === "ssh"
                           ? gt`e.g. Lab GPU server`
                           : draft.kind === "local"
@@ -1379,8 +1398,23 @@ function BackendSetupForm({
                     aria-describedby={describedBy(visibleErrors.label && "backend-label-error")}
                   />
                 </Field>
+
+                <Field id="backend-id" label={<T>Backend ID</T>} error={visibleErrors.id}>
+                  <Input
+                    id="backend-id"
+                    font="mono"
+                    value={draft.id}
+                    onChange={(event) => updateField("id", event.target.value)}
+                    placeholder={
+                      suggestedId ||
+                      (isEditing ? initialConfig.description.id : gt`Generated from the label`)
+                    }
+                    aria-invalid={visibleErrors.id ? true : undefined}
+                    aria-describedby={describedBy(visibleErrors.id && "backend-id-error")}
+                  />
+                </Field>
               </div>
-            </FormSection>
+            </div>
 
             <Separator />
 
@@ -1396,7 +1430,12 @@ function BackendSetupForm({
                       value={[activeQueueScheduler]}
                       onValueChange={(next) => {
                         const chosen = next[0];
-                        if (chosen === "slurm" || chosen === "pbs" || chosen === "kubernetes") {
+                        if (
+                          chosen === "slurm" ||
+                          chosen === "pbs" ||
+                          chosen === "kubernetes" ||
+                          chosen === "ray"
+                        ) {
                           handleQueueSchedulerChange(chosen);
                         }
                       }}
@@ -1411,12 +1450,43 @@ function BackendSetupForm({
                 </div>
               ) : null}
 
+              {draft.kind === "ray" ? (
+                <Field
+                  id="backend-ray-endpoint"
+                  label={<T>Ray dashboard URL</T>}
+                  error={visibleErrors.endpoint}
+                  hint={
+                    <T>
+                      Use the address reachable from the submission host. All workers must share the
+                      workspace path.
+                    </T>
+                  }
+                >
+                  <Input
+                    id="backend-ray-endpoint"
+                    font="mono"
+                    value={draft.endpoint}
+                    onChange={(event) => updateField("endpoint", event.target.value)}
+                    placeholder="http://127.0.0.1:8265"
+                    aria-invalid={visibleErrors.endpoint ? true : undefined}
+                    aria-describedby={describedBy(
+                      "backend-ray-endpoint-hint",
+                      visibleErrors.endpoint && "backend-ray-endpoint-error",
+                    )}
+                  />
+                </Field>
+              ) : null}
               {showHostField ? (
                 <Field
                   id="backend-host"
                   label={draft.kind === "ssh" ? <T>SSH host</T> : <T>SSH host (optional)</T>}
                   hint={
-                    draft.kind === "slurm" ? (
+                    draft.kind === "ray" ? (
+                      <T>
+                        Leave blank to submit from this machine, or enter the Ray head node’s SSH
+                        alias.
+                      </T>
+                    ) : draft.kind === "slurm" ? (
                       <T>Leave blank when running directly on a Slurm login node.</T>
                     ) : draft.kind === "pbs" ? (
                       <T>Leave blank when running directly on a PBS submission host.</T>
@@ -1577,6 +1647,7 @@ function BackendSetupForm({
                       environmentId={environmentId}
                       provider={draft.cloudProvider}
                       selectedAccelerator={draft.accelerator}
+                      onAccountChange={() => setTestState(null)}
                       onSelectGpu={handleSelectCloudGpu}
                     />
                   ) : null}
@@ -1667,6 +1738,7 @@ function BackendSetupForm({
                         description={
                           <T>Enable only after egress isolation is configured on this endpoint.</T>
                         }
+                        error={visibleErrors.isolatedNetwork}
                         checked={draft.isolatedNetwork ?? false}
                         onCheckedChange={(checked) => updateField("isolatedNetwork", checked)}
                       />
@@ -1708,6 +1780,199 @@ function BackendSetupForm({
                 </>
               ) : null}
             </FormSection>
+
+            {!isCloud ? (
+              <>
+                <Separator />
+
+                <FormSection
+                  headingId="backend-section-sandbox"
+                  title={<T>Sandbox &amp; network</T>}
+                >
+                  {draft.kind === "ray" ? (
+                    <SwitchField
+                      id="backend-allowBare"
+                      label={<T>Allow jobs without a container</T>}
+                      description={
+                        <T>Ray runs the command directly in the worker’s runtime environment.</T>
+                      }
+                      error={visibleErrors.allowBare}
+                      checked={draft.allowBare ?? false}
+                      onCheckedChange={(checked) => updateField("allowBare", checked)}
+                    />
+                  ) : null}
+                  {supportsContainerRuntime ? (
+                    <>
+                      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                        <Field
+                          id="backend-container-runtime"
+                          label={<T>Container runtime</T>}
+                          hint={<T>Required to run jobs inside a container image.</T>}
+                          error={visibleErrors.containerRuntime}
+                        >
+                          <Select
+                            value={containerRuntimeValue}
+                            onValueChange={(next) => {
+                              const value: ContainerRuntimeChoice =
+                                next === "docker" || next === "podman" ? next : "";
+                              updateField("containerRuntime", value);
+                            }}
+                          >
+                            <SelectTrigger
+                              id="backend-container-runtime"
+                              aria-invalid={visibleErrors.containerRuntime ? true : undefined}
+                              aria-describedby={describedBy(
+                                "backend-container-runtime-hint",
+                                visibleErrors.containerRuntime && "backend-container-runtime-error",
+                              )}
+                            >
+                              <SelectValue>{containerRuntimeLabel}</SelectValue>
+                            </SelectTrigger>
+                            <SelectPopup>
+                              <SelectItem value="none">
+                                <T>None</T>
+                              </SelectItem>
+                              {/* oxlint-disable-next-line t3code/no-untranslated-copy -- container runtime product name */}
+                              <SelectItem value="docker">Docker</SelectItem>
+                              {/* oxlint-disable-next-line t3code/no-untranslated-copy -- container runtime product name */}
+                              <SelectItem value="podman">Podman</SelectItem>
+                            </SelectPopup>
+                          </Select>
+                        </Field>
+
+                        <Field
+                          error={visibleErrors.defaultImage}
+                          id="backend-image"
+                          label={<T>Default image</T>}
+                          hint={<T>Enter a default container image.</T>}
+                        >
+                          <Input
+                            id="backend-image"
+                            font="mono"
+                            value={draft.defaultImage}
+                            onChange={(event) => updateField("defaultImage", event.target.value)}
+                            placeholder="pytorch/pytorch:2.4.0-cuda12.4-cudnn9-runtime"
+                            aria-invalid={visibleErrors.defaultImage ? true : undefined}
+                            aria-describedby={describedBy(
+                              "backend-image-hint",
+                              visibleErrors.defaultImage && "backend-image-error",
+                            )}
+                          />
+                        </Field>
+                      </div>
+
+                      {!draft.defaultImage.trim() ? (
+                        <SwitchField
+                          id="backend-allowBare"
+                          label={<T>Allow jobs without a container</T>}
+                          description={
+                            <T>
+                              Runs directly on the host without a container when no image is set.
+                            </T>
+                          }
+                          checked={draft.allowBare ?? false}
+                          onCheckedChange={(checked) => updateField("allowBare", checked)}
+                        />
+                      ) : null}
+
+                      {showContainerNetworks ? (
+                        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                          <Field
+                            id="backend-networks"
+                            label={<T>Allowed container networks</T>}
+                            hint={<T>Comma-separated container networks jobs may attach to.</T>}
+                          >
+                            <Input
+                              id="backend-networks"
+                              font="mono"
+                              value={draft.networks}
+                              onChange={(event) => updateField("networks", event.target.value)}
+                              // oxlint-disable-next-line t3code/no-untranslated-copy -- container network driver names
+                              placeholder="bridge, host"
+                              aria-describedby="backend-networks-hint"
+                            />
+                          </Field>
+
+                          <Field
+                            id="backend-network"
+                            label={<T>Job network</T>}
+                            hint={
+                              configuredNetworks.length > 0 ? (
+                                <T>Default network chosen from the configured networks.</T>
+                              ) : (
+                                <T>Add allowed container networks first to select a default.</T>
+                              )
+                            }
+                            error={visibleErrors.network}
+                          >
+                            <Select
+                              value={draft.network}
+                              onValueChange={(next) => updateField("network", next ?? "")}
+                            >
+                              <SelectTrigger
+                                id="backend-network"
+                                aria-invalid={visibleErrors.network ? true : undefined}
+                                aria-describedby={describedBy(
+                                  "backend-network-hint",
+                                  visibleErrors.network && "backend-network-error",
+                                )}
+                              >
+                                <SelectValue>{draft.network || <T>None</T>}</SelectValue>
+                              </SelectTrigger>
+                              <SelectPopup>
+                                <SelectItem value="">
+                                  <T>None</T>
+                                </SelectItem>
+                                {configuredNetworks.map((name) => (
+                                  <SelectItem key={name} value={name}>
+                                    {name}
+                                  </SelectItem>
+                                ))}
+                              </SelectPopup>
+                            </Select>
+                          </Field>
+                        </div>
+                      ) : null}
+                    </>
+                  ) : null}
+
+                  {draft.kind === "kubernetes" ? (
+                    <>
+                      <Field
+                        error={visibleErrors.defaultImage}
+                        id="backend-default-image"
+                        label={<T>Default image</T>}
+                        hint={<T>Container image used for Kubernetes batch Jobs.</T>}
+                      >
+                        <Input
+                          id="backend-default-image"
+                          font="mono"
+                          value={draft.defaultImage}
+                          onChange={(event) => updateField("defaultImage", event.target.value)}
+                          placeholder="pytorch/pytorch:2.4.0-cuda12.4-cudnn9-runtime"
+                          aria-invalid={visibleErrors.defaultImage ? true : undefined}
+                          aria-describedby={describedBy(
+                            "backend-default-image-hint",
+                            visibleErrors.defaultImage && "backend-default-image-error",
+                          )}
+                        />
+                      </Field>
+
+                      <SwitchField
+                        id="backend-isolatedNetwork"
+                        label={<T>Network isolation is configured</T>}
+                        description={
+                          <T>Enable only after egress isolation is configured on this cluster.</T>
+                        }
+                        error={visibleErrors.isolatedNetwork}
+                        checked={draft.isolatedNetwork ?? false}
+                        onCheckedChange={(checked) => updateField("isolatedNetwork", checked)}
+                      />
+                    </>
+                  ) : null}
+                </FormSection>
+              </>
+            ) : null}
 
             <Separator />
 
@@ -1871,171 +2136,6 @@ function BackendSetupForm({
                 onCheckedChange={(checked) => updateField("preemptible", checked)}
               />
             </FormSection>
-
-            {!isCloud ? (
-              <>
-                <Separator />
-
-                <FormSection
-                  headingId="backend-section-sandbox"
-                  title={<T>Sandbox &amp; network</T>}
-                >
-                  {supportsContainerRuntime ? (
-                    <>
-                      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                        <Field
-                          id="backend-container-runtime"
-                          label={<T>Container runtime</T>}
-                          hint={<T>Required to run jobs inside a container image.</T>}
-                        >
-                          <Select
-                            value={containerRuntimeValue}
-                            onValueChange={(next) => {
-                              const value: ContainerRuntimeChoice =
-                                next === "docker" || next === "podman" ? next : "";
-                              updateField("containerRuntime", value);
-                            }}
-                          >
-                            <SelectTrigger
-                              id="backend-container-runtime"
-                              aria-describedby="backend-container-runtime-hint"
-                            >
-                              <SelectValue>{containerRuntimeLabel}</SelectValue>
-                            </SelectTrigger>
-                            <SelectPopup>
-                              <SelectItem value="none">
-                                <T>None</T>
-                              </SelectItem>
-                              {/* oxlint-disable-next-line t3code/no-untranslated-copy -- container runtime product name */}
-                              <SelectItem value="docker">Docker</SelectItem>
-                              {/* oxlint-disable-next-line t3code/no-untranslated-copy -- container runtime product name */}
-                              <SelectItem value="podman">Podman</SelectItem>
-                            </SelectPopup>
-                          </Select>
-                        </Field>
-
-                        <Field
-                          id="backend-image"
-                          label={<T>Default image</T>}
-                          hint={<T>Optional container image for sandboxed runs.</T>}
-                        >
-                          <Input
-                            id="backend-image"
-                            font="mono"
-                            value={draft.defaultImage}
-                            onChange={(event) => updateField("defaultImage", event.target.value)}
-                            placeholder="pytorch/pytorch:2.4.0-cuda12.4-cudnn9-runtime"
-                            aria-describedby="backend-image-hint"
-                          />
-                        </Field>
-                      </div>
-
-                      {!draft.defaultImage.trim() ? (
-                        <SwitchField
-                          id="backend-allowBare"
-                          label={<T>Allow jobs without a container</T>}
-                          description={
-                            <T>
-                              Runs directly on the host without a container when no image is set.
-                            </T>
-                          }
-                          checked={draft.allowBare ?? false}
-                          onCheckedChange={(checked) => updateField("allowBare", checked)}
-                        />
-                      ) : null}
-
-                      {showContainerNetworks ? (
-                        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                          <Field
-                            id="backend-networks"
-                            label={<T>Allowed container networks</T>}
-                            hint={<T>Comma-separated container networks jobs may attach to.</T>}
-                          >
-                            <Input
-                              id="backend-networks"
-                              font="mono"
-                              value={draft.networks}
-                              onChange={(event) => updateField("networks", event.target.value)}
-                              // oxlint-disable-next-line t3code/no-untranslated-copy -- container network driver names
-                              placeholder="bridge, host"
-                              aria-describedby="backend-networks-hint"
-                            />
-                          </Field>
-
-                          <Field
-                            id="backend-network"
-                            label={<T>Job network</T>}
-                            hint={
-                              configuredNetworks.length > 0 ? (
-                                <T>Default network chosen from the configured networks.</T>
-                              ) : (
-                                <T>Add allowed container networks first to select a default.</T>
-                              )
-                            }
-                            error={visibleErrors.network}
-                          >
-                            <Select
-                              value={draft.network}
-                              onValueChange={(next) => updateField("network", next ?? "")}
-                            >
-                              <SelectTrigger
-                                id="backend-network"
-                                aria-invalid={visibleErrors.network ? true : undefined}
-                                aria-describedby={describedBy(
-                                  "backend-network-hint",
-                                  visibleErrors.network && "backend-network-error",
-                                )}
-                              >
-                                <SelectValue>{draft.network || <T>None</T>}</SelectValue>
-                              </SelectTrigger>
-                              <SelectPopup>
-                                <SelectItem value="">
-                                  <T>None</T>
-                                </SelectItem>
-                                {configuredNetworks.map((name) => (
-                                  <SelectItem key={name} value={name}>
-                                    {name}
-                                  </SelectItem>
-                                ))}
-                              </SelectPopup>
-                            </Select>
-                          </Field>
-                        </div>
-                      ) : null}
-                    </>
-                  ) : null}
-
-                  {draft.kind === "kubernetes" ? (
-                    <>
-                      <Field
-                        id="backend-default-image"
-                        label={<T>Default image</T>}
-                        hint={<T>Container image used for Kubernetes batch Jobs.</T>}
-                      >
-                        <Input
-                          id="backend-default-image"
-                          font="mono"
-                          value={draft.defaultImage}
-                          onChange={(event) => updateField("defaultImage", event.target.value)}
-                          placeholder="pytorch/pytorch:2.4.0-cuda12.4-cudnn9-runtime"
-                          aria-describedby="backend-default-image-hint"
-                        />
-                      </Field>
-
-                      <SwitchField
-                        id="backend-isolatedNetwork"
-                        label={<T>Network isolation is configured</T>}
-                        description={
-                          <T>Enable only after egress isolation is configured on this cluster.</T>
-                        }
-                        checked={draft.isolatedNetwork ?? false}
-                        onCheckedChange={(checked) => updateField("isolatedNetwork", checked)}
-                      />
-                    </>
-                  ) : null}
-                </FormSection>
-              </>
-            ) : null}
 
             <Separator />
 
@@ -2327,9 +2427,16 @@ function BackendSetupForm({
               disabled={!canManage || testing || saving}
               testResult={testResult}
               testStale={testStale}
-              onTest={handleTestConnection}
+              onTest={() => void submit("test")}
             />
           </DialogPanel>
+
+          {submitError ? (
+            <Alert variant="error">
+              <AlertTriangleIcon aria-hidden="true" />
+              <AlertDescription>{submitError}</AlertDescription>
+            </Alert>
+          ) : null}
 
           <DialogFooter>
             <DialogClose
@@ -2338,7 +2445,15 @@ function BackendSetupForm({
               <T>Cancel</T>
             </DialogClose>
             <DialogAction type="submit" disabled={!canManage || saving || testing}>
-              {saving ? <T>Saving…</T> : isEditing ? <T>Save changes</T> : <T>Add backend</T>}
+              {testing ? (
+                <T>Testing…</T>
+              ) : saving ? (
+                <T>Saving…</T>
+              ) : isEditing ? (
+                <T>Save changes</T>
+              ) : (
+                <T>Add backend</T>
+              )}
             </DialogAction>
           </DialogFooter>
         </form>

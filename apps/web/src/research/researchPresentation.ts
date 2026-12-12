@@ -66,6 +66,7 @@ export const BACKEND_KIND_LABELS: Record<BackendKind, string | Msg> = {
   ssh: msg({ context: "compute backend kind" })`GPU server`,
   slurm: msg({ context: "compute backend kind" })`Slurm cluster`,
   pbs: msg({ context: "compute backend kind" })`PBS cluster`,
+  ray: "Ray Jobs",
   kubernetes: msg({ context: "compute backend kind" })`Kubernetes`,
   cloud: msg({ context: "compute backend kind" })`Cloud GPU`,
 };

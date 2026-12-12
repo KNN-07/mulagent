@@ -63,7 +63,7 @@ class CloudTests(unittest.TestCase):
 
     def test_colab_adc_reaches_only_the_cli_through_a_private_descriptor(self):
         def invoke(argv, **kwargs):
-            self.assertEqual(argv, ["colab", "--auth=adc", "usage"])
+            self.assertEqual(argv, [sys.executable, "-m", "colab_cli.cli", "--auth=adc", "usage"])
             self.assertNotIn("T3_COLAB_ADC", kwargs["env"])
             path = Path(kwargs["env"]["GOOGLE_APPLICATION_CREDENTIALS"])
             self.assertEqual(path.read_text(), "private-credential")

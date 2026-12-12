@@ -1,10 +1,12 @@
 """Provider-side resource lifetime is bounded even if the scheduler disconnects."""
 import base64
+import importlib.util
 import json
 import math
 import os
 from pathlib import Path
 import shlex
+import shutil
 import sqlite3
 import subprocess
 import sys
@@ -12,6 +14,29 @@ import tempfile
 import time
 import urllib.error
 import urllib.request
+
+
+def use_provider_python(provider):
+    # uv tool and pipx expose a CLI on PATH but keep its imports in a private venv.
+    module = {"colab": "colab_cli", "modal": "modal"}.get(provider)
+    if not module or importlib.util.find_spec(module) is not None:
+        return
+    command = shutil.which(provider)
+    if command:
+        python = Path(command).resolve().with_name("python")
+        if ((python.parent.parent / "pyvenv.cfg").is_file() and python.is_file()
+                and python.parent != Path(sys.executable).parent):
+            os.execv(python, [str(python), *sys.orig_argv[1:]])
+    sys.exit("Cloud provider software unavailable")
+
+
+def has_server_login(provider):
+    if provider == "modal":
+        from modal.config import config
+        return bool(config.get("token_id") and config.get("token_secret"))
+    if provider == "runpod":
+        return bool(os.environ.get("RUNPOD_API_KEY"))
+    return False
 
 
 def api(endpoint, operation, body=None):
@@ -145,9 +170,9 @@ def handle(action, root):
             for name in info["files"]:
                 path = root / "work" / name
                 path.parent.mkdir(parents=True, exist_ok=True)
-                subprocess.run(["modal", "volume", "get", "--force", info["volume"], "/work/"+name, str(path)], check=True)
+                subprocess.run([sys.executable, "-m", "modal", "volume", "get", "--force", info["volume"], "/work/"+name, str(path)], check=True)
             (root/"cloud-fetched").touch()
-            subprocess.run(["modal", "volume", "delete", "--yes", "--allow-missing", info["volume"]], check=True)
+            subprocess.run([sys.executable, "-m", "modal", "volume", "delete", "--yes", "--allow-missing", info["volume"]], check=True)
     else:
         endpoint, native = info["endpoint"], info["native"]
         if action == "cancel":
@@ -274,7 +299,7 @@ def colab(args, timeout=15):
             env["COLAB_CLI_ASSIGN_RETRIES"] = "0"
             command = [sys.executable, "-c", COLAB_ASSIGNMENT, args[0], args[2], args[4], str(COLAB_SESSION_FILE)]
         else:
-            command = ["colab", *(["--auth=adc"] if adc else []),
+            command = [sys.executable, "-m", "colab_cli.cli", *(["--auth=adc"] if adc else []),
                        *(["--config", str(COLAB_SESSION_FILE)] if COLAB_SESSION_FILE else []), *args]
         return subprocess.run(
             command,
@@ -481,12 +506,15 @@ def cloud_account(provider):
 
 
 if __name__ == "__main__":
-    action, folder = sys.argv[1:]
+    action, folder = sys.argv[-2:]
+    use_provider_python(sys.argv[1] if len(sys.argv) == 4 else folder)
     if action in ("submit", "status", "fetch", "cancel"):
         COLAB_SESSION_FILE = Path(folder) / "colab-session.json"
-    if action in ("account", "colab-start", "colab-complete"):
+    if action in ("tools", "account", "colab-start", "colab-complete"):
         try:
-            if action == "account":
+            if action == "tools":
+                print("server-login" if has_server_login(folder) else "available")
+            elif action == "account":
                 print(json.dumps(cloud_account(folder)))
             else:
                 colab_oauth(action)

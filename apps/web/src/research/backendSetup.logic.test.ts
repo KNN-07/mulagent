@@ -12,6 +12,7 @@ import {
   kindForBackendCard,
   parseConfiguredNetworks,
   queueSchedulerForKind,
+  suggestBackendId,
   switchCloudProvider,
   switchDraftKind,
   validateAndBuildBackendConfig,
@@ -25,11 +26,16 @@ describe("backendSetup.logic", () => {
     expect(base.workRoot).toBe("/var/tmp/mulagent-jobs");
     expect(base.maxConcurrent).toBe("2");
 
+    expect(
+      validateAndBuildBackendConfig({ ...base, id: "local", label: "Lab" }).errors.containerRuntime,
+    ).toBeTruthy();
+    expect(suggestBackendId("Lab CPU", new Set(["lab-cpu", "lab-cpu-2"]))).toBe("lab-cpu-3");
     const result = validateAndBuildBackendConfig({
       ...base,
       id: "local-box",
       label: "Local workstation",
       containerRuntime: "docker",
+      defaultImage: "research:cpu",
     });
 
     expect(result.errors).toEqual({});
@@ -47,6 +53,7 @@ describe("backendSetup.logic", () => {
       maxConcurrent: 2,
       spendCapUsd: 0,
       containerRuntime: "docker",
+      defaultImage: "research:cpu",
     });
     expect(validateBackendConfigRules(result.config!)).toBeNull();
   });
@@ -91,6 +98,7 @@ describe("backendSetup.logic", () => {
         ...createDefaultBackendDraft("local"),
         id: "taken-id",
         label: "Updated",
+        allowBare: true,
       },
       { existingIds, replaceId: BackendId.make("taken-id") },
     );
@@ -113,6 +121,7 @@ describe("backendSetup.logic", () => {
       id: "ssh-1",
       label: "GPU box",
       host: "alice@gpu01.example.com",
+      allowBare: true,
     });
     expect(goodSsh.errors).toEqual({});
     expect(goodSsh.config?.host).toBe("alice@gpu01.example.com");
@@ -125,6 +134,17 @@ describe("backendSetup.logic", () => {
     });
     expect(badK8s.config).toBeNull();
     expect(badK8s.errors.workspaceClaim).toBeTruthy();
+
+    const ray = {
+      ...switchDraftKind(draftFromBackendConfig(goodSsh.config!), "ray"),
+      host: "ray-head",
+    };
+    expect(validateAndBuildBackendConfig(ray).errors.allowBare).toBeTruthy();
+    expect(validateAndBuildBackendConfig({ ...ray, allowBare: true }).config).toMatchObject({
+      endpoint: "http://127.0.0.1:8265",
+      host: "ray-head",
+      allowBare: true,
+    });
 
     const badRunpod = validateAndBuildBackendConfig({
       ...createDefaultBackendDraft("cloud"),
@@ -150,6 +170,7 @@ describe("backendSetup.logic", () => {
       label: "RunPod",
       cloudProvider: "runpod",
       endpoint: "ep_123-abc",
+      isolatedNetwork: true,
       defaultImage: "pytorch/pytorch:2.4.0",
       gpusTotal: "1",
       accelerator: "A100 80GB",
@@ -247,7 +268,7 @@ describe("backendSetup.logic", () => {
       qos: "bad qos!",
     };
     const switchedToLocal = switchDraftKind(slurmWithInvalidTokens, "local");
-    const built = validateAndBuildBackendConfig(switchedToLocal);
+    const built = validateAndBuildBackendConfig({ ...switchedToLocal, allowBare: true });
     expect(built.errors).toEqual({});
     expect(built.config?.partition).toBeUndefined();
     expect(built.config?.account).toBeUndefined();
@@ -328,6 +349,7 @@ describe("backendSetup.logic", () => {
 
     expect(queueSchedulerForKind("slurm")).toBe("slurm");
     expect(queueSchedulerForKind("pbs")).toBe("pbs");
+    expect(queueSchedulerForKind("ray")).toBe("ray");
     expect(queueSchedulerForKind("kubernetes")).toBe("kubernetes");
     expect(queueSchedulerForKind("local")).toBeNull();
     expect(queueSchedulerForKind("ssh")).toBeNull();
@@ -381,6 +403,8 @@ describe("backendSetup.logic", () => {
     expect(switchedToColab.isolatedNetwork).toBeUndefined();
     expect(switchedToColab.gpusTotal).toBe("1");
     expect(switchedToColab.accelerator).toBe("");
+    expect(switchedToColab.gpuMemGb).toBe("");
+    expect(switchedToColab.usdPerGpuHour).toBe(baseRunpod.usdPerGpuHour);
 
     // Missing Colab GPU fails validation.
     const missingGpu = validateAndBuildBackendConfig(switchedToColab);

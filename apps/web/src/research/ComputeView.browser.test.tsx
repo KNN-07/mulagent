@@ -232,7 +232,6 @@ describe("ComputeView setup workflows", () => {
       .toHaveValue("/var/tmp/mulagent-jobs");
     await expect.element(dialog.getByLabelText("Max concurrent")).toHaveValue(2);
 
-    await userEvent.type(dialog.getByLabelText("Backend ID"), "local-workstation");
     await userEvent.type(dialog.getByLabelText("Display label"), "Local Workstation");
     await userEvent.click(dialog.getByRole("switch", { name: "Allow jobs without a container" }));
     await userEvent.click(dialog.getByRole("switch", { name: "Preemptible capacity" }));
@@ -243,6 +242,10 @@ describe("ComputeView setup workflows", () => {
 
     await expect.element(screen.getByText("Local Workstation").first()).toBeInTheDocument();
     expect(mockState.getCloudAccount).not.toHaveBeenCalled();
+    expect(mockState.testBackend).toHaveBeenCalledWith(
+      expect.objectContaining({ allowBare: true }),
+      envId,
+    );
     expect(mockState.saveBackend).toHaveBeenCalledTimes(1);
     const savedConfig = mockState.saveBackend.mock.calls[0]![0] as BackendConfig;
     expect(savedConfig.description.id).toBe("local-workstation");
@@ -504,7 +507,13 @@ describe("ComputeView setup workflows", () => {
     await userEvent.type(dialog.getByLabelText("Backend ID"), "local-box");
     await userEvent.type(dialog.getByLabelText("Display label"), "Local Box");
 
-    await userEvent.click(dialog.getByRole("button", { name: "Test connection" }));
+    await userEvent.click(dialog.getByRole("button", { name: "Add backend" }));
+    await expect
+      .element(dialog.getByLabelText("Container runtime"))
+      .toHaveAttribute("aria-invalid", "true");
+    expect(mockState.testBackend).not.toHaveBeenCalled();
+    await userEvent.click(dialog.getByRole("switch", { name: "Allow jobs without a container" }));
+    await userEvent.click(dialog.getByRole("button", { name: "Add backend" }));
 
     await expect
       .element(dialog.getByText("Permission denied creating /var/tmp/mulagent-jobs"))
@@ -513,6 +522,12 @@ describe("ComputeView setup workflows", () => {
     await expect.element(dialog.getByText("Not run")).toBeInTheDocument();
     await expect.element(dialog.getByText("3 / 4 GPUs free")).toBeInTheDocument();
     await expect.element(dialog.getByText("Queue depth: 1")).toBeInTheDocument();
+    expect(mockState.saveBackend).not.toHaveBeenCalled();
+    await userEvent.click(dialog.getByRole("button", { name: "Add backend" }));
+    await expect
+      .element(screen.getByRole("button", { name: "Edit Local Box" }))
+      .toBeInTheDocument();
+    expect(mockState.testBackend).toHaveBeenCalledTimes(2);
   });
 
   it("edits a backend with replaceId, surfaces server remove errors inline, reloads on configError, and removes an idle backend", async () => {

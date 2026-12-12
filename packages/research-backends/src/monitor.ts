@@ -2,6 +2,7 @@
 import * as NodeTimersPromises from "node:timers/promises";
 
 import type { ComputeBackend } from "./backend.ts";
+import { rayCapacity } from "./ray.ts";
 export interface NodeAvailability {
   name: string;
   state: string;
@@ -122,6 +123,9 @@ export class ClusterMonitor {
             }
             nodes = [{ name: hostname, state: "online", freeGpus: free }];
             b.updateHealth({ healthy: true, queueDepth: 0, gpusFree: free });
+          } else if (kind === "ray") {
+            const gpusFree = await rayCapacity(b.config, b.hostRun);
+            b.updateHealth({ healthy: true, gpusFree });
           } else if (kind === "kubernetes") {
             const [inventory, workloads] = await Promise.all([
               b.hostRun("kubectl", ["get", "nodes", "-o", "json"]),

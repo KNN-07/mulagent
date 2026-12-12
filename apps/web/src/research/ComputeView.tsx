@@ -4,7 +4,7 @@ import type {
   BackendId,
   EnvironmentId,
 } from "@t3tools/contracts";
-import { Link } from "@tanstack/react-router";
+import { Link, useNavigate } from "@tanstack/react-router";
 import { part, plural, T, useGT, useMessages, Var } from "gt-react";
 import {
   AlertTriangleIcon,
@@ -16,6 +16,15 @@ import {
 } from "lucide-react";
 import { useState } from "react";
 
+import { settingsScopeEnvironmentLabel } from "~/components/settings/settingsScopeAxis";
+import {
+  Select,
+  SelectItem,
+  SelectPopup,
+  SelectTrigger,
+  SelectValue,
+} from "~/components/ui/select";
+import { useEnvironments } from "~/state/environments";
 import { Alert, AlertAction, AlertDescription, AlertTitle } from "~/components/ui/alert";
 import {
   AlertDialog,
@@ -224,6 +233,13 @@ function BackendCard({
 export function ComputeView({ environmentId }: { readonly environmentId: EnvironmentId }) {
   const gt = useGT();
   const m = useMessages();
+  const navigate = useNavigate();
+  const { environments } = useEnvironments();
+  const machines = environments.filter(
+    (env) => env.environmentId === environmentId || env.connection.phase === "connected",
+  );
+  const machine = machines.find((env) => env.environmentId === environmentId);
+  const machineLabel = machine ? settingsScopeEnvironmentLabel(machine, machines) : environmentId;
   const canReadSetup = useCanReadBackendSetup(environmentId);
   const canManageBackends = useCanManageBackends(environmentId);
 
@@ -242,6 +258,8 @@ export function ComputeView({ environmentId }: { readonly environmentId: Environ
   const backends = backendsResource.data ?? [];
   const setupConfigs = setupResource.data?.configs ?? [];
   const configError = canReadSetup ? setupResource.data?.configError : undefined;
+  const canChangeSetup =
+    canManageBackends && !configError && backendsResource.status === "ready" && !reloading;
   const jobs = activityResource.data?.jobs ?? [];
   const gpuSummary = computeGpuCapacitySummary(backends);
 
@@ -328,6 +346,38 @@ export function ComputeView({ environmentId }: { readonly environmentId: Environ
           <h1 className="min-w-0 truncate text-sm font-semibold text-foreground">
             <T>Compute</T>
           </h1>
+          {machines.length > 1 ? (
+            <div className="min-w-0 max-w-56 [-webkit-app-region:no-drag]">
+              <Select
+                value={environmentId}
+                onValueChange={(next) => {
+                  if (next && next !== environmentId)
+                    void navigate({
+                      to: "/research/env/$environmentId/compute",
+                      params: { environmentId: next },
+                    });
+                }}
+              >
+                <SelectTrigger
+                  size="compact"
+                  variant="ghost"
+                  className="max-w-full"
+                  aria-label={gt`Environment`}
+                >
+                  <SelectValue>{machineLabel}</SelectValue>
+                </SelectTrigger>
+                <SelectPopup>
+                  {machines.map((env) => (
+                    <SelectItem key={env.environmentId} value={env.environmentId}>
+                      {settingsScopeEnvironmentLabel(env, machines)}
+                    </SelectItem>
+                  ))}
+                </SelectPopup>
+              </Select>
+            </div>
+          ) : (
+            <span className="truncate text-xs text-muted-foreground">{machineLabel}</span>
+          )}
           <span className="hidden shrink-0 text-xs text-muted-foreground tabular-nums sm:inline">
             {gt`${plural({ count: backends.length }, { one: part`${{ count: backends.length }} backend`, other: part`${{ count: backends.length }} backends` })}`}
           </span>
@@ -343,7 +393,12 @@ export function ComputeView({ environmentId }: { readonly environmentId: Environ
             <T>Refresh</T>
           </Button>
           {canManageBackends ? (
-            <Button size="xs" variant="default" onClick={() => setEditorState({ mode: "add" })}>
+            <Button
+              size="xs"
+              variant="default"
+              disabled={!canChangeSetup}
+              onClick={() => setEditorState({ mode: "add" })}
+            >
               <PlusIcon aria-hidden="true" />
               <T>Add backend</T>
             </Button>
@@ -487,9 +542,8 @@ export function ComputeView({ environmentId }: { readonly environmentId: Environ
                           </EmptyTitle>
                           <EmptyDescription>
                             <T>
-                              Add a local machine, GPU server, queue system (Slurm, PBS, or
-                              Kubernetes), or cloud GPU provider (RunPod, Modal, or Colab) to run
-                              research jobs.
+                              Choose local compute, a GPU server, a queue system, or a cloud GPU to
+                              run research jobs.
                             </T>
                           </EmptyDescription>
                         </EmptyHeader>
@@ -498,6 +552,7 @@ export function ComputeView({ environmentId }: { readonly environmentId: Environ
                             <Button
                               size="sm"
                               variant="default"
+                              disabled={!canChangeSetup}
                               onClick={() => setEditorState({ mode: "add" })}
                             >
                               <PlusIcon aria-hidden="true" />
@@ -518,7 +573,7 @@ export function ComputeView({ environmentId }: { readonly environmentId: Environ
                             cloudProvider={existingConfig?.cloudProvider}
                             selected={selectedBackend?.id === backend.id}
                             onSelect={() => setSelectedBackendId(backend.id)}
-                            canManage={canManageBackends}
+                            canManage={canChangeSetup}
                             canEdit={existingConfig !== undefined}
                             onEdit={
                               canReadSetup
@@ -802,6 +857,7 @@ export function ComputeView({ environmentId }: { readonly environmentId: Environ
           if (!nextOpen) setEditorState(null);
         }}
         environmentId={environmentId}
+        machineLabel={machineLabel}
         initialConfig={editorState?.mode === "edit" ? editorState.config : null}
         existingIds={existingIds}
         onSaved={(_setup, savedId) => {

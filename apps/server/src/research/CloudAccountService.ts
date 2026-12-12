@@ -57,12 +57,14 @@ const make = Effect.gen(function* () {
         ),
       catch: (cause) => {
         const message = cause instanceof Error ? cause.message : "";
+        if (message.includes("spawn python3 ENOENT"))
+          return failure("Install Python 3 on the server and make python3 available on PATH.");
         if (message === "Cloud provider software unavailable")
           return failure(
             provider === "colab"
-              ? "The Colab CLI is not installed on the server"
+              ? "Install google-colab-cli on the server for python3 or put its colab command on PATH."
               : provider === "modal"
-                ? "The modal Python package is not installed on the server"
+                ? "Install modal on the server for python3 or put its modal command on PATH."
                 : message,
           );
         if (["Cloud provider denied access", "Cloud provider request timed out"].includes(message))
@@ -94,6 +96,9 @@ const make = Effect.gen(function* () {
   const getCloudAccount = Effect.fn("CloudAccountService.get")(function* (provider: CloudProvider) {
     const env = yield* read(provider);
     if (env) return yield* inspect(provider, env);
+    const tools = yield* command("tools", provider, {});
+    if (tools.trim() === "server-login")
+      return { ...(yield* inspect(provider, {})), serverLogin: true };
     return {
       connected: false,
       checkedAt: DateTime.formatIso(DateTime.makeUnsafe(now())),

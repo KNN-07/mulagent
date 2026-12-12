@@ -1,6 +1,7 @@
 import {
   BackendConfig as ContractBackendConfig,
   ColabGpuTypes,
+  isRayDashboardUrl,
   ResourceRequest,
   researchExecution,
   type BackendDescription,
@@ -66,6 +67,19 @@ export function validateConfig(c: BackendConfig) {
     throw new BackendConfigError({ message: "Select a configured container network" });
   if ((d.kind === "ssh" && !c.host) || (c.host && !/^(?:[\w.]+@)?[a-zA-Z0-9][\w.-]*$/.test(c.host)))
     throw new BackendConfigError({ message: "Invalid SSH destination" });
+  if (
+    d.kind === "ray" &&
+    (!isRayDashboardUrl(c.endpoint ?? "") ||
+      !c.allowBare ||
+      c.containerRuntime ||
+      c.defaultImage ||
+      c.cloudProvider ||
+      (d.nodes ?? 1) !== 1)
+  )
+    throw new BackendConfigError({
+      message:
+        "Ray Jobs needs a dashboard URL and explicit permission to run on a single worker without a container",
+    });
   if (d.kind === "kubernetes" && !c.workspaceClaim)
     throw new BackendConfigError({
       message: "Kubernetes needs a shared workspaceClaim mounted at workRoot",

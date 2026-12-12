@@ -9,6 +9,7 @@ import { cloudCommand } from "./cloudCommand.ts";
 import * as NodeTimersPromises from "node:timers/promises";
 import { JobId, type BackendDescription } from "@t3tools/contracts";
 import * as DateTime from "effect/DateTime";
+import { checkRay, rayStatus, stopRay, submitRay } from "./ray.ts";
 import { launchProcess } from "./process.ts";
 import { batchScript, batchStatus } from "./batch.ts";
 import { manifest } from "./kubernetes.ts";
@@ -53,12 +54,18 @@ export class ComputeBackend implements Backend {
       case "local":
       case "ssh":
         await this.hostRun("hostname", []);
+        if (this.config.containerRuntime && this.config.defaultImage) {
+          await this.hostRun(this.config.containerRuntime, ["info"]);
+        }
         break;
       case "slurm":
         await this.hostRun("sinfo", ["--version"]);
         break;
       case "pbs":
         await this.hostRun("qstat", ["--version"]);
+        break;
+      case "ray":
+        await checkRay(this.config, this.hostRun);
         break;
       case "kubernetes":
         await this.hostRun("kubectl", ["version", "--client"]);
@@ -71,7 +78,8 @@ export class ComputeBackend implements Backend {
     }
   }
   async checkWorkRoot() {
-    if (this.config.description.kind === "cloud") return "Skipped for cloud backends";
+    await this.run("rsync", ["--version"]);
+    if (this.config.host) await this.hostRun("rsync", ["--version"]);
     await this.hostRun("sh", [
       "-c",
       'set -e; mkdir -p -- "$1"; probe=$(mktemp "$1/.mulagent-probe-XXXXXXXX"); trap \'rm -f -- "$probe"\' EXIT; printf "probe\\n" > "$probe"; rm -- "$probe"; trap - EXIT',
@@ -93,7 +101,13 @@ export class ComputeBackend implements Backend {
   async cloud(action: string, dir: string, input?: string) {
     const env = await this.cloudEnvironment?.();
     try {
-      return await this.run("python3", cloudCommand(action, dir), input, undefined, env);
+      return await this.run(
+        "python3",
+        cloudCommand(action, dir, this.config.cloudProvider),
+        input,
+        undefined,
+        env,
+      );
     } catch {
       throw Error("Cloud provider command failed");
     }
@@ -207,6 +221,11 @@ export class ComputeBackend implements Backend {
         .trim()
         .split(";")[0]!;
       if (!/^[0-9]+(?:\.[\w.-]+)?$/.test(native)) throw Error("Unexpected batch job id");
+    } else if (kind === "ray") {
+      native = "ma-" + id;
+      await writeMetadata(native);
+      await submitRay(c, this.hostRun, id, dir, j);
+      return id;
     } else if (kind === "kubernetes") {
       native = "ma-" + id;
       await this.kubectl(["create", "-f", "-"], JSON.stringify(manifest(c, j, native, work)));
@@ -267,6 +286,7 @@ export class ComputeBackend implements Backend {
       return { ...base, state: "cancelled" };
     if (kind === "slurm" || kind === "pbs")
       return { ...base, ...(await batchStatus(kind, this.hostRun, m.native)) };
+    if (kind === "ray") return { ...base, ...(await rayStatus(this.config, this.hostRun, id)) };
     if (kind === "kubernetes") {
       const s = JSON.parse(await this.kubectl(["get", "job", m.native, "-o", "json"])).status ?? {};
       return {
@@ -317,6 +337,7 @@ export class ComputeBackend implements Backend {
       dir = this.dir(id);
     if (["cancelled", "failed", "succeeded"].includes((await this.status(id)).state)) return;
     if (kind === "kubernetes") await this.kubectl(["delete", "job", native]);
+    else if (kind === "ray") await stopRay(this.config, this.hostRun, id);
     else if (kind === "cloud") await this.cloud("cancel", dir);
     else if (kind === "slurm" || kind === "pbs")
       await this.hostRun(kind === "slurm" ? "scancel" : "qdel", [native]);

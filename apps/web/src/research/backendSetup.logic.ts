@@ -1,6 +1,7 @@
 import {
   BackendId,
   ColabGpuTypes,
+  isRayDashboardUrl,
   type BackendCheckName,
   type CloudAccount,
   type BackendConfig,
@@ -19,7 +20,7 @@ export function localizeCloudAccount(account: CloudAccount): CloudAccount {
 }
 
 export type BackendCardType = "local" | "ssh" | "queue" | "cloud";
-export type QueueScheduler = "slurm" | "pbs" | "kubernetes";
+export type QueueScheduler = "slurm" | "pbs" | "kubernetes" | "ray";
 export type ContainerRuntimeChoice = "" | "docker" | "podman";
 export type CloudProviderChoice = NonNullable<BackendConfig["cloudProvider"]>;
 export type CloudGpuOption = CloudAccount["gpuTypes"][number];
@@ -31,7 +32,12 @@ export const BACKEND_CARD_TYPES: ReadonlyArray<BackendCardType> = [
   "cloud",
 ];
 
-export const QUEUE_SCHEDULERS: ReadonlyArray<QueueScheduler> = ["slurm", "pbs", "kubernetes"];
+export const QUEUE_SCHEDULERS: ReadonlyArray<QueueScheduler> = [
+  "slurm",
+  "pbs",
+  "kubernetes",
+  "ray",
+];
 
 export const CLOUD_PROVIDERS: ReadonlyArray<CloudProviderChoice> = ["runpod", "modal", "colab"];
 
@@ -45,7 +51,7 @@ export const BACKEND_CARD_LABELS: Record<BackendCardType, string | Msg> = {
 export const BACKEND_CARD_DESCRIPTIONS: Record<BackendCardType, string | Msg> = {
   local: msg("Run jobs directly on this machine"),
   ssh: msg("Run jobs on a remote host over SSH"),
-  queue: msg("Submit jobs to Slurm, PBS, or Kubernetes"),
+  queue: msg("Submit jobs to Slurm, PBS, Kubernetes, or Ray"),
   cloud: msg("Run jobs on RunPod, Modal, or Google Colab"),
 };
 
@@ -53,6 +59,7 @@ export const QUEUE_SCHEDULER_LABELS: Record<QueueScheduler, string> = {
   slurm: "Slurm",
   pbs: "PBS",
   kubernetes: "Kubernetes",
+  ray: "Ray Jobs",
 };
 
 export const CLOUD_PROVIDER_LABELS: Record<CloudProviderChoice, string> = {
@@ -71,7 +78,7 @@ export const CLOUD_PROVIDER_KEY_URLS: Readonly<
 export const COLAB_SIGN_IN_TTL_MS = 10 * 60_000;
 
 export function isQueueKind(kind: BackendKind): kind is QueueScheduler {
-  return kind === "slurm" || kind === "pbs" || kind === "kubernetes";
+  return kind === "slurm" || kind === "pbs" || kind === "kubernetes" || kind === "ray";
 }
 
 export function backendCardForKind(kind: BackendKind): BackendCardType {
@@ -154,6 +161,9 @@ export interface BackendFormDraft {
 }
 
 export type BackendFormField =
+  | "allowBare"
+  | "containerRuntime"
+  | "isolatedNetwork"
   | "network"
   | "preemptionRetries"
   | "id"
@@ -249,6 +259,18 @@ const KIND_DEFAULTS: Record<BackendKind, KindDefaults> = {
     namespace: "",
     cloudProvider: "runpod",
   },
+  ray: {
+    workRoot: "/shared/mulagent-jobs",
+    maxConcurrent: "2",
+    spendCapUsd: "0",
+    gpusTotal: "0",
+    usdPerGpuHour: "0",
+    preemptible: false,
+    nodes: "",
+    gpusPerNode: "",
+    namespace: "",
+    cloudProvider: "runpod",
+  },
   kubernetes: {
     workRoot: "/workspace/mulagent-jobs",
     maxConcurrent: "4",
@@ -300,7 +322,7 @@ export function createDefaultBackendDraft(kind: BackendKind = "local"): BackendF
     workspaceClaim: "",
     defaultImage: "",
     cloudProvider: defaults.cloudProvider,
-    endpoint: "",
+    endpoint: kind === "ray" ? "http://127.0.0.1:8265" : "",
     maxWallHours: "",
     baseUsdPerHour: "",
     gpuMemGb: "",
@@ -322,6 +344,9 @@ export function switchDraftKind(draft: BackendFormDraft, nextKind: BackendKind):
   const switched: BackendFormDraft = {
     ...draft,
     kind: nextKind,
+    endpoint:
+      nextKind === "ray" ? "http://127.0.0.1:8265" : draft.kind === "ray" ? "" : draft.endpoint,
+    ...(nextKind === "ray" ? { defaultImage: "", containerRuntime: "", networks: "" } : {}),
     network: "",
     allowBare: undefined,
     isolatedNetwork: undefined,
@@ -333,8 +358,11 @@ export function switchDraftKind(draft: BackendFormDraft, nextKind: BackendKind):
     usdPerGpuHour:
       draft.usdPerGpuHour === prev.usdPerGpuHour ? next.usdPerGpuHour : draft.usdPerGpuHour,
     preemptible: draft.preemptible === prev.preemptible ? next.preemptible : draft.preemptible,
-    nodes: draft.nodes === prev.nodes ? next.nodes : draft.nodes,
-    gpusPerNode: draft.gpusPerNode === prev.gpusPerNode ? next.gpusPerNode : draft.gpusPerNode,
+    nodes: nextKind === "ray" || draft.nodes === prev.nodes ? next.nodes : draft.nodes,
+    gpusPerNode:
+      nextKind === "ray" || draft.gpusPerNode === prev.gpusPerNode
+        ? next.gpusPerNode
+        : draft.gpusPerNode,
     namespace: draft.namespace === prev.namespace ? next.namespace : draft.namespace,
     host: nextKind === "cloud" || nextKind === "local" ? "" : draft.host,
   };
@@ -385,7 +413,10 @@ export function switchCloudProvider(
   nextProvider: CloudProviderChoice,
 ): BackendFormDraft {
   if (draft.cloudProvider === nextProvider) return draft;
-  return normalizeCloudDraft(draft, nextProvider);
+  return normalizeCloudDraft(
+    { ...draft, accelerator: "", gpuMemGb: "", usdPerGpuHour: KIND_DEFAULTS.cloud.usdPerGpuHour },
+    nextProvider,
+  );
 }
 
 function formatCloudRateInput(rate: number): string {
@@ -552,6 +583,18 @@ function isValidHost(value: string): boolean {
   return HOST_RE.test(value);
 }
 
+export function suggestBackendId(label: string, existingIds: ReadonlySet<string>): string {
+  if (!label.trim()) return "";
+  const base =
+    label
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, "-")
+      .replace(/^-|-$/g, "") || "backend";
+  let id = base;
+  for (let suffix = 2; existingIds.has(id); suffix++) id = `${base}-${suffix}`;
+  return id;
+}
+
 export function validateAndBuildBackendConfig(
   draft: BackendFormDraft,
   options?: {
@@ -614,7 +657,11 @@ export function validateAndBuildBackendConfig(
     } else if (!isValidHost(host)) {
       errors.host = resolve(msg("Use host or user@host with letters, numbers, '.', '_', or '-'."));
     }
-  } else if ((draft.kind === "slurm" || draft.kind === "pbs") && host && !isValidHost(host)) {
+  } else if (
+    (draft.kind === "slurm" || draft.kind === "pbs" || draft.kind === "ray") &&
+    host &&
+    !isValidHost(host)
+  ) {
     errors.host = resolve(msg("Use host or user@host with letters, numbers, '.', '_', or '-'."));
   }
 
@@ -642,8 +689,15 @@ export function validateAndBuildBackendConfig(
   const cloudProvider = draft.kind === "cloud" ? draft.cloudProvider : undefined;
   const defaultImage =
     draft.kind === "cloud" && cloudProvider === "colab" ? "" : draft.defaultImage.trim();
-  const endpoint =
-    draft.kind === "cloud" && cloudProvider === "runpod" ? draft.endpoint.trim() : "";
+  const endpoint = draft.kind === "ray" || cloudProvider === "runpod" ? draft.endpoint.trim() : "";
+  if (draft.kind === "ray") {
+    if (!isRayDashboardUrl(endpoint))
+      errors.endpoint = resolve(
+        msg("Enter a dashboard URL without a path, credentials, or query parameters."),
+      );
+    if (!draft.allowBare)
+      errors.allowBare = resolve(msg("Ray Jobs requires permission to run directly on a worker."));
+  }
 
   if (draft.kind === "cloud") {
     if (cloudProvider === "colab") {
@@ -772,6 +826,22 @@ export function validateAndBuildBackendConfig(
       ? draft.containerRuntime
       : undefined;
 
+  if (!draft.original) {
+    if (allowsContainerRuntime && !containerRuntime && (defaultImage || !draft.allowBare)) {
+      errors.containerRuntime = resolve(
+        msg("Choose a runtime and image, or explicitly allow jobs without a container."),
+      );
+    }
+    if (!defaultImage && (draft.kind === "kubernetes" || (containerRuntime && !draft.allowBare))) {
+      errors.defaultImage = resolve(msg("Enter a default container image."));
+    }
+    if ((draft.kind === "kubernetes" || cloudProvider === "runpod") && !draft.isolatedNetwork) {
+      errors.isolatedNetwork = resolve(
+        msg("Configure network isolation before enabling this option."),
+      );
+    }
+  }
+
   const networks = allowsContainerRuntime ? parseConfiguredNetworks(draft.networks) : [];
 
   const retries = parseNonNegativeInt(draft.preemptionRetries);
@@ -813,7 +883,11 @@ export function validateAndBuildBackendConfig(
     spendCapUsd,
     ...(gpusPerNode !== undefined ? { gpusPerNode } : {}),
     ...(baseUsdPerHour !== undefined ? { baseUsdPerHour } : {}),
-    ...((draft.kind === "ssh" || draft.kind === "slurm" || draft.kind === "pbs") && host
+    ...((draft.kind === "ssh" ||
+      draft.kind === "slurm" ||
+      draft.kind === "pbs" ||
+      draft.kind === "ray") &&
+    host
       ? { host }
       : {}),
     ...(partition ? { partition } : {}),
