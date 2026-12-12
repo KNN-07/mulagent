@@ -1,4 +1,4 @@
-import type { Run, RunMetric } from "@t3tools/contracts";
+import { researchFindingInterval, type Run, type RunMetric } from "@t3tools/contracts";
 import type { Role, RoleInput, RoleOutput } from "./roles.ts";
 
 type Validator<R extends Role> = (input: RoleInput<R>, output: RoleOutput<R>) => void;
@@ -186,11 +186,16 @@ export function validateFindingEvidence(
   for (const prose of [finding.claim, finding.scope, ...finding.caveats])
     verifyProse(prose, metrics);
   const interval = finding.confidenceInterval;
+  const anchor = interval && runs.get(interval.lower.runId);
+  const computed = researchFindingInterval(interval, ids, anchor);
   if (interval) {
     const { lower, upper } = interval;
     const low = allMetrics.get(metricKey(lower));
     const high = allMetrics.get(metricKey(upper));
     if (
+      !computed ||
+      low !== computed.lower ||
+      high !== computed.upper ||
       !metrics.has(metricKey(lower)) ||
       !metrics.has(metricKey(upper)) ||
       low === undefined ||
@@ -199,19 +204,16 @@ export function validateFindingEvidence(
       !Number.isFinite(high) ||
       low > high
     ) {
-      throw new Error(
-        "Confidence interval endpoints must be ordered ledger metrics from the finding's evidence",
-      );
+      throw new Error("Cite the computed gain interval and every run used to calculate it");
     }
   }
   if (finding.preliminary) return;
 
   // A finding can cite other comparisons, but only the interval's cohort supports its seed count.
-  const anchor = interval && runs.get(interval.lower.runId);
   const seeds = new Set<number>();
   const cohort = new Set<Run["id"]>();
   if (anchor?.codeHash && anchor.dataHash) {
-    for (const id of ids) {
+    for (const id of computed?.runIds ?? []) {
       const run = runs.get(id)!;
       if (
         run.status !== "finished" ||
@@ -232,6 +234,8 @@ export function validateFindingEvidence(
   }
   if (
     !interval ||
+    !computed ||
+    !computed.seeds.every((seed) => seeds.has(seed)) ||
     seeds.size < 3 ||
     !cohort.has(interval.lower.runId) ||
     !cohort.has(interval.upper.runId)

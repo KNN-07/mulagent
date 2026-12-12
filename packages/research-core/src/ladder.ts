@@ -1,4 +1,4 @@
-import type { Run, ScaleRung } from "@t3tools/contracts";
+import type { ResearchSnapshot, Run, ScaleRung } from "@t3tools/contracts";
 
 export interface RungResult {
   rung: ScaleRung;
@@ -90,5 +90,15 @@ export function hillclimbHistory(
       best,
       aboveNoiseFloor: verdict === "keep" && gain > noiseFloor,
     } as const;
+  });
+}
+
+export function releasedBranchHours(snapshot: ResearchSnapshot) {
+  if (!snapshot.project.directorWorkers || snapshot.project.uncappedCompute) return [];
+  const busy = new Set(snapshot.runs.filter((run) => !run.endedAt).map((run) => run.branchId));
+  return snapshot.branches.flatMap((branch) => {
+    if (busy.has(branch.id) || !["done", "failed", "pruned"].includes(branch.status)) return [];
+    const hours = branch.budgetGpuHours - branch.spentGpuHours;
+    return hours > 0 ? [{ branch, hours }] : [];
   });
 }

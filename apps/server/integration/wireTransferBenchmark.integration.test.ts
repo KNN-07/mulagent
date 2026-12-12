@@ -1434,6 +1434,7 @@ const runModeBenchmark = Effect.fn("wireBench.runModeBenchmark")(function* (
       const layerAllServices = Layer.mergeAll(
         Layer.mock(ResearchComputeService.ResearchComputeService)({
           descriptions: () => [],
+          canDirect: () => false,
           canServe: () => false,
           authorize: () => false,
           resolveGate: () => {},

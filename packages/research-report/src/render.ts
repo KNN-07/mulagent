@@ -1,4 +1,4 @@
-import { isResearchSurvey } from "@t3tools/contracts";
+import { isResearchSurvey, researchFindingInterval } from "@t3tools/contracts";
 import type {
   Finding,
   LeanClaim,
@@ -684,6 +684,20 @@ function renderFindingsSection(
   const cards = findings
     .map((finding) => {
       const landedCount = finding.critic.filter((c) => c.landed).length;
+      const anchor = finding.ciMetricRefs && runMap.get(finding.ciMetricRefs.lower.runId);
+      const interval = researchFindingInterval(
+        finding.ciMetricRefs,
+        new Set(finding.evidenceRunIds),
+        anchor,
+      );
+      const gain =
+        interval && anchor
+          ? renderLinkedNumber(
+              anchor.id,
+              `Mean gain ${formatMetricNumber(interval.effect, precision)} · 95% CI [${formatMetricNumber(interval.lower, precision)}, ${formatMetricNumber(interval.upper, precision)}]`,
+              "Paired gain across planned seeds",
+            )
+          : "";
       const proseOptions = {
         knownRunIds: new Set(finding.evidenceRunIds.filter((id) => runMap.has(id))),
         precision,
@@ -742,6 +756,7 @@ function renderFindingsSection(
     <span class="muted" style="margin-left:auto">${finding.critic.length} attacks · ${landedCount} landed</span>
   </div>
   <blockquote class="finding-claim">${renderProse(finding.claim)}</blockquote>
+  ${gain ? `<div class="evidence-row">${gain}</div>` : ""}
   ${evidenceChips ? `<div class="evidence-row"><span>Evidence (${finding.evidenceRunIds.length} ${finding.evidenceRunIds.length === 1 ? "run" : "runs"})</span>${evidenceChips}</div>` : ""}
   ${criticItems ? `<details><summary>Critic review (${finding.critic.length})</summary><ol class="critic-list">${criticItems}</ol></details>` : ""}
   ${caveatsHtml}
@@ -787,6 +802,7 @@ function renderRunRow(
   const changeMeta: string[] = [];
   if (run.seed !== undefined) changeMeta.push(`seed ${run.seed}`);
   if (run.scope) changeMeta.push(run.scope);
+  if (run.sourceCommit) changeMeta.push(`source ${run.sourceCommit}`);
   if (run.codeHash) changeMeta.push(`code ${run.codeHash.slice(0, 7)}`);
   const changeMetaHtml =
     changeMeta.length > 0

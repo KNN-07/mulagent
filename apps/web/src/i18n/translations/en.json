@@ -9225,7 +9225,6 @@
   "aed763efb0a6d555": "New thread",
   "9fada40d47889eb1": "Active and recent agent roles",
   "1dc2eb828d6ae128": "No research agents are currently running on this environment.",
-  "da9b709981920d0a": "Active run progress",
   "b31701d360d5ad8e": "Add a constraint or guidance for the next run…",
   "3f225cccb28ff1cd": "paused",
   "ed2db88925c844e4": "Send constraint",
@@ -9256,46 +9255,6 @@
       "v": "v"
     }
   ],
-  "005438d0196ac072": [
-    "Run ",
-    {
-      "i": 1,
-      "v": "v"
-    },
-    " · ",
-    {
-      "i": 2,
-      "v": "v"
-    }
-  ],
-  "cba9241a4317e448": [
-    "eta ",
-    {
-      "i": 1,
-      "v": "v"
-    },
-    "m"
-  ],
-  "856c2a83942b46cf": [
-    "step ",
-    {
-      "i": 1,
-      "v": "v"
-    },
-    "/",
-    {
-      "i": 2,
-      "v": "v"
-    }
-  ],
-  "1f80a23cd5c2bfe1": [
-    {
-      "i": 1,
-      "v": "v"
-    },
-    " GPUs"
-  ],
-  "ebcb67363ac2401a": "Job running. Step telemetry not yet reported.",
   "fe8ece546c77a03e": "No runs recorded on this loop yet.",
   "de77a00ce0efbb53": [
     {
@@ -9349,6 +9308,7 @@
   "c210903a9a5a47f5": "Autoresearch",
   "4d6329bd569716d0": "No autoresearch loops yet",
   "235c00b37cd5f20d": "Start a hillclimb workflow on any project to run autonomous keep-or-discard experiments against a locked evaluation script.",
+  "c39ddb2db4a53efd": "Enter your Hugging Face token.",
   "9b778c451e83f290": "Enter your RunPod API key.",
   "551731be7b0e09db": "Enter both your Modal token ID and token secret.",
   "126893368b70eb2f": "Google sign-in expired. Start again to get a new verification code.",
@@ -9439,8 +9399,11 @@
     " CU/h"
   ],
   "df2471eb28b667c6": "Per-GPU rates are not reported by Colab. Adjust the estimated hourly rate under Advanced if needed.",
+  "2477eb1304ca15fc": "Use a token with Jobs and Storage Buckets permissions.",
   "f4f7ff4a24c9c284": "Connect your RunPod account to load balance and GPU options.",
+  "e765ba6038538a21": "Access tokens",
   "05b0fefea4245596": "RunPod API keys",
+  "ad25458e5ac11b06": "Hugging Face token",
   "3d36c87679dfdc4e": "RunPod API key",
   "c404674ac931b4cd": "Connecting…",
   "90f46dbf8782cfde": "Connect",
@@ -9558,6 +9521,7 @@
   "4ce0b934e3a8a2f7": "Required container image for serverless runs.",
   "b0a3bd90f79d6429": "Network isolation is configured",
   "8519a973693ac5e0": "Enable only after egress isolation is configured on this endpoint.",
+  "63d4caaf3c8ba3f7": "Jobs have open network access. Hugging Face releases the GPU when the job ends or times out.",
   "9c48afbcf9b4dcac": "Modal runs each job in an isolated container automatically.",
   "da08036c701d2892": "Colab runs use a disposable VM with open network access, recorded in the ledger.",
   "6e862de8cbf31e57": "Sandbox & network",
@@ -9685,6 +9649,17 @@
     },
     " crashed"
   ],
+  "d6c689cc0dba9233": "Branch board project",
+  "5bdcf07a64c0b2f1": "Branch board",
+  "ab57eb51f33282c4": "No experiment branches yet.",
+  "ee2e4562ff3c6874": "Waiting",
+  "622a159ad0eabdcb": "Running",
+  "3d41cc1139ee6de7": "Finished",
+  "c3aa9bc129dda569": "Director assignment",
+  "551f39f78e7bc263": "Fallback assignment",
+  "8416d5b6811f18d8": "Non-finite metric",
+  "008c234126fecfe1": "Step",
+  "328a95b9cc19a1c4": "Open in chat",
   "2ee22a2f249b8505": "Sessions and files",
   "190ad7be53f873fe": ["Close ", ["path"]],
   "c126bfbec487e70b": "Loading file…",
@@ -9776,11 +9751,34 @@
   "2405038ee966951c": "Best so far",
   "d459e5c15923ee6a": "Locked by frozen spec",
   "bc7e5edbb322fca6": "File preview truncated.",
-  "328a95b9cc19a1c4": "Open in chat",
   "d507333c0f7aed98": [
     "Thought for ",
     {
       "i": 1,
+      "v": "v"
+    }
+  ],
+  "005438d0196ac072": [
+    "Run ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " · ",
+    {
+      "i": 2,
+      "v": "v"
+    }
+  ],
+  "856c2a83942b46cf": [
+    "step ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    "/",
+    {
+      "i": 2,
       "v": "v"
     }
   ],
@@ -9802,6 +9800,14 @@
       "v": "v"
     },
     " GPU"
+  ],
+  "cba9241a4317e448": [
+    "eta ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    "m"
   ],
   "01b82a9e1e4b799d": [
     "Run ",
@@ -9878,7 +9884,6 @@
   "f5c5c036dc46a7c6": "The last valid backends remain active until the file is fixed and reloaded.",
   "ec9de4c6b4293b78": "Reloading…",
   "e7c03b7caa32517c": "Reload from file",
-  "622a159ad0eabdcb": "Running",
   "f5bbea720dd1a16d": [
     {
       "i": 1,
@@ -9948,6 +9953,13 @@
   "e51b558122c93c09": "Queue depth",
   "d03804bf2a17fe46": "Jobs on this backend",
   "d564a91c556dab88": "No jobs listed on this backend.",
+  "1f80a23cd5c2bfe1": [
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " GPUs"
+  ],
   "5d4ce3c3bc67475d": "Remove compute backend",
   "af3fa1c1f729eca8": [
     "Remove ",
@@ -9988,6 +10000,9 @@
   "e4f6bf7dedff01c9": "Optional note for the agent",
   "025538a612b475ea": "Skip",
   "7ac4455553fe632a": "Continue",
+  "d1b892814f621139": "Swarm director",
+  "c9bce12bcdf9b77c": "Your text model assigns work and shares results. The director can retry a failed job once and reuse unspent GPU-hours from finished branches. Approval gates still apply.",
+  "f5a0e762d3886c60": "Parallel workers",
   "a1c39bda30dd4856": "Filter by change, run ID, or project…",
   "ad414fc76392e52b": "Filter experiment runs",
   "eb156f2118b33378": "Filter by run verdict",
@@ -10035,6 +10050,13 @@
   ],
   "7f37da8a463e38f7": [
     "Backend: ",
+    {
+      "i": 1,
+      "v": "v"
+    }
+  ],
+  "0d86f231b8c6e52c": [
+    "Source commit: ",
     {
       "i": 1,
       "v": "v"
@@ -10123,6 +10145,25 @@
   "02e5e4b5cceee879": "Approve with note",
   "7c8a0fdfed1733c0": "Evidence and venue checklist",
   "f8e5c61f2e8fb2f1": "Code release",
+  "06f03ab9561267e2": [
+    "Mean gain ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " · 95% CI",
+    " ",
+    {
+      "i": 2,
+      "v": "v"
+    },
+    " to",
+    " ",
+    {
+      "i": 3,
+      "v": "v"
+    }
+  ],
   "69db00b2eadb69f5": [
     {
       "i": 1,
@@ -10268,6 +10309,14 @@
   "86a341a094d78a82": "Open workspace",
   "686e52be5ecaf910": "Fork a branch from here",
   "0214eed0bd345bc9": "Prune branch",
+  "da9b709981920d0a": "Active run progress",
+  "25b4515111a922f3": "Inspect run",
+  "ea6eb0518c801ae7": "Seed",
+  "84b6e626064a5110": "Training loss",
+  "b67854a0154295bd": "Holdout",
+  "dc1c94f11ed9cf6a": "Baseline",
+  "3efb25e0e423b925": "No new metrics for 10 minutes",
+  "9463a8d9bfbb81fc": "Worse than baseline",
   "36e9c28612a4134a": "research.yaml (full survey, ideas, fan-out, critic, report)",
   "bf0ffffc6073dc1e": "hillclimb.yaml (fixed-budget autoresearch loop)",
   "c4a07326106f749e": "reproduce.yaml (paper baseline reproduction and audit)",
@@ -10280,14 +10329,18 @@
   "de7d698767930918": "Run toy and small rungs automatically; pause at budget and claim gates.",
   "f068cc745145578a": "Autonomous within budget",
   "9788babd36d25607": "Execute until the budget cap or stop rule is reached, then deliver report.",
+  "1cb8f4536eaea244": "Reproduce the main result using the published metric and data split.",
   "d99a4ab9c87595c5": "e.g. world-model-planning",
   "80faacfb9ae1b101": "Describe the hypothesis, benchmark, baseline, or theorem to investigate",
   "0dca96bea570c6d9": "Describe changes to apply to the workflow below",
   "ea17e2b29a8e704c": "e.g. Survey papers, run two parallel baselines, then critique and write a report",
-  "b17f3f21dc385341": "Define the research goal, workflow DAG, approval policy, and compute budget caps.",
-  "3323080ce0901a72": "Project slug (optional)",
-  "938dc64bca7c5283": "Research goal",
+  "6437e81c3326710c": "Choose a workflow or select reproduce.yaml to start from an arXiv paper.",
   "28b7ac035bab5c5c": "Workflow preset",
+  "0b80d1727a69604d": "Paper link or arXiv ID (optional)",
+  "70efc5cc3f293121": "Enter an arXiv or alphaXiv link, or an arXiv ID.",
+  "3323080ce0901a72": "Project slug (optional)",
+  "a4c8eac63cefd7f4": "Reproduction target (optional)",
+  "938dc64bca7c5283": "Research goal",
   "100c726c825b4389": "Refine workflow prompt",
   "dfbc813311655d62": "Describe your workflow",
   "af3be92e8315ab89": "Generate workflow",
@@ -10300,7 +10353,27 @@
   "8dea48b9ead521ee": "GPU-hours cap",
   "3609aa7c5c92b6ef": "Compute USD cap",
   "4e2010dab8bdc5de": "LLM USD / week",
+  "ac3845479558e8e8": "Looking up paper…",
   "9bc28986d9a93431": "Start research loop",
+  "42ab087bd58e33c2": "Overleaf",
+  "1d7b55ad142ec585": "Sync manuscript",
+  "6aabb744d0412e3f": "Only mulagent.tex is synced. Pulled edits stay separate from research findings.",
+  "2c87e268f3dfa9a6": "Set OVERLEAF_GIT_TOKEN on the server to use Overleaf.",
+  "0873c92c97f73f56": "Unlink",
+  "783d94ef3aaa3384": "Overleaf project URL or ID",
+  "1ee68a2902961c3c": "Check for changes",
+  "4a17a4b3856adc6c": "Link and review",
+  "a008061fd6441587": "Download saved copy",
+  "d6134df8db893e03": "Saved on this server.",
+  "52779ee01dd6090a": "Published to Overleaf.",
+  "73a0ec2fdb48c258": "Overleaf copy",
+  "c191179d19e4c93d": "Approve a finding before publishing.",
+  "e3aaf8e4e01b02ae": "Edits overlap. Resolve them in Overleaf and check again.",
+  "4327e969290d4751": "Already in sync.",
+  "29ccbc6af8c2e8e0": "Publish preview",
+  "93e3ab7297149784": "I reviewed the preview and agree to replace mulagent.tex on Overleaf.",
+  "43d95c26ad45b4c5": "Pull from Overleaf",
+  "c3672869da11aae1": "Publish to Overleaf",
   "6c02c88968ba9072": "Selected workspace file",
   "91d4bb5c268624f3": "Refresh",
   "0396c924aacbf051": "Project workspace is unavailable on this environment.",
@@ -10419,6 +10492,7 @@
   "2cef85c19c8686af": "Start research",
   "46fff0918bc53a7a": "Save cap",
   "3842f47742accffc": "Edit cap",
+  "8b6ffcb2027fb2d2": "Stop runs on NaN or infinity",
   "ba7a65d01e1d7246": [
     "started",
     " ",
@@ -10517,7 +10591,26 @@
     " ledger runs"
   ],
   "76ceda83cb063680": "scripts disabled",
+  "b635cdf5b1dc2d5f": "Imported evidence",
   "d95518df257be572": "Refresh report",
+  "bff944189ba9c100": "Download",
+  "210bdd656e4637c9": "Download research",
+  "39beaf0742d8809f": "HTML saves the displayed report. JSON includes current plans, all runs, metrics, sources and approved findings.",
+  "a58e0cf54ee77a13": "LaTeX starts a paper with approved findings, evidence tables and references.",
+  "9b68e0c8da5c9e66": "Chats, commands and raw logs are excluded. Review project text before sharing.",
+  "de995ba53f445041": "Report (.html)",
+  "8af204de46765ad9": "Evidence (.json)",
+  "bd40f005ec25483d": "Manuscript (.tex)",
+  "be8e7eedb8f11cb3": "The imported code is on the research-import branch. Inspect it before switching branches.",
+  "61987d02dcac59dc": "Export bundle",
+  "c67435d069c2c7dc": "Import bundle",
+  "e720f61ae9a26ac9": "Bundle saved on the project machine",
+  "42ae58c2ace18e11": "Export research project",
+  "126581783a7dfb34": "Import research project",
+  "37242e78d678097a": "This saves committed history, run checkpoints and evidence on the project machine. Check the code and history for secrets before sharing.",
+  "d5ba310031296a45": "Enter the full path to a MulAgent bundle on this machine. Import creates a new project and keeps past runs as historical evidence. No jobs will start.",
+  "2754d5b0ab2b3b4e": "Bundle path",
+  "4ded69266072369e": "Working…",
   "888a477ea3ddc115": "Environment disconnected. Showing last confirmed ledger state.",
   "973b38b94f3f6a91": "Showing last confirmed state. Live updates paused.",
   "aa30e94866d3ba03": [
@@ -10589,7 +10682,6 @@
   "0c9edb966e5ca699": "Proved",
   "d7459d0f4ffbf930": "in Lean",
   "fe259cdad2f03ccb": "Pruned",
-  "dc1c94f11ed9cf6a": "Baseline",
   "8013478c42c5e950": "Difference",
   "ba5d1b219cfc6e8d": [
     {
@@ -10643,7 +10735,7 @@
   "517167af7dfddb17": "Run jobs directly on this machine",
   "4875cf8412adecfd": "Run jobs on a remote host over SSH",
   "1b32c7385d308dde": "Submit jobs to Slurm, PBS, Kubernetes, or Ray",
-  "aada012051e73de2": "Run jobs on RunPod, Modal, or Google Colab",
+  "035fc1802def17b1": "Rent GPUs on demand for each job",
   "a6013ad8c60b06dd": "Configuration",
   "2b3d700b50f346d3": "Connection",
   "17f05948e17db03b": "Workspace path",
@@ -10661,6 +10753,7 @@
   "6e7b1fb24149f1c0": "Kubernetes backends require a shared PVC name mounted at the workspace root.",
   "3ea8ce807461c3f9": "Enter a dashboard URL without a path, credentials, or query parameters.",
   "92d4811ec06cf04d": "Ray Jobs requires permission to run directly on a worker.",
+  "31935748f24136d2": "Select a GPU with a positive hourly rate.",
   "ca2da5abe3d3768a": "Select a Colab GPU (T4, L4, G4, H100, or A100).",
   "e11b1002049d067a": "Colab supports T4, L4, G4, H100, or A100.",
   "fce63328a0ed1088": "Colab backends use exactly 1 GPU.",
@@ -10681,6 +10774,7 @@
   "f9fc78850b1315ef": "Colab requires one supported GPU, a positive hourly cost and the provider VM image",
   "c6f2f859691f7894": "Cloud requires a local workspace, image and configured accelerator",
   "62a3bab1710874a6": "Configure the endpoint worker shape as one node",
+  "7072876307cbd443": "Hugging Face Jobs requires a priced GPU on one node with open network access.",
   "beb5e34fb2881d2f": "Unassigned records",
   "42d56b5acf418261": [["runs"], " runs · ", ["claims"], " claims"],
   "29767521499fab37": ["Claim ", ["label"]],
@@ -20166,7 +20260,6 @@
       "v": "v"
     }
   ],
-  "bff944189ba9c100": "Download",
   "f4c5cba0cd5dbb68": "Use model",
   "0b5ab0399461fdbd": "Use existing",
   "b2ae5ae37b088f1b": "No models match.",

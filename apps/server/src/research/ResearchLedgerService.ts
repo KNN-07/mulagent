@@ -17,7 +17,7 @@ import {
   type ResearchProject,
   ThreadId,
   WorkflowNodeId,
-  type ResearchSnapshot,
+  ResearchSnapshot,
 } from "@t3tools/contracts";
 import { parseKillRule, ResearchLedger } from "@t3tools/research-core";
 import { mergePapers, type Paper } from "@t3tools/research-agents/papers";
@@ -27,6 +27,7 @@ import { activityHourMs, makeActivityQuery } from "./activity.ts";
 
 const isResearchOperationError = Schema.is(ResearchOperationError);
 const decodeBranch = Schema.decodeUnknownSync(ResearchBranch);
+const decodeEvidence = Schema.decodeUnknownSync(Schema.fromJsonString(ResearchSnapshot));
 
 const make = Effect.gen(function* () {
   const config = yield* ServerConfig;
@@ -54,6 +55,7 @@ const make = Effect.gen(function* () {
  CREATE TABLE IF NOT EXISTS research_finding_revisions(project TEXT NOT NULL,branch TEXT NOT NULL,finding TEXT NOT NULL,PRIMARY KEY(branch,finding));
  CREATE INDEX IF NOT EXISTS research_stage_artifacts_by_project ON research_stage_artifacts(project);
  CREATE TABLE IF NOT EXISTS research_workflows(project TEXT PRIMARY KEY REFERENCES projects(id), source TEXT NOT NULL);
+ CREATE TABLE IF NOT EXISTS research_bundle_evidence(project TEXT PRIMARY KEY REFERENCES projects(id), payload TEXT NOT NULL);
  CREATE TABLE IF NOT EXISTS research_edits(branch TEXT PRIMARY KEY,project TEXT REFERENCES projects(id),thread TEXT,checkpoint TEXT,parent TEXT,summary TEXT);
  CREATE TABLE IF NOT EXISTS research_finished_turns(node TEXT PRIMARY KEY, failed INTEGER NOT NULL);
  CREATE TABLE IF NOT EXISTS research_messages(id TEXT PRIMARY KEY, project TEXT REFERENCES projects(id), branch TEXT, body TEXT, created_at TEXT);
@@ -204,6 +206,20 @@ const make = Effect.gen(function* () {
     for (const paper of merged) put.run(id, paper.id, JSON.stringify(paper));
     return merged;
   };
+  const importedEvidence = Effect.fn("ResearchLedgerService.importedEvidence")(function* (
+    id: ResearchProjectId,
+  ) {
+    return yield* Effect.try({
+      try: () =>
+        decodeEvidence(
+          String(
+            db.prepare("SELECT payload FROM research_bundle_evidence WHERE project=?").get(id)
+              ?.payload,
+          ),
+        ),
+      catch: () => new ResearchOperationError({ operation: "read imported research evidence" }),
+    });
+  });
   const snapshot = (id: ResearchProjectId): ResearchSnapshot => ({
     ...ledger.snapshot(id),
     sessions: projectSessions.all(id).map((row) => ({
@@ -312,6 +328,7 @@ const make = Effect.gen(function* () {
     write,
     papers,
     recordPapers,
+    importedEvidence,
     reconcileProjects,
     listProjects,
     subscribeActivity,

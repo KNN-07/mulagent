@@ -1,5 +1,6 @@
 // oxlint-disable-next-line effecttsgo/node-builtin-import -- Load the recorded arXiv response from disk.
 import * as NodeFSP from "node:fs/promises";
+import { parseResearchArxivId } from "@t3tools/contracts";
 import * as DateTime from "effect/DateTime";
 import { describe, expect, it, vi } from "vite-plus/test";
 import {
@@ -24,6 +25,33 @@ const paper = (id: string, metadata: Partial<Paper> = {}): Paper => ({
 });
 
 describe("literature adapters", () => {
+  it("resolves exact paper versions without the recent-search cutoff or a version fallback", async () => {
+    const xml = await NodeFSP.readFile(
+      new URL("./fixtures/arxiv-attention.xml", import.meta.url),
+      "utf8",
+    );
+    const fetch = vi.fn<typeof globalThis.fetch>(async () => new Response(xml));
+    const arxiv = createArxiv({ fetch, intervalMs: 0 });
+    expect(parseResearchArxivId("arXiv:1706.03762v7")).toBe("1706.03762v7");
+    expect(parseResearchArxivId("https://arxiv.org/pdf/hep-th/9901001v2.pdf#page=3")).toBe(
+      "hep-th/9901001v2",
+    );
+    expect(parseResearchArxivId("https://arxiv.org.example.org/abs/1706.03762")).toBeUndefined();
+    expect(parseResearchArxivId("1706.03762v0")).toBeUndefined();
+    expect(await arxiv.lookup("1706.03762")).toMatchObject({
+      id: "arxiv:1706.03762v7",
+      url: "https://arxiv.org/abs/1706.03762v7",
+      title: "Attention Is All You Need",
+      year: 2017,
+    });
+    expect(await arxiv.lookup("1706.03762v7")).toBeDefined();
+    expect(new URL(String(fetch.mock.calls[1]![0])).searchParams.get("id_list")).toBe(
+      "1706.03762v7",
+    );
+    expect(await arxiv.lookup("1706.03762v1")).toBeUndefined();
+    expect(await arxiv.lookup("1706.03761")).toBeUndefined();
+  });
+
   it("deduplicates recorded arXiv and OpenAlex records through the arXiv DOI", async () => {
     const xml = await NodeFSP.readFile(
       new URL("./fixtures/arxiv-attention.xml", import.meta.url),

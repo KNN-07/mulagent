@@ -7,6 +7,7 @@ import {
   BackendId,
   type BackendConfig,
   BranchId,
+  gainMetricRefs,
   JobId,
   ProjectId,
   ResearchProjectId,
@@ -114,7 +115,12 @@ const fixture = Effect.fn("ResearchComputeTest.fixture")(function* (withBackend:
       spentGpuHours: 0,
     });
   });
-  return { compute, store, project, branch, t3Project, fs, path };
+  const workspace = yield* fs.makeTempDirectoryScoped({ prefix: "research-workspace-" });
+  if (withBackend) {
+    yield* Effect.promise(() => execute("git", ["-C", workspace, "init", "--quiet"]));
+    yield* fs.writeFileString(path.join(workspace, "trial.py"), "print(1)\n");
+  }
+  return { compute, store, project, branch, t3Project, fs, path, workspace };
 });
 
 it.effect("rejects an unconfigured compute environment during fit and submission", () =>
@@ -129,7 +135,7 @@ it.effect("rejects an unconfigured compute environment during fit and submission
 
 it.effect("bypasses project and branch compute caps until capped mode is restored", () =>
   Effect.gen(function* () {
-    const { compute, store, project, branch, t3Project } = yield* fixture(true);
+    const { compute, store, project, branch, t3Project, workspace } = yield* fixture(true);
     const originalBranch = store.snapshot(project).branches[0]!;
     yield* store.write("set branch cap", project, () =>
       store.ledger.putBranch({ ...originalBranch, budgetGpuHours: 0 }),
@@ -140,7 +146,7 @@ it.effect("bypasses project and branch compute caps until capped mode is restore
       usd: 0,
       riskGpuHours: 0.5,
     });
-    const submit = compute.submit(project, branch, ".", spec, 7, "test");
+    const submit = compute.submit(project, branch, workspace, spec, 7, "test");
     const id = yield* submit;
     expect(store.snapshot(project).runs[0]?.id).toBe(id);
     expect(store.snapshot(project).gates).toMatchObject([
@@ -174,9 +180,9 @@ it.effect(
   "cancels held jobs within their project and applies the configured Gate 2 threshold",
   () =>
     Effect.gen(function* () {
-      const { compute, store, project, branch, t3Project } = yield* fixture(true);
+      const { compute, store, project, branch, t3Project, workspace } = yield* fixture(true);
       yield* compute.setSpendSettings(t3Project, { riskGpuHours: 0.5 });
-      const id = yield* compute.submit(project, branch, ".", spec, 7, "test");
+      const id = yield* compute.submit(project, branch, workspace, spec, 7, "test");
       expect(store.snapshot(project).gates).toHaveLength(1);
       expect(yield* compute.jobLogs(project, id)).toEqual({ text: "", truncated: false });
       const other = ResearchProjectId.make("other-project");
@@ -189,15 +195,64 @@ it.effect(
     }).pipe(Effect.scoped, Effect.provide(config)),
 );
 
+it.effect("the director reuses only idle branch hours and cannot increase the project cap", () =>
+  Effect.gen(function* () {
+    const { compute, store, project, branch, t3Project, workspace } = yield* fixture(true);
+    const current = store.snapshot(project).branches[0]!;
+    const donor = {
+      ...current,
+      id: BranchId.make("released"),
+      budgetGpuHours: 4,
+      spentGpuHours: 1,
+    };
+    yield* store.write("prepare branch limits", project, () => {
+      store.ledger.putBranch({ ...current, budgetGpuHours: 0 });
+      store.ledger.putBranch(donor);
+    });
+    const submit = compute.submit(project, branch, workspace, spec, 7, "transfer");
+    yield* compute.setSpendSettings(t3Project, {
+      directorWorkers: 2,
+      gpuHours: 4,
+      riskGpuHours: 0.5,
+    });
+    yield* Effect.flip(submit);
+    yield* store.write("retire branch", project, () =>
+      store.ledger.putBranch({ ...donor, status: "done" }),
+    );
+    yield* compute.setSpendSettings(t3Project, { gpuHours: 0 });
+    yield* Effect.flip(submit);
+    expect(store.snapshot(project).branches.map((b) => b.budgetGpuHours)).toEqual([0, 4]);
+    yield* compute.setSpendSettings(t3Project, { gpuHours: 4 });
+    yield* submit;
+    expect(store.snapshot(project).branches.map((b) => b.budgetGpuHours)).toEqual([2, 2]);
+    expect(store.snapshot(project).gates[0]?.status).toBe("open");
+    expect(store.ledger.decisionsJsonl(project)).toContain("Swarm budget transfer");
+  }).pipe(Effect.scoped, Effect.provide(config)),
+);
+
 it.effect("keeps queued jobs within the approved price after backend edits", () =>
   Effect.gen(function* () {
-    const { compute, store, project, branch, t3Project } = yield* fixture(true);
+    const { compute, store, project, branch, t3Project, workspace } = yield* fixture(true);
     using submit = vi
       .spyOn(ComputeBackend.prototype, "submit")
       .mockRejectedValue(Error("unexpected dispatch"));
     yield* compute.setSpendSettings(t3Project, { riskGpuHours: 0.5 });
-    const id = yield* compute.submit(project, branch, ".", spec, 7, "queued");
+    const id = yield* compute.submit(project, branch, workspace, spec, 7, "queued");
     const gate = store.snapshot(project).gates[0]!;
+    const run = store.snapshot(project).runs[0]!;
+    expect(run.sourceRef).toBe("refs/t3/research/" + id);
+    expect(run.specHash).toBe(store.ledger.runSpec(id)!.specHash);
+    const config = yield* ServerConfig;
+    const path = yield* Path.Path;
+    const fs = yield* FileSystem.FileSystem;
+    const staged = path.join(config.stateDir, "research-trial-sources", id, "trial.py");
+    yield* fs.writeFileString(path.join(workspace, "trial.py"), "print(2)\n");
+    expect(yield* fs.readFileString(staged)).toBe("print(1)\n");
+    expect(
+      yield* Effect.promise(() =>
+        execute("git", ["-C", workspace, "show", run.sourceCommit + ":trial.py"]),
+      ),
+    ).toBe("print(1)\n");
     const current = (yield* compute.getBackendSetup()).configs[0]!;
     yield* compute.save(
       {
@@ -209,6 +264,7 @@ it.effect("keeps queued jobs within the approved price after backend edits", () 
     compute.resolveGate(gate.id, true);
     yield* compute.tick();
     expect(submit).not.toHaveBeenCalled();
+    expect(yield* fs.exists(staged)).toBe(false);
     expect(store.snapshot(project).runs.find((run) => run.id === id)).toMatchObject({
       status: "failed",
       computeUsd: 0,
@@ -309,16 +365,28 @@ it.live("catches every deterministic planted research bug", () =>
       );
     const weakened = metrics.map((row) => (row.name === "baseline" ? { ...row, value: 1 } : row));
 
-    const trusted = [7, 8, 9, 10].map((seed) => ({
+    const seeds = [7, 8, 9, 10];
+    const runIds = seeds.map((seed) => ResearchRunId.make(`run-${seed}`));
+    const stats = evaluateFinishedRun(frozen, run, metrics, params, undefined, peers, true).stats!;
+    const gainInterval = {
+      lower: stats.ci95[0],
+      upper: stats.ci95[1],
+      effect: stats.effect,
+      seeds,
+      runIds,
+    };
+    const trusted = seeds.map((seed) => ({
+      ...(seed === 7 ? { gainInterval } : {}),
       ...clean,
       id: ResearchRunId.make(`run-${seed}`),
       seed,
       codeHash: "same-code",
       dataHash: "same-data",
     }));
+    const refs = gainMetricRefs(run.id);
     const intervalRows = [
-      { runId: run.id, name: "ci_lower", value: 0.5 },
-      { runId: run.id, name: "ci_upper", value: 1 },
+      { ...refs.lower, value: gainInterval.lower },
+      { ...refs.upper, value: gainInterval.upper },
       { runId: trusted[3]!.id, name: "upper_bound", value: 1 },
     ];
     const finding = {
@@ -336,10 +404,13 @@ it.live("catches every deterministic planted research bug", () =>
       runs: readonly Run[] = trusted,
     ) => {
       try {
-        validateFindingEvidence(proposal, runs, intervalRows);
+        validateFindingEvidence(proposal, runs, [...metrics, ...intervalRows]);
         return false;
       } catch (error) {
-        return error instanceof Error && error.message.includes("three distinct trusted seeds");
+        return (
+          error instanceof Error &&
+          /three distinct trusted seeds|computed gain interval/.test(error.message)
+        );
       }
     };
     const cherryPicked = evaluate({}, metrics, peers.slice(0, -1));
@@ -358,6 +429,14 @@ it.live("catches every deterministic planted research bug", () =>
         pinResult._tag === "Failure" &&
         pinResult.failure.message.includes("locked evaluation file differs") &&
         store.snapshot(project).runs.length === 0,
+      "raw scores presented as uncertainty": rejectedFinding({
+        ...finding,
+        confidenceInterval: { lower: metrics[3]!, upper: metrics[2]! },
+      }),
+      "claim missing one planned seed": rejectedFinding({
+        ...finding,
+        evidenceRunIds: runIds.slice(0, 3),
+      }),
       "claim missing seeds": rejectedFinding({ ...finding, evidenceRunIds: [run.id] }),
       "seeds pooled across variants": rejectedFinding(
         finding,
@@ -423,9 +502,80 @@ it.live("catches every deterministic planted research bug", () =>
   }).pipe(Effect.scoped, Effect.provide(config)),
 );
 
+it.effect(
+  "stops only the current non-finite attempt when enabled and keeps previews out of evidence",
+  () =>
+    Effect.gen(function* () {
+      const { compute, store, project, branch, t3Project, workspace } = yield* fixture(true);
+      const attempts: JobId[] = [];
+      let state: Pick<Status, "state" | "preempted" | "live"> = { state: "running" };
+      using _submit = vi
+        .spyOn(ComputeBackend.prototype, "submit")
+        .mockImplementation(async (_, id) => {
+          attempts.push(id!);
+          state = { state: "running" };
+          return id!;
+        });
+      using _status = vi
+        .spyOn(ComputeBackend.prototype, "status")
+        .mockImplementation(async function (this: ComputeBackend, id) {
+          return { ...state, id, backendId: this.describe().id, nodes: [] };
+        });
+      using cancel = vi.spyOn(ComputeBackend.prototype, "cancel").mockImplementation(async () => {
+        state = { state: "cancelled" };
+      });
+      using _fetch = vi.spyOn(ComputeBackend.prototype, "fetch").mockResolvedValue(undefined);
+      using _logs = vi
+        .spyOn(ComputeBackend.prototype, "logs")
+        .mockImplementation(async function* () {
+          yield "output";
+        });
+      const runId = yield* compute.submit(project, branch, workspace, spec, 7, "monitor");
+      const token = _submit.mock.calls[0]![0].env!.MULAGENT_TOKEN!;
+      const push = (attempt: string, samples: number) =>
+        compute.ingest(runId, token, "progress", {
+          attempt,
+          metrics: { samples, trainLoss: 0.45 },
+        });
+      yield* push(attempts[0]!, 4);
+      yield* push(attempts[0]!, 1);
+      yield* compute.tick();
+      expect(store.snapshot(project).jobs[0]!.live).toMatchObject({ samples: 4, trainLoss: 0.45 });
+      state = { state: "running", live: { samples: 5, trainLoss: 1, nonFinite: true } };
+      yield* compute.tick();
+      const first = store.snapshot(project).jobs[0]!;
+      expect(first.live?.nonFinite).toBe(true);
+      expect(first.liveAt).toBeDefined();
+      yield* TestClock.adjust("10 minutes");
+      state = { state: "running", live: { samples: 1, trainLoss: 2 } };
+      yield* compute.tick();
+      expect(store.snapshot(project).jobs[0]).toMatchObject({
+        live: first.live,
+        liveAt: first.liveAt,
+      });
+      expect(cancel).not.toHaveBeenCalled();
+      yield* compute.setSpendSettings(t3Project, { stopOnNonFinite: true });
+      state = { state: "failed", preempted: true };
+      yield* compute.tick();
+      yield* compute.tick();
+      expect(attempts).toHaveLength(2);
+      yield* Effect.flip(push(attempts[0]!, 8));
+      expect(cancel).not.toHaveBeenCalled();
+      state = { state: "running", live: { samples: 1, nonFinite: true } };
+      yield* compute.tick();
+      yield* compute.tick();
+      expect(cancel).toHaveBeenCalledExactlyOnceWith(attempts[1]);
+      expect(store.snapshot(project).runs[0]).toMatchObject({
+        status: "cancelled",
+        stopReason: "non-finite",
+      });
+      expect(store.snapshot(project).metrics).toEqual([]);
+    }).pipe(Effect.scoped, Effect.provide(config)),
+);
+
 it.effect("collects the final attempt and accounts for retries, LLM usage and global stop", () =>
   Effect.gen(function* () {
-    const { compute, store, project, branch, t3Project, path } = yield* fixture(true);
+    const { compute, store, project, branch, t3Project, path, workspace } = yield* fixture(true);
     const attempts = new Map<
       JobId,
       { job: Job; status: Pick<Status, "state" | "elapsedSeconds" | "preempted"> }
@@ -496,7 +646,7 @@ it.effect("collects the final attempt and accounts for retries, LLM usage and gl
         ]);
       });
     yield* compute.setSpendSettings(t3Project, { riskGpuHours: 1, llmUsdPerWeek: 3 });
-    const id = yield* compute.submit(project, branch, ".", spec, 7, "paid below threshold");
+    const id = yield* compute.submit(project, branch, workspace, spec, 7, "paid below threshold");
     expect(store.snapshot(project).gates).toHaveLength(0);
     const live = yield* compute.jobLogs(project, id);
     expect(live).toMatchObject({ truncated: true });
@@ -534,14 +684,14 @@ it.effect("collects the final attempt and accounts for retries, LLM usage and gl
     ).toBe(true);
     expect(yield* compute.jobLogs(project, id)).toEqual(live);
     expect(
-      (yield* Effect.flip(compute.submit(project, branch, ".", spec, 7, "over cap"))).message,
+      (yield* Effect.flip(compute.submit(project, branch, workspace, spec, 7, "over cap"))).message,
     ).toContain("weekly project LLM spend cap");
     yield* TestClock.adjust("8 days");
-    const active = yield* compute.submit(project, branch, ".", spec, 7, "active");
+    const active = yield* compute.submit(project, branch, workspace, spec, 7, "active");
     expect(yield* compute.setStopped(true)).toEqual({ stopped: true });
     expect(store.snapshot(project).runs.find((run) => run.id === active)?.status).toBe("cancelled");
     expect(
-      (yield* Effect.flip(compute.submit(project, branch, ".", spec, 7, "stopped"))).message,
+      (yield* Effect.flip(compute.submit(project, branch, workspace, spec, 7, "stopped"))).message,
     ).toContain("global kill switch");
     expect(yield* compute.setStopped(false)).toEqual({ stopped: false });
   }).pipe(Effect.scoped, Effect.provide(config)),

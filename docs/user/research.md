@@ -14,6 +14,8 @@ Add a folder to open its **Overview**. The global command palette opens the new 
 | Optimize a fixed evaluation | `hillclimb` | Pin the evaluator, limit editable files, and follow retained changes in **Autoresearch**. |
 | Check a formal statement    | `prove`     | Compare the statement and its back-translation before approving a proof attempt.          |
 
+To reproduce a paper, choose **reproduce.yaml** in **Start research in a new project**. Paste an arXiv or alphaXiv link, or enter an arXiv ID such as `1706.03762v7`. Name a specific table or result under **Reproduction target**, or leave it blank to investigate the main result. When you start, the selected server looks up the paper on arXiv and saves its metadata in **Report → Literature**. An unversioned ID selects the latest available version. If the requested version cannot be found, no project is created. You can also leave the paper field blank and describe a reproduction in your own words.
+
 ## Follow a project from question to report
 
 | Stage                 | Where to work                                   | Decision or evidence                                                                                                                                                                          |
@@ -29,6 +31,16 @@ Add a folder to open its **Overview**. The global command palette opens the new 
 
 Expand **Workflow** on the overview to read stage summaries. The counter includes finished, skipped, failed, and pruned steps. Check the status of each step before interpreting completion as success. In **Autoresearch**, pausing lets submitted jobs finish and prevents the next trial from starting. Stopping prunes the branch and requests cancellation of its jobs.
 
+### Monitor a running experiment
+
+Open a branch’s **Results** or **Autoresearch** to follow active runs. With the current Python SDK, training loss, step, and holdout scores appear as the backend delivers job logs. Choose **Inspect run** to open the experiment log. Live readings are provisional. The server checks the completed run separately before using its results in a finding.
+
+The monitor flags a score worse than its baseline, a non-finite measurement, or a ten-minute gap after receiving metrics. A quiet job may still be working, especially during evaluation or when a backend buffers logs. Check the run before stopping it.
+
+To request cancellation when a live measurement is NaN or infinite, enable **Stop runs on NaN or infinity** on the project overview. It starts off and applies to running and future jobs. Switching it off prevents new cancellation requests. It cannot undo one already sent. A delayed or unavailable live log can also delay or prevent early stopping.
+
+On shared workspaces, the current SDK also saves the latest preview beside the job receipts, so a buffered log does not hide progress. For isolated workers that can reach your server, set `MULAGENT_PROGRESS_ORIGIN` on the **server** to its trusted HTTPS origin, for example `https://research.example.org` without a trailing slash. Restart the server before submitting jobs. The SDK sends authenticated, attempt-specific measurements to that origin in the background. Leave this unset unless you control the destination. Workers with no shared storage, reachable callback, or live log may only report at completion.
+
 ## Adapt the comparison to your field
 
 - For **machine learning and reinforcement learning**, compare the same evaluation split or environment set, training budget, and seed plan. Keep the evaluation fixed when changing the model or policy.
@@ -38,6 +50,12 @@ Expand **Workflow** on the overview to read stage summaries. The counter include
 The built-in experiment checks expect a training process, decreasing training loss, separate training and test IDs, and a matched holdout baseline. A standalone backtest or descriptive analysis may have no training loss. Use the survey, threads, and files for that work and document the field-specific checks separately. Do not invent training measurements to pass a gate.
 
 ## Work with agents
+
+Enable **Swarm director** when starting a research, reproduction or hillclimb project, or from an active project's **Overview**. Choose one to eight parallel workers. The director uses your configured text generation model to prioritize ready experiment branches and brief their workers with results from other branches. It may use model credits. If the model is unavailable or produces invalid assignments, workers follow the standard experiment roles. Lowering the limit affects new assignments. Switching the director off resumes normal workflow dispatch without cancelling existing jobs.
+
+The director can retry a failed experiment step once and transfer unspent GPU-hours from completed or pruned branches after their jobs settle. The project cap, approval policy, evaluation locks, independent critic and human claim decisions still apply. Hillclimb uses its existing trial and stop rules.
+
+In **Agents → Branch board**, choose a research project to see which branches need attention, which are running and which have finished. Select a run to inspect its measurements, or choose **Open in chat** on a branch to steer the linked agent.
 
 Each experiment branch works in its own Git worktree. Open **Project threads** to find every non-archived conversation in the project. Read the transcript and send follow-ups in chat. A branch with a linked thread shows the recipient for guidance and offers **Open in chat**. Select the project name above a conversation to return to its threads, or use the research rail to open the branch workspace or project overview.
 
@@ -60,6 +78,26 @@ At Gate 3, you can approve a claim that passed the critic, send a claim back for
 Open a research thread in the mobile app and choose **Research decisions** in the header. You can submit a ballot, review a claim with its evidence and critic feedback, or approve or cancel a compute hold. The thread list shows whether research is running, waiting on a question, ready for review, or done.
 
 Linked mobile devices receive research alerts through your existing approval, input, completion, and failure notification preferences in T3 Connect.
+
+## Save or share results
+
+Refresh **Report**, then open **Download**. Choose HTML for an offline copy of the displayed report, JSON for a machine-readable record of the current plans, runs, metrics and approved findings, or LaTeX for a manuscript draft with references and linked evidence tables. Review the text before sharing. The JSON includes source identifiers, so a colleague will need access to the original repository to inspect those commits. It omits the code itself, chat history, commands and raw logs.
+
+### Sync a manuscript with Overleaf
+
+Use an existing Overleaf Cloud project with [Git integration](https://docs.overleaf.com/integrations-and-add-ons/git-integration-and-github-synchronization/git-integration). Set the [Git authentication token](https://docs.overleaf.com/integrations-and-add-ons/git-integration-and-github-synchronization/git-integration/git-integration-authentication-tokens) as `OVERLEAF_GIT_TOKEN` in the environment of the server hosting your research and restart that server. Anyone authorized to operate research on this server can use its Overleaf access. Use a trusted server and account.
+
+1. Open **Report → Overleaf**, enter the Overleaf project URL and choose **Link and review**. This reads the remote project without publishing. Later, use **Check for changes**.
+2. **Pull from Overleaf** saves a copy of `mulagent.tex` on this server. Use **Download saved copy** to retrieve it. Edits in the manuscript never change findings in the research ledger.
+3. Once a finding is approved, review **Publish preview** and choose **Publish to Overleaf**. This writes only `mulagent.tex` and leaves `main.tex` untouched. To compile the manuscript, select `mulagent.tex` as the main document in Overleaf and choose LuaLaTeX.
+
+If the file already exists, inspect **Overleaf copy** before confirming replacement. After the first pull or publication, MulAgent merges independent edits into the preview. Overlapping changes block publication until resolved. A changed revision requires a fresh review. **Unlink** disconnects the project and keeps your last saved copy. Sync supports UTF-8 manuscripts up to 256 KiB.
+
+## Move research to another machine
+
+On **Report**, choose **Export bundle** to save a Git bundle on the project machine. It contains the current commit and its history, retained run checkpoints, metrics, plans with commands removed, literature and approved findings. Check the source history and checkpoints for secrets before sharing. Uncommitted changes outside checkpoints, chat history, raw logs, backend settings and credentials from server configuration stay behind. Export supports SHA-1 Git repositories with a committed project root, bundles up to 512 MiB and evidence up to 2 MiB.
+
+Copy the file to the destination machine. In **Research projects** on that machine, choose **Import bundle** and enter the full path to the `.bundle` file. The new project opens **Report → Imported evidence**. Previous runs remain separate from any new research. Import does not start jobs, configure remotes or check out files. Inspect the `research-import` branch before switching to it. Both bundle operations require permission to maintain the environment.
 
 ## Check a report's provenance
 
@@ -129,13 +167,21 @@ MulAgent uses the submission machine’s [Ray token](https://docs.ray.io/en/late
 
 ### Cloud GPUs
 
-If the server already has an active Modal token profile or a RunPod API key in its environment, Compute checks that account and shows **Server login**. Choose **Use another account** to supply separate credentials. Disconnecting the saved account restores the server login. Jobs on that machine share the provider account.
+If the server has a Modal token profile, a RunPod API key, or a Hugging Face login, Compute checks that account and shows **Server login**. Choose **Use another account** to supply separate credentials. Disconnecting the saved account restores the server login. Jobs on that machine share the provider account.
 
 The machine hosting your project needs `python3` and `rsync`. Install the provider package for that Python interpreter or put the command from its virtual environment on the server’s `PATH`.
 
 - **RunPod** uses the [Serverless API](https://docs.runpod.io/serverless/endpoints/operation-reference) directly. Connect with an API key and enter the ID of an endpoint configured with the [MulAgent worker](../../packages/research-backends/src/runpod_worker.py). The connection check reads endpoint health without starting a worker.
 - **Modal** uses the [Modal Python package and CLI](https://modal.com/docs/guide) (`modal`). Connect with a token ID and secret to see published GPU prices. Modal does not report a credit balance.
 - **Colab** uses the [Google Colab CLI](https://github.com/googlecolab/google-colab-cli) (`google-colab-cli`, command `colab`). Open the Google sign-in link on any device and paste the verification code back into Compute. Colab reports your compute-unit balance and account-wide hourly usage. Choose one GPU and set an estimated hourly rate in USD. The cost estimate uses $0.10 per compute unit. Each job runs in a dedicated disposable VM with open network access.
+
+### Rent GPUs with Hugging Face Jobs
+
+Choose **Cloud GPU → Hugging Face Jobs**. Install `huggingface_hub` 2.7 or later for the server’s Python interpreter or put its `hf` command on the server’s `PATH`. Connect an account with available compute credits and permission to run Jobs and manage private Storage Buckets. Pick a GPU configuration and enter an image containing Python 3, `tar`, the MulAgent SDK, and your training dependencies. Each job uses the entire selected GPU configuration on one node with open network access.
+
+MulAgent rechecks the provider rate before each launch, reserves whole billing minutes, and submits a single attempt. The estimate covers compute only. Hugging Face limits the time waiting for hardware to 15 minutes and stops the rental at the requested wall time even if MulAgent disconnects. See [Jobs pricing](https://huggingface.co/docs/hub/en/jobs-pricing) and [timeout behavior](https://huggingface.co/docs/hub/jobs-configuration).
+
+MulAgent uploads the staged workspace to a private bucket for that attempt. Reconnect the server after an interruption so it can collect the output and delete the bucket. If the server cannot reconnect, check the job in Hugging Face before removing any remaining `mulagent-` bucket. The bucket can contain source code and run credentials.
 
 ### File configuration
 
@@ -185,8 +231,12 @@ To override a role, place `research-routes.json` beside the environment’s `set
 
 ## Record evidence
 
+When you submit a run, MulAgent captures the branch worktree in a local Git checkpoint. The queue and retries use that snapshot, including uncommitted source changes. Keep required source files in Git and provide datasets separately. Ignored untracked files are outside the checkpoint. Expand a run in **Experiment log** to find its source commit.
+
 Log the frozen metric and its matched baseline on the `holdout` split. Log initial and final `loss` on the `train` split. Record `specHash` from `MULAGENT_SPEC_HASH`, the command actually run as `command`, the seed actually used as `seed`, and the training and test example IDs as `trainIds` and `testIds`. When the spec freezes a split hash, include the measured `splitHash`. A pinned evaluation file must match its Git blob before submission and before and after the command. The server checks the SDK receipt and the process exit before publishing the result. If the job reports LLM usage, pass `llm_tokens` and `llm_usd` to SDK `finish()`.
 
 For a multi-seed comparison, use the same change label for the planned seeds and record the same code and data hashes for the matched runs. The report marks evidence preliminary until the integrity checker has all planned seeds, at least three distinct seeds, and a confidence interval that excludes zero.
+
+The run that completes a trusted comparison stores the mean gain and its 95% bootstrap interval. Cite all runs in that comparison when recording a confirmed finding. When the evidence identifies exactly one comparison, MulAgent attaches its bounds automatically. If several qualify, specify the completing run’s `mulagent.gain_ci_lower` and `mulagent.gain_ci_upper` metrics. The server reserves these names.
 
 The job receives `MULAGENT_WORKFLOW_STEP` and `MULAGENT_RUNG`, so the frozen command can switch between reproduction, preflight and variant runs. For preflight, also record `dumb_baseline` on holdout and log at least two `tiny_batch_loss` observations with step numbers.

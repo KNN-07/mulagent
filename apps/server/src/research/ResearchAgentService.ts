@@ -12,6 +12,7 @@ import {
   ExperimentSpec,
   Finding,
   FindingId,
+  gainMetricRefs,
   Gate,
   GateId,
   ResearchOperationError,
@@ -172,17 +173,26 @@ const make = Effect.gen(function* () {
         )
       )
         throw Error("Unverified evidence");
+      const candidates = ctx.snapshot.runs.filter((run) =>
+        run.gainInterval?.runIds.every((runId) => draft.evidenceRunIds.includes(runId)),
+      );
+      const ciMetricRefs =
+        draft.ciMetricRefs ??
+        (draft.preliminary === false && candidates.length === 1
+          ? gainMetricRefs(candidates[0]!.id)
+          : undefined);
       validateFindingEvidence(
         {
           ...draft,
           preliminary: draft.preliminary ?? true,
-          confidenceInterval: draft.ciMetricRefs,
+          confidenceInterval: ciMetricRefs,
         },
         ctx.snapshot.runs,
         ctx.snapshot.metrics,
       );
       const record: Finding = {
         ...draft,
+        ciMetricRefs,
         id,
         researchProjectId: ctx.project,
         preliminary: draft.preliminary ?? true,

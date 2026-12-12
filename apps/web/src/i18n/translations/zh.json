@@ -8607,7 +8607,6 @@
   "aed763efb0a6d555": "新建会话",
   "9fada40d47889eb1": "积极和近期的代理角色",
   "1dc2eb828d6ae128": "目前没有研究人员在这种环境中活动。",
-  "da9b709981920d0a": "Active run progress",
   "b31701d360d5ad8e": "Add a constraint or guidance for the next run…",
   "3f225cccb28ff1cd": "paused",
   "ed2db88925c844e4": "Send constraint",
@@ -8638,46 +8637,6 @@
       "v": "v"
     }
   ],
-  "005438d0196ac072": [
-    "Run ",
-    {
-      "i": 1,
-      "v": "v"
-    },
-    " · ",
-    {
-      "i": 2,
-      "v": "v"
-    }
-  ],
-  "cba9241a4317e448": [
-    "eta ",
-    {
-      "i": 1,
-      "v": "v"
-    },
-    "m"
-  ],
-  "856c2a83942b46cf": [
-    "step ",
-    {
-      "i": 1,
-      "v": "v"
-    },
-    "/",
-    {
-      "i": 2,
-      "v": "v"
-    }
-  ],
-  "1f80a23cd5c2bfe1": [
-    {
-      "i": 1,
-      "v": "v"
-    },
-    " GPUs"
-  ],
-  "ebcb67363ac2401a": "任务运行。 步骤遥测尚未报告 。",
   "fe8ece546c77a03e": "尚未记录此循环的运行 。",
   "de77a00ce0efbb53": [
     {
@@ -8731,6 +8690,7 @@
   "c210903a9a5a47f5": "自动研究",
   "4d6329bd569716d0": "还没有自动搜索环路",
   "235c00b37cd5f20d": "在任何项目上启动一个丘陵爬行工作流程,以对照锁定的评价脚本运行自动保存或丢弃实验.",
+  "c39ddb2db4a53efd": "请输入 Hugging Face 令牌。",
   "9b778c451e83f290": "Enter your RunPod API key.",
   "551731be7b0e09db": "Enter both your Modal token ID and token secret.",
   "126893368b70eb2f": "Google sign-in expired. Start again to get a new verification code.",
@@ -8821,8 +8781,11 @@
     " CU/h"
   ],
   "df2471eb28b667c6": "Per-GPU rates are not reported by Colab. Adjust the estimated hourly rate under Advanced if needed.",
+  "2477eb1304ca15fc": "请使用具有 Jobs 和 Storage Buckets 权限的令牌。",
   "f4f7ff4a24c9c284": "Connect your RunPod account to load balance and GPU options.",
+  "e765ba6038538a21": "访问令牌",
   "05b0fefea4245596": "RunPod API keys",
+  "ad25458e5ac11b06": "Hugging Face 令牌",
   "3d36c87679dfdc4e": "RunPod API key",
   "c404674ac931b4cd": "Connecting…",
   "90f46dbf8782cfde": "连接",
@@ -8940,6 +8903,7 @@
   "4ce0b934e3a8a2f7": "无服务器运行必需的容器镜像。",
   "b0a3bd90f79d6429": "已配置网络隔离",
   "8519a973693ac5e0": "仅在此端点上配置出站隔离后再启用。",
+  "63d4caaf3c8ba3f7": "任务可自由访问网络。任务结束或超时后，Hugging Face 会释放 GPU。",
   "9c48afbcf9b4dcac": "Modal 会自动在隔离容器中运行每个作业。",
   "da08036c701d2892": "Colab runs use a disposable VM with open network access, recorded in the ledger.",
   "6e862de8cbf31e57": "沙盒与网络",
@@ -9067,6 +9031,17 @@
     },
     " crashed"
   ],
+  "d6c689cc0dba9233": "分支看板项目",
+  "5bdcf07a64c0b2f1": "分支看板",
+  "ab57eb51f33282c4": "暂无实验分支。",
+  "ee2e4562ff3c6874": "等待中",
+  "622a159ad0eabdcb": "运行中",
+  "3d41cc1139ee6de7": "已完成",
+  "c3aa9bc129dda569": "协调器分配的任务",
+  "551f39f78e7bc263": "备用任务分配",
+  "8416d5b6811f18d8": "指标值非有限数",
+  "008c234126fecfe1": "步数",
+  "328a95b9cc19a1c4": "在聊天中打开",
   "2ee22a2f249b8505": "Sessions and files",
   "190ad7be53f873fe": ["Close ", ["path"]],
   "c126bfbec487e70b": "Loading file…",
@@ -9158,11 +9133,34 @@
   "2405038ee966951c": "目前为止最好的",
   "d459e5c15923ee6a": "被冰冻的光谱锁定",
   "bc7e5edbb322fca6": "文件预览已截断。",
-  "328a95b9cc19a1c4": "在聊天中打开",
   "d507333c0f7aed98": [
     "Thought for ",
     {
       "i": 1,
+      "v": "v"
+    }
+  ],
+  "005438d0196ac072": [
+    "Run ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " · ",
+    {
+      "i": 2,
+      "v": "v"
+    }
+  ],
+  "856c2a83942b46cf": [
+    "step ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    "/",
+    {
+      "i": 2,
       "v": "v"
     }
   ],
@@ -9184,6 +9182,14 @@
       "v": "v"
     },
     " GPU"
+  ],
+  "cba9241a4317e448": [
+    "eta ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    "m"
   ],
   "01b82a9e1e4b799d": [
     "Run ",
@@ -9260,7 +9266,6 @@
   "f5c5c036dc46a7c6": "上次有效的后端配置会继续生效，直到修正并重新加载该文件。",
   "ec9de4c6b4293b78": "正在重新加载…",
   "e7c03b7caa32517c": "从文件重新加载",
-  "622a159ad0eabdcb": "运行中",
   "f5bbea720dd1a16d": [
     {
       "i": 1,
@@ -9330,6 +9335,13 @@
   "e51b558122c93c09": "队列长度",
   "d03804bf2a17fe46": "此后端的工作",
   "d564a91c556dab88": "此后端没有列出任务 。",
+  "1f80a23cd5c2bfe1": [
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " GPUs"
+  ],
   "5d4ce3c3bc67475d": "移除计算后端",
   "af3fa1c1f729eca8": [
     "Remove ",
@@ -9370,6 +9382,9 @@
   "e4f6bf7dedff01c9": "代理代理的可选说明",
   "025538a612b475ea": "跳过",
   "7ac4455553fe632a": "继续",
+  "d1b892814f621139": "集群协调器",
+  "c9bce12bcdf9b77c": "文本模型负责分配工作并共享结果。协调器可以将失败的任务重试一次，并重新分配已结束分支剩余的 GPU 小时。审批流程仍然生效。",
+  "f5a0e762d3886c60": "并行工作数",
   "a1c39bda30dd4856": "Filter by change, run ID, or project…",
   "ad414fc76392e52b": "Filter experiment runs",
   "eb156f2118b33378": "Filter by run verdict",
@@ -9417,6 +9432,13 @@
   ],
   "7f37da8a463e38f7": [
     "Backend: ",
+    {
+      "i": 1,
+      "v": "v"
+    }
+  ],
+  "0d86f231b8c6e52c": [
+    "源代码提交：",
     {
       "i": 1,
       "v": "v"
@@ -9505,6 +9527,23 @@
   "02e5e4b5cceee879": "Approve with note",
   "7c8a0fdfed1733c0": "Evidence and venue checklist",
   "f8e5c61f2e8fb2f1": "Code release",
+  "06f03ab9561267e2": [
+    "平均提升 ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " · 95% 置信区间 ",
+    {
+      "i": 2,
+      "v": "v"
+    },
+    " 至 ",
+    {
+      "i": 3,
+      "v": "v"
+    }
+  ],
   "69db00b2eadb69f5": [
     {
       "i": 1,
@@ -9650,6 +9689,14 @@
   "86a341a094d78a82": "打开工作空间",
   "686e52be5ecaf910": "从这里叉掉一根树枝",
   "0214eed0bd345bc9": "剪除分支",
+  "da9b709981920d0a": "Active run progress",
+  "25b4515111a922f3": "检查运行",
+  "ea6eb0518c801ae7": "随机种子",
+  "84b6e626064a5110": "训练损失",
+  "b67854a0154295bd": "留出集",
+  "dc1c94f11ed9cf6a": "基线",
+  "3efb25e0e423b925": "10 分钟内没有新指标",
+  "9463a8d9bfbb81fc": "低于基线",
   "36e9c28612a4134a": "research.yaml (full survey, ideas, fan-out, critic, report)",
   "bf0ffffc6073dc1e": "hillclimb.yaml (fixed-budget autoresearch loop)",
   "c4a07326106f749e": "reproduce.yaml (paper baseline reproduction and audit)",
@@ -9662,14 +9709,18 @@
   "de7d698767930918": "Run toy and small rungs automatically; pause at budget and claim gates.",
   "f068cc745145578a": "Autonomous within budget",
   "9788babd36d25607": "Execute until the budget cap or stop rule is reached, then deliver report.",
+  "1cb8f4536eaea244": "使用论文公布的指标和数据划分复现主要结果。",
   "d99a4ab9c87595c5": "e.g. world-model-planning",
   "80faacfb9ae1b101": "Describe the hypothesis, benchmark, baseline, or theorem to investigate",
   "0dca96bea570c6d9": "Describe changes to apply to the workflow below",
   "ea17e2b29a8e704c": "e.g. Survey papers, run two parallel baselines, then critique and write a report",
-  "b17f3f21dc385341": "确定研究目标,工作流程DAG,审批政策,并计算预算上限.",
-  "3323080ce0901a72": "项目 sattle (可选)",
-  "938dc64bca7c5283": "研究目标",
+  "6437e81c3326710c": "选择工作流，或选择 reproduce.yaml 从 arXiv 论文开始。",
   "28b7ac035bab5c5c": "工作流程预设",
+  "0b80d1727a69604d": "论文链接或 arXiv ID（可选）",
+  "70efc5cc3f293121": "请输入 arXiv 或 alphaXiv 链接，或 arXiv ID。",
+  "3323080ce0901a72": "项目 sattle (可选)",
+  "a4c8eac63cefd7f4": "复现目标（可选）",
+  "938dc64bca7c5283": "研究目标",
   "100c726c825b4389": "Refine workflow prompt",
   "dfbc813311655d62": "Describe your workflow",
   "af3be92e8315ab89": "Generate workflow",
@@ -9682,7 +9733,27 @@
   "8dea48b9ead521ee": "GPU小时封顶",
   "3609aa7c5c92b6ef": "计算美元上限",
   "4e2010dab8bdc5de": "美元/周",
+  "ac3845479558e8e8": "正在查找论文…",
   "9bc28986d9a93431": "开始研究循环",
+  "42ab087bd58e33c2": "Overleaf",
+  "1d7b55ad142ec585": "同步稿件",
+  "6aabb744d0412e3f": "仅同步 mulagent.tex。拉取的编辑内容与研究结果分开保存。",
+  "2c87e268f3dfa9a6": "请在服务器上设置 OVERLEAF_GIT_TOKEN 以使用 Overleaf。",
+  "0873c92c97f73f56": "取消关联",
+  "783d94ef3aaa3384": "Overleaf 项目网址或 ID",
+  "1ee68a2902961c3c": "检查更改",
+  "4a17a4b3856adc6c": "关联并检查",
+  "a008061fd6441587": "下载已保存的副本",
+  "d6134df8db893e03": "已保存到此服务器。",
+  "52779ee01dd6090a": "已发布到 Overleaf。",
+  "73a0ec2fdb48c258": "Overleaf 副本",
+  "c191179d19e4c93d": "请在发布前批准一项研究结果。",
+  "e3aaf8e4e01b02ae": "编辑内容有冲突。请在 Overleaf 中解决后重新检查。",
+  "4327e969290d4751": "已是最新版本。",
+  "29ccbc6af8c2e8e0": "发布预览",
+  "93e3ab7297149784": "我已检查预览，同意替换 Overleaf 上的 mulagent.tex。",
+  "43d95c26ad45b4c5": "从 Overleaf 拉取",
+  "c3672869da11aae1": "发布到 Overleaf",
   "6c02c88968ba9072": "Selected workspace file",
   "91d4bb5c268624f3": "刷新",
   "0396c924aacbf051": "在这个环境中没有项目工作空间 。",
@@ -9800,6 +9871,7 @@
   "2cef85c19c8686af": "开始研究",
   "46fff0918bc53a7a": "Save cap",
   "3842f47742accffc": "Edit cap",
+  "8b6ffcb2027fb2d2": "检测到 NaN 或无穷大时停止运行",
   "ba7a65d01e1d7246": [
     "started",
     " ",
@@ -9898,7 +9970,26 @@
     " ledger runs"
   ],
   "76ceda83cb063680": "脚本已禁用",
+  "b635cdf5b1dc2d5f": "已导入的证据",
   "d95518df257be572": "刷新报告",
+  "bff944189ba9c100": "下载",
+  "210bdd656e4637c9": "下载研究",
+  "39beaf0742d8809f": "HTML 保存当前显示的报告。JSON 包含当前计划、所有运行记录、指标、来源及已批准的研究结论。",
+  "a58e0cf54ee77a13": "LaTeX 将根据已批准的研究结论、证据表格及参考文献创建论文初稿。",
+  "9b68e0c8da5c9e66": "不包含聊天记录、命令和原始日志。分享前请检查项目文本。",
+  "de995ba53f445041": "报告 (.html)",
+  "8af204de46765ad9": "证据 (.json)",
+  "bd40f005ec25483d": "论文草稿 (.tex)",
+  "be8e7eedb8f11cb3": "导入的代码位于 research-import 分支。切换分支前请先检查代码。",
+  "61987d02dcac59dc": "导出包",
+  "c67435d069c2c7dc": "导入包",
+  "e720f61ae9a26ac9": "包已保存到项目所在的计算机",
+  "42ae58c2ace18e11": "导出研究项目",
+  "126581783a7dfb34": "导入研究项目",
+  "37242e78d678097a": "在项目所在的计算机上保存提交历史、运行检查点和证据。分享前请检查代码和历史中是否含有机密信息。",
+  "d5ba310031296a45": "请输入此计算机上 MulAgent 包的完整路径。导入会创建新项目，并将之前的运行保留为历史证据。不会启动任何作业。",
+  "2754d5b0ab2b3b4e": "包路径",
+  "4ded69266072369e": "处理中…",
   "888a477ea3ddc115": "环境断开。 显示最后确认的分类账状态 。",
   "973b38b94f3f6a91": "显示最后确认状态。 直播更新暂停 。",
   "aa30e94866d3ba03": [
@@ -9970,7 +10061,6 @@
   "0c9edb966e5ca699": "证明",
   "d7459d0f4ffbf930": "倾斜中",
   "fe259cdad2f03ccb": "已剪枝",
-  "dc1c94f11ed9cf6a": "基线",
   "8013478c42c5e950": "差值",
   "ba5d1b219cfc6e8d": [
     {
@@ -10024,7 +10114,7 @@
   "517167af7dfddb17": "Run jobs directly on this machine",
   "4875cf8412adecfd": "Run jobs on a remote host over SSH",
   "1b32c7385d308dde": "向 Slurm、PBS、Kubernetes 或 Ray 提交作业",
-  "aada012051e73de2": "Run jobs on RunPod, Modal, or Google Colab",
+  "035fc1802def17b1": "为每个任务按需租用 GPU",
   "a6013ad8c60b06dd": "Configuration",
   "2b3d700b50f346d3": "Connection",
   "17f05948e17db03b": "Workspace path",
@@ -10042,6 +10132,7 @@
   "6e7b1fb24149f1c0": "Kubernetes backends require a shared PVC name mounted at the workspace root.",
   "3ea8ce807461c3f9": "请输入不含路径、凭据或查询参数的控制台网址。",
   "92d4811ec06cf04d": "Ray Jobs 需要直接在工作节点上运行的权限。",
+  "31935748f24136d2": "请选择每小时费率大于零的 GPU。",
   "ca2da5abe3d3768a": "Select a Colab GPU (T4, L4, G4, H100, or A100).",
   "e11b1002049d067a": "Colab supports T4, L4, G4, H100, or A100.",
   "fce63328a0ed1088": "Colab backends use exactly 1 GPU.",
@@ -10062,6 +10153,7 @@
   "f9fc78850b1315ef": "Colab requires one supported GPU, a positive hourly cost and the provider VM image",
   "c6f2f859691f7894": "Cloud requires a local workspace, image and configured accelerator",
   "62a3bab1710874a6": "Configure the endpoint worker shape as one node",
+  "7072876307cbd443": "Hugging Face Jobs 需要在允许自由访问网络的单个节点上使用已定价的 GPU。",
   "beb5e34fb2881d2f": "Unassigned records",
   "42d56b5acf418261": [["runs"], " runs · ", ["claims"], " claims"],
   "29767521499fab37": ["Claim ", ["label"]],
@@ -19121,7 +19213,6 @@
     },
     " 的文件"
   ],
-  "bff944189ba9c100": "下载",
   "f4c5cba0cd5dbb68": "使用模型",
   "0b5ab0399461fdbd": "使用已有",
   "b2ae5ae37b088f1b": "没有匹配的模型。",

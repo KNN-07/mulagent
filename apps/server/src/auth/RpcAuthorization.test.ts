@@ -96,6 +96,8 @@ describe("RPC authorization scopes", () => {
       Record<(typeof WS_METHODS)[keyof typeof WS_METHODS], string>
     > = {
       [WS_METHODS.researchGetBackendSetup]: AuthSettingsWriteScope,
+      [WS_METHODS.researchExportBundle]: AuthEnvironmentMaintainScope,
+      [WS_METHODS.researchImportBundle]: AuthEnvironmentMaintainScope,
       [WS_METHODS.researchGetCloudAccount]: AuthEnvironmentMaintainScope,
       [WS_METHODS.researchConnectCloudProvider]: AuthEnvironmentMaintainScope,
       [WS_METHODS.researchDisconnectCloudProvider]: AuthEnvironmentMaintainScope,

@@ -214,6 +214,7 @@ export const RPC_REQUIRED_SCOPES = {
   [WS_METHODS.researchSubscribeSnapshot]: AuthOrchestrationReadScope,
   [WS_METHODS.researchSubscribeProjects]: AuthOrchestrationReadScope,
   [WS_METHODS.researchSubscribeActivity]: AuthOrchestrationReadScope,
+  [WS_METHODS.researchSyncOverleaf]: AuthOrchestrationOperateScope,
   [WS_METHODS.researchGetReportHtml]: AuthOrchestrationReadScope,
   [WS_METHODS.researchGenerateWorkflow]: AuthOrchestrationOperateScope,
   [WS_METHODS.researchUpdateWorkflow]: AuthOrchestrationOperateScope,

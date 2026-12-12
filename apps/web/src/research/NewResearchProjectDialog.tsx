@@ -1,5 +1,11 @@
+import { DirectorControls } from "./DirectorControls";
 import { useCanOperateResearch } from "./rpcClient";
-import type { ApprovalMode, EnvironmentId, ResearchProject } from "@t3tools/contracts";
+import {
+  parseResearchArxivId,
+  type ApprovalMode,
+  type EnvironmentId,
+  type ResearchProject,
+} from "@t3tools/contracts";
 import { msg, T, useGT, useMessages } from "gt-react";
 import { useRef, useState, type FormEvent } from "react";
 
@@ -108,6 +114,7 @@ function NewResearchProjectForm({
   const canOperate = useCanOperateResearch(environmentId);
   const [title, setTitle] = useState(initialTitle);
   const [goal, setGoal] = useState("");
+  const [paper, setPaper] = useState("");
   const [workflow, setWorkflow] = useState<string>("research.yaml");
   const [workflowPrompt, setWorkflowPrompt] = useState("");
   const [workflowSource, setWorkflowSource] = useState("");
@@ -115,6 +122,7 @@ function NewResearchProjectForm({
   const [generatingWorkflow, setGeneratingWorkflow] = useState(false);
   const [workflowError, setWorkflowError] = useState<string | null>(null);
   const [approvalMode, setApprovalMode] = useState<ApprovalMode>("ask-risky");
+  const [directorWorkers, setDirectorWorkers] = useState(0);
   const [uncappedCompute, setUncappedCompute] = useState(false);
   const [gpuHours, setGpuHours] = useState("40");
   const [usdBudget, setUsdBudget] = useState("150");
@@ -123,6 +131,13 @@ function NewResearchProjectForm({
   const generationSeqRef = useRef(0);
 
   const isCustomWorkflow = workflow === "custom";
+  const isReproduction = workflow === "reproduce.yaml";
+  const canDirect = workflow === "research.yaml" || isReproduction || workflow === "hillclimb.yaml";
+  const arxivId = isReproduction ? parseResearchArxivId(paper) : undefined;
+  const invalidPaper = isReproduction && !!paper.trim() && !arxivId;
+  const paperUrl = arxivId ? `https://arxiv.org/abs/${arxivId}` : undefined;
+  const defaultTarget = gt`Reproduce the main result using the published metric and data split.`;
+  const projectGoal = paperUrl ? `${goal.trim() || defaultTarget}\n${paperUrl}` : goal.trim();
   const hasWorkflowSource = workflowSource.trim().length > 0;
   const selectedWorkflow =
     WORKFLOW_PRESETS.find((preset) => preset.value === workflow) ?? WORKFLOW_PRESETS[0];
@@ -164,11 +179,11 @@ function NewResearchProjectForm({
 
   const handleSubmit = (event: FormEvent) => {
     event.preventDefault();
-    const trimmedGoal = goal.trim();
     const trimmedSource = workflowSource.trim();
     if (
       !canOperate ||
-      !trimmedGoal ||
+      !projectGoal ||
+      invalidPaper ||
       submitting ||
       generatingWorkflow ||
       (isCustomWorkflow && !trimmedSource)
@@ -184,7 +199,7 @@ function NewResearchProjectForm({
     };
     void client
       .startProject(
-        trimmedGoal,
+        projectGoal,
         workflow,
         approvalMode,
         budget,
@@ -192,6 +207,7 @@ function NewResearchProjectForm({
         environmentId ?? undefined,
         uncappedCompute || undefined,
         isCustomWorkflow ? trimmedSource : undefined,
+        { arxivId, directorWorkers: canDirect && directorWorkers ? directorWorkers : undefined },
       )
       .then(
         (created) => {
@@ -219,41 +235,11 @@ function NewResearchProjectForm({
               <T>Start research in a new project</T>
             </DialogTitle>
             <DialogDescription>
-              <T>
-                Define the research goal, workflow DAG, approval policy, and compute budget caps.
-              </T>
+              <T>Choose a workflow or select reproduce.yaml to start from an arXiv paper.</T>
             </DialogDescription>
           </DialogHeader>
 
           <DialogPanel>
-            <div className="flex flex-col gap-1.5">
-              <Label htmlFor="new-research-title">
-                <T>Project slug (optional)</T>
-              </Label>
-              <Input
-                id="new-research-title"
-                value={title}
-                disabled={submitting}
-                onChange={(event) => setTitle(event.target.value)}
-                placeholder={gt`e.g. world-model-planning`}
-              />
-            </div>
-
-            <div className="flex flex-col gap-1.5">
-              <Label htmlFor="new-research-goal">
-                <T>Research goal</T>
-              </Label>
-              <Textarea
-                id="new-research-goal"
-                rows={3}
-                required
-                value={goal}
-                disabled={submitting}
-                onChange={(event) => setGoal(event.target.value)}
-                placeholder={gt`Describe the hypothesis, benchmark, baseline, or theorem to investigate`}
-              />
-            </div>
-
             <div className="flex flex-col gap-1.5">
               <Label htmlFor="new-research-workflow">
                 <T>Workflow preset</T>
@@ -280,6 +266,73 @@ function NewResearchProjectForm({
                   ))}
                 </SelectPopup>
               </Select>
+            </div>
+
+            {isReproduction ? (
+              <div className="flex flex-col gap-1.5">
+                <Label htmlFor="new-research-paper">
+                  <T>Paper link or arXiv ID (optional)</T>
+                </Label>
+                <Input
+                  id="new-research-paper"
+                  value={paper}
+                  disabled={submitting}
+                  onChange={(event) => setPaper(event.target.value)}
+                  placeholder="https://arxiv.org/abs/1706.03762v7"
+                  aria-invalid={invalidPaper}
+                  aria-describedby={invalidPaper ? "new-research-paper-error" : undefined}
+                />
+                {invalidPaper ? (
+                  <p
+                    id="new-research-paper-error"
+                    role="alert"
+                    className="text-xs text-destructive-foreground"
+                  >
+                    <T>Enter an arXiv or alphaXiv link, or an arXiv ID.</T>
+                  </p>
+                ) : paperUrl ? (
+                  <a
+                    className="w-fit break-all text-xs text-muted-foreground underline underline-offset-2 hover:text-foreground"
+                    href={paperUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                  >
+                    {paperUrl}
+                  </a>
+                ) : null}
+              </div>
+            ) : null}
+
+            <div className="flex flex-col gap-1.5">
+              <Label htmlFor="new-research-title">
+                <T>Project slug (optional)</T>
+              </Label>
+              <Input
+                id="new-research-title"
+                value={title}
+                disabled={submitting}
+                onChange={(event) => setTitle(event.target.value)}
+                placeholder={gt`e.g. world-model-planning`}
+              />
+            </div>
+
+            <div className="flex flex-col gap-1.5">
+              <Label htmlFor="new-research-goal">
+                {paperUrl ? <T>Reproduction target (optional)</T> : <T>Research goal</T>}
+              </Label>
+              <Textarea
+                id="new-research-goal"
+                rows={3}
+                required={!paperUrl}
+                value={goal}
+                disabled={submitting}
+                onChange={(event) => setGoal(event.target.value)}
+                placeholder={
+                  paperUrl
+                    ? defaultTarget
+                    : gt`Describe the hypothesis, benchmark, baseline, or theorem to investigate`
+                }
+              />
             </div>
 
             {isCustomWorkflow ? (
@@ -405,7 +458,13 @@ function NewResearchProjectForm({
                 })}
               </RadioGroup>
             </fieldset>
-
+            {canDirect ? (
+              <DirectorControls
+                workers={directorWorkers}
+                disabled={submitting}
+                onChange={setDirectorWorkers}
+              />
+            ) : null}
             <div className="flex flex-col gap-3">
               <div className="flex items-center justify-between gap-3 rounded-lg border border-border px-3 py-2.5">
                 <div className="min-w-0 flex-1">
@@ -494,11 +553,12 @@ function NewResearchProjectForm({
                 !canOperate ||
                 submitting ||
                 generatingWorkflow ||
-                goal.trim().length === 0 ||
+                !projectGoal ||
+                invalidPaper ||
                 (isCustomWorkflow && !hasWorkflowSource)
               }
             >
-              <T>Start research loop</T>
+              {submitting && paperUrl ? <T>Looking up paper…</T> : <T>Start research loop</T>}
             </DialogAction>
           </DialogFooter>
         </form>

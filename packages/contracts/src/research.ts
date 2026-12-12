@@ -32,8 +32,23 @@ export type JobId = typeof JobId.Type;
 export const ApprovalMode = Schema.Literals(["ask-always", "ask-risky", "autonomous"]);
 export type ApprovalMode = typeof ApprovalMode.Type;
 
+export function parseResearchArxivId(input: string): string | undefined {
+  const value = input.trim().toLowerCase();
+  const path = value.match(
+    /^https?:\/\/(?:(?:www\.|export\.)?arxiv|(?:www\.)?alphaxiv)\.org\/(?:abs|pdf|html|overview)\/([^?#]+?)(?:\.pdf)?\/?(?:[?#].*)?$/,
+  )?.[1];
+  const id = path ?? value.replace(/^arxiv:\s*/, "");
+  return /^(?:\d{2}(?:0[1-9]|1[0-2])\.\d{4,5}|[a-z][a-z.-]{0,31}\/\d{7})(?:v[1-9]\d{0,4})?$/.test(
+    id,
+  )
+    ? id
+    : undefined;
+}
+
 const NonNegativeAmount = Schema.Finite.check(Schema.isGreaterThanOrEqualTo(0));
 export const ResearchSpendSettings = Schema.Struct({
+  directorWorkers: Schema.optional(Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 8 }))),
+  stopOnNonFinite: Schema.optional(Schema.Boolean),
   uncappedCompute: Schema.optional(Schema.Boolean),
   gpuHours: Schema.optional(NonNegativeAmount),
   usd: Schema.optional(NonNegativeAmount),
@@ -50,9 +65,13 @@ export const ResearchProject = Schema.Struct({
   threadId: Schema.optional(ThreadId),
   title: TrimmedNonEmptyString,
   goal: Schema.String,
+  reproductionPaperId: Schema.optional(TrimmedNonEmptyString),
+  hasImportedEvidence: Schema.optional(Schema.Boolean),
   workflow: TrimmedNonEmptyString,
   approvalMode: ApprovalMode,
   uncappedCompute: ResearchSpendSettings.fields.uncappedCompute,
+  stopOnNonFinite: ResearchSpendSettings.fields.stopOnNonFinite,
+  directorWorkers: ResearchSpendSettings.fields.directorWorkers,
   budget: Schema.Struct({
     gpuHours: Schema.Number,
     usd: Schema.Number,
@@ -95,7 +114,15 @@ export const NodeKind = Schema.Literals([
 ]);
 export type NodeKind = typeof NodeKind.Type;
 
+export const ResearchDirection = Schema.Struct({
+  role: Schema.Literals(["coder", "hardCoder", "debug"]),
+  brief: TrimmedNonEmptyString.check(Schema.isMaxLength(700)),
+  evidenceRunIds: Schema.Array(ResearchRunId).check(Schema.isMaxLength(6)),
+  source: Schema.Literals(["model", "fallback"]),
+});
+
 export const WorkflowNode = Schema.Struct({
+  direction: Schema.optional(ResearchDirection),
   id: WorkflowNodeId,
   researchProjectId: ResearchProjectId,
   key: TrimmedNonEmptyString,
@@ -198,12 +225,25 @@ export const Run = Schema.Struct({
   change: Schema.String,
   seed: Schema.optional(Schema.Int),
   status: Schema.Literals(["queued", "running", "finished", "failed", "cancelled"]),
+  stopReason: Schema.optional(Schema.Literal("non-finite")),
   verdict: RunVerdict,
   integrity: IntegrityVerdict,
   checks: Schema.Array(IntegrityCheck),
   scope: Schema.optional(Schema.String),
   backendId: Schema.optional(BackendId),
   jobId: Schema.optional(JobId),
+  sourceRef: Schema.optional(TrimmedNonEmptyString),
+  sourceCommit: Schema.optional(TrimmedNonEmptyString),
+  specHash: Schema.optional(TrimmedNonEmptyString),
+  gainInterval: Schema.optional(
+    Schema.Struct({
+      lower: Schema.Finite,
+      upper: Schema.Finite,
+      effect: Schema.Finite,
+      seeds: Schema.Array(Schema.Int),
+      runIds: Schema.Array(ResearchRunId),
+    }),
+  ),
   codeHash: Schema.optional(TrimmedNonEmptyString),
   dataHash: Schema.optional(TrimmedNonEmptyString),
   gpuHours: Schema.Number,
@@ -254,6 +294,32 @@ export const Finding = Schema.Struct({
   criticModel: Schema.optional(TrimmedNonEmptyString),
 });
 export type Finding = typeof Finding.Type;
+
+export function gainMetricRefs(runId: ResearchRunId) {
+  return {
+    lower: { runId, name: "mulagent.gain_ci_lower" },
+    upper: { runId, name: "mulagent.gain_ci_upper" },
+  };
+}
+
+export function researchFindingInterval(
+  refs: Finding["ciMetricRefs"],
+  evidence: ReadonlySet<ResearchRunId>,
+  anchor: Run | undefined,
+) {
+  if (!refs || !anchor?.gainInterval || anchor.integrity !== "trusted") return;
+  const names = gainMetricRefs(anchor.id);
+  const interval = anchor.gainInterval;
+  if (
+    refs.lower.runId === anchor.id &&
+    refs.upper.runId === anchor.id &&
+    refs.lower.name === names.lower.name &&
+    refs.upper.name === names.upper.name &&
+    interval.runIds.includes(anchor.id) &&
+    interval.runIds.every((id) => evidence.has(id))
+  )
+    return interval;
+}
 
 export const LeanClaim = Schema.Struct({
   name: TrimmedNonEmptyString,
@@ -338,7 +404,7 @@ export const BackendDescription = Schema.Struct({
 });
 export type BackendDescription = typeof BackendDescription.Type;
 
-export const CloudProvider = Schema.Literals(["modal", "runpod", "colab"]);
+export const CloudProvider = Schema.Literals(["modal", "runpod", "colab", "hf"]);
 export type CloudProvider = typeof CloudProvider.Type;
 export const ColabGpuTypes = ["T4", "L4", "G4", "H100", "A100"] as const;
 export const CloudAccount = Schema.Struct({
@@ -354,6 +420,7 @@ export const CloudAccount = Schema.Struct({
     Schema.Struct({
       id: Schema.String,
       displayName: Schema.String,
+      quantity: Schema.optional(PositiveInt),
       memoryGb: Schema.optional(Schema.Finite),
       usdPerGpuHour: Schema.optional(Schema.Finite),
       computeUnitsPerHour: Schema.optional(Schema.Finite),
@@ -365,7 +432,7 @@ export const CloudAccount = Schema.Struct({
 export type CloudAccount = typeof CloudAccount.Type;
 export const CloudConnection = Schema.Union([
   Schema.Struct({
-    provider: Schema.Literal("runpod"),
+    provider: Schema.Literals(["runpod", "hf"]),
     credentials: Schema.Struct({ apiKey: Schema.NonEmptyString }),
   }),
   Schema.Struct({
@@ -425,6 +492,10 @@ export function isRayDashboardUrl(value: string) {
 export function researchExecution(c: BackendConfig, resources: ResourceRequest) {
   const { kind } = c.description;
   const image = resources.image ?? c.defaultImage;
+  if (kind === "cloud" && c.cloudProvider === "hf")
+    return image && (resources.nodes ?? 1) === 1
+      ? { execution: "container" as const, image, network: "open" as const }
+      : undefined;
   if (kind === "cloud" && c.cloudProvider === "colab")
     return !image && (resources.nodes ?? 1) === 1
       ? { execution: "vm" as const, network: "open" as const }
@@ -469,6 +540,16 @@ export const JobState = Schema.Literals([
 ]);
 export type JobState = typeof JobState.Type;
 
+// Unverified progress is for monitoring only. Receipts supply the evidence for findings.
+export const LiveRunMetrics = Schema.Struct({
+  samples: PositiveInt,
+  step: Schema.optional(NonNegativeInt),
+  trainLoss: Schema.optional(Schema.Finite),
+  holdout: Schema.optional(Schema.Finite),
+  baseline: Schema.optional(Schema.Finite),
+  nonFinite: Schema.optional(Schema.Boolean),
+});
+
 export const JobStatus = Schema.Struct({
   id: JobId,
   backendId: BackendId,
@@ -477,6 +558,8 @@ export const JobStatus = Schema.Struct({
   nativeId: Schema.optional(Schema.String),
   estimatedStart: Schema.optional(Schema.String),
   preempted: Schema.optional(Schema.Boolean),
+  live: Schema.optional(LiveRunMetrics),
+  liveAt: Schema.optional(IsoDateTime),
   step: Schema.optional(NonNegativeInt),
   totalSteps: Schema.optional(NonNegativeInt),
   seedIndex: Schema.optional(NonNegativeInt),
@@ -781,3 +864,27 @@ export const ResearchStatusBody = Schema.Struct({
   codeHash: Run.fields.codeHash,
   dataHash: Run.fields.dataHash,
 });
+
+export const ResearchOverleafRequest = Schema.Struct({
+  researchProjectId: ResearchProjectId,
+  action: Schema.Literals(["status", "review", "pull", "publish", "unlink"]),
+  remote: Schema.optional(Schema.String.check(Schema.isMaxLength(256))),
+  revision: Schema.optional(Schema.String.check(Schema.isMaxLength(64))),
+  replace: Schema.optional(Schema.Boolean),
+});
+export type ResearchOverleafRequest = typeof ResearchOverleafRequest.Type;
+
+export const ResearchOverleafState = Schema.Struct({
+  configured: Schema.Boolean,
+  remote: Schema.optional(Schema.String),
+  saved: Schema.optional(Schema.String),
+  review: Schema.optional(
+    Schema.Struct({
+      revision: TrimmedNonEmptyString,
+      existing: Schema.optional(Schema.String),
+      proposed: Schema.optional(Schema.String),
+      approved: Schema.Boolean,
+    }),
+  ),
+});
+export type ResearchOverleafState = typeof ResearchOverleafState.Type;

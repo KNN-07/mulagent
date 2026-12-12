@@ -121,10 +121,7 @@ def run_job(
                 try:
                     val = float(match.group(2))
                     # Forward metric to ledger/sinks without re-printing to stdout.
-                    record = {"name": match.group(1), "value": val}
-                    with sdk_run._lock:
-                        sdk_run._metrics_logged += 1
-                        sdk_run._buffer.append(record)
+                    sdk_run._enqueue_metric({"name": match.group(1), "value": val})
                 except ValueError:
                     pass
 

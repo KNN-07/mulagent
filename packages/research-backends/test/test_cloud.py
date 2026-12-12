@@ -13,6 +13,84 @@ import cloud
 
 
 class CloudTests(unittest.TestCase):
+    def test_hf_rental_recovers_without_relaunch_and_releases_private_output(self):
+        import zipfile
+        hub = Mock()
+        hub.whoami.return_value = {"name": "researcher"}
+        gpu = types.SimpleNamespace(type="gpu", quantity="2", vram="48 GB")
+        hub.list_jobs_hardware.return_value = [types.SimpleNamespace(
+            accelerator=gpu, name="l4x2", pretty_name="2x L4", unit_label="minute",
+            unit_cost_micro_usd=50000, availability="available")]
+        module = types.SimpleNamespace(Volume=Mock())
+        config = {"cloudProvider": "hf", "defaultImage": "team/trainer:v1", "spendCapUsd": 9,
+                  "description": {"id": "gpu", "gpusTotal": 2, "accelerator": "l4x2", "usdPerGpuHour": 1.5}}
+        request = {"config": config, "maximumCost": 3, "job": {"command": ["python", "trial.py"],
+            "artifacts": [".mulagent-output"], "resources": {"hours": 1, "gpus": 2},
+            "env": {"MULAGENT_TOKEN": "sensitive"}}}
+        with tempfile.TemporaryDirectory() as tmp, patch.dict(sys.modules, huggingface_hub=module), \
+                patch.object(cloud, "hf_api", return_value=hub), contextlib.redirect_stdout(io.StringIO()):
+            hub.list_jobs.return_value = []
+            cloud.check(config)
+            hub.create_bucket.assert_not_called()
+            hub.run_job.assert_not_called()
+            for case in ["lost", "cancel", "price"]:
+                root = Path(tmp) / case
+                (root / "work").mkdir(parents=True)
+                (root / "work" / "trial.py").write_text("pass")
+                (root / "log").touch()
+                remote = types.SimpleNamespace(id="job-" + case, labels={"mulagent": case},
+                    status=types.SimpleNamespace(stage="RUNNING"), started_at=None,
+                    finished_at=None, durations=types.SimpleNamespace(running_secs=42))
+                hub.inspect_job.return_value = remote
+                hub.run_job.return_value = remote
+                hub.run_job.side_effect = TimeoutError if case == "lost" else None
+                hub.fetch_job_logs.return_value = ["GPU ready"]
+                hub.bucket_info.return_value.private = True
+                if case == "price":
+                    config["description"]["usdPerGpuHour"] = 1.0
+                with patch("sys.stdin", io.StringIO(json.dumps(request))):
+                    if case == "lost":
+                        with self.assertRaises(TimeoutError):
+                            cloud.submit(root)
+                        hub.list_jobs.return_value = [remote]
+                    elif case == "price":
+                        with self.assertRaises(ValueError):
+                            cloud.submit(root)
+                        self.assertEqual(hub.run_job.call_count, 2)
+                        self.assertEqual(hub.create_bucket.call_count, 2)
+                        continue
+                    else:
+                        cloud.submit(root)
+                bucket = "researcher/mulagent-" + case
+                hub.create_bucket.assert_called_with(bucket_id=bucket, private=True, exist_ok=False)
+                args = hub.run_job.call_args.kwargs
+                self.assertEqual(args["timeout"], 3600)
+                self.assertEqual(args["attempts"], 1)
+                self.assertEqual(args["secrets"], request["job"]["env"])
+                self.assertNotIn("sensitive", (root / "provider.json").read_text() + str(args["command"]))
+                cloud.handle("status", root)
+                self.assertEqual(json.loads((root / "provider.json").read_text())["native"], remote.id)
+                hub.delete_bucket.assert_not_called()
+                if case == "lost":
+                    remote.status.stage = "COMPLETED"
+                    def download(bucket_id, files):
+                        with zipfile.ZipFile(files[0][1], "w") as archive:
+                            archive.writestr(".mulagent-output/receipt.jsonl", "done")
+                    hub.download_bucket_files.side_effect = download
+                    cloud.handle("status", root)
+                    cloud.handle("fetch", root)
+                    self.assertEqual((root / "work/.mulagent-output/receipt.jsonl").read_text(), "done")
+                    self.assertEqual(hub.run_job.call_count, 1)
+                else:
+                    hub.cancel_job.side_effect = lambda **_: setattr(remote.status, "stage", "CANCELED")
+                    cloud.handle("cancel", root)
+                    hub.cancel_job.assert_called_once_with(job_id=remote.id, namespace="researcher")
+                hub.delete_bucket.assert_called_once_with(bucket, missing_ok=True)
+                result = json.loads((root / "cloud-status.json").read_text())
+                self.assertEqual(result["state"], "succeeded" if case == "lost" else "cancelled")
+                self.assertEqual(result["elapsedSeconds"], 42)
+                hub.delete_bucket.reset_mock()
+
     def test_runpod_account_authenticates_using_only_environment(self):
         payload = {"data": {"myself": {"clientBalance": 5.5, "currentSpendPerHr": 0.4},
                             "gpuTypes": [{"id": "T4", "displayName": "Tesla T4",

@@ -35,6 +35,7 @@ import { isElectron } from "~/env";
 import { useNowMinute } from "~/hooks/useNowMinute";
 
 import type { ResearchWorkspaceSnapshot } from "./client";
+import { LiveRunMonitor } from "./LiveRunMonitor";
 import {
   formatMetricCompact,
   formatShortRelativeAge,
@@ -261,9 +262,11 @@ function revealRun(row: HTMLTableRowElement | null) {
 }
 
 function ProjectExperimentLogBody({
+  liveEnvironmentId,
   snapshot,
   hash,
 }: {
+  readonly liveEnvironmentId: EnvironmentId | null;
   readonly snapshot: ResearchWorkspaceSnapshot;
   readonly hash: string;
 }) {
@@ -442,6 +445,11 @@ function ProjectExperimentLogBody({
                           <Badge size="sm" variant={runVerdictBadgeVariant(run.verdict)}>
                             {runVerdictLabel(run, m)}
                           </Badge>
+                          {run.stopReason === "non-finite" ? (
+                            <p className="mt-1 text-2xs text-warning-foreground">
+                              <T>Non-finite metric</T>
+                            </p>
+                          ) : null}
                         </TableCell>
                         <TableCell className="max-sm:hidden">
                           <span className="text-xs text-muted-foreground">
@@ -489,6 +497,13 @@ function ProjectExperimentLogBody({
                                     </T>
                                   </span>
                                 ) : null}
+                                {run.sourceCommit ? (
+                                  <code className="select-all break-all">
+                                    <T>
+                                      Source commit: <Var>{run.sourceCommit}</Var>
+                                    </T>
+                                  </code>
+                                ) : null}
                                 {run.codeHash ? (
                                   <span className="font-mono">
                                     <T>
@@ -510,30 +525,44 @@ function ProjectExperimentLogBody({
                                 ))}
                               </div>
 
-                              <div>
-                                <h3 className="mb-1.5 font-medium text-foreground">
-                                  <T>Recorded ledger metrics</T>
-                                </h3>
-                                {runMetrics.length === 0 ? (
-                                  <p className="text-muted-foreground">
-                                    <T>No metrics logged for this run.</T>
-                                  </p>
-                                ) : (
-                                  <div className="flex flex-wrap gap-2">
-                                    {runMetrics.map((metric, idx) => (
-                                      <span
-                                        key={`${metric.name}:${metric.step ?? idx}:${metric.split ?? ""}:${metric.value}`}
-                                        className="rounded-md border border-border bg-card px-2 py-1 font-mono text-foreground tabular-nums"
-                                      >
-                                        {metric.name}
-                                        {metric.split ? ` (${metric.split})` : ""}
-                                        {metric.step !== undefined ? ` #${metric.step}` : ""}:{" "}
-                                        {formatMetricCompact(metric.value, metric.name)}
-                                      </span>
-                                    ))}
-                                  </div>
-                                )}
-                              </div>
+                              {liveEnvironmentId && branch && run.status === "running" ? (
+                                <LiveRunMonitor
+                                  environmentId={liveEnvironmentId}
+                                  snapshot={snapshot}
+                                  branch={branch}
+                                  runs={[run]}
+                                  inline
+                                />
+                              ) : null}
+
+                              {runMetrics.length > 0 || run.status !== "running" ? (
+                                <div>
+                                  <h3 className="mb-1.5 font-medium text-foreground">
+                                    <T>Recorded ledger metrics</T>
+                                  </h3>
+                                  {runMetrics.length === 0 ? (
+                                    <p className="text-muted-foreground">
+                                      <T>No metrics logged for this run.</T>
+                                    </p>
+                                  ) : (
+                                    <div className="flex flex-wrap gap-2">
+                                      {runMetrics.map((metric, idx) => (
+                                        <span
+                                          key={`${metric.name}:${metric.step ?? idx}:${metric.split ?? ""}:${metric.value}`}
+                                          className="rounded-md border border-border bg-card px-2 py-1 font-mono text-foreground tabular-nums"
+                                        >
+                                          {metric.name}
+                                          {metric.split ? ` (${metric.split})` : ""}
+                                          {metric.step !== undefined
+                                            ? ` #${metric.step}`
+                                            : ""}:{" "}
+                                          {formatMetricCompact(metric.value, metric.name)}
+                                        </span>
+                                      ))}
+                                    </div>
+                                  )}
+                                </div>
+                              ) : null}
 
                               {run.checks.length > 0 ? (
                                 <div>
@@ -624,6 +653,7 @@ export function ProjectExperimentLogView({
       {snapshotResource.stale ? <ResearchStaleBanner status={snapshotResource.status} /> : null}
       <ProjectExperimentLogBody
         key={`${resolvedResearchId}:${hash}`}
+        liveEnvironmentId={snapshotResource.stale ? null : environmentId}
         snapshot={snapshotResource.data}
         hash={hash}
       />

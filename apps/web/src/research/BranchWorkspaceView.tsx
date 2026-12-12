@@ -33,6 +33,7 @@ import { Toggle, ToggleGroup } from "~/components/ui/toggle-group";
 import { cn } from "~/lib/utils";
 import { useQuietThreadShell } from "~/state/entities";
 
+import { LiveRunMonitor } from "./LiveRunMonitor";
 import { BestSoFarChart } from "./BestSoFarChart";
 import { latestMetricValueByRun } from "./chart.logic";
 import type { BranchWorkspaceExtras, ResearchWorkspaceSnapshot } from "./client";
@@ -82,15 +83,17 @@ function defaultWorkspaceExtras(branchTitle: string): BranchWorkspaceExtras {
 function BranchWorkspaceBody({
   environmentId,
   snapshot,
+  stale,
   branchId,
 }: {
   readonly environmentId: EnvironmentId;
   readonly snapshot: ResearchWorkspaceSnapshot;
+  readonly stale: boolean;
   readonly branchId: BranchId;
 }) {
   const gt = useGT();
   const m = useMessages();
-  const canOperate = useCanOperateResearch(environmentId);
+  const canOperate = useCanOperateResearch(environmentId) && !stale;
   const client = getResearchClient();
 
   const branch = snapshot.branches.find((candidate) => candidate.id === branchId);
@@ -492,6 +495,15 @@ function BranchWorkspaceBody({
                   </p>
                 </div>
 
+                {!stale ? (
+                  <LiveRunMonitor
+                    environmentId={environmentId}
+                    snapshot={snapshot}
+                    branch={branch}
+                    runs={allBranchRuns}
+                  />
+                ) : null}
+
                 <div className="rounded-xl border border-border bg-card p-3">
                   <Table>
                     <TableHeader>
@@ -847,6 +859,7 @@ export function BranchWorkspaceView({
         key={JSON.stringify([environmentId, resource.data.project.id, branchId])}
         environmentId={environmentId}
         snapshot={resource.data}
+        stale={resource.stale}
         branchId={branchId}
       />
     </div>

@@ -108,7 +108,10 @@ describe("research snapshot summaries", () => {
           runs: [
             { ...run, backendId: snapshot.backends[0]!.id, endedAt: run.createdAt, gpuHours: 1 },
           ],
-          metrics: [{ runId: run.id, name: "lower", value: 1 }],
+          metrics: [
+            { runId: run.id, name: "lower", value: 1 },
+            { runId: run.id, name: "upper", value: 2 },
+          ],
         },
         claim,
       ),

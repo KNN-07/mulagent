@@ -259,7 +259,14 @@ export function advanceWorkflow(
               status: event.type === "retry-branch" && old.id === n.id ? "done" : "skipped",
             });
           replacements.set(old.id, id);
-          const { summary: _s, verdict: _v, startedAt: _start, endedAt: _end, ...base } = old;
+          const {
+            direction: _direction,
+            summary: _s,
+            verdict: _v,
+            startedAt: _start,
+            endedAt: _end,
+            ...base
+          } = old;
           save({
             ...base,
             id,

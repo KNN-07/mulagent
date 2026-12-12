@@ -102,6 +102,8 @@ describe("command permissions", () => {
 
   it.effect.each([
     { method: WS_METHODS.serverReclaimDatabaseSpace, scope: AuthEnvironmentMaintainScope },
+    { method: WS_METHODS.researchExportBundle, scope: AuthEnvironmentMaintainScope },
+    { method: WS_METHODS.researchImportBundle, scope: AuthEnvironmentMaintainScope },
     { method: WS_METHODS.providerMcpSignInStart, scope: AuthProvidersManageScope },
   ])("requires the destination $scope grant for $method", ({ method, scope }) =>
     Effect.gen(function* () {
@@ -154,6 +156,7 @@ describe("command permissions", () => {
     ORCHESTRATION_V2_WS_METHODS.stopWorkflow,
     WS_METHODS.researchGenerateWorkflow,
     WS_METHODS.researchUpdateWorkflow,
+    WS_METHODS.researchSyncOverleaf,
     WS_METHODS.researchStartProject,
     WS_METHODS.researchActivateProject,
     WS_METHODS.researchSetLoopPaused,

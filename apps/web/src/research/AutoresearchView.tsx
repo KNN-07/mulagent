@@ -47,6 +47,7 @@ import { isElectron } from "~/env";
 import { useNowMinute } from "~/hooks/useNowMinute";
 import { cn } from "~/lib/utils";
 
+import { LiveRunMonitor } from "./LiveRunMonitor";
 import { BestSoFarChart } from "./BestSoFarChart";
 import { computeBestSoFarChart } from "./chart.logic";
 import type { ResearchWorkspaceSnapshot } from "./client";
@@ -56,7 +57,6 @@ import {
   branchStatusBadgeVariant,
   formatMetricCompact,
   formatShortRelativeAge,
-  JOB_STATE_LABELS,
   jobStateBadgeVariant,
   projectMonogram,
   runVerdictLabel,
@@ -116,10 +116,6 @@ function ActiveLoopWorkspace({
   const completedRuns = branchRuns.filter(
     (run) => run.status === "finished" || run.status === "failed" || run.status === "cancelled",
   );
-  const runningRun = branchRuns.find((run) => run.status === "running" || run.status === "queued");
-  const runningJob = runningRun
-    ? (snapshot.jobs.find((job) => job.runId === runningRun.id && job.state === "running") ?? null)
-    : null;
   const chart = spec ? computeBestSoFarChart(branchRuns, snapshot.metrics, spec) : null;
   const metricValues = new Map(chart?.points.map((point) => [point.runId, point.value]));
   const bestValue = chart?.bestValue ?? null;
@@ -191,13 +187,6 @@ function ActiveLoopWorkspace({
       },
     );
   };
-
-  const jobProgressPct =
-    runningJob?.step !== undefined &&
-    runningJob.totalSteps !== undefined &&
-    runningJob.totalSteps > 0
-      ? Math.min(100, Math.round((runningJob.step / runningJob.totalSteps) * 100))
-      : null;
 
   return (
     <>
@@ -309,63 +298,13 @@ function ActiveLoopWorkspace({
               </div>
             ) : null}
 
-            {runningRun ? (
-              <div className="flex flex-col gap-2 rounded-xl border border-info/30 bg-card p-3.5 text-xs">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="font-medium text-foreground">
-                    <T>
-                      Run <Var>{runningRun.number}</Var> · <Var>{runningRun.change}</Var>
-                    </T>
-                  </span>
-                  {runningJob?.etaMinutes !== undefined ? (
-                    <span className="font-mono text-muted-foreground tabular-nums">
-                      <T>
-                        eta <Var>{runningJob.etaMinutes}</Var>m
-                      </T>
-                    </span>
-                  ) : null}
-                </div>
-                {jobProgressPct !== null && runningJob ? (
-                  <>
-                    <div className="flex flex-wrap items-center gap-3 font-mono text-muted-foreground tabular-nums">
-                      <span>
-                        <T>
-                          step <Var>{runningJob.step ?? 0}</Var>/
-                          <Var>{runningJob.totalSteps ?? 0}</Var>
-                        </T>
-                      </span>
-                      {runningJob.gpus !== undefined ? (
-                        <span>
-                          <T>
-                            <Var>{runningJob.gpus}</Var> GPUs
-                          </T>
-                        </span>
-                      ) : null}
-                    </div>
-                    <div
-                      role="progressbar"
-                      aria-label={gt`Active run progress`}
-                      aria-valuenow={jobProgressPct}
-                      aria-valuemin={0}
-                      aria-valuemax={100}
-                      className="h-1.5 w-full overflow-hidden rounded-full bg-secondary"
-                    >
-                      <div
-                        className="h-full rounded-full bg-info"
-                        style={{ width: `${jobProgressPct}%` }}
-                      />
-                    </div>
-                  </>
-                ) : (
-                  <span className="text-muted-foreground">
-                    {runningRun.status === "queued" ? (
-                      m(JOB_STATE_LABELS.queued)
-                    ) : (
-                      <T>Job running. Step telemetry not yet reported.</T>
-                    )}
-                  </span>
-                )}
-              </div>
+            {!stale ? (
+              <LiveRunMonitor
+                environmentId={environmentId}
+                snapshot={snapshot}
+                branch={branch}
+                runs={branchRuns}
+              />
             ) : null}
 
             <div className="flex flex-col divide-y divide-border rounded-xl border border-border bg-card">

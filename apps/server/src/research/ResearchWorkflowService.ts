@@ -1,3 +1,4 @@
+import { assignWorkers, directorBrief, directorQueue, makeDirector } from "./swarmDirector.ts";
 import { bundledWorkflows, validatedWorkflow, makeWorkflowGenerator } from "./workflowAuthoring.ts";
 import * as Compute from "./ResearchComputeService.ts";
 // oxlint-disable-next-line effecttsgo/node-builtin-import -- Workflow session identifiers are allocated inside synchronous ledger transactions.
@@ -13,6 +14,7 @@ import {
   GateId,
   MessageId,
   NodeKind,
+  parseResearchArxivId,
   ProjectId,
   ProviderInstanceId,
   ResearchOperationError,
@@ -27,6 +29,7 @@ import {
   type Run,
   type WorkflowNode,
 } from "@t3tools/contracts";
+import { createArxiv, type Paper } from "@t3tools/research-agents/literature";
 import { rolePrompt } from "@t3tools/research-agents/prompt";
 import { ServerConfig } from "../config.ts";
 import { ModelRouter, routerFromJson, type ModelRoute } from "@t3tools/research-agents/modelRouter";
@@ -37,6 +40,7 @@ import {
   evaluateLadder,
   parseWorkflow,
   parseKillRule,
+  releasedBranchHours,
   workflowBranchId,
   workflowSource,
   type DefaultWorkflow,
@@ -62,6 +66,7 @@ import {
   ResearchLiteratureSearch,
 } from "./stageDeliverables.ts";
 import * as Report from "./ResearchReportService.ts";
+import { makeBundleActions } from "./researchBundle.ts";
 
 const hasHillclimb = (flow: ReturnType<typeof parseWorkflow>) =>
   Object.values(flow.nodes).some((node) => node.controller === "hillclimb");
@@ -77,6 +82,11 @@ export const runtimeForApproval = {
 } as const satisfies Record<ApprovalMode, string>;
 const isNodeKind = Schema.is(NodeKind);
 const isResearchOperationError = Schema.is(ResearchOperationError);
+
+export const ResearchPaperLookup = Context.Reference<ReturnType<typeof createArxiv>["lookup"]>(
+  "t3/research/ResearchPaperLookup",
+  { defaultValue: () => createArxiv({ timeoutMs: 10_000, retries: 0 }).lookup },
+);
 
 export function nativeModelSelection(route: ModelRoute) {
   const option = { openai: "reasoningEffort", anthropic: "effort", google: "thought_level" }[
@@ -106,6 +116,7 @@ const make = Effect.gen(function* () {
     ? routerFromJson(yield* fs.readFileString(routesFile))
     : new ModelRouter();
   const generateWorkflow = yield* makeWorkflowGenerator;
+  const lookupPaper = yield* ResearchPaperLookup;
   const cache = new Map<string, ReturnType<typeof parseWorkflow>>();
   const compute = yield* Compute.ResearchComputeService;
   const reports = yield* Report.ResearchReportService;
@@ -362,6 +373,51 @@ const make = Effect.gen(function* () {
       Effect.map(Option.getOrUndefined),
     );
   const dispatchLock = yield* Semaphore.make(1);
+  const planAssignments = yield* makeDirector;
+  const serviceScope = yield* Effect.scope;
+  const directing = new Set<ResearchProjectId>();
+  const unassigned = (id: ResearchProjectId) =>
+    new Set(
+      db
+        .prepare("SELECT node FROM research_sessions WHERE project=? AND launched=0")
+        .all(id)
+        .map((row) => String(row.node)),
+    );
+  const direct = Effect.fn("ResearchWorkflowService.direct")(function* (id: ResearchProjectId) {
+    const snapshot = ledger.snapshot(id);
+    const queue = directorQueue(snapshot, unassigned(id));
+    if (!queue.slots || !queue.ready.length || !compute.canDirect(id)) return;
+    const project = yield* getProject(snapshot.project.projectId);
+    if (!project || project.archivedAt) return;
+    const source = yield* planAssignments(directorBrief(snapshot, queue));
+    const changed = yield* store.write("assign research workers", id, () => {
+      const current = ledger.snapshot(id);
+      if (!current.project.directorWorkers || !compute.canDirect(id)) return false;
+      const ready = directorQueue(current, unassigned(id));
+      const proposals = assignWorkers(current, ready, source);
+      for (const { nodeId, direction } of proposals) {
+        const node = current.nodes.find((n) => n.id === nodeId)!;
+        ledger.putNode({ ...node, direction });
+      }
+      return proposals.length > 0;
+    });
+    return changed;
+  });
+  const scheduleDirector = Effect.fn("ResearchWorkflowService.scheduleDirector")(function* (
+    id: ResearchProjectId,
+  ) {
+    if (directing.has(id)) return;
+    directing.add(id);
+    yield* direct(id).pipe(
+      Effect.ensuring(Effect.sync(() => directing.delete(id))),
+      Effect.flatMap((changed): Effect.Effect<void, unknown> =>
+        changed ? launchPending(id) : Effect.void,
+      ),
+      Effect.tapError(Effect.logWarning),
+      Effect.ignore,
+      Effect.forkIn(serviceScope),
+    );
+  });
   const launchPending = Effect.fn("ResearchWorkflowService.launchPending")(function* (
     id: ResearchProjectId,
   ) {
@@ -451,6 +507,14 @@ const make = Effect.gen(function* () {
       const branch = nodeBranch(snapshot, node.id);
       if (branch?.paused || branch?.status === "pruned") continue;
       const coding = node.agent === "experimenter" || node.agent === "coder";
+      const directed =
+        !!snapshot.project.directorWorkers && node.agent === "experimenter" && branch?.spec;
+      if (directed && !node.direction) {
+        yield* scheduleDirector(id);
+        continue;
+      }
+      if (directed && !compute.canDirect(id)) continue;
+      const direction = directed ? node.direction : undefined;
       const role = coding ? "coder" : node.agent;
       if (role === "writer" && !(yield* reports.isPublishable(id))) continue;
       if (!role || !(role === "coder" || Object.hasOwn(roleSchemas, role)))
@@ -471,13 +535,21 @@ const make = Effect.gen(function* () {
           : branch && branch.rung !== "toy"
             ? "hardCoder"
             : "coder";
-      const route = router.select(coding ? codingRole : (role as Role), author);
-      const instructions = coding
+      const route = router.select(
+        coding ? (direction?.role ?? codingRole) : (role as Role),
+        author,
+      );
+      const baseInstructions = coding
         ? "Run the frozen experiment in the branch worktree. Submit the job with research_submit_job. The job must log its holdout score, matched baseline, training loss and split evidence through the Python SDK."
         : yield* Effect.tryPromise({
             try: () => rolePrompt(role as Role),
             catch: () => new ResearchOperationError({ operation: "load role prompt" }),
           });
+      const instructions = direction
+        ? baseInstructions +
+          "\nSwarm assignment (subordinate to the frozen plan and all approval gates): " +
+          canonicalJson(direction)
+        : baseInstructions;
       const stage = stages.requirement(node);
       const threadId = ThreadId.make(String(row.thread));
       db.prepare("INSERT OR REPLACE INTO research_routes VALUES(?,?,?)").run(
@@ -570,6 +642,7 @@ const make = Effect.gen(function* () {
     approvalMode: ApprovalMode;
     budget: ResearchProject["budget"];
     uncappedCompute?: boolean | undefined;
+    directorWorkers?: number | undefined;
   };
   const initializeBranches = (flow: ReturnType<typeof parseWorkflow>, project: ResearchProject) => {
     if (
@@ -592,7 +665,7 @@ const make = Effect.gen(function* () {
   const activateProject = Effect.fn("ResearchWorkflowService.activateProject")(function* (
     id: ResearchProjectId,
     rawGoal: string,
-    options?: Partial<ActivationSettings>,
+    options?: Partial<ActivationSettings> & { reproductionPaper?: Paper | undefined },
   ) {
     const goal = rawGoal.trim();
     if (!goal) return yield* new ResearchOperationError({ operation: "research goal is empty" });
@@ -642,6 +715,8 @@ const make = Effect.gen(function* () {
         const activated = {
           ...current,
           workflow,
+          reproductionPaperId: options?.reproductionPaper?.id,
+          directorWorkers: options?.directorWorkers ?? current.directorWorkers,
           approvalMode: options?.approvalMode ?? current.approvalMode,
           budget: options?.budget ?? current.budget,
           uncappedCompute: options?.uncappedCompute ?? current.uncappedCompute,
@@ -649,6 +724,7 @@ const make = Effect.gen(function* () {
           updatedAt: timestamp(),
         };
         ledger.putProject(activated);
+        if (options?.reproductionPaper) store.recordPapers(id, [options.reproductionPaper]);
         db.prepare("INSERT INTO research_workflows VALUES(?,?)").run(id, source);
         initializeBranches(parsed, activated);
         advance(id, [], parsed);
@@ -685,6 +761,7 @@ const make = Effect.gen(function* () {
     input: ActivationSettings & {
       goal: string;
       title?: string | undefined;
+      arxivId?: string | undefined;
     },
   ) {
     if (!input.goal.trim() || Object.values(input.budget).some((n) => !Number.isFinite(n) || n < 0))
@@ -700,15 +777,38 @@ const make = Effect.gen(function* () {
         operation: "Expected a bundled workflow without workflowSource",
       });
     }
-    const title = input.title?.trim() || input.goal.trim().slice(0, 80);
+    let reproductionPaper: Paper | undefined;
+    if (input.arxivId !== undefined) {
+      const id = parseResearchArxivId(input.arxivId);
+      if (input.workflow !== "reproduce" || !id)
+        return yield* new ResearchOperationError({
+          operation: "Invalid arXiv reproduction request",
+        });
+      reproductionPaper = yield* Effect.tryPromise({
+        try: (signal) => lookupPaper(id, signal),
+        catch: (cause) =>
+          new ResearchOperationError({
+            operation: "Could not load the arXiv paper. Check the ID or try again",
+            cause,
+          }),
+      });
+      if (!reproductionPaper)
+        return yield* new ResearchOperationError({
+          operation: "Paper or requested version not found. Check the arXiv ID",
+        });
+    }
+    const title =
+      input.title?.trim() || (reproductionPaper?.title ?? input.goal.trim()).slice(0, 80).trimEnd();
     const folder = yield* folders.createNamedProject({ name: title });
     const project = yield* attachProject(folder.projectId);
     return yield* activateProject(project.id, input.goal, {
       workflow: input.workflow,
+      reproductionPaper,
       workflowSource: input.workflowSource,
       approvalMode: input.approvalMode,
       budget: input.budget,
       uncappedCompute: input.uncappedCompute,
+      directorWorkers: input.directorWorkers,
     });
   });
   const updateWorkflow = Effect.fn("ResearchWorkflowService.updateWorkflow")(function* (
@@ -1114,7 +1214,8 @@ const make = Effect.gen(function* () {
       snapshot.project.uncappedCompute ||
       (owner.spec &&
         owner.spentGpuHours + owner.spec.resources.gpus * owner.spec.resources.hours <=
-          owner.budgetGpuHours);
+          owner.budgetGpuHours +
+            releasedBranchHours(snapshot).reduce((sum, donor) => sum + donor.hours, 0));
     const prune = (reason: string): WorkflowEvent => {
       closeRevisions(snapshot, owner.id, runs);
       return { type: "branch-pruned", branchId: owner.id, reason };
@@ -1170,7 +1271,24 @@ const make = Effect.gen(function* () {
         event = retained ? done(true) : prune("Hillclimb ended without an improving trial");
       }
     } else if (!passing) {
-      event = prune("No passing run for " + node.key);
+      const repair =
+        snapshot.project.directorWorkers &&
+        hasBudget &&
+        !finished.failed &&
+        runs.some((run) => run.status === "failed" && !run.stopReason) &&
+        !runs.some(
+          (run) =>
+            run.status === "cancelled" ||
+            (run.integrity === "rejected" && run.status === "finished"),
+        ) &&
+        !snapshot.nodes.some(
+          (previous) =>
+            previous.key === node.key &&
+            previous.branchId === node.branchId &&
+            node.parentIds.includes(previous.id) &&
+            snapshot.runs.some((run) => run.nodeId === previous.id && run.status === "failed"),
+        );
+      event = repair ? { type: "retry-branch", nodeId } : prune("No passing run for " + node.key);
     } else if (node.key === "experiment" && decision.type === "prune") {
       event = prune(decision.reason);
     } else if (node.key === "experiment" && decision.type === "promote" && hasBudget) {
@@ -1621,6 +1739,7 @@ const make = Effect.gen(function* () {
     },
   );
   return {
+    ...(yield* makeBundleActions),
     updateCallerWorkflow: Effect.fn("ResearchWorkflowService.updateCallerWorkflow")(function* (
       projectId: ProjectId,
       source: string,

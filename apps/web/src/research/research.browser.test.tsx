@@ -398,6 +398,47 @@ describe("research workspace browser interactions", () => {
     await expect.element(rootNode).toHaveAttribute("aria-pressed", "true");
   });
 
+  it("reproduces a specific paper from an alphaXiv URL without sending tracking parameters", async () => {
+    setup(createInitialSeedSnapshots()[0]!);
+    const envId = EnvironmentId.make("env-1");
+    await using screen = await render(
+      <NewResearchProjectDialog
+        open
+        onOpenChange={vi.fn()}
+        environmentId={envId}
+        onCreated={vi.fn()}
+      />,
+    );
+    const dialog = screen.getByRole("dialog", { name: "Start research in a new project" });
+    await userEvent.click(dialog.getByRole("combobox", { name: "Workflow preset" }));
+    await userEvent.click(page.getByRole("option", { name: /reproduce.yaml/ }));
+    const paper = dialog.getByLabelText("Paper link or arXiv ID (optional)");
+    const start = dialog.getByRole("button", { name: "Start research loop" });
+    await userEvent.fill(paper, "https://example.org/abs/1706.03762");
+    await expect.element(start).toBeDisabled();
+    await userEvent.fill(paper, "https://www.alphaxiv.org/abs/1706.03762v7?ref=test");
+    await expect.element(start).toBeEnabled();
+    await expect
+      .element(dialog.getByLabelText("Reproduction target (optional)"))
+      .not.toBeRequired();
+    await userEvent.click(dialog.getByText("Swarm director"));
+    (start.element() as HTMLButtonElement).focus();
+    await userEvent.keyboard("{Enter}");
+    await vi.waitFor(() => {
+      expect(mockState.startProject).toHaveBeenCalledExactlyOnceWith(
+        "Reproduce the main result using the published metric and data split.\nhttps://arxiv.org/abs/1706.03762v7",
+        "reproduce.yaml",
+        "ask-risky",
+        { gpuHours: 40, usd: 150, llmUsdPerWeek: 45 },
+        undefined,
+        envId,
+        undefined,
+        undefined,
+        { arxivId: "1706.03762v7", directorWorkers: 2 },
+      );
+    });
+  });
+
   it("supports uncapped compute and custom workflow generation with stale cancellation in NewResearchProjectDialog", async () => {
     const snapshot = createInitialSeedSnapshots()[0]!;
     setup(snapshot);
@@ -500,6 +541,7 @@ describe("research workspace browser interactions", () => {
         envId,
         true,
         "name: custom-v2\nnodes:\n  search: { agent: scout }\n  critic: { agent: critic, needs: [search] }\n  report: { agent: writer, needs: [critic] }",
+        { arxivId: undefined, directorWorkers: undefined },
       );
     });
   });
@@ -524,6 +566,18 @@ describe("research workspace browser interactions", () => {
       envId,
     );
 
+    await userEvent.click(screen.getByText("Swarm director"));
+    expect(mockState.setSpendSettings).toHaveBeenLastCalledWith(
+      base.project.projectId,
+      { directorWorkers: 2 },
+      envId,
+    );
+    await userEvent.click(screen.getByText("Stop runs on NaN or infinity"));
+    expect(mockState.setSpendSettings).toHaveBeenLastCalledWith(
+      base.project.projectId,
+      { stopOnNonFinite: true },
+      envId,
+    );
     await userEvent.click(screen.getByText("No compute cap"));
     expect(mockState.setSpendSettings).toHaveBeenLastCalledWith(
       base.project.projectId,
@@ -541,6 +595,9 @@ describe("research workspace browser interactions", () => {
     await expect.element(screen.getByRole("progressbar")).not.toBeInTheDocument();
     await expect.element(screen.getByText("Uncapped compute")).toBeVisible();
     await expect.element(screen.getByRole("switch", { name: "No compute cap" })).toBeDisabled();
+    await expect
+      .element(screen.getByRole("switch", { name: "Stop runs on NaN or infinity" }))
+      .toBeDisabled();
   });
 
   it("edits and revises workflow YAML inline in LineageView with server error feedback", async () => {

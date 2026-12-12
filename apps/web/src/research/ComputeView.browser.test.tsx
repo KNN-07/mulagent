@@ -311,7 +311,7 @@ describe("ComputeView setup workflows", () => {
     expect(mockState.getCloudAccount).toHaveBeenCalledWith("modal", envId);
   });
 
-  it("supports RunPod, Modal, and Colab sign-in, GPU selection, auto-filled fields, and disconnect", async () => {
+  it("supports cloud sign-in, GPU selection, auto-filled fields, and disconnect", async () => {
     setupCompute({ backendConfigs: [] });
     const envId = EnvironmentId.make("env-cloud");
     const openSpy = vi.spyOn(window, "open").mockReturnValue(null);
@@ -381,6 +381,18 @@ describe("ComputeView setup workflows", () => {
       await userEvent.click(dialog.getByRole("button", { name: "Disconnect" }));
       await expect.element(dialog.getByLabelText("Modal token ID")).toHaveValue("");
       await expect.element(dialog.getByLabelText("Modal token secret")).toHaveValue("");
+
+      await userEvent.click(dialog.getByRole("button", { name: "Hugging Face Jobs" }));
+      const token = dialog.getByLabelText("Hugging Face token");
+      await expect.element(token).toHaveAttribute("type", "password");
+      await userEvent.type(token, "hf_demo");
+      await userEvent.click(dialog.getByRole("button", { name: "Connect" }));
+      expect(mockState.connectCloudProvider).toHaveBeenCalledWith(
+        { provider: "hf", credentials: { apiKey: "hf_demo" } },
+        envId,
+      );
+      await userEvent.click(dialog.getByRole("button", { name: "Disconnect" }));
+      await expect.element(token).toHaveValue("");
 
       // Switch to Colab: Sign in with Google, open new tab, submit code, pick GPU, and save.
       await userEvent.click(dialog.getByRole("button", { name: "Colab" }));

@@ -5,6 +5,7 @@ import { type BackendId, JobId } from "@t3tools/contracts";
 import {
   isJobStagingError,
   maximumCost,
+  computeCost,
   preemptionLimit,
   checkJob,
   type Backend,
@@ -197,9 +198,7 @@ export class Scheduler {
         row.native,
         seconds,
         hours * job.resources.gpus,
-        hours *
-          (job.resources.gpus * b.config.description.usdPerGpuHour +
-            (b.config.baseUsdPerHour ?? 0)),
+        computeCost(b.config, job.resources.gpus, seconds),
       );
   }
   async tick(canDispatch: DispatchPolicy = () => true, now = Date.now) {

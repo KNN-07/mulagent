@@ -39,7 +39,12 @@ export const QUEUE_SCHEDULERS: ReadonlyArray<QueueScheduler> = [
   "ray",
 ];
 
-export const CLOUD_PROVIDERS: ReadonlyArray<CloudProviderChoice> = ["runpod", "modal", "colab"];
+export const CLOUD_PROVIDERS: ReadonlyArray<CloudProviderChoice> = [
+  "runpod",
+  "modal",
+  "colab",
+  "hf",
+];
 
 export const BACKEND_CARD_LABELS: Record<BackendCardType, string | Msg> = {
   local: msg({ context: "compute backend type card" })`Local`,
@@ -52,7 +57,7 @@ export const BACKEND_CARD_DESCRIPTIONS: Record<BackendCardType, string | Msg> = 
   local: msg("Run jobs directly on this machine"),
   ssh: msg("Run jobs on a remote host over SSH"),
   queue: msg("Submit jobs to Slurm, PBS, Kubernetes, or Ray"),
-  cloud: msg("Run jobs on RunPod, Modal, or Google Colab"),
+  cloud: msg("Rent GPUs on demand for each job"),
 };
 
 export const QUEUE_SCHEDULER_LABELS: Record<QueueScheduler, string> = {
@@ -66,6 +71,7 @@ export const CLOUD_PROVIDER_LABELS: Record<CloudProviderChoice, string> = {
   runpod: "RunPod",
   modal: "Modal",
   colab: "Colab",
+  hf: "Hugging Face Jobs",
 };
 
 export const CLOUD_PROVIDER_KEY_URLS: Readonly<
@@ -73,6 +79,7 @@ export const CLOUD_PROVIDER_KEY_URLS: Readonly<
 > = {
   runpod: "https://www.runpod.io/console/user/settings",
   modal: "https://modal.com/settings/tokens",
+  hf: "https://huggingface.co/settings/tokens",
 };
 
 export const COLAB_SIGN_IN_TTL_MS = 10 * 60_000;
@@ -400,6 +407,18 @@ function normalizeCloudDraft(
       nodes: "",
     };
   }
+  if (provider === "hf") {
+    return {
+      ...draft,
+      cloudProvider: "hf",
+      endpoint: "",
+      nodes: "",
+      gpusPerNode: "",
+      isolatedNetwork: undefined,
+      preemptible: false,
+      preemptionRetries: "",
+    };
+  }
   return {
     ...draft,
     cloudProvider: "modal",
@@ -446,7 +465,7 @@ export function applyCloudGpuSelection(
     accelerator: gpu.id,
     gpuMemGb: gpu.memoryGb !== undefined ? String(gpu.memoryGb) : "",
     usdPerGpuHour: nextUsdPerGpuHour,
-    gpusTotal: nextGpusTotal,
+    gpusTotal: gpu.quantity ? String(gpu.quantity) : nextGpusTotal,
   };
 }
 
@@ -700,6 +719,9 @@ export function validateAndBuildBackendConfig(
   }
 
   if (draft.kind === "cloud") {
+    if (cloudProvider === "hf" && (!gpusTotal || !usdPerGpuHour)) {
+      errors.accelerator = resolve(msg("Select a GPU with a positive hourly rate."));
+    }
     if (cloudProvider === "colab") {
       if (!accelerator) {
         errors.accelerator = resolve(msg("Select a Colab GPU (T4, L4, G4, H100, or A100)."));
@@ -991,5 +1013,11 @@ export function validateBackendConfigRules(config: BackendConfig): string | null
   if (d.kind === "cloud" && config.cloudProvider === "runpod" && (d.nodes ?? 1) !== 1) {
     return m(msg("Configure the endpoint worker shape as one node"));
   }
+  if (
+    d.kind === "cloud" &&
+    config.cloudProvider === "hf" &&
+    (d.gpusTotal < 1 || (d.nodes ?? 1) !== 1 || d.usdPerGpuHour <= 0 || config.isolatedNetwork)
+  )
+    return m(msg("Hugging Face Jobs requires a priced GPU on one node with open network access."));
   return null;
 }

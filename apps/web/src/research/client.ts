@@ -261,6 +261,7 @@ export interface ResearchClient {
     environmentId?: EnvironmentId,
     uncappedCompute?: boolean,
     workflowSource?: string,
+    options?: { arxivId?: string | undefined; directorWorkers?: number | undefined },
   ): Promise<ResearchProject>;
   getReportHtml(
     researchProjectId: ResearchProjectId,

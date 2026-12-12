@@ -10,6 +10,7 @@ import {
   BackendConfigError,
   canServe,
   checkJob,
+  maximumCost,
   parseConfig,
   type BackendConfig,
   type Job,
@@ -74,6 +75,21 @@ it("requires a research sandbox or explicit bare opt-in and forwards the selecte
   expect(scripts[0]).toContain("research:test");
   expect(scripts[1]).toContain("'docker' 'run' '--rm' '--network' 'receipts'");
   expect(() => checkJob(container, { ...research, network: "unapproved" })).toThrow("allowlist");
+});
+
+it("reserves whole minutes and the full GPU shape for Hugging Face Jobs", () => {
+  const cfg = {
+    ...config("cloud"),
+    description: { ...config("cloud").description, accelerator: "l4x4", nodes: 1, gpusTotal: 4 },
+    cloudProvider: "hf" as const,
+    defaultImage: "train:v1",
+  };
+  const request = { gpus: 4, hours: 61 / 3600, preemptibleOk: true };
+  expect(maximumCost(cfg, request)).toBeCloseTo((4 * 2) / 60);
+  expect(canServe(cfg, request)).toBe(true);
+  expect(canServe(cfg, { ...request, gpus: 1 })).toBe(false);
+  expect(canServe(cfg, { ...request, image: "other:v1" })).toBe(false);
+  expect(() => new ComputeBackend({ ...cfg, isolatedNetwork: true })).toThrow(BackendConfigError);
 });
 
 it("quotes experiment arguments and requests per-node resources and a shared rendezvous", () => {
@@ -321,15 +337,33 @@ it("cancels a local process and reports its terminal state after reopening the b
   const root = await NodeFSP.mkdtemp(NodeOS.tmpdir() + "/ma-stop-");
   try {
     await NodeFSP.mkdir(root + "/source");
-    const c = { ...config("local"), workRoot: root + "/jobs" };
+    const c = { ...config("local"), workRoot: root + "/jobs", allowBare: true };
     const b = new ComputeBackend(c);
     const id = await b.submit({
       command: ["sleep", "120"],
+      runId: ResearchRunId.make("live"),
       resources: { gpus: 0, hours: 1 },
       cwd: root + "/source",
       artifacts: [],
     });
+    const log = c.workRoot + "/" + id + "/log";
+    await NodeFSP.appendFile(
+      log,
+      '::mulagent::{"samples":2,"step":3,"trainLoss":0.3,"extra":"private"}\n::mulagent::cancelled\n',
+    );
+    const progress = await b.status(id, { includeProgress: true });
+    const outputDir = c.workRoot + "/" + id + "/work/.mulagent-output";
+    await NodeFSP.mkdir(outputDir);
+    await NodeFSP.writeFile(
+      outputDir + "/progress.json",
+      JSON.stringify({ samples: 4, step: 6, holdout: 0.75 }),
+    );
+    await NodeFSP.writeFile(log, "no metrics in this log");
+    const fromFile = await b.status(id, { includeProgress: true });
     await b.cancel(id);
+    expect(fromFile.live).toEqual({ samples: 4, step: 6, holdout: 0.75 });
+    expect(progress.state).toBe("running");
+    expect(progress.live).toEqual({ samples: 2, step: 3, trainLoss: 0.3 });
     expect((await new ComputeBackend(c).status(id)).state).toBe("cancelled");
   } finally {
     await NodeFSP.rm(root, { recursive: true, force: true });

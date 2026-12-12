@@ -9403,7 +9403,6 @@
   "aed763efb0a6d555": "Nova thread",
   "9fada40d47889eb1": "Funções ativas e recentes do agente",
   "1dc2eb828d6ae128": "Nenhum agente de pesquisa está atualmente em execução neste ambiente.",
-  "da9b709981920d0a": "Active run progress",
   "b31701d360d5ad8e": "Add a constraint or guidance for the next run…",
   "3f225cccb28ff1cd": "paused",
   "ed2db88925c844e4": "Send constraint",
@@ -9434,46 +9433,6 @@
       "v": "v"
     }
   ],
-  "005438d0196ac072": [
-    "Run ",
-    {
-      "i": 1,
-      "v": "v"
-    },
-    " · ",
-    {
-      "i": 2,
-      "v": "v"
-    }
-  ],
-  "cba9241a4317e448": [
-    "eta ",
-    {
-      "i": 1,
-      "v": "v"
-    },
-    "m"
-  ],
-  "856c2a83942b46cf": [
-    "step ",
-    {
-      "i": 1,
-      "v": "v"
-    },
-    "/",
-    {
-      "i": 2,
-      "v": "v"
-    }
-  ],
-  "1f80a23cd5c2bfe1": [
-    {
-      "i": 1,
-      "v": "v"
-    },
-    " GPUs"
-  ],
-  "ebcb67363ac2401a": "Trabalho em execução. Passo telemetria ainda não relatado.",
   "fe8ece546c77a03e": "Nenhuma execução gravada neste ciclo ainda.",
   "de77a00ce0efbb53": [
     {
@@ -9527,6 +9486,7 @@
   "c210903a9a5a47f5": "Pesquisa automatizada",
   "4d6329bd569716d0": "Sem ciclo de pesquisa automática ainda",
   "235c00b37cd5f20d": "Inicie um fluxo de trabalho hillclimb em qualquer projeto para executar experimentos autônomos de manutenção ou descarte contra um script de avaliação bloqueado.",
+  "c39ddb2db4a53efd": "Insira seu token do Hugging Face.",
   "9b778c451e83f290": "Enter your RunPod API key.",
   "551731be7b0e09db": "Enter both your Modal token ID and token secret.",
   "126893368b70eb2f": "Google sign-in expired. Start again to get a new verification code.",
@@ -9617,8 +9577,11 @@
     " CU/h"
   ],
   "df2471eb28b667c6": "Per-GPU rates are not reported by Colab. Adjust the estimated hourly rate under Advanced if needed.",
+  "2477eb1304ca15fc": "Use um token com permissões para Jobs e Storage Buckets.",
   "f4f7ff4a24c9c284": "Connect your RunPod account to load balance and GPU options.",
+  "e765ba6038538a21": "Tokens de acesso",
   "05b0fefea4245596": "RunPod API keys",
+  "ad25458e5ac11b06": "Token do Hugging Face",
   "3d36c87679dfdc4e": "RunPod API key",
   "c404674ac931b4cd": "Connecting…",
   "90f46dbf8782cfde": "Conectar",
@@ -9736,6 +9699,7 @@
   "4ce0b934e3a8a2f7": "Imagem de contêiner obrigatória para execuções serverless.",
   "b0a3bd90f79d6429": "O isolamento de rede está configurado",
   "8519a973693ac5e0": "Ative somente após configurar o isolamento de saída neste endpoint.",
+  "63d4caaf3c8ba3f7": "As tarefas têm acesso aberto à rede. O Hugging Face libera a GPU quando a tarefa termina ou o tempo se esgota.",
   "9c48afbcf9b4dcac": "O Modal executa cada tarefa automaticamente em um contêiner isolado.",
   "da08036c701d2892": "Colab runs use a disposable VM with open network access, recorded in the ledger.",
   "6e862de8cbf31e57": "Sandbox e rede",
@@ -9863,6 +9827,17 @@
     },
     " crashed"
   ],
+  "d6c689cc0dba9233": "Projeto do painel de ramificações",
+  "5bdcf07a64c0b2f1": "Painel de ramificações",
+  "ab57eb51f33282c4": "Ainda não há ramificações de experimentos.",
+  "ee2e4562ff3c6874": "Aguardando",
+  "622a159ad0eabdcb": "Em execução",
+  "3d41cc1139ee6de7": "Concluído",
+  "c3aa9bc129dda569": "Atribuição do coordenador",
+  "551f39f78e7bc263": "Atribuição alternativa",
+  "8416d5b6811f18d8": "Métrica não finita",
+  "008c234126fecfe1": "Etapa",
+  "328a95b9cc19a1c4": "Abrir no chat",
   "2ee22a2f249b8505": "Sessions and files",
   "190ad7be53f873fe": ["Close ", ["path"]],
   "c126bfbec487e70b": "Loading file…",
@@ -9954,11 +9929,34 @@
   "2405038ee966951c": "Melhor até agora",
   "d459e5c15923ee6a": "Bloqueados por especificações congeladas",
   "bc7e5edbb322fca6": "A prévia do arquivo foi truncada.",
-  "328a95b9cc19a1c4": "Abrir no chat",
   "d507333c0f7aed98": [
     "Thought for ",
     {
       "i": 1,
+      "v": "v"
+    }
+  ],
+  "005438d0196ac072": [
+    "Run ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " · ",
+    {
+      "i": 2,
+      "v": "v"
+    }
+  ],
+  "856c2a83942b46cf": [
+    "step ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    "/",
+    {
+      "i": 2,
       "v": "v"
     }
   ],
@@ -9980,6 +9978,14 @@
       "v": "v"
     },
     " GPU"
+  ],
+  "cba9241a4317e448": [
+    "eta ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    "m"
   ],
   "01b82a9e1e4b799d": [
     "Run ",
@@ -10056,7 +10062,6 @@
   "f5c5c036dc46a7c6": "Os backends da última configuração válida continuam ativos até que o arquivo seja corrigido e recarregado.",
   "ec9de4c6b4293b78": "Recarregando…",
   "e7c03b7caa32517c": "Recarregar do arquivo",
-  "622a159ad0eabdcb": "Em execução",
   "f5bbea720dd1a16d": [
     {
       "i": 1,
@@ -10126,6 +10131,13 @@
   "e51b558122c93c09": "Tamanho da fila",
   "d03804bf2a17fe46": "Trabalhos nesta infra- estrutura",
   "d564a91c556dab88": "Nenhum trabalho listado nesta infra- estrutura.",
+  "1f80a23cd5c2bfe1": [
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " GPUs"
+  ],
   "5d4ce3c3bc67475d": "Remover backend de computação",
   "af3fa1c1f729eca8": [
     "Remove ",
@@ -10166,6 +10178,9 @@
   "e4f6bf7dedff01c9": "Nota opcional para o agente",
   "025538a612b475ea": "Pular",
   "7ac4455553fe632a": "Continuar",
+  "d1b892814f621139": "Coordenador do enxame",
+  "c9bce12bcdf9b77c": "Seu modelo de texto distribui tarefas e compartilha resultados. O coordenador pode repetir uma vez uma tarefa com falha e reutilizar as horas de GPU que sobraram de ramificações concluídas. As aprovações continuam em vigor.",
+  "f5a0e762d3886c60": "Agentes em paralelo",
   "a1c39bda30dd4856": "Filter by change, run ID, or project…",
   "ad414fc76392e52b": "Filter experiment runs",
   "eb156f2118b33378": "Filter by run verdict",
@@ -10213,6 +10228,13 @@
   ],
   "7f37da8a463e38f7": [
     "Backend: ",
+    {
+      "i": 1,
+      "v": "v"
+    }
+  ],
+  "0d86f231b8c6e52c": [
+    "Commit de origem: ",
     {
       "i": 1,
       "v": "v"
@@ -10301,6 +10323,23 @@
   "02e5e4b5cceee879": "Approve with note",
   "7c8a0fdfed1733c0": "Evidence and venue checklist",
   "f8e5c61f2e8fb2f1": "Code release",
+  "06f03ab9561267e2": [
+    "Ganho médio ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " · IC de 95% de ",
+    {
+      "i": 2,
+      "v": "v"
+    },
+    " a ",
+    {
+      "i": 3,
+      "v": "v"
+    }
+  ],
   "69db00b2eadb69f5": [
     {
       "i": 1,
@@ -10446,6 +10485,14 @@
   "86a341a094d78a82": "Abrir espaço de trabalho",
   "686e52be5ecaf910": "Forcar uma ramificação daqui",
   "0214eed0bd345bc9": "Descartar ramificação",
+  "da9b709981920d0a": "Active run progress",
+  "25b4515111a922f3": "Inspecionar execução",
+  "ea6eb0518c801ae7": "Semente",
+  "84b6e626064a5110": "Perda de treinamento",
+  "b67854a0154295bd": "Conjunto reservado",
+  "dc1c94f11ed9cf6a": "Linha de base",
+  "3efb25e0e423b925": "Nenhuma métrica nova há 10 minutos",
+  "9463a8d9bfbb81fc": "Pior que a referência",
   "36e9c28612a4134a": "research.yaml (full survey, ideas, fan-out, critic, report)",
   "bf0ffffc6073dc1e": "hillclimb.yaml (fixed-budget autoresearch loop)",
   "c4a07326106f749e": "reproduce.yaml (paper baseline reproduction and audit)",
@@ -10458,14 +10505,18 @@
   "de7d698767930918": "Run toy and small rungs automatically; pause at budget and claim gates.",
   "f068cc745145578a": "Autonomous within budget",
   "9788babd36d25607": "Execute until the budget cap or stop rule is reached, then deliver report.",
+  "1cb8f4536eaea244": "Reproduza o resultado principal com a métrica e a divisão dos dados publicadas.",
   "d99a4ab9c87595c5": "e.g. world-model-planning",
   "80faacfb9ae1b101": "Describe the hypothesis, benchmark, baseline, or theorem to investigate",
   "0dca96bea570c6d9": "Describe changes to apply to the workflow below",
   "ea17e2b29a8e704c": "e.g. Survey papers, run two parallel baselines, then critique and write a report",
-  "b17f3f21dc385341": "Defina o objetivo da pesquisa, o fluxo de trabalho DAG, a política de aprovação e os limites de orçamento.",
-  "3323080ce0901a72": "Lesma do projeto (opcional)",
-  "938dc64bca7c5283": "Objectivo da investigação",
+  "6437e81c3326710c": "Escolha um fluxo de trabalho ou selecione reproduce.yaml para começar com um artigo do arXiv.",
   "28b7ac035bab5c5c": "Predefinição do fluxo de trabalho",
+  "0b80d1727a69604d": "Link do artigo ou ID do arXiv (opcional)",
+  "70efc5cc3f293121": "Insira um link do arXiv ou alphaXiv ou um ID do arXiv.",
+  "3323080ce0901a72": "Lesma do projeto (opcional)",
+  "a4c8eac63cefd7f4": "Objetivo da reprodução (opcional)",
+  "938dc64bca7c5283": "Objectivo da investigação",
   "100c726c825b4389": "Refine workflow prompt",
   "dfbc813311655d62": "Describe your workflow",
   "af3be92e8315ab89": "Generate workflow",
@@ -10478,7 +10529,27 @@
   "8dea48b9ead521ee": "Tampa de GPU horas",
   "3609aa7c5c92b6ef": "Calcular a tampa do USD",
   "4e2010dab8bdc5de": "LLM USD / semana",
+  "ac3845479558e8e8": "Buscando artigo…",
   "9bc28986d9a93431": "Iniciar ciclo de pesquisa",
+  "42ab087bd58e33c2": "Overleaf",
+  "1d7b55ad142ec585": "Sincronizar manuscrito",
+  "6aabb744d0412e3f": "Apenas mulagent.tex é sincronizado. As alterações recebidas ficam separadas dos resultados da pesquisa.",
+  "2c87e268f3dfa9a6": "Defina OVERLEAF_GIT_TOKEN no servidor para usar o Overleaf.",
+  "0873c92c97f73f56": "Desvincular",
+  "783d94ef3aaa3384": "URL ou ID do projeto no Overleaf",
+  "1ee68a2902961c3c": "Verificar alterações",
+  "4a17a4b3856adc6c": "Vincular e revisar",
+  "a008061fd6441587": "Baixar cópia salva",
+  "d6134df8db893e03": "Salvo neste servidor.",
+  "52779ee01dd6090a": "Publicado no Overleaf.",
+  "73a0ec2fdb48c258": "Cópia no Overleaf",
+  "c191179d19e4c93d": "Aprove um resultado antes de publicar.",
+  "e3aaf8e4e01b02ae": "Há alterações em conflito. Resolva os conflitos no Overleaf e verifique novamente.",
+  "4327e969290d4751": "Já está sincronizado.",
+  "29ccbc6af8c2e8e0": "Prévia da publicação",
+  "93e3ab7297149784": "Revisei a prévia e concordo em substituir mulagent.tex no Overleaf.",
+  "43d95c26ad45b4c5": "Obter do Overleaf",
+  "c3672869da11aae1": "Publicar no Overleaf",
   "6c02c88968ba9072": "Selected workspace file",
   "91d4bb5c268624f3": "Atualizar",
   "0396c924aacbf051": "O espaço de trabalho do projeto não está disponível neste ambiente.",
@@ -10597,6 +10668,7 @@
   "2cef85c19c8686af": "Iniciar a pesquisa",
   "46fff0918bc53a7a": "Save cap",
   "3842f47742accffc": "Edit cap",
+  "8b6ffcb2027fb2d2": "Parar execuções ao detectar NaN ou infinito",
   "ba7a65d01e1d7246": [
     "started",
     " ",
@@ -10695,7 +10767,26 @@
     " ledger runs"
   ],
   "76ceda83cb063680": "scripts desabilitados",
+  "b635cdf5b1dc2d5f": "Evidências importadas",
   "d95518df257be572": "Actualizar relatório",
+  "bff944189ba9c100": "Baixar",
+  "210bdd656e4637c9": "Baixar pesquisa",
+  "39beaf0742d8809f": "O HTML salva o relatório exibido. O JSON inclui planos atuais, todas as execuções, métricas, fontes e resultados aprovados.",
+  "a58e0cf54ee77a13": "O LaTeX cria um rascunho com resultados aprovados, tabelas de evidências e referências.",
+  "9b68e0c8da5c9e66": "Conversas, comandos e logs brutos são excluídos. Revise o texto do projeto antes de compartilhar.",
+  "de995ba53f445041": "Relatório (.html)",
+  "8af204de46765ad9": "Evidências (.json)",
+  "bd40f005ec25483d": "Manuscrito (.tex)",
+  "be8e7eedb8f11cb3": "O código importado está na branch research-import. Revise-o antes de trocar de branch.",
+  "61987d02dcac59dc": "Exportar pacote",
+  "c67435d069c2c7dc": "Importar pacote",
+  "e720f61ae9a26ac9": "Pacote salvo na máquina do projeto",
+  "42ae58c2ace18e11": "Exportar projeto de pesquisa",
+  "126581783a7dfb34": "Importar projeto de pesquisa",
+  "37242e78d678097a": "Salva o histórico de commits, pontos de controle das execuções e evidências na máquina do projeto. Verifique se há segredos no código e no histórico antes de compartilhar.",
+  "d5ba310031296a45": "Insira o caminho completo de um pacote do MulAgent nesta máquina. A importação cria um projeto e preserva as execuções anteriores como evidências históricas. Nenhum trabalho será iniciado.",
+  "2754d5b0ab2b3b4e": "Caminho do pacote",
+  "4ded69266072369e": "Processando…",
   "888a477ea3ddc115": "Ambiente desligado. A mostrar o último estado do livro de registos confirmado.",
   "973b38b94f3f6a91": "A mostrar o último estado confirmado. As actualizações ao vivo pausaram.",
   "aa30e94866d3ba03": [
@@ -10767,7 +10858,6 @@
   "0c9edb966e5ca699": "Provado",
   "d7459d0f4ffbf930": "em Lean",
   "fe259cdad2f03ccb": "Descartada",
-  "dc1c94f11ed9cf6a": "Linha de base",
   "8013478c42c5e950": "Diferença",
   "ba5d1b219cfc6e8d": [
     {
@@ -10821,7 +10911,7 @@
   "517167af7dfddb17": "Run jobs directly on this machine",
   "4875cf8412adecfd": "Run jobs on a remote host over SSH",
   "1b32c7385d308dde": "Enviar tarefas ao Slurm, PBS, Kubernetes ou Ray",
-  "aada012051e73de2": "Run jobs on RunPod, Modal, or Google Colab",
+  "035fc1802def17b1": "Alugue GPUs sob demanda para cada tarefa",
   "a6013ad8c60b06dd": "Configuration",
   "2b3d700b50f346d3": "Connection",
   "17f05948e17db03b": "Workspace path",
@@ -10839,6 +10929,7 @@
   "6e7b1fb24149f1c0": "Kubernetes backends require a shared PVC name mounted at the workspace root.",
   "3ea8ce807461c3f9": "Informe uma URL do painel sem caminho, credenciais ou parâmetros de consulta.",
   "92d4811ec06cf04d": "O Ray Jobs precisa de permissão para executar diretamente em um nó de trabalho.",
+  "31935748f24136d2": "Selecione uma GPU com tarifa por hora maior que zero.",
   "ca2da5abe3d3768a": "Select a Colab GPU (T4, L4, G4, H100, or A100).",
   "e11b1002049d067a": "Colab supports T4, L4, G4, H100, or A100.",
   "fce63328a0ed1088": "Colab backends use exactly 1 GPU.",
@@ -10859,6 +10950,7 @@
   "f9fc78850b1315ef": "Colab requires one supported GPU, a positive hourly cost and the provider VM image",
   "c6f2f859691f7894": "Cloud requires a local workspace, image and configured accelerator",
   "62a3bab1710874a6": "Configure the endpoint worker shape as one node",
+  "7072876307cbd443": "O Hugging Face Jobs exige uma GPU com tarifa definida em um único nó com acesso aberto à rede.",
   "beb5e34fb2881d2f": "Unassigned records",
   "42d56b5acf418261": [["runs"], " runs · ", ["claims"], " claims"],
   "29767521499fab37": ["Claim ", ["label"]],
@@ -20405,7 +20497,6 @@
       "v": "v"
     }
   ],
-  "bff944189ba9c100": "Baixar",
   "f4c5cba0cd5dbb68": "Usar modelo",
   "0b5ab0399461fdbd": "Usar existente",
   "b2ae5ae37b088f1b": "Nenhum modelo corresponde.",
@@ -21733,7 +21824,7 @@
   "4411516c61edff34": "Concluir depois",
   "9d6000103f37b142": "Atualizar assistente",
   "acd359d081f9b33f": "Instalar assistente",
-  "cb1660ea32c16e1b": "Trabalhando…",
+  "cb1660ea32c16e1b": "Processando…",
   "ce52da61e7bb0e7f": "Atualizar extensão",
   "1a0d358aa1047145": "Instalar extensão",
   "0c1f60d765cfddd3": "Ativar extensão",

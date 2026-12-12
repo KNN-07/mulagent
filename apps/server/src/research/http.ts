@@ -13,7 +13,11 @@ export const layer = Layer.unwrap(
         const params = yield* HttpRouter.params;
         const id = params.runId,
           op = params.operation;
-        if (!id || !op || !["metrics", "params", "artifacts", "status", "finish"].includes(op))
+        if (
+          !id ||
+          !op ||
+          !["metrics", "params", "artifacts", "status", "finish", "progress"].includes(op)
+        )
           return HttpServerResponse.empty({ status: 404 });
         const req = yield* HttpServerRequest.HttpServerRequest;
         const auth = req.headers.authorization;

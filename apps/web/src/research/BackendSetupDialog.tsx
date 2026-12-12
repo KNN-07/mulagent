@@ -293,17 +293,19 @@ function CloudAccountPanel({
     setRefreshTick((prev) => prev + 1);
   };
 
-  const handleConnectRunpod = () => {
-    if (submitting) return;
+  const handleConnectApiKey = () => {
+    if (submitting || (provider !== "runpod" && provider !== "hf")) return;
     const trimmedKey = apiKey.trim();
     if (!trimmedKey) {
-      setActionError(gt`Enter your RunPod API key.`);
+      setActionError(
+        provider === "hf" ? gt`Enter your Hugging Face token.` : gt`Enter your RunPod API key.`,
+      );
       return;
     }
     setSubmitting(true);
     setActionError(null);
     void getResearchCloudAccounts(environmentId)
-      .connectCloudProvider({ provider: "runpod", credentials: { apiKey: trimmedKey } })
+      .connectCloudProvider({ provider, credentials: { apiKey: trimmedKey } })
       .then(
         (nextAccount) => {
           setApiKey("");
@@ -683,27 +685,34 @@ function CloudAccountPanel({
             </div>
           ) : null}
         </div>
-      ) : provider === "runpod" ? (
+      ) : provider === "runpod" || provider === "hf" ? (
         <div className="flex min-w-0 flex-col gap-2.5">
           <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
             <span>
-              <T>Connect your RunPod account to load balance and GPU options.</T>
+              {provider === "hf" ? (
+                <T>Use a token with Jobs and Storage Buckets permissions.</T>
+              ) : (
+                <T>Connect your RunPod account to load balance and GPU options.</T>
+              )}
             </span>
             <a
-              href={CLOUD_PROVIDER_KEY_URLS.runpod}
+              href={CLOUD_PROVIDER_KEY_URLS[provider]}
               target="_blank"
               rel="noopener noreferrer"
               className="inline-flex shrink-0 items-center gap-1 font-medium text-info-foreground underline-offset-2 hover:underline"
             >
-              <T>RunPod API keys</T>
+              {provider === "hf" ? <T>Access tokens</T> : <T>RunPod API keys</T>}
               <ExternalLinkIcon aria-hidden="true" className="size-3 shrink-0" />
             </a>
           </div>
-          <Field id="cloud-runpod-api-key" label={<T>RunPod API key</T>}>
+          <Field
+            id={`cloud-${provider}-api-key`}
+            label={provider === "hf" ? <T>Hugging Face token</T> : <T>RunPod API key</T>}
+          >
             <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
               <div className="min-w-0 flex-1">
                 <Input
-                  id="cloud-runpod-api-key"
+                  id={`cloud-${provider}-api-key`}
                   type="password"
                   autoComplete="off"
                   font="mono"
@@ -715,10 +724,10 @@ function CloudAccountPanel({
                   onKeyDown={(event) => {
                     if (event.key === "Enter") {
                       event.preventDefault();
-                      handleConnectRunpod();
+                      handleConnectApiKey();
                     }
                   }}
-                  placeholder="rpa_..."
+                  placeholder={provider === "hf" ? "hf_..." : "rpa_..."}
                 />
               </div>
               <Button
@@ -726,7 +735,7 @@ function CloudAccountPanel({
                 size="sm"
                 variant="outline"
                 disabled={submitting}
-                onClick={handleConnectRunpod}
+                onClick={handleConnectApiKey}
               >
                 {submitting ? <T>Connecting…</T> : <T>Connect</T>}
               </Button>
@@ -1265,7 +1274,7 @@ function BackendSetupForm({
   const showNodesAdvanced =
     draft.kind !== "slurm" &&
     draft.kind !== "ray" &&
-    !(isCloud && (draft.cloudProvider === "runpod" || isColab));
+    !(isCloud && (draft.cloudProvider === "runpod" || draft.cloudProvider === "hf" || isColab));
   const showPreemptionRetries = draft.preemptible || draft.preemptionRetries.trim().length > 0;
 
   const workRootHint =
@@ -1627,9 +1636,8 @@ function BackendSetupForm({
                         value={[draft.cloudProvider]}
                         onValueChange={(next) => {
                           const chosen = next[0];
-                          if (chosen === "runpod" || chosen === "modal" || chosen === "colab") {
-                            handleCloudProviderChange(chosen);
-                          }
+                          const provider = CLOUD_PROVIDERS.find((value) => value === chosen);
+                          if (provider) handleCloudProviderChange(provider);
                         }}
                       >
                         {CLOUD_PROVIDERS.map((provider) => (
@@ -1743,7 +1751,7 @@ function BackendSetupForm({
                         onCheckedChange={(checked) => updateField("isolatedNetwork", checked)}
                       />
                     </>
-                  ) : draft.cloudProvider === "modal" ? (
+                  ) : draft.cloudProvider === "modal" || draft.cloudProvider === "hf" ? (
                     <>
                       <Field
                         id="backend-default-image"
@@ -1766,7 +1774,14 @@ function BackendSetupForm({
                       </Field>
 
                       <p className="m-0 text-xs text-muted-foreground">
-                        <T>Modal runs each job in an isolated container automatically.</T>
+                        {draft.cloudProvider === "hf" ? (
+                          <T>
+                            Jobs have open network access. Hugging Face releases the GPU when the
+                            job ends or times out.
+                          </T>
+                        ) : (
+                          <T>Modal runs each job in an isolated container automatically.</T>
+                        )}
                       </p>
                     </>
                   ) : (

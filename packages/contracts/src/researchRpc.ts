@@ -15,6 +15,8 @@ const error = S.Union([ResearchOperationError, EnvironmentAuthorizationError]);
 const optionalText = S.optional(S.String);
 export const RESEARCH_METHODS = {
   researchListProjects: "research.listProjects",
+  researchExportBundle: "research.exportBundle",
+  researchImportBundle: "research.importBundle",
   researchListBackends: "research.listBackends",
   researchGetCloudAccount: "research.getCloudAccount",
   researchConnectCloudProvider: "research.connectCloudProvider",
@@ -28,6 +30,7 @@ export const RESEARCH_METHODS = {
   researchGetSnapshot: "research.getSnapshot",
   researchSubscribeSnapshot: "research.subscribeSnapshot",
   researchSubscribeProjects: "research.subscribeProjects",
+  researchSyncOverleaf: "research.syncOverleaf",
   researchGetReportHtml: "research.getReportHtml",
   researchSetLoopPaused: "research.setLoopPaused",
   researchActivateProject: "research.activateProject",
@@ -49,6 +52,16 @@ export const RESEARCH_METHODS = {
   researchSetSpendSettings: "research.setSpendSettings",
 } as const;
 export const researchRpcs = [
+  Rpc.make(RESEARCH_METHODS.researchExportBundle, {
+    payload: S.Struct({ researchProjectId: R.ResearchProjectId }),
+    success: S.Struct({ path: TrimmedNonEmptyString }),
+    error,
+  }),
+  Rpc.make(RESEARCH_METHODS.researchImportBundle, {
+    payload: S.Struct({ path: TrimmedNonEmptyString.check(S.isMaxLength(4096)) }),
+    success: R.ResearchProject,
+    error,
+  }),
   Rpc.make(RESEARCH_METHODS.researchListProjects, {
     payload: S.Struct({}),
     success: S.Array(R.ResearchProject),
@@ -111,7 +124,7 @@ export const researchRpcs = [
     error,
   }),
   Rpc.make(RESEARCH_METHODS.researchSubscribeSnapshot, {
-    payload: S.Struct({ researchProjectId: R.ResearchProjectId }),
+    payload: S.Struct({ researchProjectId: R.ResearchProjectId, imported: S.optional(S.Boolean) }),
     success: R.ResearchSnapshot,
     error,
     stream: true,
@@ -121,6 +134,11 @@ export const researchRpcs = [
     success: S.Array(R.ResearchProject),
     error,
     stream: true,
+  }),
+  Rpc.make(RESEARCH_METHODS.researchSyncOverleaf, {
+    payload: R.ResearchOverleafRequest,
+    success: R.ResearchOverleafState,
+    error,
   }),
   Rpc.make(RESEARCH_METHODS.researchGetReportHtml, {
     payload: S.Struct({ researchProjectId: R.ResearchProjectId }),
@@ -163,6 +181,8 @@ export const researchRpcs = [
       title: optionalText,
       workflow: S.Literals(["hillclimb", "research", "survey", "reproduce", "prove", "custom"]),
       workflowSource: optionalText,
+      arxivId: S.optional(TrimmedNonEmptyString),
+      directorWorkers: R.ResearchProject.fields.directorWorkers,
       approvalMode: R.ApprovalMode,
       budget: R.ResearchProject.fields.budget,
       uncappedCompute: R.ResearchProject.fields.uncappedCompute,

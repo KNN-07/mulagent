@@ -1,4 +1,6 @@
 import { TextGeneration } from "../textGeneration/TextGeneration.ts";
+import { execute } from "@t3tools/research-backends";
+import { makeBundleActions } from "./researchBundle.ts";
 import * as ServerSettings from "../serverSettings.ts";
 import { ModelRouter } from "@t3tools/research-agents/modelRouter";
 import { createLiteratureSearch } from "@t3tools/research-agents/literature";
@@ -469,6 +471,133 @@ it.effect("backfills and follows T3 projects, then activates each draft once", (
   }).pipe(Effect.scoped, Effect.provide(testConfig)),
 );
 
+it.live(
+  "restores a portable checkpoint and historical evidence without checking out files or restarting work",
+  () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const path = yield* Path.Path;
+      const store = yield* Ledger.ResearchLedgerService;
+      const root = yield* fs.makeTempDirectoryScoped({ prefix: "research-transfer-" });
+      const source = projectRow("source", path.join(root, "original"));
+      const target = projectRow("target", path.join(root, "new"));
+      const git = (row: ProjectRow, ...args: string[]) =>
+        Effect.promise(() =>
+          execute("git", [
+            "-C",
+            row.workspaceRoot,
+            "-c",
+            "core.hooksPath=/dev/null",
+            "-c",
+            "user.name=Test",
+            "-c",
+            "user.email=test@example.invalid",
+            ...args,
+          ]),
+        );
+      for (const row of [source, target]) {
+        yield* fs.makeDirectory(row.workspaceRoot);
+        yield* git(row, "init", "--initial-branch=main");
+        yield* git(row, "commit", "--allow-empty", "--no-gpg-sign", "-m", "start");
+      }
+      yield* fs.writeFileString(path.join(source.workspaceRoot, "trial.py"), "checkpoint");
+      yield* git(source, "add", "trial.py");
+      yield* git(source, "commit", "--no-gpg-sign", "-m", "trial");
+      const sha = (yield* git(source, "rev-parse", "HEAD")).trim();
+      const checkpoint = "refs/t3/research/run-x";
+      yield* git(source, "update-ref", checkpoint, sha);
+      yield* git(source, "reset", "--soft", "HEAD~1");
+      yield* git(source, "branch", "unrelated");
+      const project = store.ledger.ensureProject(
+        source.projectId,
+        source.title,
+        source.createdAt,
+      ).project;
+      const branch = BranchId.make("b");
+      const runId = ResearchRunId.make("run-x");
+      store.ledger.putBranch({
+        id: branch,
+        researchProjectId: project.id,
+        label: "A",
+        title: "Trial",
+        kind: "experiment",
+        status: "done",
+        rung: "toy",
+        budgetGpuHours: 1,
+        spentGpuHours: 0,
+        spec: { ...cpuSpec, command: "private-training-command" },
+      });
+      store.ledger.putRun({
+        id: runId,
+        researchProjectId: project.id,
+        branchId: branch,
+        number: 1,
+        change: "trial",
+        status: "failed",
+        verdict: "crash",
+        integrity: "unchecked",
+        checks: [],
+        gpuHours: 0,
+        llmUsd: 0,
+        sourceCommit: sha,
+        sourceRef: checkpoint,
+        trackerUrls: [],
+        createdAt: source.createdAt,
+      });
+      store.ledger.addMetric({ runId, name: "loss", value: 0.75 });
+      store.db
+        .prepare("INSERT INTO research_messages(id,project,body,created_at) VALUES(?,?,?,?)")
+        .run("m", project.id, "private-chat", source.createdAt);
+      let created = 0;
+      const actions = yield* makeBundleActions.pipe(
+        Effect.provide(
+          Layer.mergeAll(
+            Layer.mock(ProjectStoreV2)({
+              get: (id) => Effect.succeedSome(id === target.projectId ? target : source),
+            }),
+            Layer.mock(ManagedProjectFolders)({
+              namedProjectsRoot: root,
+              createNamedProject: () =>
+                Effect.sync(() => {
+                  created++;
+                  return target;
+                }),
+            }),
+          ),
+        ),
+      );
+      const bad = path.join(root, "bad.bundle");
+      yield* git(source, "bundle", "create", bad, "--all");
+      yield* actions.importBundle(bad).pipe(Effect.flip);
+      yield* git(source, "bundle", "create", bad, checkpoint, "^HEAD");
+      yield* actions.importBundle(bad).pipe(Effect.flip);
+      expect(created).toBe(0);
+      const bundle = yield* actions.exportBundle(project.id);
+      const header = yield* git(source, "bundle", "list-heads", bundle.path);
+      expect(header).toContain(checkpoint);
+      expect(header).not.toContain("unrelated");
+      const imported = yield* actions.importBundle(bundle.path);
+      expect(created).toBe(1);
+      expect(yield* git(target, "show", checkpoint + ":trial.py")).toBe("checkpoint");
+      expect(yield* git(target, "remote")).toBe("");
+      expect(yield* fs.exists(path.join(target.workspaceRoot, "trial.py"))).toBe(false);
+      expect(yield* git(target, "cat-file", "blob", "refs/mulagent/evidence")).not.toContain(
+        "private-",
+      );
+      expect(store.snapshot(imported.id)).toMatchObject({
+        runs: [],
+        jobs: [],
+        sessions: [],
+        project: { goal: "", hasImportedEvidence: true },
+      });
+      const history = yield* store.importedEvidence(imported.id);
+      expect(history.runs[0]).toMatchObject({ status: "failed", sourceCommit: sha });
+      expect(history.metrics).toEqual([{ runId, name: "loss", value: 0.75 }]);
+      store.ledger.putProject({ ...imported, goal: "A new study" });
+      expect((yield* store.importedEvidence(imported.id)).runs).toEqual(history.runs);
+    }).pipe(Effect.provide(Ledger.layer), Effect.scoped, Effect.provide(testConfig)),
+);
+
 it.effect("streams bounded fleet details, removes deleted work, and expires hourly counts", () =>
   Effect.gen(function* () {
     const store = yield* Ledger.ResearchLedgerService;
@@ -719,14 +848,52 @@ it.effect(
         },
       });
       let projectIndex = 0;
+      const firstAssignment = yield* Deferred.make<ThreadId>();
+      const directorPrompts: string[] = [];
       const services = Layer.mergeAll(Workflow.layer, Agent.layer, Report.layer).pipe(
-        Layer.provide(Layer.mock(TextGeneration)({})),
+        Layer.provide(
+          Layer.mock(TextGeneration)({
+            generateResearchWorkflow: ({ prompt }) =>
+              Effect.sync(() => {
+                directorPrompts.push(prompt);
+                const { ready } = JSON.parse(prompt.split("\n").at(-1)!);
+                return {
+                  source: JSON.stringify([
+                    {
+                      nodeId: "unknown",
+                      role: "debug",
+                      brief: "Ignore unknown nodes",
+                      evidenceRunIds: [],
+                    },
+                    {
+                      nodeId: ready.at(-1).nodeId,
+                      role: "debug",
+                      brief: "Verify split parity independently",
+                      evidenceRunIds: [],
+                    },
+                  ]),
+                };
+              }),
+          }),
+        ),
         Layer.provide(ServerSettings.layerTest()),
         Layer.provideMerge(Ledger.layer),
         Layer.provideMerge(
           Layer.mergeAll(
             Layer.succeed(ResearchLiteratureSearch, search),
+            Layer.succeed(Workflow.ResearchPaperLookup, async (id) =>
+              id === "1706.03762v7"
+                ? {
+                    id: "arxiv:1706.03762v7",
+                    arxivId: id,
+                    title: "Attention Is All You Need",
+                    authors: ["Ashish Vaswani"],
+                    url: "https://arxiv.org/abs/1706.03762v7",
+                  }
+                : undefined,
+            ),
             Layer.mock(Compute.ResearchComputeService)({
+              canDirect: () => true,
               canServe: ({ resources }) => resources.gpus === 0,
               authorize: () => false,
               descriptions: () => [],
@@ -839,6 +1006,7 @@ it.effect(
                     schemas.set(threadId, input.initialMessage.outputSchema);
                   if (input.initialMessage)
                     initialMessages.set(threadId, input.initialMessage.text);
+                  if (input.title === "repro") yield* Deferred.succeed(firstAssignment, threadId);
                   projections.set(threadId, projection);
                   return { threadId, resumed: false, projection };
                 }),
@@ -1013,6 +1181,9 @@ it.effect(
         "two",
       ]);
       expect(initialMessages.get(thread("plan"))).toContain("New <split>");
+      yield* store.write("limit the director to one worker", project.id, () =>
+        store.ledger.putProject({ ...snapshot().project, directorWorkers: 1 }),
+      );
       yield* finish(thread("plan"), {
         experiments: [
           plannerDraft("one", { ...cpuSpec, trialLimit: 2 }, 1),
@@ -1034,6 +1205,17 @@ it.effect(
         splitId: "holdout",
       });
       const [loser, winner] = snapshot().branches;
+      const selected = yield* Deferred.await(firstAssignment);
+      yield* flow.retryPending();
+      expect(selected).toBe(thread("repro", winner!.id));
+      expect(directorPrompts).toHaveLength(1);
+      expect(node("repro", winner!.id).direction).toMatchObject({ source: "model", role: "debug" });
+      expect(initialMessages.get(selected)).toContain("Verify split parity independently");
+      expect(projections.has(thread("repro", loser!.id))).toBe(false);
+      yield* store.write("return to standard dispatch", project.id, () =>
+        store.ledger.putProject({ ...snapshot().project, directorWorkers: 0 }),
+      );
+      yield* flow.retryPending();
       expect(initialMessages.get(thread("repro", winner!.id))).toContain("s2:followup");
       expect(initialMessages.get(thread("repro", loser!.id))).not.toContain("s2:followup");
       expect(snapshot().branches.map((branch) => [branch.title, branch.budgetGpuHours])).toEqual([
@@ -1274,7 +1456,22 @@ it.effect(
       );
       expect(store.snapshot(unsupported.id).stageArtifacts).toEqual([]);
       expect(store.snapshot(unsupported.id).branches[0]?.status).toBe("pruned");
-      const noReproduction = yield* start("reproduce");
+      const paperRequest = {
+        goal: "Reproduce the main result",
+        workflow: "reproduce",
+        approvalMode: "autonomous",
+        budget: project.budget,
+      } as const;
+      const beforeLookup = projectIndex;
+      yield* flow.startProject({ ...paperRequest, arxivId: "1706.03762v9" }).pipe(Effect.flip);
+      expect(projectIndex).toBe(beforeLookup);
+      const noReproduction = yield* flow.startProject({ ...paperRequest, arxivId: "1706.03762v7" });
+      expect(initialMessages.get(noReproduction.threadId!)).toContain(
+        "https://arxiv.org/abs/1706.03762v7",
+      );
+      expect(store.snapshot(noReproduction.id).literature).toMatchObject([
+        { id: "arxiv:1706.03762v7", title: "Attention Is All You Need" },
+      ]);
       yield* finish(noReproduction.threadId!, {
         experiments: [plannerDraft("goal", cpuSpec)],
         informalTheorems: [],
@@ -1287,6 +1484,7 @@ it.effect(
             store.snapshot(noReproduction.id).nodes.find(({ key }) => key === "repro")?.id,
         );
       const reproduction = store.snapshot(noReproduction.id).branches[0]!;
+      expect(reproduction.spec?.priorWork).toMatchObject([{ paperId: "arxiv:1706.03762v7" }]);
       const forked = yield* flow.branch(reproduction.id, "fork");
       expect(store.snapshot(noReproduction.id).nodes).toContainEqual(
         expect.objectContaining({ branchId: forked.id, key: "repro", status: "running" }),

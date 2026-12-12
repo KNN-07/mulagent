@@ -14,6 +14,7 @@ import {
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import { makeOverleafSync } from "./overleafSync.ts";
 import * as ResearchLedgerService from "./ResearchLedgerService.ts";
 
 export function findingReviewState(findings: readonly Finding[]) {
@@ -41,6 +42,7 @@ function reportNarrative(snapshot: ResearchSnapshot, narrative?: string) {
 
 const make = Effect.gen(function* () {
   const store = yield* ResearchLedgerService.ResearchLedgerService;
+  const syncOverleaf = yield* makeOverleafSync(store);
   const read = Effect.fn("ResearchReportService.read")(function* (id: ResearchProjectId) {
     return yield* Effect.try({
       try: () => store.snapshot(id),
@@ -106,6 +108,7 @@ const make = Effect.gen(function* () {
   });
   return {
     html,
+    syncOverleaf,
     auditProvenance,
     trackerExport,
     getFindingReviewState,

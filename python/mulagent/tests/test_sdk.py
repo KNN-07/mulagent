@@ -151,3 +151,45 @@ def test_offline_receipts_capture_protocol_artifact_and_finish(tmp_path, monkeyp
     ref = next(record["body"]["artifact"] for record in records if record["operation"] == "artifacts")
     assert (output / ref["path"]).read_text() == "experiment result"
     assert records[-1]["body"]["llmUsd"] == 0.5
+
+
+def test_live_progress_keeps_nonfinite_out_of_receipts_and_marks_failure(tmp_path, monkeypatch):
+    monkeypatch.setenv("MULAGENT_RECEIPT_DIR", str(tmp_path))
+    monkeypatch.setenv("MULAGENT_PRIMARY_METRIC", "score")
+    stdout = StringIO()
+    run = mulagent.init(run_id="live", token="private", sinks=[], stdout=stdout)
+    run.log_metric("loss", 2.5, split="train", step=3)
+    run.log_metric("private", float("nan"), split="train", step=4)
+    run.log_metric("score", 0.9, split="holdout")
+    run.log_metric("baseline", 0.5, split="holdout")
+    summary = run.finish()
+
+    marker = stdout.getvalue().splitlines()[-1]
+    assert json.loads(marker.removeprefix("::mulagent::")) == {
+        "samples": 4, "step": 3, "trainLoss": 2.5, "nonFinite": True,
+        "holdout": 0.9, "baseline": 0.5,
+    }
+    assert json.loads((tmp_path / "progress.json").read_text()) == json.loads(marker.removeprefix("::mulagent::"))
+    assert summary["status"] == "failed"
+    assert summary["metrics_flushed"] == 3
+    records = [json.loads(line) for line in (tmp_path / "receipt.jsonl").read_text().splitlines()]
+    assert records[-1]["body"]["status"] == "failed"
+
+def test_offline_preview_uses_attempt_scoped_callback_without_redirects(tmp_path, monkeypatch):
+    from unittest.mock import patch
+
+    monkeypatch.setenv("MULAGENT_RECEIPT_DIR", str(tmp_path))
+    monkeypatch.setenv("MULAGENT_PROGRESS_ORIGIN", "https://research.example")
+    monkeypatch.setenv("MULAGENT_ATTEMPT_ID", "attempt-a")
+    with patch("http.client.HTTPSConnection") as connect:
+        run = mulagent.init(run_id="live", token="private", sinks=[], stdout=StringIO())
+        run.log_metric("loss", 1.25, split="train", step=9)
+        run.finish()
+        connect.assert_called_once_with("research.example", timeout=2.0)
+        post = connect.return_value.request.call_args
+        assert post.args == ("POST", "/api/research/runs/live/progress")
+        assert post.kwargs["headers"]["Authorization"] == "Bearer private"
+        assert json.loads(post.kwargs["body"]) == {
+            "attempt": "attempt-a", "metrics": {"samples": 1, "trainLoss": 1.25, "step": 9}
+        }
+        connect.return_value.close.assert_called_once()

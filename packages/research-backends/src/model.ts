@@ -114,6 +114,14 @@ export function validateConfig(c: BackendConfig) {
     });
   if (d.kind === "cloud" && c.cloudProvider === "runpod" && (d.nodes ?? 1) !== 1)
     throw new BackendConfigError({ message: "Configure the endpoint worker shape as one node" });
+  if (
+    d.kind === "cloud" &&
+    c.cloudProvider === "hf" &&
+    (d.gpusTotal < 1 || (d.nodes ?? 1) !== 1 || d.usdPerGpuHour <= 0 || c.isolatedNetwork)
+  )
+    throw new BackendConfigError({
+      message: "Hugging Face Jobs requires a priced GPU on one node with open network access.",
+    });
 }
 export class JobStagingError extends S.TaggedError<JobStagingError>()("JobStagingError", {
   cause: S.Defect(),
@@ -126,11 +134,12 @@ export const isJobStagingError = S.is(JobStagingError);
 export function preemptionLimit(c: BackendConfig, r: ResourceRequest) {
   return r.preemptibleOk && c.description.preemptible ? (c.preemptionRetries ?? 1) : 0;
 }
+export function computeCost(c: BackendConfig, gpus: number, seconds: number) {
+  const billed = c.cloudProvider === "hf" ? Math.ceil(seconds / 60) * 60 : seconds;
+  return ((c.description.usdPerGpuHour * gpus + (c.baseUsdPerHour ?? 0)) * billed) / 3600;
+}
 export function maximumCost(c: BackendConfig, r: ResourceRequest) {
-  return (
-    ((c.description.usdPerGpuHour * r.gpus + (c.baseUsdPerHour ?? 0)) * Math.ceil(r.hours * 3600)) /
-    3600
-  );
+  return computeCost(c, r.gpus, Math.ceil(r.hours * 3600));
 }
 export interface Job {
   command: readonly [string, ...string[]];
@@ -151,7 +160,7 @@ export interface Backend {
   readonly config: BackendConfig;
   describe(): BackendDescription;
   submit(job: Job, id?: JobId, resumeFrom?: JobId): Promise<JobId>;
-  status(id: JobId): Promise<Status>;
+  status(id: JobId, options?: { includeProgress: boolean }): Promise<Status>;
   logs(id: JobId, options: { follow: boolean; tailBytes?: number }): AsyncIterable<string>;
   cancel(id: JobId): Promise<void>;
   fetch(id: JobId, dest: string): Promise<void>;
@@ -170,7 +179,7 @@ export function canServe(c: BackendConfig, r: ResourceRequest) {
     r.gpus <= d.gpusTotal &&
     r.gpus / n <= (c.gpusPerNode ?? Math.floor(d.gpusTotal / (d.nodes ?? 1))) &&
     (c.cloudProvider !== "colab" || (r.gpus === 1 && !r.image)) &&
-    (c.cloudProvider !== "runpod" ||
+    ((c.cloudProvider !== "runpod" && c.cloudProvider !== "hf") ||
       (r.gpus === d.gpusTotal && (!r.image || r.image === c.defaultImage))) &&
     (!d.preemptible || r.preemptibleOk === true) &&
     (r.gpuMemGb ?? 0) >= 0 &&

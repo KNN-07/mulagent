@@ -1,3 +1,4 @@
+import { parseResearchArxivId } from "@t3tools/contracts";
 import * as DateTime from "effect/DateTime";
 import * as Schema from "effect/Schema";
 import { XMLParser, XMLValidator } from "fast-xml-parser";
@@ -179,11 +180,52 @@ function arxivDate(date: DateTime.Utc) {
   return DateTime.formatIso(date).slice(0, 16).replace(/\D/g, "");
 }
 
+function arxivPaper(entry: typeof atomEntry.Type, arxivId: string): Paper {
+  const time = Date.parse(entry.published ?? "");
+  return {
+    id: `arxiv:${arxivId}`,
+    arxivId,
+    doi: normalizeDoi(entry["arxiv:doi"]),
+    title: entry.title.replace(/\s+/g, " ").trim(),
+    abstract: entry.summary?.replace(/\s+/g, " ").trim(),
+    authors: entry.author?.map(({ name }) => name) ?? [],
+    year: Number.isFinite(time)
+      ? DateTime.getPartUtc(DateTime.makeUnsafe(time), "year")
+      : undefined,
+    published: entry.published,
+    url: `https://arxiv.org/abs/${arxivId}`,
+  };
+}
+
 export function createArxiv(
   options: LiteratureHttpOptions & { readonly now?: () => DateTime.Utc } = {},
 ) {
   const request = literatureHttp(options, 3_000);
+  const readEntries = async (url: URL, signal?: AbortSignal) => {
+    const xml = await request(url, undefined, signal);
+    if (/<!DOCTYPE/i.test(xml) || XMLValidator.validate(xml) !== true)
+      throw new Error("Invalid arXiv Atom feed");
+    const response = Schema.Struct({
+      feed: Schema.Struct({ entry: Schema.optional(Schema.Array(atomEntry)) }),
+    });
+    const { feed } = Schema.decodeUnknownSync(response)(atomParser.parse(xml));
+    const entries = feed.entry ?? [];
+    const error = entries.find((entry) => entry.title === "Error");
+    if (error) throw new Error(`arXiv rejected the query: ${error.summary ?? "unknown error"}`);
+    return entries;
+  };
   return {
+    async lookup(id: string, signal?: AbortSignal): Promise<Paper | undefined> {
+      const url = literatureUrl("https://export.arxiv.org/api/query", {
+        id_list: id,
+        max_results: 1,
+      });
+      const [entry] = await readEntries(url, signal);
+      if (!entry?.title.trim()) return undefined;
+      const resolved = parseResearchArxivId(entry.id);
+      if (!resolved || (resolved !== id && normalizeArxivId(resolved) !== id)) return undefined;
+      return arxivPaper(entry, resolved);
+    },
     async searchRecent(query: string, optionsPage: SearchPage = {}): Promise<Paper[]> {
       const { limit, offset } = page(optionsPage, 2_000);
       const now = options.now?.() ?? DateTime.nowUnsafe();
@@ -202,43 +244,18 @@ export function createArxiv(
         sortBy: "submittedDate",
         sortOrder: "descending",
       });
-      const xml = await request(url, undefined, optionsPage.signal);
-      if (/<!DOCTYPE/i.test(xml) || XMLValidator.validate(xml) !== true)
-        throw new Error("Invalid arXiv Atom feed");
-      const response = Schema.Struct({
-        feed: Schema.Struct({ entry: Schema.optional(Schema.Array(atomEntry)) }),
+      return (await readEntries(url, optionsPage.signal)).flatMap((entry) => {
+        const time = Date.parse(entry.published ?? "");
+        const arxivId = normalizeArxivId(entry.id);
+        if (
+          !arxivId ||
+          !Number.isFinite(time) ||
+          time <= DateTime.toEpochMillis(cutoff) ||
+          time > DateTime.toEpochMillis(now)
+        )
+          return [];
+        return [arxivPaper(entry, arxivId)];
       });
-      const { feed } = Schema.decodeUnknownSync(response)(atomParser.parse(xml));
-      return (
-        feed.entry?.flatMap((entry) => {
-          if (entry.title === "Error")
-            throw new Error(`arXiv rejected the query: ${entry.summary ?? "unknown error"}`);
-          const published = entry.published;
-          const time = published === undefined ? NaN : Date.parse(published);
-          const arxivId = normalizeArxivId(entry.id);
-          if (
-            !arxivId ||
-            published === undefined ||
-            !Number.isFinite(time) ||
-            time <= DateTime.toEpochMillis(cutoff) ||
-            time > DateTime.toEpochMillis(now)
-          )
-            return [];
-          return [
-            {
-              id: `arxiv:${arxivId}`,
-              arxivId,
-              doi: normalizeDoi(entry["arxiv:doi"]),
-              title: entry.title.replace(/\s+/g, " ").trim(),
-              abstract: entry.summary?.replace(/\s+/g, " ").trim(),
-              authors: entry.author?.map(({ name }) => name) ?? [],
-              year: DateTime.getPartUtc(DateTime.makeUnsafe(time), "year"),
-              published,
-              url: `https://arxiv.org/abs/${arxivId}`,
-            },
-          ];
-        }) ?? []
-      );
     },
   };
 }

@@ -1,3 +1,4 @@
+import { researchFindingInterval } from "@t3tools/contracts";
 import type { BranchId, Finding, ResearchSnapshot, Run, RunMetric } from "@t3tools/contracts";
 import type { ComparisonTable, VenueChecklistItem } from "./client";
 
@@ -100,18 +101,14 @@ export function venueChecklist(
 ): readonly VenueChecklistItem[] {
   const evidence = new Set(finding.evidenceRunIds);
   const refs = finding.ciMetricRefs;
-  const bound = (ref: NonNullable<Finding["ciMetricRefs"]>["lower"]) =>
-    evidence.has(ref.runId)
-      ? snapshot.metrics.findLast(
-          (metric) =>
-            metric.runId === ref.runId && metric.name === ref.name && Number.isFinite(metric.value),
-        )?.value
-      : undefined;
-  const lower = refs && bound(refs.lower);
-  const upper = refs && bound(refs.upper);
   const runs = snapshot.runs.filter((run) => evidence.has(run.id));
+  const interval = researchFindingInterval(
+    refs,
+    evidence,
+    runs.find((run) => run.id === refs?.lower.runId),
+  );
   return [
-    { id: "error-bars", present: lower !== undefined && upper !== undefined && lower <= upper },
+    { id: "error-bars", present: interval !== undefined },
     {
       id: "compute",
       present:

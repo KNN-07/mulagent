@@ -9319,7 +9319,6 @@
   "aed763efb0a6d555": "Ny tråd",
   "9fada40d47889eb1": "Aktiva och senaste agentroller",
   "1dc2eb828d6ae128": "Inga forskningsagenter kör för närvarande på denna miljö.",
-  "da9b709981920d0a": "Active run progress",
   "b31701d360d5ad8e": "Add a constraint or guidance for the next run…",
   "3f225cccb28ff1cd": "paused",
   "ed2db88925c844e4": "Send constraint",
@@ -9350,46 +9349,6 @@
       "v": "v"
     }
   ],
-  "005438d0196ac072": [
-    "Run ",
-    {
-      "i": 1,
-      "v": "v"
-    },
-    " · ",
-    {
-      "i": 2,
-      "v": "v"
-    }
-  ],
-  "cba9241a4317e448": [
-    "eta ",
-    {
-      "i": 1,
-      "v": "v"
-    },
-    "m"
-  ],
-  "856c2a83942b46cf": [
-    "step ",
-    {
-      "i": 1,
-      "v": "v"
-    },
-    "/",
-    {
-      "i": 2,
-      "v": "v"
-    }
-  ],
-  "1f80a23cd5c2bfe1": [
-    {
-      "i": 1,
-      "v": "v"
-    },
-    " GPUs"
-  ],
-  "ebcb67363ac2401a": "Job running. Step telemetry har ännu inte rapporterats.",
   "fe8ece546c77a03e": "Inga körningar inspelade på denna slinga ännu.",
   "de77a00ce0efbb53": [
     {
@@ -9443,6 +9402,7 @@
   "c210903a9a5a47f5": "Automatiserad forskning",
   "4d6329bd569716d0": "Inga autoresearch loops än",
   "235c00b37cd5f20d": "Starta ett hillclimb-arbetsflöde på alla projekt för att driva autonoma rektor-skicka experiment mot ett låst utvärderingsskript.",
+  "c39ddb2db4a53efd": "Ange din Hugging Face-token.",
   "9b778c451e83f290": "Enter your RunPod API key.",
   "551731be7b0e09db": "Enter both your Modal token ID and token secret.",
   "126893368b70eb2f": "Google sign-in expired. Start again to get a new verification code.",
@@ -9533,8 +9493,11 @@
     " CU/h"
   ],
   "df2471eb28b667c6": "Per-GPU rates are not reported by Colab. Adjust the estimated hourly rate under Advanced if needed.",
+  "2477eb1304ca15fc": "Använd en token med behörighet för Jobs och Storage Buckets.",
   "f4f7ff4a24c9c284": "Connect your RunPod account to load balance and GPU options.",
+  "e765ba6038538a21": "Åtkomsttoken",
   "05b0fefea4245596": "RunPod API keys",
+  "ad25458e5ac11b06": "Hugging Face-token",
   "3d36c87679dfdc4e": "RunPod API key",
   "c404674ac931b4cd": "Connecting…",
   "90f46dbf8782cfde": "Anslut",
@@ -9652,6 +9615,7 @@
   "4ce0b934e3a8a2f7": "Nödvändig containeravbildning för serverlösa körningar.",
   "b0a3bd90f79d6429": "Nätverksisolering är konfigurerad",
   "8519a973693ac5e0": "Aktivera först efter att utgående nätverksisolering har konfigurerats på slutpunkten.",
+  "63d4caaf3c8ba3f7": "Jobben har öppen nätverksåtkomst. Hugging Face frigör GPU:n när jobbet slutar eller tidsgränsen nås.",
   "9c48afbcf9b4dcac": "Modal kör varje jobb i en isolerad container automatiskt.",
   "da08036c701d2892": "Colab runs use a disposable VM with open network access, recorded in the ledger.",
   "6e862de8cbf31e57": "Sandlåda och nätverk",
@@ -9779,6 +9743,17 @@
     },
     " crashed"
   ],
+  "d6c689cc0dba9233": "Projekt för grenöversikten",
+  "5bdcf07a64c0b2f1": "Grenöversikt",
+  "ab57eb51f33282c4": "Inga experimentgrenar ännu.",
+  "ee2e4562ff3c6874": "Väntar",
+  "622a159ad0eabdcb": "Körs",
+  "3d41cc1139ee6de7": "Slutförd",
+  "c3aa9bc129dda569": "Uppdrag från samordnaren",
+  "551f39f78e7bc263": "Reservuppdrag",
+  "8416d5b6811f18d8": "Icke-ändligt mätvärde",
+  "008c234126fecfe1": "Steg",
+  "328a95b9cc19a1c4": "Öppna i chatten",
   "2ee22a2f249b8505": "Sessions and files",
   "190ad7be53f873fe": ["Close ", ["path"]],
   "c126bfbec487e70b": "Loading file…",
@@ -9870,11 +9845,34 @@
   "2405038ee966951c": "Bäst hittills",
   "d459e5c15923ee6a": "Lockad av fryst spec",
   "bc7e5edbb322fca6": "Förhandsvisningen har kortats.",
-  "328a95b9cc19a1c4": "Öppna i chatten",
   "d507333c0f7aed98": [
     "Thought for ",
     {
       "i": 1,
+      "v": "v"
+    }
+  ],
+  "005438d0196ac072": [
+    "Run ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " · ",
+    {
+      "i": 2,
+      "v": "v"
+    }
+  ],
+  "856c2a83942b46cf": [
+    "step ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    "/",
+    {
+      "i": 2,
       "v": "v"
     }
   ],
@@ -9896,6 +9894,14 @@
       "v": "v"
     },
     " GPU"
+  ],
+  "cba9241a4317e448": [
+    "eta ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    "m"
   ],
   "01b82a9e1e4b799d": [
     "Run ",
@@ -9972,7 +9978,6 @@
   "f5c5c036dc46a7c6": "Backend-inställningarna från den senaste giltiga filen förblir aktiva tills filen har rättats och lästs in på nytt.",
   "ec9de4c6b4293b78": "Läser in på nytt…",
   "e7c03b7caa32517c": "Läs in på nytt från fil",
-  "622a159ad0eabdcb": "Körs",
   "f5bbea720dd1a16d": [
     {
       "i": 1,
@@ -10042,6 +10047,13 @@
   "e51b558122c93c09": "Kölängd",
   "d03804bf2a17fe46": "Jobb i den här beräkningstjänsten",
   "d564a91c556dab88": "Inga jobb listade på denna backend.",
+  "1f80a23cd5c2bfe1": [
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " GPUs"
+  ],
   "5d4ce3c3bc67475d": "Ta bort beräkningsbackend",
   "af3fa1c1f729eca8": [
     "Remove ",
@@ -10082,6 +10094,9 @@
   "e4f6bf7dedff01c9": "Valfri anmärkning för agenten",
   "025538a612b475ea": "Hoppa över",
   "7ac4455553fe632a": "Fortsätt",
+  "d1b892814f621139": "Svärmsamordnare",
+  "c9bce12bcdf9b77c": "Textmodellen fördelar arbete och delar resultat. Samordnaren kan försöka köra ett misslyckat jobb en gång till och använda kvarvarande GPU-timmar från avslutade grenar. Godkännanden krävs fortfarande.",
+  "f5a0e762d3886c60": "Parallella agenter",
   "a1c39bda30dd4856": "Filter by change, run ID, or project…",
   "ad414fc76392e52b": "Filter experiment runs",
   "eb156f2118b33378": "Filter by run verdict",
@@ -10129,6 +10144,13 @@
   ],
   "7f37da8a463e38f7": [
     "Backend: ",
+    {
+      "i": 1,
+      "v": "v"
+    }
+  ],
+  "0d86f231b8c6e52c": [
+    "Källkodens commit: ",
     {
       "i": 1,
       "v": "v"
@@ -10217,6 +10239,23 @@
   "02e5e4b5cceee879": "Approve with note",
   "7c8a0fdfed1733c0": "Evidence and venue checklist",
   "f8e5c61f2e8fb2f1": "Code release",
+  "06f03ab9561267e2": [
+    "Genomsnittlig förbättring ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " · 95 % KI ",
+    {
+      "i": 2,
+      "v": "v"
+    },
+    " till ",
+    {
+      "i": 3,
+      "v": "v"
+    }
+  ],
   "69db00b2eadb69f5": [
     {
       "i": 1,
@@ -10362,6 +10401,14 @@
   "86a341a094d78a82": "Öppen arbetsyta",
   "686e52be5ecaf910": "Fork en gren härifrån",
   "0214eed0bd345bc9": "Avsluta grenen",
+  "da9b709981920d0a": "Active run progress",
+  "25b4515111a922f3": "Granska körning",
+  "ea6eb0518c801ae7": "Slumpfrö",
+  "84b6e626064a5110": "Träningsförlust",
+  "b67854a0154295bd": "Undanhållna data",
+  "dc1c94f11ed9cf6a": "Referensvärde",
+  "3efb25e0e423b925": "Inga nya mätvärden på 10 minuter",
+  "9463a8d9bfbb81fc": "Sämre än referensen",
   "36e9c28612a4134a": "research.yaml (full survey, ideas, fan-out, critic, report)",
   "bf0ffffc6073dc1e": "hillclimb.yaml (fixed-budget autoresearch loop)",
   "c4a07326106f749e": "reproduce.yaml (paper baseline reproduction and audit)",
@@ -10374,14 +10421,18 @@
   "de7d698767930918": "Run toy and small rungs automatically; pause at budget and claim gates.",
   "f068cc745145578a": "Autonomous within budget",
   "9788babd36d25607": "Execute until the budget cap or stop rule is reached, then deliver report.",
+  "1cb8f4536eaea244": "Återskapa huvudresultatet med det publicerade mätvärdet och samma datauppdelning.",
   "d99a4ab9c87595c5": "e.g. world-model-planning",
   "80faacfb9ae1b101": "Describe the hypothesis, benchmark, baseline, or theorem to investigate",
   "0dca96bea570c6d9": "Describe changes to apply to the workflow below",
   "ea17e2b29a8e704c": "e.g. Survey papers, run two parallel baselines, then critique and write a report",
-  "b17f3f21dc385341": "Definiera forskningsmålet, arbetsflödet DAG, godkännandepolicy och beräkna budgetkapslar.",
-  "3323080ce0901a72": "Projektsläkemedel (valfritt)",
-  "938dc64bca7c5283": "Forskningsmål",
+  "6437e81c3326710c": "Välj ett arbetsflöde eller välj reproduce.yaml för att utgå från en artikel på arXiv.",
   "28b7ac035bab5c5c": "Workflow förinställd",
+  "0b80d1727a69604d": "Artikellänk eller arXiv-id (valfritt)",
+  "70efc5cc3f293121": "Ange en länk till arXiv eller alphaXiv, eller ett arXiv-id.",
+  "3323080ce0901a72": "Projektsläkemedel (valfritt)",
+  "a4c8eac63cefd7f4": "Mål för reproduktion (valfritt)",
+  "938dc64bca7c5283": "Forskningsmål",
   "100c726c825b4389": "Refine workflow prompt",
   "dfbc813311655d62": "Describe your workflow",
   "af3be92e8315ab89": "Generate workflow",
@@ -10394,7 +10445,27 @@
   "8dea48b9ead521ee": "GPU timmars cap",
   "3609aa7c5c92b6ef": "beräkna USD cap",
   "4e2010dab8bdc5de": "LLM USD / vecka",
+  "ac3845479558e8e8": "Söker efter artikeln…",
   "9bc28986d9a93431": "Starta forskningsloop",
+  "42ab087bd58e33c2": "Overleaf",
+  "1d7b55ad142ec585": "Synka manuskriptet",
+  "6aabb744d0412e3f": "Bara mulagent.tex synkas. Hämtade ändringar hålls åtskilda från forskningsresultaten.",
+  "2c87e268f3dfa9a6": "Ange OVERLEAF_GIT_TOKEN på servern för att använda Overleaf.",
+  "0873c92c97f73f56": "Koppla från",
+  "783d94ef3aaa3384": "Overleaf-projektets URL eller ID",
+  "1ee68a2902961c3c": "Sök efter ändringar",
+  "4a17a4b3856adc6c": "Länka och granska",
+  "a008061fd6441587": "Ladda ned sparad kopia",
+  "d6134df8db893e03": "Sparat på den här servern.",
+  "52779ee01dd6090a": "Publicerat på Overleaf.",
+  "73a0ec2fdb48c258": "Kopia på Overleaf",
+  "c191179d19e4c93d": "Godkänn ett resultat före publicering.",
+  "e3aaf8e4e01b02ae": "Ändringarna överlappar. Lös konflikterna i Overleaf och kontrollera igen.",
+  "4327e969290d4751": "Redan synkroniserat.",
+  "29ccbc6af8c2e8e0": "Förhandsvisning av publicering",
+  "93e3ab7297149784": "Jag har granskat förhandsvisningen och godkänner att mulagent.tex ersätts på Overleaf.",
+  "43d95c26ad45b4c5": "Hämta från Overleaf",
+  "c3672869da11aae1": "Publicera på Overleaf",
   "6c02c88968ba9072": "Selected workspace file",
   "91d4bb5c268624f3": "Uppdatera",
   "0396c924aacbf051": "Projektets arbetsyta är inte tillgängligt på denna miljö.",
@@ -10513,6 +10584,7 @@
   "2cef85c19c8686af": "Starta forskning",
   "46fff0918bc53a7a": "Save cap",
   "3842f47742accffc": "Edit cap",
+  "8b6ffcb2027fb2d2": "Stoppa körningar vid NaN eller oändlighet",
   "ba7a65d01e1d7246": [
     "started",
     " ",
@@ -10611,7 +10683,26 @@
     " ledger runs"
   ],
   "76ceda83cb063680": "skript funktionshindrade",
+  "b635cdf5b1dc2d5f": "Importerat underlag",
   "d95518df257be572": "Uppdatera rapporten",
+  "bff944189ba9c100": "Ladda ned",
+  "210bdd656e4637c9": "Ladda ned forskning",
+  "39beaf0742d8809f": "HTML sparar rapporten som visas. JSON innehåller aktuella planer, alla körningar, mätvärden, källor och godkända resultat.",
+  "a58e0cf54ee77a13": "LaTeX skapar ett artikelutkast med godkända resultat, tabeller och referenser.",
+  "9b68e0c8da5c9e66": "Chattar, kommandon och råloggar utelämnas. Granska projekttexten innan du delar den.",
+  "de995ba53f445041": "Rapport (.html)",
+  "8af204de46765ad9": "Underlag (.json)",
+  "bd40f005ec25483d": "Manuskript (.tex)",
+  "be8e7eedb8f11cb3": "Den importerade koden finns på grenen research-import. Granska den innan du byter gren.",
+  "61987d02dcac59dc": "Exportera paket",
+  "c67435d069c2c7dc": "Importera paket",
+  "e720f61ae9a26ac9": "Paketet har sparats på projektdatorn",
+  "42ae58c2ace18e11": "Exportera forskningsprojekt",
+  "126581783a7dfb34": "Importera forskningsprojekt",
+  "37242e78d678097a": "Sparar commit-historik, körningarnas kontrollpunkter och underlag på projektdatorn. Kontrollera att kod och historik inte innehåller hemligheter innan du delar dem.",
+  "d5ba310031296a45": "Ange hela sökvägen till ett MulAgent-paket på den här datorn. Importen skapar ett nytt projekt och bevarar tidigare körningar som historiskt underlag. Inga jobb startas.",
+  "2754d5b0ab2b3b4e": "Sökväg till paketet",
+  "4ded69266072369e": "Arbetar…",
   "888a477ea3ddc115": "Miljö kopplad. Visa sista bekräftade ledgerstatus.",
   "973b38b94f3f6a91": "Visa sista bekräftade staten. Live-uppdateringar pausade.",
   "aa30e94866d3ba03": [
@@ -10683,7 +10774,6 @@
   "0c9edb966e5ca699": "Bevisat",
   "d7459d0f4ffbf930": "i Lean",
   "fe259cdad2f03ccb": "Avslutad",
-  "dc1c94f11ed9cf6a": "Referensvärde",
   "8013478c42c5e950": "Skillnad",
   "ba5d1b219cfc6e8d": [
     {
@@ -10737,7 +10827,7 @@
   "517167af7dfddb17": "Run jobs directly on this machine",
   "4875cf8412adecfd": "Run jobs on a remote host over SSH",
   "1b32c7385d308dde": "Skicka jobb till Slurm, PBS, Kubernetes eller Ray",
-  "aada012051e73de2": "Run jobs on RunPod, Modal, or Google Colab",
+  "035fc1802def17b1": "Hyr GPU:er vid behov för varje jobb",
   "a6013ad8c60b06dd": "Configuration",
   "2b3d700b50f346d3": "Connection",
   "17f05948e17db03b": "Workspace path",
@@ -10755,6 +10845,7 @@
   "6e7b1fb24149f1c0": "Kubernetes backends require a shared PVC name mounted at the workspace root.",
   "3ea8ce807461c3f9": "Ange panelens URL utan sökväg, inloggningsuppgifter eller frågeparametrar.",
   "92d4811ec06cf04d": "Ray Jobs behöver tillstånd att köra direkt på en arbetsnod.",
+  "31935748f24136d2": "Välj en GPU med ett timpris över noll.",
   "ca2da5abe3d3768a": "Select a Colab GPU (T4, L4, G4, H100, or A100).",
   "e11b1002049d067a": "Colab supports T4, L4, G4, H100, or A100.",
   "fce63328a0ed1088": "Colab backends use exactly 1 GPU.",
@@ -10775,6 +10866,7 @@
   "f9fc78850b1315ef": "Colab requires one supported GPU, a positive hourly cost and the provider VM image",
   "c6f2f859691f7894": "Cloud requires a local workspace, image and configured accelerator",
   "62a3bab1710874a6": "Configure the endpoint worker shape as one node",
+  "7072876307cbd443": "Hugging Face Jobs kräver en prissatt GPU på en enda nod med öppen nätverksåtkomst.",
   "beb5e34fb2881d2f": "Unassigned records",
   "42d56b5acf418261": [["runs"], " runs · ", ["claims"], " claims"],
   "29767521499fab37": ["Claim ", ["label"]],
@@ -13530,7 +13622,7 @@
   "b585750ca136f35d": "Inte länkat",
   "9a17753b519411c1": "Du bekräftar länken på t3.chat.",
   "1cfb37b6d2f91c9e": "Tar bort länk…",
-  "924e0352121dc0b3": "Ta bort länk",
+  "924e0352121dc0b3": "Koppla från",
   "e544353b2d8a5979": "Öppnar…",
   "7a4db055ee56bc24": "Länka T3 Chat",
   "047c980f665d118c": [
@@ -20279,7 +20371,6 @@
       "v": "v"
     }
   ],
-  "bff944189ba9c100": "Ladda ned",
   "f4c5cba0cd5dbb68": "Använd modell",
   "0b5ab0399461fdbd": "Använd befintlig",
   "b2ae5ae37b088f1b": "Inga modeller matchar.",

@@ -8868,7 +8868,6 @@
   "aed763efb0a6d555": "新しいスレッド",
   "9fada40d47889eb1": "アクティブおよび最近のエージェントの役割",
   "1dc2eb828d6ae128": "現在、この環境では研究機関が稼働していません。",
-  "da9b709981920d0a": "Active run progress",
   "b31701d360d5ad8e": "Add a constraint or guidance for the next run…",
   "3f225cccb28ff1cd": "paused",
   "ed2db88925c844e4": "Send constraint",
@@ -8899,46 +8898,6 @@
       "v": "v"
     }
   ],
-  "005438d0196ac072": [
-    "Run ",
-    {
-      "i": 1,
-      "v": "v"
-    },
-    " · ",
-    {
-      "i": 2,
-      "v": "v"
-    }
-  ],
-  "cba9241a4317e448": [
-    "eta ",
-    {
-      "i": 1,
-      "v": "v"
-    },
-    "m"
-  ],
-  "856c2a83942b46cf": [
-    "step ",
-    {
-      "i": 1,
-      "v": "v"
-    },
-    "/",
-    {
-      "i": 2,
-      "v": "v"
-    }
-  ],
-  "1f80a23cd5c2bfe1": [
-    {
-      "i": 1,
-      "v": "v"
-    },
-    " GPUs"
-  ],
-  "ebcb67363ac2401a": "ジョブの実行。ステップテレメトリーはまだ報告されていません。",
   "fe8ece546c77a03e": "まだこのループに記録されていない。",
   "de77a00ce0efbb53": [
     {
@@ -8992,6 +8951,7 @@
   "c210903a9a5a47f5": "自動研究",
   "4d6329bd569716d0": "autoresearch ループはまだありません",
   "235c00b37cd5f20d": "任意のプロジェクトでヒルクライムワークフローを起動し、ロックされた評価スクリプトに対する自律的なキープまたはディスクの実験を実行します。",
+  "c39ddb2db4a53efd": "Hugging Face トークンを入力してください。",
   "9b778c451e83f290": "Enter your RunPod API key.",
   "551731be7b0e09db": "Enter both your Modal token ID and token secret.",
   "126893368b70eb2f": "Google sign-in expired. Start again to get a new verification code.",
@@ -9082,8 +9042,11 @@
     " CU/h"
   ],
   "df2471eb28b667c6": "Per-GPU rates are not reported by Colab. Adjust the estimated hourly rate under Advanced if needed.",
+  "2477eb1304ca15fc": "Jobs と Storage Buckets の権限を持つトークンを使用してください。",
   "f4f7ff4a24c9c284": "Connect your RunPod account to load balance and GPU options.",
+  "e765ba6038538a21": "アクセストークン",
   "05b0fefea4245596": "RunPod API keys",
+  "ad25458e5ac11b06": "Hugging Face トークン",
   "3d36c87679dfdc4e": "RunPod API key",
   "c404674ac931b4cd": "Connecting…",
   "90f46dbf8782cfde": "接続",
@@ -9201,6 +9164,7 @@
   "4ce0b934e3a8a2f7": "サーバーレス実行に必須のコンテナイメージ。",
   "b0a3bd90f79d6429": "ネットワーク分離は設定済み",
   "8519a973693ac5e0": "このエンドポイントでエグレス分離を設定した後にのみ有効にしてください。",
+  "63d4caaf3c8ba3f7": "ジョブはネットワークに自由にアクセスできます。ジョブの終了時またはタイムアウト時に Hugging Face が GPU を解放します。",
   "9c48afbcf9b4dcac": "Modal は各ジョブを自動的に分離されたコンテナ内で実行します。",
   "da08036c701d2892": "Colab runs use a disposable VM with open network access, recorded in the ledger.",
   "6e862de8cbf31e57": "サンドボックスとネットワーク",
@@ -9328,6 +9292,17 @@
     },
     " crashed"
   ],
+  "d6c689cc0dba9233": "ブランチボードのプロジェクト",
+  "5bdcf07a64c0b2f1": "ブランチボード",
+  "ab57eb51f33282c4": "実験ブランチはまだありません。",
+  "ee2e4562ff3c6874": "待機中",
+  "622a159ad0eabdcb": "実行中",
+  "3d41cc1139ee6de7": "完了",
+  "c3aa9bc129dda569": "ディレクターの割り当て",
+  "551f39f78e7bc263": "代替の割り当て",
+  "8416d5b6811f18d8": "非有限の指標値",
+  "008c234126fecfe1": "ステップ",
+  "328a95b9cc19a1c4": "チャットで開く",
   "2ee22a2f249b8505": "Sessions and files",
   "190ad7be53f873fe": ["Close ", ["path"]],
   "c126bfbec487e70b": "Loading file…",
@@ -9419,11 +9394,34 @@
   "2405038ee966951c": "これまでのベスト",
   "d459e5c15923ee6a": "凍結した仕様でロック",
   "bc7e5edbb322fca6": "ファイルのプレビューは一部のみ表示されています。",
-  "328a95b9cc19a1c4": "チャットで開く",
   "d507333c0f7aed98": [
     "Thought for ",
     {
       "i": 1,
+      "v": "v"
+    }
+  ],
+  "005438d0196ac072": [
+    "Run ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " · ",
+    {
+      "i": 2,
+      "v": "v"
+    }
+  ],
+  "856c2a83942b46cf": [
+    "step ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    "/",
+    {
+      "i": 2,
       "v": "v"
     }
   ],
@@ -9445,6 +9443,14 @@
       "v": "v"
     },
     " GPU"
+  ],
+  "cba9241a4317e448": [
+    "eta ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    "m"
   ],
   "01b82a9e1e4b799d": [
     "Run ",
@@ -9521,7 +9527,6 @@
   "f5c5c036dc46a7c6": "ファイルを修正して再読み込みするまでは、最後に有効だったバックエンドが引き続き使用されます。",
   "ec9de4c6b4293b78": "再読み込み中…",
   "e7c03b7caa32517c": "ファイルから再読み込み",
-  "622a159ad0eabdcb": "実行中",
   "f5bbea720dd1a16d": [
     {
       "i": 1,
@@ -9591,6 +9596,13 @@
   "e51b558122c93c09": "キューの長さ",
   "d03804bf2a17fe46": "このバックエンドのジョブ",
   "d564a91c556dab88": "このバックエンドにリストされているジョブはありません。",
+  "1f80a23cd5c2bfe1": [
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " GPUs"
+  ],
   "5d4ce3c3bc67475d": "コンピュートバックエンドを削除",
   "af3fa1c1f729eca8": [
     "Remove ",
@@ -9631,6 +9643,9 @@
   "e4f6bf7dedff01c9": "エージェントのオプションノート",
   "025538a612b475ea": "スキップ",
   "7ac4455553fe632a": "続行",
+  "d1b892814f621139": "スウォームディレクター",
+  "c9bce12bcdf9b77c": "テキストモデルが作業を割り当て、結果を共有します。ディレクターは失敗したジョブを 1 回再試行し、完了したブランチの未使用 GPU 時間を再利用できます。承認手順は引き続き適用されます。",
+  "f5a0e762d3886c60": "並列ワーカー数",
   "a1c39bda30dd4856": "Filter by change, run ID, or project…",
   "ad414fc76392e52b": "Filter experiment runs",
   "eb156f2118b33378": "Filter by run verdict",
@@ -9678,6 +9693,13 @@
   ],
   "7f37da8a463e38f7": [
     "Backend: ",
+    {
+      "i": 1,
+      "v": "v"
+    }
+  ],
+  "0d86f231b8c6e52c": [
+    "ソースコミット: ",
     {
       "i": 1,
       "v": "v"
@@ -9766,6 +9788,23 @@
   "02e5e4b5cceee879": "Approve with note",
   "7c8a0fdfed1733c0": "Evidence and venue checklist",
   "f8e5c61f2e8fb2f1": "Code release",
+  "06f03ab9561267e2": [
+    "平均改善幅 ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " · 95% 信頼区間 ",
+    {
+      "i": 2,
+      "v": "v"
+    },
+    " 〜 ",
+    {
+      "i": 3,
+      "v": "v"
+    }
+  ],
   "69db00b2eadb69f5": [
     {
       "i": 1,
@@ -9911,6 +9950,14 @@
   "86a341a094d78a82": "ワークスペースのオープン",
   "686e52be5ecaf910": "ここからブランチをフォークする",
   "0214eed0bd345bc9": "ブランチを打ち切る",
+  "da9b709981920d0a": "Active run progress",
+  "25b4515111a922f3": "実行を確認",
+  "ea6eb0518c801ae7": "シード",
+  "84b6e626064a5110": "訓練損失",
+  "b67854a0154295bd": "ホールドアウト",
+  "dc1c94f11ed9cf6a": "ベースライン",
+  "3efb25e0e423b925": "10 分間、新しい指標がありません",
+  "9463a8d9bfbb81fc": "ベースラインを下回っています",
   "36e9c28612a4134a": "research.yaml (full survey, ideas, fan-out, critic, report)",
   "bf0ffffc6073dc1e": "hillclimb.yaml (fixed-budget autoresearch loop)",
   "c4a07326106f749e": "reproduce.yaml (paper baseline reproduction and audit)",
@@ -9923,14 +9970,18 @@
   "de7d698767930918": "Run toy and small rungs automatically; pause at budget and claim gates.",
   "f068cc745145578a": "Autonomous within budget",
   "9788babd36d25607": "Execute until the budget cap or stop rule is reached, then deliver report.",
+  "1cb8f4536eaea244": "公開された指標とデータ分割で主要な結果を再現してください。",
   "d99a4ab9c87595c5": "e.g. world-model-planning",
   "80faacfb9ae1b101": "Describe the hypothesis, benchmark, baseline, or theorem to investigate",
   "0dca96bea570c6d9": "Describe changes to apply to the workflow below",
   "ea17e2b29a8e704c": "e.g. Survey papers, run two parallel baselines, then critique and write a report",
-  "b17f3f21dc385341": "研究目標、ワークフローDAG、承認ポリシー、および予算キャップの計算を定義します。",
-  "3323080ce0901a72": "プロジェクト slug (任意)",
-  "938dc64bca7c5283": "研究目標",
+  "6437e81c3326710c": "ワークフローを選択してください。arXiv 論文から始める場合は reproduce.yaml を選びます。",
   "28b7ac035bab5c5c": "ワークフロープリセット",
+  "0b80d1727a69604d": "論文リンクまたは arXiv ID（任意）",
+  "70efc5cc3f293121": "arXiv または alphaXiv のリンク、もしくは arXiv ID を入力してください。",
+  "3323080ce0901a72": "プロジェクト slug (任意)",
+  "a4c8eac63cefd7f4": "再現する対象（任意）",
+  "938dc64bca7c5283": "研究目標",
   "100c726c825b4389": "Refine workflow prompt",
   "dfbc813311655d62": "Describe your workflow",
   "af3be92e8315ab89": "Generate workflow",
@@ -9943,7 +9994,27 @@
   "8dea48b9ead521ee": "GPU -時間キャップ",
   "3609aa7c5c92b6ef": "計算する USDの帽子",
   "4e2010dab8bdc5de": "LLM USD/週",
+  "ac3845479558e8e8": "論文を検索中…",
   "9bc28986d9a93431": "研究ループの開始",
+  "42ab087bd58e33c2": "Overleaf",
+  "1d7b55ad142ec585": "原稿を同期",
+  "6aabb744d0412e3f": "同期するのは mulagent.tex のみです。取り込んだ編集内容は研究結果とは別に保存されます。",
+  "2c87e268f3dfa9a6": "Overleaf を利用するには、サーバーで OVERLEAF_GIT_TOKEN を設定してください。",
+  "0873c92c97f73f56": "連携を解除",
+  "783d94ef3aaa3384": "Overleaf プロジェクトの URL または ID",
+  "1ee68a2902961c3c": "変更を確認",
+  "4a17a4b3856adc6c": "連携して確認",
+  "a008061fd6441587": "保存したコピーをダウンロード",
+  "d6134df8db893e03": "このサーバーに保存しました。",
+  "52779ee01dd6090a": "Overleaf に公開しました。",
+  "73a0ec2fdb48c258": "Overleaf のコピー",
+  "c191179d19e4c93d": "公開する前に研究結果を承認してください。",
+  "e3aaf8e4e01b02ae": "編集が競合しています。Overleaf で解決してから再度確認してください。",
+  "4327e969290d4751": "同期済みです。",
+  "29ccbc6af8c2e8e0": "公開プレビュー",
+  "93e3ab7297149784": "プレビューを確認し、Overleaf の mulagent.tex を置き換えることに同意します。",
+  "43d95c26ad45b4c5": "Overleaf から取り込む",
+  "c3672869da11aae1": "Overleaf に公開",
   "6c02c88968ba9072": "Selected workspace file",
   "91d4bb5c268624f3": "更新",
   "0396c924aacbf051": "この環境ではプロジェクトワークスペースは利用できません。",
@@ -10061,6 +10132,7 @@
   "2cef85c19c8686af": "研究の開始",
   "46fff0918bc53a7a": "Save cap",
   "3842f47742accffc": "Edit cap",
+  "8b6ffcb2027fb2d2": "NaN または無限大が出たら実行を停止",
   "ba7a65d01e1d7246": [
     "started",
     " ",
@@ -10159,7 +10231,26 @@
     " ledger runs"
   ],
   "76ceda83cb063680": "スクリプト 無効",
+  "b635cdf5b1dc2d5f": "インポートした根拠データ",
   "d95518df257be572": "リフレッシュレポート",
+  "bff944189ba9c100": "ダウンロード",
+  "210bdd656e4637c9": "研究データをダウンロード",
+  "39beaf0742d8809f": "HTML は表示中のレポートを保存します。JSON には現在の計画、すべての実行、指標、出典、承認済みの知見が含まれます。",
+  "a58e0cf54ee77a13": "LaTeX では承認済みの知見、根拠となる表、参考文献を含む論文の下書きを作成します。",
+  "9b68e0c8da5c9e66": "チャット、コマンド、生ログは含まれません。共有前にプロジェクトの文章を確認してください。",
+  "de995ba53f445041": "レポート (.html)",
+  "8af204de46765ad9": "根拠データ (.json)",
+  "bd40f005ec25483d": "原稿 (.tex)",
+  "be8e7eedb8f11cb3": "インポートしたコードは research-import ブランチにあります。ブランチを切り替える前に確認してください。",
+  "61987d02dcac59dc": "バンドルをエクスポート",
+  "c67435d069c2c7dc": "バンドルをインポート",
+  "e720f61ae9a26ac9": "プロジェクトのマシンにバンドルを保存しました",
+  "42ae58c2ace18e11": "研究プロジェクトをエクスポート",
+  "126581783a7dfb34": "研究プロジェクトをインポート",
+  "37242e78d678097a": "コミット履歴、実行のチェックポイント、根拠データをプロジェクトのマシンに保存します。共有前にコードと履歴に機密情報がないか確認してください。",
+  "d5ba310031296a45": "このマシン上の MulAgent バンドルのフルパスを入力してください。インポートすると新しいプロジェクトが作成され、過去の実行は根拠データとして保存されます。ジョブは開始されません。",
+  "2754d5b0ab2b3b4e": "バンドルのパス",
+  "4ded69266072369e": "処理中…",
   "888a477ea3ddc115": "環境が切断される。 最終確認されたレジャー状態を表示する。",
   "973b38b94f3f6a91": "最後の確認された状態を表示. ライブ更新が一時停止.",
   "aa30e94866d3ba03": [
@@ -10231,7 +10322,6 @@
   "0c9edb966e5ca699": "制作実績",
   "d7459d0f4ffbf930": "リーン",
   "fe259cdad2f03ccb": "打ち切り",
-  "dc1c94f11ed9cf6a": "ベースライン",
   "8013478c42c5e950": "差分",
   "ba5d1b219cfc6e8d": [
     {
@@ -10285,7 +10375,7 @@
   "517167af7dfddb17": "Run jobs directly on this machine",
   "4875cf8412adecfd": "Run jobs on a remote host over SSH",
   "1b32c7385d308dde": "Slurm、PBS、Kubernetes、Ray にジョブを送信",
-  "aada012051e73de2": "Run jobs on RunPod, Modal, or Google Colab",
+  "035fc1802def17b1": "ジョブごとに必要な GPU をレンタル",
   "a6013ad8c60b06dd": "Configuration",
   "2b3d700b50f346d3": "Connection",
   "17f05948e17db03b": "Workspace path",
@@ -10303,6 +10393,7 @@
   "6e7b1fb24149f1c0": "Kubernetes backends require a shared PVC name mounted at the workspace root.",
   "3ea8ce807461c3f9": "パス、認証情報、クエリパラメータを含まないダッシュボード URL を入力してください。",
   "92d4811ec06cf04d": "Ray Jobs にはワーカーで直接実行する権限が必要です。",
+  "31935748f24136d2": "時間単価が 0 より大きい GPU を選択してください。",
   "ca2da5abe3d3768a": "Select a Colab GPU (T4, L4, G4, H100, or A100).",
   "e11b1002049d067a": "Colab supports T4, L4, G4, H100, or A100.",
   "fce63328a0ed1088": "Colab backends use exactly 1 GPU.",
@@ -10323,6 +10414,7 @@
   "f9fc78850b1315ef": "Colab requires one supported GPU, a positive hourly cost and the provider VM image",
   "c6f2f859691f7894": "Cloud requires a local workspace, image and configured accelerator",
   "62a3bab1710874a6": "Configure the endpoint worker shape as one node",
+  "7072876307cbd443": "Hugging Face Jobs には、ネットワークに自由にアクセスできる単一ノードで料金が設定された GPU が必要です。",
   "beb5e34fb2881d2f": "Unassigned records",
   "42d56b5acf418261": [["runs"], " runs · ", ["claims"], " claims"],
   "29767521499fab37": ["Claim ", ["label"]],
@@ -13031,7 +13123,7 @@
   "b585750ca136f35d": "リンクされていません",
   "9a17753b519411c1": "リンクは t3.chat で確認します。",
   "1cfb37b6d2f91c9e": "リンクを解除しています…",
-  "924e0352121dc0b3": "リンクを解除",
+  "924e0352121dc0b3": "連携を解除",
   "e544353b2d8a5979": "開いています…",
   "7a4db055ee56bc24": "T3 Chat をリンク",
   "047c980f665d118c": [
@@ -15848,7 +15940,7 @@
   "3625557b4fc8ba68": "説明内で一致",
   "ad822604a0059e71": "説明内で一致",
   "e11c623ba869d152": "このリポジトリで利用できるマージ方法はありません。",
-  "4a136718f03dfa56": "クローズ",
+  "4a136718f03dfa56": "閉じる",
   "38164fb184cc3c21": ["#", ["number"], " をクローズ"],
   "63b6d31612729cbf": "すぐにクローズ",
   "e0fed7acaa0b6589": "マージ",
@@ -19504,7 +19596,6 @@
     },
     " のファイルを使用中"
   ],
-  "bff944189ba9c100": "ダウンロード",
   "f4c5cba0cd5dbb68": "モデルを使用",
   "0b5ab0399461fdbd": "既存のものを使用",
   "b2ae5ae37b088f1b": "一致するモデルはありません。",

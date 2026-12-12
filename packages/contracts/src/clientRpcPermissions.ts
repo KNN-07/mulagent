@@ -20,6 +20,8 @@ import { WS_METHODS } from "./rpc.ts";
 /** Incremental client enforcement; the server still authorizes every request. */
 export const CLIENT_GUARDED_RPC_SCOPES = {
   [WS_METHODS.researchListProjects]: AuthOrchestrationReadScope,
+  [WS_METHODS.researchExportBundle]: AuthEnvironmentMaintainScope,
+  [WS_METHODS.researchImportBundle]: AuthEnvironmentMaintainScope,
   [WS_METHODS.researchListBackends]: AuthOrchestrationReadScope,
   [WS_METHODS.researchGetBackendSetup]: AuthSettingsWriteScope,
   // Backend configs choose hosts and commands the server runs, as a terminal does.
@@ -35,6 +37,7 @@ export const CLIENT_GUARDED_RPC_SCOPES = {
   [WS_METHODS.researchSubscribeSnapshot]: AuthOrchestrationReadScope,
   [WS_METHODS.researchSubscribeProjects]: AuthOrchestrationReadScope,
   [WS_METHODS.researchSubscribeActivity]: AuthOrchestrationReadScope,
+  [WS_METHODS.researchSyncOverleaf]: AuthOrchestrationOperateScope,
   [WS_METHODS.researchGetReportHtml]: AuthOrchestrationReadScope,
   [WS_METHODS.researchGenerateWorkflow]: AuthOrchestrationOperateScope,
   [WS_METHODS.researchUpdateWorkflow]: AuthOrchestrationOperateScope,

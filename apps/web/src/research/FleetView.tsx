@@ -22,6 +22,7 @@ import { useNowMinute } from "~/hooks/useNowMinute";
 import { useProjects } from "~/state/entities";
 import { useEnvironments, usePrimaryEnvironmentId } from "~/state/environments";
 
+import { ResearchBundleAction } from "./ResearchBundleAction";
 import { NewResearchProjectDialog } from "./NewResearchProjectDialog";
 import { ResearchStaleBanner, ResearchStatePanel } from "./ResearchResourceState";
 import { useCanOperateResearch } from "./rpcClient";
@@ -36,6 +37,7 @@ function NewProjectAction({ environmentId }: { readonly environmentId: Environme
   const canOperate = useCanOperateResearch(environmentId);
   return (
     <>
+      <ResearchBundleAction environmentId={environmentId} />
       <Button size="xs" variant="default" disabled={!canOperate} onClick={() => setOpen(true)}>
         <PlusIcon aria-hidden="true" />
         <span className="max-sm:sr-only">

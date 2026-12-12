@@ -7,8 +7,9 @@ import * as NodePath from "node:path";
 import { cloudCommand } from "./cloudCommand.ts";
 // oxlint-disable-next-line effecttsgo/node-builtin-import -- The backend boundary runs directly on Node and exposes a Promise API.
 import * as NodeTimersPromises from "node:timers/promises";
-import { JobId, type BackendDescription } from "@t3tools/contracts";
+import { JobId, LiveRunMetrics, type BackendDescription } from "@t3tools/contracts";
 import * as DateTime from "effect/DateTime";
+import * as Schema from "effect/Schema";
 import { checkRay, rayStatus, stopRay, submitRay } from "./ray.ts";
 import { launchProcess } from "./process.ts";
 import { batchScript, batchStatus } from "./batch.ts";
@@ -25,6 +26,8 @@ import {
   type Status,
 } from "./model.ts";
 import { execute, quote, shell, transport, type Execute } from "./transport.ts";
+
+const readLiveMetrics = Schema.decodeUnknownOption(Schema.fromJsonString(LiveRunMetrics));
 
 export class ComputeBackend implements Backend {
   readonly config: BackendConfig;
@@ -183,9 +186,11 @@ export class ComputeBackend implements Backend {
         kind === "cloud"
           ? c.cloudProvider === "modal"
             ? "/data/work/"
-            : c.cloudProvider === "colab"
-              ? "/content/work/"
-              : ""
+            : c.cloudProvider === "hf"
+              ? "/tmp/mulagent/work/"
+              : c.cloudProvider === "colab"
+                ? "/content/work/"
+                : ""
           : kind !== "kubernetes" && j.resources.image
             ? "/work/"
             : work + "/";
@@ -194,6 +199,7 @@ export class ComputeBackend implements Backend {
         ...j,
         env: {
           ...j.env,
+          MULAGENT_ATTEMPT_ID: id,
           ...(receipt ? { MULAGENT_RECEIPT_DIR: sandboxWork + receipt } : {}),
           ...(kind === "kubernetes" || kind === "cloud"
             ? { MULAGENT_CHECKPOINT_DIR: sandboxWork + ".checkpoints" }
@@ -213,10 +219,11 @@ export class ComputeBackend implements Backend {
           files: [...j.artifacts, ...(j.metrics ?? [])],
           runId: j.runId,
           execution: execution?.execution,
-          network: execution?.execution === "container" ? (network ?? "none") : execution?.network,
+          network: network ?? execution?.network,
         }),
       );
-    if (c.cloudProvider === "colab") await writeMetadata("mulagent-" + id);
+    if (c.cloudProvider === "colab" || c.cloudProvider === "hf")
+      await writeMetadata("mulagent-" + id);
     let native: string;
     if (kind === "slurm" || kind === "pbs") {
       native = (
@@ -252,7 +259,7 @@ export class ComputeBackend implements Backend {
     if (c.cloudProvider !== "colab") await writeMetadata(native);
     return id;
   }
-  async status(id: JobId): Promise<Status> {
+  async status(id: JobId, options?: { includeProgress: boolean }): Promise<Status> {
     const dir = this.dir(id),
       m = await this.metadata(id),
       kind = this.config.description.kind;
@@ -283,15 +290,35 @@ export class ComputeBackend implements Backend {
     const startedAt = asTime(timing[0]),
       endedAt = asTime(timing[1]);
     Object.assign(base, { ...(startedAt ? { startedAt } : {}), ...(endedAt ? { endedAt } : {}) });
-    if (
-      (
-        await this.hostRun("sh", [
-          "-c",
-          "test ! -f " + quote(dir + "/cancelled") + " || echo cancelled",
-        ])
-      ).trim()
-    )
-      return { ...base, state: "cancelled" };
+    // Reuse the cancellation probe. A full artifact fetch can download checkpoints
+    // and is unavailable while cloud jobs run.
+    const probe = (
+      await this.hostRun("sh", [
+        "-c",
+        `if test -f "$1/cancelled"; then echo cancelled
+elif test "$2" = live; then
+  d="$1/work/.mulagent-output"
+  if test ! -L "$1/work" && test ! -L "$d" && test ! -L "$d/progress.json" && test -f "$d/progress.json"; then
+    printf 'file:'
+    head -c 512 "$d/progress.json" 2>/dev/null | tr -d '\r\n'
+    echo
+  fi
+  tail -c 65536 "$1/log" 2>/dev/null | LC_ALL=C awk '/^::mulagent::[{].*[}]$/ && length <= 512 { sub(/^::mulagent::/, ""); last=$0 } END { print last }' || :
+fi`,
+        "sh",
+        dir,
+        options?.includeProgress && m.runId ? "live" : "",
+      ])
+    ).trim();
+    if (probe === "cancelled") return { ...base, state: "cancelled" };
+    let latest: typeof LiveRunMetrics.Type | undefined;
+    for (const reading of probe.split("\n")) {
+      if (!reading) continue;
+      const metrics = readLiveMetrics(reading.replace(/^file:/, ""));
+      if (metrics._tag === "Some" && (!latest || metrics.value.samples > latest.samples))
+        latest = metrics.value;
+    }
+    if (latest) Object.assign(base, { live: latest });
     if (kind === "slurm" || kind === "pbs")
       return { ...base, ...(await batchStatus(kind, this.hostRun, m.native)) };
     if (kind === "ray") return { ...base, ...(await rayStatus(this.config, this.hostRun, id)) };

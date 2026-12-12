@@ -561,17 +561,21 @@ export function useResearchProjects(explicitEnvironmentId?: EnvironmentId | null
 export function useResearchSnapshot(
   environmentId: EnvironmentId | null,
   researchProjectId: ResearchProjectId | null,
+  imported = false,
 ): ResearchResource<ResearchWorkspaceSnapshot> {
   const env = useEnvironment(environmentId);
   const disconnected = env !== null && env.connection.phase !== "connected";
   const result = useAtomValue(
     environmentId && researchProjectId
-      ? researchSnapshotAtomFamily({ environmentId, input: { researchProjectId } })
+      ? researchSnapshotAtomFamily({
+          environmentId,
+          input: { researchProjectId, ...(imported ? { imported } : {}) },
+        })
       : EMPTY_SNAPSHOT_RESULT_ATOM,
   );
 
   const resource = useSubscriptionResource({
-    key: `${environmentId ?? ""}:${researchProjectId ?? ""}`,
+    key: `${environmentId ?? ""}:${researchProjectId ?? ""}:${imported}`,
     environmentId,
     disconnected,
     result,

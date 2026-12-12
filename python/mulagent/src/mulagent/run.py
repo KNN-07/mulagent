@@ -4,7 +4,9 @@ from __future__ import annotations
 
 import atexit
 import hashlib
+import http.client
 import json
+import math
 import os
 import shutil
 import threading
@@ -67,6 +69,9 @@ class MulagentRun:
         self.token = token
         offline = os.environ.get("MULAGENT_RECEIPT_DIR")
         self._receipt_dir = Path(offline).absolute() if offline and token else None
+        self._primary_metric = os.environ.get("MULAGENT_PRIMARY_METRIC")
+        self._live: dict[str, float | int | bool] = {}
+        self._next_report = 0.0
         self.fallback_path = Path(fallback_path)
         self.flush_interval = max(0.05, float(flush_interval))
         self.batch_size = max(1, int(batch_size))
@@ -97,6 +102,17 @@ class MulagentRun:
             for sink in self._sinks
             if sink.run_url
         ]
+
+        origin = os.environ.get("MULAGENT_PROGRESS_ORIGIN", "")
+        self._attempt = os.environ.get("MULAGENT_ATTEMPT_ID")
+        self._progress: str | None = None
+        self._reporter = None
+        if self._receipt_dir and self._attempt and origin.startswith("https://"):
+            self._reporter = threading.Thread(
+                target=self._send_progress, args=(origin[8:],), daemon=True,
+                name=f"mulagent-progress-{self.run_id}",
+            )
+            self._reporter.start()
 
         self._worker = threading.Thread(
             target=self._flush_loop,
@@ -185,6 +201,75 @@ class MulagentRun:
                 del self._buffer[: self.batch_size]
             self._deliver_batch(batch)
 
+    def _send_progress(self, host: str) -> None:
+        # Only the latest preview matters. Never block receipt delivery on a remote host.
+        while True:
+            with self._cond:
+                self._cond.wait_for(lambda: self._progress is not None or self._closed)
+                if self._progress is None:
+                    return
+                sample, self._progress = self._progress, None
+            try:
+                connection = http.client.HTTPSConnection(host, timeout=2.0)
+                try:
+                    connection.request(
+                        "POST", f"/api/research/runs/{self.run_id}/progress",
+                        body=sample, headers=self._headers(),
+                    )
+                    connection.getresponse().close()
+                finally:
+                    connection.close()
+            except (OSError, ValueError, http.client.HTTPException):
+                pass
+
+    def _report_progress(self, record: dict[str, Any]) -> None:
+        # Logs are visible to readers who cannot access authenticated receipts.
+        # Only these numeric fields and the failure flag may leave the workspace.
+        value, split, name = record["value"], record.get("split"), record["name"]
+        self._live["samples"] = self._metrics_logged
+        if not math.isfinite(value):
+            self._live["nonFinite"] = True
+        elif split == "train":
+            if record.get("step", -1) >= 0:
+                self._live["step"] = record["step"]
+            if name == "loss":
+                self._live["trainLoss"] = value
+        elif split == "holdout":
+            if name == self._primary_metric:
+                self._live["holdout"] = value
+            elif name == "baseline":
+                self._live["baseline"] = value
+        now = time.monotonic()
+        if now >= self._next_report or split == "holdout" or not math.isfinite(value):
+            self._next_report = now + 1
+            marker = json.dumps(self._live, allow_nan=False)
+            if self._receipt_dir is not None:
+                try:
+                    self._receipt_dir.mkdir(parents=True, exist_ok=True)
+                    pending = self._receipt_dir / f".progress-{uuid.uuid4().hex}"
+                    pending.write_text(marker, encoding="utf-8")
+                    pending.replace(self._receipt_dir / "progress.json")
+                except OSError:
+                    pass
+            if self._reporter is not None:
+                self._progress = json.dumps({"attempt": self._attempt, "metrics": self._live})
+                self._cond.notify_all()
+            print("::mulagent::" + marker, file=self._stdout, flush=True)
+
+    def _enqueue_metric(self, record: dict[str, Any]) -> bool:
+        with self._lock:
+            self._metrics_logged += 1
+            if self._receipt_dir is not None:
+                self._report_progress(record)
+                if not math.isfinite(record["value"]):
+                    # JSON receipts forbid NaN and infinities. Keep the uploader alive
+                    # for subsequent diagnostics, and fail the run at finish.
+                    return False
+            self._buffer.append(record)
+            if len(self._buffer) >= self.batch_size:
+                self._cond.notify_all()
+            return True
+
     def log_metric(
         self,
         name: str,
@@ -201,11 +286,8 @@ class MulagentRun:
         if split is not None:
             record["split"] = str(split)
 
-        with self._lock:
-            self._metrics_logged += 1
-            self._buffer.append(record)
-            if len(self._buffer) >= self.batch_size:
-                self._cond.notify_all()
+        if not self._enqueue_metric(record):
+            return
 
         for sink in self._sinks:
             try:
@@ -291,6 +373,11 @@ class MulagentRun:
         if not already_closed and self._worker.is_alive():
             self._worker.join(timeout=max(2.0, self.timeout))
         self.flush()
+        if self._reporter is not None and not already_closed:
+            self._reporter.join(timeout=2.0)
+        if self._live.get("nonFinite") and status == "finished":
+            status = "failed"
+            error = error or "A non-finite metric was recorded."
 
         for sink in self._sinks:
             try:

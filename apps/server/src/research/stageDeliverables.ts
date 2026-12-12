@@ -258,7 +258,14 @@ export function makeStageDeliverables(
               rationale: project.goal,
               falsifyingExperiment: project.goal,
               computeEstimateGpuHours: project.budget.gpuHours,
-              closestPriorWork: [],
+              closestPriorWork: project.reproductionPaperId
+                ? [
+                    {
+                      paperId: project.reproductionPaperId,
+                      difference: "Independent reproduction of the published baseline",
+                    },
+                  ]
+                : [],
             },
           ];
     const cited = new Set(

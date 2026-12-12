@@ -65,7 +65,9 @@ const make = Effect.gen(function* () {
               ? "Install google-colab-cli on the server for python3 or put its colab command on PATH."
               : provider === "modal"
                 ? "Install modal on the server for python3 or put its modal command on PATH."
-                : message,
+                : provider === "hf"
+                  ? "Install huggingface_hub 2.7 or later for python3 or put the hf command on PATH."
+                  : message,
           );
         if (["Cloud provider denied access", "Cloud provider request timed out"].includes(message))
           return failure(message);
@@ -121,6 +123,9 @@ const make = Effect.gen(function* () {
   ) {
     let env: Environment;
     switch (input.provider) {
+      case "hf":
+        env = { HF_TOKEN: input.credentials.apiKey };
+        break;
       case "runpod":
         env = { RUNPOD_API_KEY: input.credentials.apiKey };
         break;

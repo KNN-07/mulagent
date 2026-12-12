@@ -129,6 +129,8 @@ const {
   researchActivityAtomFamily,
   researchProjectsAtomFamily,
   researchSnapshotAtomFamily,
+  exportBundle,
+  importBundle,
   setLoopPaused,
   activate,
   listProjects,
@@ -147,6 +149,7 @@ const {
   projects,
   report,
   start,
+  syncOverleaf,
   generateWorkflow,
   updateWorkflow,
   answer,
@@ -163,7 +166,9 @@ const {
   setSpendSettings,
 } = createResearchRpcClient(connectionAtomRuntime, appAtomRegistry, primaryEnvironmentIdAtom);
 
+export { syncOverleaf };
 export { researchActivityAtomFamily, researchProjectsAtomFamily, researchSnapshotAtomFamily };
+export { exportBundle, importBundle };
 
 export function useCanOperateResearch(targetEnvironmentId?: EnvironmentId | null) {
   const primaryEnvironmentId = useAtomValue(primaryEnvironmentIdAtom);
@@ -242,6 +247,7 @@ export class RpcResearchClient implements ResearchClient {
     environmentId,
     uncappedCompute,
     workflowSource,
+    options,
   ) => {
     const workflow = name.replace(/\.yaml$/, "");
     if (
@@ -255,7 +261,7 @@ export class RpcResearchClient implements ResearchClient {
       throw Error("Unknown research workflow");
     }
     return start(
-      { goal, workflow, approvalMode, budget, title, uncappedCompute, workflowSource },
+      { goal, workflow, approvalMode, budget, title, uncappedCompute, workflowSource, ...options },
       environmentId,
     );
   };

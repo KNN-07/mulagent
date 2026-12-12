@@ -27,8 +27,9 @@ import { useNowMinute } from "~/hooks/useNowMinute";
 import { cn } from "~/lib/utils";
 import { useProjects } from "~/state/entities";
 
+import { BranchBoard } from "./BranchBoard";
 import { DecisionQuestionCard } from "./DecisionQuestionCard";
-import { isFindingReadyForReview } from "./overview.logic";
+import { isDormantResearchProject, isFindingReadyForReview } from "./overview.logic";
 import {
   formatShortRelativeAge,
   NODE_STATUS_LABELS,
@@ -227,6 +228,8 @@ export function AgentsView({ environmentId }: { readonly environmentId: Environm
 
   const activityResource = useResearchActivity(environmentId, { threadIds: [], view: "agents" });
   const projects = useResearchProjects(environmentId);
+  const activeProjects =
+    projects.data?.filter((project) => !isDormantResearchProject(project)) ?? [];
   const activity = activityResource.data;
   const agents = activity?.agents ?? [];
   const hourlyRuns = activity?.hourlyRuns ?? [];
@@ -311,6 +314,15 @@ export function AgentsView({ environmentId }: { readonly environmentId: Environm
                 environmentId={environmentId}
                 researchProjectId={activity.openGate.researchProjectId}
                 gateId={activity.openGate.gateId}
+              />
+            ) : null}
+
+            {activeProjects.length ? (
+              <BranchBoard
+                key={environmentId}
+                environmentId={environmentId}
+                projects={activeProjects}
+                agents={agents}
               />
             ) : null}
 

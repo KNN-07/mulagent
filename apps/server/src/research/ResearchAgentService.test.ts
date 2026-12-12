@@ -5,6 +5,7 @@ import {
   BranchId,
   FindingId,
   GateId,
+  gainMetricRefs,
   ProjectId,
   ResearchProjectId,
   ResearchRunId,
@@ -104,14 +105,14 @@ const setup = Effect.gen(function* () {
   ledger.addMetric({ runId: cited, name: "accuracy", value: 0.9, split: "holdout", step: 2 });
   ledger.addMetric({ runId: uncited, name: "accuracy", value: 0.99 });
   ledger.putFinding(draft);
-  const installRole = (agent: "critic" | "writer", family: "openai" | "anthropic") => {
+  const installRole = (agent: "critic" | "writer" | "analyst", family: "openai" | "anthropic") => {
     const id = WorkflowNodeId.make(`${agent}-${family}`);
     const thread = ThreadId.make(id);
     ledger.putNode({
       id,
       researchProjectId: project,
       key: agent,
-      kind: agent === "critic" ? "review" : "report",
+      kind: agent === "critic" ? "review" : agent === "analyst" ? "merge" : "report",
       agent,
       parentIds: [],
       status: "running",
@@ -151,6 +152,48 @@ const layer = Layer.merge(Agent.layer, Report.layer).pipe(
       ),
     ),
   ),
+);
+
+it.effect("binds a confirmed finding to the computed interval and renders it from the ledger", () =>
+  Effect.gen(function* () {
+    const { ledger, installRole } = yield* setup;
+    const agent = yield* Agent.ResearchAgentService;
+    const report = yield* Report.ResearchReportService;
+    const analyst = installRole("analyst", "openai");
+    const runIds = [cited, uncited, ResearchRunId.make("third-run")];
+    const gainInterval = { lower: 0.11, upper: 0.13, effect: 0.12, seeds: [1, 2, 3], runIds };
+    for (const [index, id] of runIds.entries()) {
+      ledger.putRun({
+        ...run,
+        id,
+        number: index + 1,
+        seed: index + 1,
+        integrity: "trusted",
+        codeHash: "same-code",
+        dataHash: "same-data",
+        gainInterval: id === cited ? gainInterval : undefined,
+      });
+    }
+    const refs = gainMetricRefs(cited);
+    ledger.addMetric({ ...refs.lower, value: gainInterval.lower });
+    ledger.addMetric({ ...refs.upper, value: gainInterval.upper });
+    const proposal = {
+      label: "Accuracy",
+      claim: "The treatment improves accuracy.",
+      scope: "toy",
+      caveats: [],
+      preliminary: false,
+      evidenceRunIds: runIds,
+    };
+    const raw = { runId: cited, name: "accuracy" };
+    yield* Effect.flip(
+      agent.finding(analyst, { ...proposal, ciMetricRefs: { lower: raw, upper: raw } }),
+    );
+    const finding = yield* agent.finding(analyst, proposal);
+    expect(finding.ciMetricRefs).toEqual(refs);
+    ledger.putFinding({ ...finding, status: "approved" });
+    expect(yield* report.html(project)).toContain("Mean gain 0.120 · 95% CI [0.110, 0.130]");
+  }).pipe(Effect.provide(layer)),
 );
 
 it.effect("gives an independent critic only the cited finding's evidence", () =>

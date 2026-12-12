@@ -743,6 +743,8 @@ export class MockResearchClient implements ResearchClient {
     const project = {
       ...current,
       uncappedCompute: settings.uncappedCompute ?? current.uncappedCompute,
+      stopOnNonFinite: settings.stopOnNonFinite ?? current.stopOnNonFinite,
+      directorWorkers: settings.directorWorkers ?? current.directorWorkers,
       riskGpuHours: settings.riskGpuHours ?? current.riskGpuHours,
       budget: {
         gpuHours: settings.gpuHours ?? current.budget.gpuHours,
@@ -818,6 +820,7 @@ export class MockResearchClient implements ResearchClient {
     _environmentId?: EnvironmentId,
     uncappedCompute?: boolean,
     workflowSource?: string,
+    options?: { directorWorkers?: number | undefined; arxivId?: string | undefined },
   ): Promise<ResearchProject> {
     if ((workflow === "custom") !== (workflowSource !== undefined))
       throw Error("Supply workflowSource only for custom workflows.");
@@ -851,7 +854,11 @@ export class MockResearchClient implements ResearchClient {
       },
       this.backends,
     );
-    const project = { ...snapshot.project, uncappedCompute };
+    const project = {
+      ...snapshot.project,
+      uncappedCompute,
+      directorWorkers: options?.directorWorkers,
+    };
     this.emitSnapshot({
       ...snapshot,
       project,

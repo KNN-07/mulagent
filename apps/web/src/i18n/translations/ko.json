@@ -8783,7 +8783,6 @@
   "aed763efb0a6d555": "새 스레드",
   "9fada40d47889eb1": "Active 및 최근 에이전트 역할",
   "1dc2eb828d6ae128": "연구 에이전트는 현재이 환경에서 실행되지 않습니다.",
-  "da9b709981920d0a": "Active run progress",
   "b31701d360d5ad8e": "Add a constraint or guidance for the next run…",
   "3f225cccb28ff1cd": "paused",
   "ed2db88925c844e4": "Send constraint",
@@ -8814,46 +8813,6 @@
       "v": "v"
     }
   ],
-  "005438d0196ac072": [
-    "Run ",
-    {
-      "i": 1,
-      "v": "v"
-    },
-    " · ",
-    {
-      "i": 2,
-      "v": "v"
-    }
-  ],
-  "cba9241a4317e448": [
-    "eta ",
-    {
-      "i": 1,
-      "v": "v"
-    },
-    "m"
-  ],
-  "856c2a83942b46cf": [
-    "step ",
-    {
-      "i": 1,
-      "v": "v"
-    },
-    "/",
-    {
-      "i": 2,
-      "v": "v"
-    }
-  ],
-  "1f80a23cd5c2bfe1": [
-    {
-      "i": 1,
-      "v": "v"
-    },
-    " GPUs"
-  ],
-  "ebcb67363ac2401a": "작업 실행. 단계 telemetry 아직 보고되지 않았습니다.",
   "fe8ece546c77a03e": "아직이 루프에 기록되지 않습니다.",
   "de77a00ce0efbb53": [
     {
@@ -8907,6 +8866,7 @@
   "c210903a9a5a47f5": "자동 연구",
   "4d6329bd569716d0": "아직 autoresearch 루프 없음",
   "235c00b37cd5f20d": "hillclimb 작업 흐름을 시작으로 모든 프로젝트에서 자율적 유지 또는 discard 실험을 잠그는 평가 스크립트.",
+  "c39ddb2db4a53efd": "Hugging Face 토큰을 입력하세요.",
   "9b778c451e83f290": "Enter your RunPod API key.",
   "551731be7b0e09db": "Enter both your Modal token ID and token secret.",
   "126893368b70eb2f": "Google sign-in expired. Start again to get a new verification code.",
@@ -8997,8 +8957,11 @@
     " CU/h"
   ],
   "df2471eb28b667c6": "Per-GPU rates are not reported by Colab. Adjust the estimated hourly rate under Advanced if needed.",
+  "2477eb1304ca15fc": "Jobs 및 Storage Buckets 권한이 있는 토큰을 사용하세요.",
   "f4f7ff4a24c9c284": "Connect your RunPod account to load balance and GPU options.",
+  "e765ba6038538a21": "액세스 토큰",
   "05b0fefea4245596": "RunPod API keys",
+  "ad25458e5ac11b06": "Hugging Face 토큰",
   "3d36c87679dfdc4e": "RunPod API key",
   "c404674ac931b4cd": "Connecting…",
   "90f46dbf8782cfde": "연결",
@@ -9116,6 +9079,7 @@
   "4ce0b934e3a8a2f7": "서버리스 실행에 필요한 컨테이너 이미지입니다.",
   "b0a3bd90f79d6429": "네트워크 격리가 설정됨",
   "8519a973693ac5e0": "이 엔드포인트에 이그레스 격리를 구성한 후에만 활성화하세요.",
+  "63d4caaf3c8ba3f7": "작업은 네트워크에 자유롭게 접근할 수 있습니다. 작업이 끝나거나 제한 시간이 지나면 Hugging Face가 GPU를 해제합니다.",
   "9c48afbcf9b4dcac": "Modal은 각 작업을 격리된 컨테이너에서 자동으로 실행합니다.",
   "da08036c701d2892": "Colab runs use a disposable VM with open network access, recorded in the ledger.",
   "6e862de8cbf31e57": "샌드박스 및 네트워크",
@@ -9243,6 +9207,17 @@
     },
     " crashed"
   ],
+  "d6c689cc0dba9233": "브랜치 보드 프로젝트",
+  "5bdcf07a64c0b2f1": "브랜치 보드",
+  "ab57eb51f33282c4": "아직 실험 브랜치가 없습니다.",
+  "ee2e4562ff3c6874": "대기 중",
+  "622a159ad0eabdcb": "실행 중",
+  "3d41cc1139ee6de7": "완료",
+  "c3aa9bc129dda569": "디렉터 할당",
+  "551f39f78e7bc263": "대체 할당",
+  "8416d5b6811f18d8": "유한하지 않은 지표",
+  "008c234126fecfe1": "단계",
+  "328a95b9cc19a1c4": "채팅에서 열기",
   "2ee22a2f249b8505": "Sessions and files",
   "190ad7be53f873fe": ["Close ", ["path"]],
   "c126bfbec487e70b": "Loading file…",
@@ -9334,11 +9309,34 @@
   "2405038ee966951c": "더 많은 정보",
   "d459e5c15923ee6a": "냉동 spec에 의해 잠그는",
   "bc7e5edbb322fca6": "파일 미리 보기가 잘렸습니다.",
-  "328a95b9cc19a1c4": "채팅에서 열기",
   "d507333c0f7aed98": [
     "Thought for ",
     {
       "i": 1,
+      "v": "v"
+    }
+  ],
+  "005438d0196ac072": [
+    "Run ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " · ",
+    {
+      "i": 2,
+      "v": "v"
+    }
+  ],
+  "856c2a83942b46cf": [
+    "step ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    "/",
+    {
+      "i": 2,
       "v": "v"
     }
   ],
@@ -9360,6 +9358,14 @@
       "v": "v"
     },
     " GPU"
+  ],
+  "cba9241a4317e448": [
+    "eta ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    "m"
   ],
   "01b82a9e1e4b799d": [
     "Run ",
@@ -9436,7 +9442,6 @@
   "f5c5c036dc46a7c6": "파일을 수정하고 다시 불러올 때까지 마지막으로 유효했던 백엔드가 계속 활성 상태로 유지됩니다.",
   "ec9de4c6b4293b78": "다시 불러오는 중…",
   "e7c03b7caa32517c": "파일에서 다시 불러오기",
-  "622a159ad0eabdcb": "실행 중",
   "f5bbea720dd1a16d": [
     {
       "i": 1,
@@ -9506,6 +9511,13 @@
   "e51b558122c93c09": "대기열 길이",
   "d03804bf2a17fe46": "이 백엔드의 작업",
   "d564a91c556dab88": "이 백엔드에 나열된 작업이 없습니다.",
+  "1f80a23cd5c2bfe1": [
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " GPUs"
+  ],
   "5d4ce3c3bc67475d": "컴퓨팅 백엔드 제거",
   "af3fa1c1f729eca8": [
     "Remove ",
@@ -9546,6 +9558,9 @@
   "e4f6bf7dedff01c9": "대리인을 위한 선택적인 주",
   "025538a612b475ea": "건너뛰기",
   "7ac4455553fe632a": "계속",
+  "d1b892814f621139": "스웜 디렉터",
+  "c9bce12bcdf9b77c": "텍스트 모델이 작업을 할당하고 결과를 공유합니다. 디렉터는 실패한 작업을 한 번 재시도하고 완료된 브랜치의 남은 GPU 시간을 재사용할 수 있습니다. 승인 단계는 그대로 유지됩니다.",
+  "f5a0e762d3886c60": "병렬 작업자 수",
   "a1c39bda30dd4856": "Filter by change, run ID, or project…",
   "ad414fc76392e52b": "Filter experiment runs",
   "eb156f2118b33378": "Filter by run verdict",
@@ -9593,6 +9608,13 @@
   ],
   "7f37da8a463e38f7": [
     "Backend: ",
+    {
+      "i": 1,
+      "v": "v"
+    }
+  ],
+  "0d86f231b8c6e52c": [
+    "소스 커밋: ",
     {
       "i": 1,
       "v": "v"
@@ -9681,6 +9703,23 @@
   "02e5e4b5cceee879": "Approve with note",
   "7c8a0fdfed1733c0": "Evidence and venue checklist",
   "f8e5c61f2e8fb2f1": "Code release",
+  "06f03ab9561267e2": [
+    "평균 개선폭 ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " · 95% 신뢰구간 ",
+    {
+      "i": 2,
+      "v": "v"
+    },
+    "~",
+    {
+      "i": 3,
+      "v": "v"
+    }
+  ],
   "69db00b2eadb69f5": [
     {
       "i": 1,
@@ -9826,6 +9865,14 @@
   "86a341a094d78a82": "열린 workspace",
   "686e52be5ecaf910": "여기에서 분기 포크",
   "0214eed0bd345bc9": "브랜치 중단",
+  "da9b709981920d0a": "Active run progress",
+  "25b4515111a922f3": "실행 살펴보기",
+  "ea6eb0518c801ae7": "시드",
+  "84b6e626064a5110": "훈련 손실",
+  "b67854a0154295bd": "홀드아웃",
+  "dc1c94f11ed9cf6a": "기준값",
+  "3efb25e0e423b925": "10분 동안 새 지표 없음",
+  "9463a8d9bfbb81fc": "기준보다 낮은 성능",
   "36e9c28612a4134a": "research.yaml (full survey, ideas, fan-out, critic, report)",
   "bf0ffffc6073dc1e": "hillclimb.yaml (fixed-budget autoresearch loop)",
   "c4a07326106f749e": "reproduce.yaml (paper baseline reproduction and audit)",
@@ -9838,14 +9885,18 @@
   "de7d698767930918": "Run toy and small rungs automatically; pause at budget and claim gates.",
   "f068cc745145578a": "Autonomous within budget",
   "9788babd36d25607": "Execute until the budget cap or stop rule is reached, then deliver report.",
+  "1cb8f4536eaea244": "공개된 지표와 데이터 분할을 사용해 주요 결과를 재현하세요.",
   "d99a4ab9c87595c5": "e.g. world-model-planning",
   "80faacfb9ae1b101": "Describe the hypothesis, benchmark, baseline, or theorem to investigate",
   "0dca96bea570c6d9": "Describe changes to apply to the workflow below",
   "ea17e2b29a8e704c": "e.g. Survey papers, run two parallel baselines, then critique and write a report",
-  "b17f3f21dc385341": "연구 목표, 워크플로우 DAG, 승인 정책 및 예산 캡을 정의합니다.",
-  "3323080ce0901a72": "Project slug (선택 사항)",
-  "938dc64bca7c5283": "연구 목표",
+  "6437e81c3326710c": "워크플로를 선택하거나 arXiv 논문으로 시작하려면 reproduce.yaml을 선택하세요.",
   "28b7ac035bab5c5c": "작업 흐름 preset",
+  "0b80d1727a69604d": "논문 링크 또는 arXiv ID(선택 사항)",
+  "70efc5cc3f293121": "arXiv 또는 alphaXiv 링크나 arXiv ID를 입력하세요.",
+  "3323080ce0901a72": "Project slug (선택 사항)",
+  "a4c8eac63cefd7f4": "재현 목표(선택 사항)",
+  "938dc64bca7c5283": "연구 목표",
   "100c726c825b4389": "Refine workflow prompt",
   "dfbc813311655d62": "Describe your workflow",
   "af3be92e8315ab89": "Generate workflow",
@@ -9858,7 +9909,27 @@
   "8dea48b9ead521ee": "GPU - 시간 모자",
   "3609aa7c5c92b6ef": "Compute USD 모자",
   "4e2010dab8bdc5de": "LLM USD / 주",
+  "ac3845479558e8e8": "논문 검색 중…",
   "9bc28986d9a93431": "연구 루프 시작",
+  "42ab087bd58e33c2": "Overleaf",
+  "1d7b55ad142ec585": "원고 동기화",
+  "6aabb744d0412e3f": "mulagent.tex만 동기화합니다. 가져온 수정 사항은 연구 결과와 별도로 저장됩니다.",
+  "2c87e268f3dfa9a6": "Overleaf를 사용하려면 서버에 OVERLEAF_GIT_TOKEN을 설정하세요.",
+  "0873c92c97f73f56": "연결 해제",
+  "783d94ef3aaa3384": "Overleaf 프로젝트 URL 또는 ID",
+  "1ee68a2902961c3c": "변경 사항 확인",
+  "4a17a4b3856adc6c": "연결 및 검토",
+  "a008061fd6441587": "저장된 사본 다운로드",
+  "d6134df8db893e03": "이 서버에 저장되었습니다.",
+  "52779ee01dd6090a": "Overleaf에 게시했습니다.",
+  "73a0ec2fdb48c258": "Overleaf 사본",
+  "c191179d19e4c93d": "게시하기 전에 연구 결과를 승인하세요.",
+  "e3aaf8e4e01b02ae": "수정 사항이 충돌합니다. Overleaf에서 해결한 후 다시 확인하세요.",
+  "4327e969290d4751": "이미 동기화되어 있습니다.",
+  "29ccbc6af8c2e8e0": "게시 미리보기",
+  "93e3ab7297149784": "미리보기를 검토했으며 Overleaf의 mulagent.tex를 교체하는 데 동의합니다.",
+  "43d95c26ad45b4c5": "Overleaf에서 가져오기",
+  "c3672869da11aae1": "Overleaf에 게시",
   "6c02c88968ba9072": "Selected workspace file",
   "91d4bb5c268624f3": "새로 고침",
   "0396c924aacbf051": "Project workspace는 이 환경에서 사용할 수 없습니다.",
@@ -9976,6 +10047,7 @@
   "2cef85c19c8686af": "연구 시작",
   "46fff0918bc53a7a": "Save cap",
   "3842f47742accffc": "Edit cap",
+  "8b6ffcb2027fb2d2": "NaN 또는 무한대가 나오면 실행 중지",
   "ba7a65d01e1d7246": [
     "started",
     " ",
@@ -10074,7 +10146,26 @@
     " ledger runs"
   ],
   "76ceda83cb063680": "스크립트 비활성화",
+  "b635cdf5b1dc2d5f": "가져온 근거 자료",
   "d95518df257be572": "새로고침",
+  "bff944189ba9c100": "다운로드",
+  "210bdd656e4637c9": "연구 다운로드",
+  "39beaf0742d8809f": "HTML은 표시된 보고서를 저장합니다. JSON에는 현재 계획, 모든 실행, 지표, 출처, 승인된 연구 결과가 포함됩니다.",
+  "a58e0cf54ee77a13": "LaTeX는 승인된 연구 결과, 근거 표, 참고 문헌으로 논문 초안을 만듭니다.",
+  "9b68e0c8da5c9e66": "채팅, 명령어, 원시 로그는 제외됩니다. 공유하기 전에 프로젝트 내용을 확인하세요.",
+  "de995ba53f445041": "보고서 (.html)",
+  "8af204de46765ad9": "근거 자료 (.json)",
+  "bd40f005ec25483d": "원고 (.tex)",
+  "be8e7eedb8f11cb3": "가져온 코드는 research-import 브랜치에 있습니다. 브랜치를 전환하기 전에 검토하세요.",
+  "61987d02dcac59dc": "번들 내보내기",
+  "c67435d069c2c7dc": "번들 가져오기",
+  "e720f61ae9a26ac9": "프로젝트 기기에 번들을 저장했습니다",
+  "42ae58c2ace18e11": "연구 프로젝트 내보내기",
+  "126581783a7dfb34": "연구 프로젝트 가져오기",
+  "37242e78d678097a": "프로젝트 기기에 커밋 기록, 실행 체크포인트, 근거 자료를 저장합니다. 공유 전 코드와 기록에 비밀 정보가 없는지 확인하세요.",
+  "d5ba310031296a45": "이 기기에 있는 MulAgent 번들의 전체 경로를 입력하세요. 가져오면 새 프로젝트가 생성되며 이전 실행은 과거 근거 자료로 보존됩니다. 작업은 시작되지 않습니다.",
+  "2754d5b0ab2b3b4e": "번들 경로",
+  "4ded69266072369e": "처리 중…",
   "888a477ea3ddc115": "환경 분리. 마지막으로 확인 된 ledger 상태를 표시합니다.",
   "973b38b94f3f6a91": "마지막으로 확인된 상태를 표시합니다. 일시적인 업데이트가 일시 중지되었습니다.",
   "aa30e94866d3ba03": [
@@ -10146,7 +10237,6 @@
   "0c9edb966e5ca699": "뚱 베어",
   "d7459d0f4ffbf930": "으로 Lean",
   "fe259cdad2f03ccb": "중단됨",
-  "dc1c94f11ed9cf6a": "기준값",
   "8013478c42c5e950": "차이",
   "ba5d1b219cfc6e8d": [
     {
@@ -10200,7 +10290,7 @@
   "517167af7dfddb17": "Run jobs directly on this machine",
   "4875cf8412adecfd": "Run jobs on a remote host over SSH",
   "1b32c7385d308dde": "Slurm, PBS, Kubernetes 또는 Ray에 작업 제출",
-  "aada012051e73de2": "Run jobs on RunPod, Modal, or Google Colab",
+  "035fc1802def17b1": "작업별로 필요한 GPU 대여",
   "a6013ad8c60b06dd": "Configuration",
   "2b3d700b50f346d3": "Connection",
   "17f05948e17db03b": "Workspace path",
@@ -10218,6 +10308,7 @@
   "6e7b1fb24149f1c0": "Kubernetes backends require a shared PVC name mounted at the workspace root.",
   "3ea8ce807461c3f9": "경로, 인증 정보, 쿼리 매개변수가 없는 대시보드 URL을 입력하세요.",
   "92d4811ec06cf04d": "Ray Jobs에는 워커에서 직접 실행할 권한이 필요합니다.",
+  "31935748f24136d2": "시간당 요금이 0보다 큰 GPU를 선택하세요.",
   "ca2da5abe3d3768a": "Select a Colab GPU (T4, L4, G4, H100, or A100).",
   "e11b1002049d067a": "Colab supports T4, L4, G4, H100, or A100.",
   "fce63328a0ed1088": "Colab backends use exactly 1 GPU.",
@@ -10238,6 +10329,7 @@
   "f9fc78850b1315ef": "Colab requires one supported GPU, a positive hourly cost and the provider VM image",
   "c6f2f859691f7894": "Cloud requires a local workspace, image and configured accelerator",
   "62a3bab1710874a6": "Configure the endpoint worker shape as one node",
+  "7072876307cbd443": "Hugging Face Jobs에는 네트워크에 자유롭게 접근할 수 있는 단일 노드와 요금이 지정된 GPU가 필요합니다.",
   "beb5e34fb2881d2f": "Unassigned records",
   "42d56b5acf418261": [["runs"], " runs · ", ["claims"], " claims"],
   "29767521499fab37": ["Claim ", ["label"]],
@@ -19402,7 +19494,6 @@
     },
     "의 파일 사용 중"
   ],
-  "bff944189ba9c100": "다운로드",
   "f4c5cba0cd5dbb68": "모델 사용",
   "0b5ab0399461fdbd": "기존 항목 사용",
   "b2ae5ae37b088f1b": "일치하는 모델이 없습니다.",
@@ -20701,7 +20792,7 @@
   "4411516c61edff34": "나중에 완료",
   "9d6000103f37b142": "도우미 업데이트",
   "acd359d081f9b33f": "도우미 설치",
-  "cb1660ea32c16e1b": "작업 중…",
+  "cb1660ea32c16e1b": "처리 중…",
   "ce52da61e7bb0e7f": "확장 업데이트",
   "1a0d358aa1047145": "확장 설치",
   "0c1f60d765cfddd3": "확장 사용",

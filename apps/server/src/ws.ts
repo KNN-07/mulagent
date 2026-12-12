@@ -2692,6 +2692,8 @@ export const layerWsRpc = (
 
       const handlers = ServerWsRpcGroup.of({
         [WS_METHODS.researchListProjects]: () => projects,
+        [WS_METHODS.researchExportBundle]: (i) => workflow.exportBundle(i.researchProjectId),
+        [WS_METHODS.researchImportBundle]: (i) => workflow.importBundle(i.path),
         [WS_METHODS.researchListBackends]: () => Effect.sync(compute.descriptions),
         [WS_METHODS.researchGetCloudAccount]: ({ provider }) => compute.getCloudAccount(provider),
         [WS_METHODS.researchConnectCloudProvider]: (input) => compute.connectCloudProvider(input),
@@ -2706,11 +2708,14 @@ export const layerWsRpc = (
         [WS_METHODS.researchReloadBackends]: () => compute.reload(),
         [WS_METHODS.researchGetSnapshot]: (i) => snapshot(i.researchProjectId),
         [WS_METHODS.researchSubscribeSnapshot]: (i) =>
-          researchStore
-            .snapshotChanges(i.researchProjectId)
-            .pipe(Stream.mapEffect(() => snapshot(i.researchProjectId))),
+          i.imported
+            ? Stream.fromEffect(researchStore.importedEvidence(i.researchProjectId))
+            : researchStore
+                .snapshotChanges(i.researchProjectId)
+                .pipe(Stream.mapEffect(() => snapshot(i.researchProjectId))),
         [WS_METHODS.researchSubscribeProjects]: () =>
           researchStore.projectChanges.pipe(Stream.mapEffect(() => projects)),
+        [WS_METHODS.researchSyncOverleaf]: (i) => reports.syncOverleaf(i),
         [WS_METHODS.researchGetReportHtml]: (i) => reports.html(i.researchProjectId),
         [WS_METHODS.researchSetLoopPaused]: (i) => workflow.setLoopPaused(i.branchId, i.paused),
         [WS_METHODS.researchActivateProject]: (i) =>

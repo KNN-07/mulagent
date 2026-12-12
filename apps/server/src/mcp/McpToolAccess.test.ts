@@ -267,6 +267,7 @@ it.effect(
           Layer.mock(ResearchAgentService)({}),
           Layer.mock(ResearchComputeService)({
             descriptions: () => [],
+            canDirect: () => false,
             canServe: () => false,
             authorize: () => false,
             resolveGate: () => {},

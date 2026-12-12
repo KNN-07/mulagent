@@ -21,6 +21,37 @@ import {
 import { MockResearchClient } from "./mockClient";
 
 describe("backendSetup.logic", () => {
+  it("uses the whole HF rental shape and drops RunPod-only settings", () => {
+    const hf = switchCloudProvider(
+      {
+        ...createDefaultBackendDraft("cloud"),
+        id: "rent",
+        label: "Rent",
+        defaultImage: "train:v1",
+        endpoint: "serverless",
+        isolatedNetwork: true,
+      },
+      "hf",
+    );
+    const result = validateAndBuildBackendConfig(
+      applyCloudGpuSelection(hf, {
+        id: "l4x4",
+        displayName: "4x L4",
+        quantity: 4,
+        usdPerGpuHour: 0.86,
+        memoryGb: 24,
+      }),
+    );
+    expect(result.errors).toEqual({});
+    expect(result.config).toMatchObject({
+      cloudProvider: "hf",
+      description: { gpusTotal: 4, accelerator: "l4x4", usdPerGpuHour: 0.86 },
+      gpuMemGb: 24,
+    });
+    expect(result.config?.endpoint).toBeUndefined();
+    expect(result.config?.isolatedNetwork).toBeUndefined();
+  });
+
   it("builds a valid local backend config with sensible defaults and healthy: true", () => {
     const base = createDefaultBackendDraft("local");
     expect(base.workRoot).toBe("/var/tmp/mulagent-jobs");

@@ -1,4 +1,5 @@
 import { useCanOperateResearch } from "./rpcClient";
+import { researchFindingInterval } from "@t3tools/contracts";
 import type {
   EnvironmentId,
   Finding,
@@ -93,6 +94,11 @@ function GateReviewBody({
 
   const runsById = new Map(snapshot.runs.map((run) => [run.id, run]));
   const evidenceRuns = finding.evidenceRunIds.map((id) => runsById.get(id));
+  const interval = researchFindingInterval(
+    finding.ciMetricRefs,
+    new Set(finding.evidenceRunIds),
+    finding.ciMetricRefs && runsById.get(finding.ciMetricRefs.lower.runId),
+  );
   const visibleEvidence = showAllEvidence
     ? finding.evidenceRunIds
     : finding.evidenceRunIds.slice(0, 3);
@@ -186,6 +192,15 @@ function GateReviewBody({
           <blockquote className="border-l-2 border-border pl-4 text-base leading-relaxed font-medium text-foreground">
             {finding.claim}
           </blockquote>
+          {interval ? (
+            <div className="text-sm font-medium tabular-nums">
+              <T>
+                Mean gain <Var>{formatMetricValue(interval.effect)}</Var> · 95% CI{" "}
+                <Var>{formatMetricValue(interval.lower)}</Var> to{" "}
+                <Var>{formatMetricValue(interval.upper)}</Var>
+              </T>
+            </div>
+          ) : null}
 
           <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground">
             <span>

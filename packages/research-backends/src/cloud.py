@@ -1,5 +1,6 @@
 """Provider-side resource lifetime is bounded even if the scheduler disconnects."""
 import base64
+from contextlib import closing
 import importlib.util
 import json
 import math
@@ -18,7 +19,7 @@ import urllib.request
 
 def use_provider_python(provider):
     # uv tool and pipx expose a CLI on PATH but keep its imports in a private venv.
-    module = {"colab": "colab_cli", "modal": "modal"}.get(provider)
+    module = {"colab": "colab_cli", "modal": "modal", "hf": "huggingface_hub"}.get(provider)
     if not module or importlib.util.find_spec(module) is not None:
         return
     command = shutil.which(provider)
@@ -31,6 +32,9 @@ def use_provider_python(provider):
 
 
 def has_server_login(provider):
+    if provider == "hf":
+        from huggingface_hub import get_token
+        return bool(get_token())
     if provider == "modal":
         from modal.config import config
         return bool(config.get("token_id") and config.get("token_secret"))
@@ -59,12 +63,14 @@ def submit(root):
     req = json.load(sys.stdin)
     cfg, job = req["config"], req["job"]
     resources = job["resources"]
-    with sqlite3.connect(root.parent / "cloud-budget.sqlite") as db:
+    if cfg["cloudProvider"] == "hf" and ((root / "provider.json").exists() or (root / "cloud-status.json").exists()):
+        raise ValueError("Attempt already submitted")
+    with closing(sqlite3.connect(root.parent / "cloud-budget.sqlite")) as db, db:
         db.execute("BEGIN IMMEDIATE")
         db.execute("CREATE TABLE IF NOT EXISTS reservations (job TEXT PRIMARY KEY, backend TEXT NOT NULL, usd REAL NOT NULL)")
         spent, = db.execute("SELECT coalesce(sum(usd),0) FROM reservations WHERE backend=?", (cfg["description"]["id"],)).fetchone()
         if spent + req["maximumCost"] > cfg["spendCapUsd"]:
-            if cfg["cloudProvider"] == "colab":
+            if cfg["cloudProvider"] in ("colab", "hf"):
                 save(root / "cloud-status.json", b'{"state":"failed","elapsedSeconds":0}')
                 (root / "cloud-fetched").touch()
             raise ValueError("Cloud spend cap exhausted")
@@ -73,7 +79,9 @@ def submit(root):
     image = resources.get("image", cfg.get("defaultImage"))
     provider = cfg["cloudProvider"]
     info = {"provider": provider, "files": job["artifacts"] + job.get("metrics", [])}
-    if provider == "colab":
+    if provider == "hf":
+        submit_hf(root, cfg, job, info, seconds)
+    elif provider == "colab":
         submit_colab(root, cfg, job, info, seconds)
     elif provider == "modal":
         import modal
@@ -124,13 +132,19 @@ def submit(root):
     print(info["native"])
 
 
-def handle(action, root):
+def handle(action, root, provider=None):
     if action == "status" and (root/"cloud-status.json").exists():
         print((root/"cloud-status.json").read_text())
         return
     if action == "fetch" and (root/"cloud-fetched").exists():
         return
+    if action == "status" and provider == "hf" and not (root / "provider.json").exists():
+        # The launch intent is always durable before a provider request.
+        print(json.dumps({"state": "failed", "elapsedSeconds": 0}))
+        return
     info = json.loads((root / "provider.json").read_text())
+    if info["provider"] == "hf":
+        return handle_hf(action, root, info)
     if info["provider"] == "colab":
         try:
             return handle_colab(action, root, info)
@@ -207,6 +221,196 @@ def handle(action, root):
                 (root/"cloud-fetched").touch()
 
 
+def hf_api():
+    from huggingface_hub import HfApi
+    return HfApi(endpoint="https://huggingface.co", token=True)
+
+
+def hf_gpus(api):
+    rows = []
+    for item in api.list_jobs_hardware():
+        gpu = item.accelerator
+        if not gpu or gpu.type.lower() != "gpu" or item.unit_label != "minute":
+            continue
+        quantity = int(gpu.quantity)
+        rate = math.ceil(item.unit_cost_micro_usd * 60 / (quantity * 100)) / 10000
+        if rate <= 0:
+            continue
+        row = {"id": item.name, "displayName": item.pretty_name, "quantity": quantity,
+               "usdPerGpuHour": rate, "available": item.availability != "not_available"}
+        if gpu.vram and gpu.vram.endswith(" GB"):
+            row["memoryGb"] = float(gpu.vram.split()[0]) / quantity
+        rows.append(row)
+    return rows
+
+
+def hf_flavor(api, cfg):
+    desc = cfg["description"]
+    choice = next((g for g in hf_gpus(api) if g["id"] == desc["accelerator"]), None)
+    if (not choice or choice["quantity"] != desc["gpusTotal"]
+            or choice["usdPerGpuHour"] > desc["usdPerGpuHour"]
+            or choice.get("memoryGb", 0) < cfg.get("gpuMemGb", 0)):
+        raise ValueError("Select a current Hugging Face hardware configuration and price")
+    return choice
+
+
+# Execute from local disk. Bucket mounts are object storage, not POSIX workspaces.
+HF_COMMAND = """
+import json, pathlib, shutil, subprocess, sys, tempfile, zipfile
+work = pathlib.Path("/tmp/mulagent/work")
+work.mkdir(parents=True)
+subprocess.run(["tar", "-xf", "/ma/input.tar", "-C", str(work)], check=True)
+result = subprocess.call(sys.argv[2:], cwd=work)
+with tempfile.TemporaryDirectory() as tmp:
+    path = pathlib.Path(tmp) / "output.zip"
+    with zipfile.ZipFile(path, "w") as out:
+        for name in json.loads(sys.argv[1]):
+            base = work / name
+            for item in base.rglob("*") if base.is_dir() else [base]:
+                if item.is_file() and item.resolve().is_relative_to(work) and not item.is_symlink():
+                    out.write(item, item.relative_to(work))
+    shutil.copyfile(path, "/ma/output.zip")
+sys.exit(result)
+"""
+
+
+def hf_terminal(root, info, status):
+    # Only this attempt's newly-created private bucket may be removed.
+    if info.get("bucket"):
+        hf_api().delete_bucket(info["bucket"], missing_ok=True)
+    if "elapsedSeconds" in status and "rate" in info:
+        billed = math.ceil(status["elapsedSeconds"] / 60) * info["rate"] / 60
+        with closing(sqlite3.connect(root.parent / "cloud-budget.sqlite")) as db, db:
+            db.execute("UPDATE reservations SET usd=? WHERE job=?", (billed, root.name))
+    (root / "cloud-fetched").touch()
+    save(root / "cloud-status.json", json.dumps(status).encode())
+
+
+def submit_hf(root, cfg, job, info, seconds):
+    import tarfile
+    info["rate"] = cfg["description"]["usdPerGpuHour"] * job["resources"]["gpus"] + cfg.get("baseUsdPerHour", 0)
+    try:
+        from huggingface_hub import Volume
+        api = hf_api()
+        gpu = hf_flavor(api, cfg)
+        if job["resources"]["gpus"] != gpu["quantity"] or seconds <= 0:
+            raise ValueError("Hardware request changed")
+        owner = api.whoami()["name"]
+        bucket = owner + "/mulagent-" + root.name
+        api.create_bucket(bucket_id=bucket, private=True, exist_ok=False)
+        info.update(bucket=bucket, owner=owner)
+        save(root / "provider.json", json.dumps(info).encode())
+        if not api.bucket_info(bucket).private:
+            raise ValueError("Expected a private storage bucket")
+        with tempfile.TemporaryDirectory() as tmp:
+            source = Path(tmp) / "input.tar"
+            with tarfile.open(source, "w") as archive:
+                archive.add(root / "work", arcname=".")
+            api.batch_bucket_files(bucket, add=[(source, "input.tar")])
+        volume = Volume(type="bucket", source=bucket, mount_path="/ma", read_only=False)
+        # Persist intent before the only billable call. A lost reply is resolved by
+        # label on the next poll, never by submitting a second copy.
+        info["deadline"] = time.time() + 900 + seconds + 60
+        save(root / "provider.json", json.dumps(info).encode())
+        remote = api.run_job(
+            namespace=owner, image=cfg["defaultImage"], flavor=gpu["id"],
+            command=["python3", "-c", HF_COMMAND, json.dumps(info["files"]), *job["command"]],
+            secrets=job.get("env", {}), volumes=[volume], timeout=seconds,
+            scheduling_timeout=900, attempts=1, labels={"mulagent": root.name},
+        )
+        info["native"] = remote.id
+    except Exception as exc:
+        code = getattr(getattr(exc, "response", None), "status_code", None)
+        if "deadline" not in info or (code is not None and 400 <= code < 500 and code != 408):
+            hf_terminal(root, info, {"state": "failed", "elapsedSeconds": 0})
+        raise
+
+
+def handle_hf(action, root, info):
+    import zipfile
+    api = hf_api()
+    if (root / "hf-terminal.json").exists():
+        status = json.loads((root / "hf-terminal.json").read_text())
+        hf_terminal(root, info, status)
+        print(json.dumps(status))
+        return
+    if "native" not in info:
+        matches = []
+        if "deadline" in info:
+            matches = [j for j in api.list_jobs(namespace=info["owner"], labels={"mulagent": root.name})
+                       if (j.labels or {}).get("mulagent") == root.name]
+        if not matches:
+            if time.time() < info.get("deadline", 0):
+                if action == "cancel":
+                    raise RuntimeError("Pending launch reconciliation")
+                print(json.dumps({"state": "unknown"}))
+                return
+            status = {"state": "failed"}
+            hf_terminal(root, info, status)
+            print(json.dumps(status))
+            return
+        if len(matches) != 1:
+            raise RuntimeError("Ambiguous Hugging Face job identity")
+        info["native"] = matches[0].id
+        save(root / "provider.json", json.dumps(info).encode())
+    ids = {"job_id": info["native"], "namespace": info["owner"]}
+    remote = api.inspect_job(**ids)
+    terminal = {"COMPLETED": "succeeded", "ERROR": "failed", "CANCELED": "cancelled", "DELETED": "failed"}
+    if action == "cancel" and remote.status.stage not in terminal:
+        api.cancel_job(**ids)
+        remote = api.inspect_job(**ids)
+        if remote.status.stage not in terminal:
+            raise RuntimeError("Cancellation not confirmed yet")
+    stage = remote.status.stage
+    state = terminal.get(stage, {"RUNNING": "running", "SCHEDULING": "queued"}.get(stage, "unknown"))
+    status = {"state": state, "nativeId": remote.id}
+    if remote.started_at:
+        status["startedAt"] = remote.started_at.isoformat()
+    if remote.finished_at:
+        status["endedAt"] = remote.finished_at.isoformat()
+    if remote.durations and remote.durations.running_secs is not None:
+        status["elapsedSeconds"] = remote.durations.running_secs
+    elif not remote.started_at and stage in terminal:
+        status["elapsedSeconds"] = 0
+    log = root / "log"
+    if stage in terminal or (stage == "RUNNING" and time.time() - log.stat().st_mtime >= 15):
+        try:
+            lines = api.fetch_job_logs(**ids, follow=False, tail=500)
+            save(log, "\n".join(lines).encode()[-131073:])
+        except Exception:
+            pass
+    if stage in terminal:
+        if stage in ("COMPLETED", "ERROR") and not (root / "cloud-fetched").exists():
+            with tempfile.TemporaryDirectory() as tmp:
+                result = Path(tmp) / "output.zip"
+                api.download_bucket_files(info["bucket"], [("output.zip", result)])
+                try:
+                    if result.exists():
+                        extract_outputs(result, root, info["files"])
+                    elif state == "succeeded":
+                        status["state"] = "failed"
+                except (ValueError, zipfile.BadZipFile):
+                    status["state"] = "failed"
+        save(root / "hf-terminal.json", json.dumps(status).encode())
+        hf_terminal(root, info, status)
+    print(json.dumps(status))
+
+
+def extract_outputs(source, root, files):
+    import zipfile
+    work = (root / "work").resolve()
+    with zipfile.ZipFile(source) as archive:
+        for entry in archive.infolist():
+            path = (work / entry.filename).resolve()
+            if (".." in Path(entry.filename).parts or not path.is_relative_to(work)
+                    or not any(entry.filename == name or entry.filename.startswith(name + "/") for name in files)):
+                raise ValueError("Unexpected artifact")
+            path.parent.mkdir(parents=True, exist_ok=True)
+            with archive.open(entry) as src, tempfile.NamedTemporaryFile(dir=path.parent, delete=False) as out:
+                shutil.copyfileobj(src, out)
+            os.replace(out.name, path)
+
+
 def lookup_modal_app(modal):
     try:
         return modal.App.lookup("mulagent")
@@ -215,6 +419,11 @@ def lookup_modal_app(modal):
 
 
 def check(config):
+    if config["cloudProvider"] == "hf":
+        hub = hf_api()
+        next(iter(hub.list_jobs(labels={"mulagent": "probe"})), None)
+        hf_flavor(hub, config)
+        return
     if config["cloudProvider"] == "colab":
         colab_usage()
         return
@@ -226,6 +435,10 @@ def check(config):
 
 
 def monitor(config):
+    if config["cloudProvider"] == "hf":
+        gpu = hf_flavor(hf_api(), config)
+        print(json.dumps({"gpusFree": gpu["quantity"] if gpu["available"] else 0}))
+        return
     if config["cloudProvider"] == "colab":
         usage = colab_usage()
         if usage["balance"]["amount"] <= 0:
@@ -417,15 +630,7 @@ def handle_colab(action, root, info):
         try:
             with tempfile.NamedTemporaryFile() as artifacts:
                 colab(["download","-s",session,"/content/output.zip",artifacts.name], timeout=90)
-                work = (root / "work").resolve()
-                with zipfile.ZipFile(artifacts.name) as archive:
-                    for entry in archive.infolist():
-                        path = (work / entry.filename).resolve()
-                        if ".." in Path(entry.filename).parts or not path.is_relative_to(work) or not any(entry.filename == name or
-                                entry.filename.startswith(name+"/") for name in info["files"]):
-                            raise ValueError("Unexpected Colab artifact")
-                        path.parent.mkdir(parents=True, exist_ok=True)
-                        save(path, archive.read(entry))
+                extract_outputs(artifacts.name, root, info["files"])
             (root/"cloud-fetched").touch()
             status = {"state":"succeeded" if code == 0 else "failed","exitCode":code}
         except Exception:
@@ -468,6 +673,9 @@ def colab_oauth(action):
 
 
 def cloud_account(provider):
+    if provider == "hf":
+        api = hf_api()
+        return {"accountLabel": api.whoami()["name"], "gpuTypes": hf_gpus(api)}
     if provider == "colab":
         return colab_usage()
     if provider == "modal":
@@ -533,4 +741,4 @@ if __name__ == "__main__":
     elif action == "submit":
         submit(Path(folder))
     else:
-        handle(action, Path(folder))
+        handle(action, Path(folder), sys.argv[1] if len(sys.argv) == 4 else None)

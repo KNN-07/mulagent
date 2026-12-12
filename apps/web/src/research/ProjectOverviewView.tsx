@@ -1,3 +1,4 @@
+import { DirectorControls } from "./DirectorControls";
 import { ProjectThreadsLink } from "./ResearchThreadLinks";
 import type {
   BranchId,
@@ -254,20 +255,23 @@ function ProjectComputeCapControls({
   const [editingCap, setEditingCap] = useState<{ gpuHours: string; usd: string } | null>(null);
   const [spendError, setSpendError] = useState<string | null>(null);
 
-  const handleToggleUncapped = (nextUncapped: boolean) => {
+  const saveToggle = (
+    setting:
+      | { uncappedCompute: boolean }
+      | { stopOnNonFinite: boolean }
+      | { directorWorkers: number },
+  ) => {
     if (!canOperate || savingSpend) return;
     setSavingSpend(true);
     setSpendError(null);
-    if (nextUncapped) setEditingCap(null);
-    void client
-      .setSpendSettings(project.projectId, { uncappedCompute: nextUncapped }, environmentId)
-      .then(
-        () => setSavingSpend(false),
-        (error) => {
-          setSpendError(describeError(error));
-          setSavingSpend(false);
-        },
-      );
+    if ("uncappedCompute" in setting && setting.uncappedCompute) setEditingCap(null);
+    void client.setSpendSettings(project.projectId, setting, environmentId).then(
+      () => setSavingSpend(false),
+      (error) => {
+        setSpendError(describeError(error));
+        setSavingSpend(false);
+      },
+    );
   };
 
   const handleSaveCap = (event: FormEvent) => {
@@ -304,7 +308,7 @@ function ProjectComputeCapControls({
           size="sm"
           checked={isUncapped}
           disabled={!canOperate || savingSpend}
-          onCheckedChange={handleToggleUncapped}
+          onCheckedChange={(uncappedCompute) => saveToggle({ uncappedCompute })}
         />
       </div>
 
@@ -395,6 +399,23 @@ function ProjectComputeCapControls({
         </div>
       )}
 
+      <div className="flex items-center justify-between gap-3">
+        <Label htmlFor="overview-stop-nonfinite">
+          <T>Stop runs on NaN or infinity</T>
+        </Label>
+        <Switch
+          id="overview-stop-nonfinite"
+          size="sm"
+          checked={project.stopOnNonFinite ?? false}
+          disabled={!canOperate || savingSpend}
+          onCheckedChange={(stopOnNonFinite) => saveToggle({ stopOnNonFinite })}
+        />
+      </div>
+      <DirectorControls
+        workers={project.directorWorkers ?? 0}
+        disabled={!canOperate || savingSpend}
+        onChange={(directorWorkers) => saveToggle({ directorWorkers })}
+      />
       {spendError ? (
         <p role="alert" className="text-xs text-destructive-foreground">
           {spendError}
