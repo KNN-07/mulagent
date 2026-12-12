@@ -113,7 +113,7 @@ export const toolkit = Toolkit.make(
   Tool.make("research_log_finding", {
     ...base,
     description:
-      "Record a draft finding citing checked runs. Reference ledger metrics in the claim.",
+      "Record a draft finding citing checked runs. In the claim, scope and caveats use {{metric:<runId>:<name>}} for every number. Omit literal digits.",
     parameters: Agent.FindingDraft,
     success: Finding,
   }).annotate(McpSchema.EnabledWhen, Invocation.hiddenFromOutsideClients),
@@ -125,7 +125,8 @@ export const toolkit = Toolkit.make(
   }).annotate(McpSchema.EnabledWhen, Invocation.hiddenFromOutsideClients),
   Tool.make("research_critique", {
     ...base,
-    description: "Record an independent critic's attacks on a finding.",
+    description:
+      "Record an independent critic's attacks on a finding. In attacks and responses use {{metric:<runId>:<name>}} from cited evidence for every number. Omit literal digits.",
     parameters: Schema.Struct({ findingId: FindingId, critic: Finding.fields.critic }),
     success: Finding,
   }).annotate(McpSchema.EnabledWhen, Invocation.hiddenFromOutsideClients),
@@ -140,7 +141,7 @@ export const toolkit = Toolkit.make(
   Tool.make("research_finding_evidence", {
     ...base,
     description:
-      "Read one finding and its cited runs' frozen specs, raw metrics, integrity checks, logs and artifact references for independent critique.",
+      "Read one finding and its cited runs' frozen specs, metrics, checks, logs and artifact references. Small verified predictions.json files can include predictionRows for recounting scores.",
     parameters: Schema.Struct({ findingId: FindingId }),
     success: Agent.FindingEvidence,
   })
@@ -155,9 +156,16 @@ export const toolkit = Toolkit.make(
   Tool.make("research_submit_job", {
     ...base,
     description:
-      "Stage this experiment branch's workspace and queue the frozen command. Log results with the Python SDK.",
+      "Queue the frozen command on this experiment branch. For multiple seeds of the same experiment variant, submit once with seed and additionalSeeds (up to 31 more). All use one source checkpoint and each retains its own budget checks and gates. Single submissions return a run ID. Batches return submitted seed/run pairs. If stopped, retry only remainingSeeds after fixing the error. Log results with the Python SDK.",
     parameters: Agent.JobRequest,
-    success: ResearchRunId,
+    success: Schema.Union([
+      ResearchRunId,
+      Schema.Struct({
+        submitted: Schema.Array(Schema.Struct({ seed: Schema.Int, runId: ResearchRunId })),
+        remainingSeeds: Schema.Array(Schema.Int),
+        error: Schema.optional(Schema.String),
+      }),
+    ]),
   }).annotate(McpSchema.EnabledWhen, Invocation.hiddenFromOutsideClients),
   Tool.make("research_set_spend_settings", {
     ...base,
@@ -264,7 +272,7 @@ export const handlers = Access.toLayer(
       research_log_finding: Access.actsAsCaller((i) =>
         caller.pipe(
           Effect.flatMap((t) => agent.finding(t, i)),
-          Effect.mapError(failure),
+          Effect.mapError(workflowFailure),
         ),
       ),
       research_open_question: Access.actsAsCaller((i) =>
@@ -276,7 +284,7 @@ export const handlers = Access.toLayer(
       research_critique: Access.actsAsCaller((i) =>
         caller.pipe(
           Effect.flatMap((t) => agent.critique(t, i.findingId, i.critic)),
-          Effect.mapError(failure),
+          Effect.mapError(workflowFailure),
         ),
       ),
       research_list_findings_to_critique: Access.readsAsCaller(() =>

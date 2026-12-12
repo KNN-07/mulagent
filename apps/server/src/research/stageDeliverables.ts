@@ -20,6 +20,7 @@ import { rankIdeas, shortlistIdeas, tournamentPairs } from "@t3tools/research-ag
 import { freezeSpec, parseKillRule } from "@t3tools/research-core";
 import * as Context from "effect/Context";
 import * as Schema from "effect/Schema";
+import { passesSetupCheck } from "./runIntegrity.ts";
 import type { ResearchComputeService } from "./ResearchComputeService.ts";
 import type { ResearchLedgerService } from "./ResearchLedgerService.ts";
 
@@ -122,8 +123,10 @@ export function readFrozenSpecs(
   return artifact ? decodeFrozenPlan(artifact.output).experiments : [];
 }
 
+export const unsupportedPlan = "No configured compute backend can serve a planned experiment.";
+
 function outputSchema(schema: Schema.Constraint) {
-  const { schema: json, definitions } = Schema.toJsonSchemaDocument(schema);
+  const { schema: json, definitions } = Schema.toJsonSchemaDocument(schema, strict);
   return decodeJsonObject({ ...json, $defs: definitions });
 }
 
@@ -451,9 +454,9 @@ export function makeStageDeliverables(
               input.ideas.length !== experiments.length ||
               new Set(experiments.map(({ ideaId }) => ideaId)).size !== experiments.length
         ) {
-          throw new Error(
-            "The plan requires one experiment per selected idea or a proof-only theorem",
-          );
+          throw new ResearchOperationError({
+            operation: "The plan requires one experiment per selected idea or a proof-only theorem",
+          });
         }
         const frozenAt = timestamp();
         const planned = experiments
@@ -465,17 +468,15 @@ export function makeStageDeliverables(
             const stopRule = spec.stopRule.trim();
             const splitId = dataSplit.trim();
             if (!compute.canServe(spec))
-              throw new ResearchOperationError({
-                operation: "No configured compute backend can serve a planned experiment.",
-              });
+              throw new ResearchOperationError({ operation: unsupportedPlan });
             if (!Object.keys(parseKillRule(stopRule)).length)
               throw new ResearchOperationError({
                 operation: "Use minGain or maxGpuHours to set the experiment kill rule",
               });
             if (!splitId || !baselineProtocol.trim())
-              throw new Error(
-                "Each experiment requires a split, baseline protocol and kill criteria",
-              );
+              throw new ResearchOperationError({
+                operation: "Each experiment requires a split, baseline protocol and kill criteria",
+              });
             return {
               ...draft,
               spec: freezeSpec(
@@ -516,7 +517,7 @@ export function makeStageDeliverables(
           ? "Run the baseline itself and log its reproduced score under the frozen holdout metric."
           : node.key === "preflight"
             ? "Overfit a tiny batch, beat the input-independent baseline, and check the initial loss. Log at least two tiny_batch_loss observations, the dumb_baseline holdout score, and the initial and final training loss."
-            : "Run this rung of the scale ladder. Use one change description for all seeds of the same variant.";
+            : "Run this rung of the scale ladder. Submit each variant with one change description. Group its planned seeds in research_submit_job using seed and additionalSeeds, up to thirty-two per call.";
       return [
         checks,
         structuredPrompt({
@@ -535,25 +536,9 @@ export function makeStageDeliverables(
       const passing = runs.filter((run) => {
         if (run.status !== "finished" || !["trusted", "preliminary"].includes(run.integrity))
           return false;
-        if (!["repro", "preflight"].includes(node.key)) return true;
+        if (node.key !== "repro" && node.key !== "preflight") return true;
         const metrics = store.ledger.metricSeries(run.id);
-        const holdout = (name: string) =>
-          metrics.findLast((metric) => metric.name === name && metric.split === "holdout")?.value;
-        const score = holdout(spec.metric);
-        if (node.key === "repro")
-          return score !== undefined && score === (spec.baseline ?? holdout("baseline"));
-        const dumb = holdout("dumb_baseline");
-        const tiny = metrics.filter(({ name }) => name === "tiny_batch_loss");
-        const initial = metrics.find(({ name, split }) => name === "loss" && split === "train");
-        return (
-          score !== undefined &&
-          dumb !== undefined &&
-          (spec.higherIsBetter ? score > dumb : score < dumb) &&
-          tiny.length >= 2 &&
-          tiny.at(-1)!.value < tiny[0]!.value &&
-          initial !== undefined &&
-          Number.isFinite(initial.value)
-        );
+        return passesSetupCheck(node.key, spec, metrics);
       });
       if (!passing.length) throw new Error("The step needs a passing run in the ledger.");
       return {

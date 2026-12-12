@@ -1,3 +1,4 @@
+import * as ProviderRegistry from "../provider/ProviderRegistry.ts";
 import { TextGeneration } from "../textGeneration/TextGeneration.ts";
 import { execute } from "@t3tools/research-backends";
 import { makeBundleActions } from "./researchBundle.ts";
@@ -14,6 +15,10 @@ import {
   MessageId,
   BackendId,
   ProjectId,
+  ProviderDriverKind,
+  ProviderInstanceId,
+  TurnItemId,
+  type ServerProvider,
   ResearchRunId,
   RunId,
   ThreadId,
@@ -40,7 +45,7 @@ import type * as Schema from "effect/Schema";
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { ServerConfig } from "../config.ts";
-import { emptyProjection } from "../orchestration-v2/ProjectionStore.ts";
+import { emptyProjection, type ProjectionRecords } from "../orchestration-v2/ProjectionStore.ts";
 import { checkOutput } from "../orchestration-v2/runOutput.ts";
 import { ThreadLaunchError, ThreadLaunchService } from "../orchestration-v2/ThreadLaunchService.ts";
 import {
@@ -233,6 +238,7 @@ it.effect("backfills and follows T3 projects, then activates each draft once", (
         return { threadId, resumed: false, projection };
       });
     const services = Workflow.layer.pipe(
+      Layer.provide(ProviderRegistry.layerEmpty),
       Layer.provide(Layer.mock(TextGeneration)({})),
       Layer.provide(ServerSettings.layerTest()),
       Layer.provideMerge(Compute.layer),
@@ -240,6 +246,7 @@ it.effect("backfills and follows T3 projects, then activates each draft once", (
       Layer.provide(
         Layer.mergeAll(
           Layer.mock(ThreadManagementService)({
+            hasReceipt: () => Effect.succeed(false),
             getThreadRecords: (id) => Effect.succeed(projections.get(id)!),
             interruptThread: () => Effect.succeed({ type: "no_active_run" }),
             sendToThread: ({ threadId }) =>
@@ -850,7 +857,13 @@ it.effect(
       let projectIndex = 0;
       const firstAssignment = yield* Deferred.make<ThreadId>();
       const directorPrompts: string[] = [];
+      const catalog: ServerProvider[] = [];
+      const stops = new Map<ThreadId, string>();
+      let allowCompute = true;
       const services = Layer.mergeAll(Workflow.layer, Agent.layer, Report.layer).pipe(
+        Layer.provide(
+          Layer.mock(ProviderRegistry.ProviderRegistry)({ getProviders: Effect.succeed(catalog) }),
+        ),
         Layer.provide(
           Layer.mock(TextGeneration)({
             generateResearchWorkflow: ({ prompt }) =>
@@ -893,7 +906,7 @@ it.effect(
                 : undefined,
             ),
             Layer.mock(Compute.ResearchComputeService)({
-              canDirect: () => true,
+              canDirect: () => allowCompute,
               canServe: ({ resources }) => resources.gpus === 0,
               authorize: () => false,
               descriptions: () => [],
@@ -917,8 +930,22 @@ it.effect(
               },
             }),
             Layer.mock(ThreadManagementService)({
-              getThreadRecords: (id) => Effect.succeed(projections.get(id)!),
-              interruptThread: () => Effect.succeed({ type: "no_active_run" }),
+              getThreadRecords: (id, fields) => {
+                const projection = projections.get(id)!;
+                return Effect.succeed(
+                  Object.fromEntries([
+                    ["thread", projection.thread],
+                    ...fields.map((field) => [field, projection[field]]),
+                  ]) as ProjectionRecords<(typeof fields)[number]>,
+                );
+              },
+              hasReceipt: () => Effect.succeed(false),
+              isProviderInstanceEnabledForProject: () => Effect.succeed(true),
+              interruptThread: ({ threadId, reason }) =>
+                Effect.sync(() => {
+                  stops.set(threadId, reason ?? "");
+                  return { type: "no_active_run" as const };
+                }),
               sendToThread: (input) =>
                 Effect.sync(() => {
                   const projection = projections.get(input.threadId)!;
@@ -1181,6 +1208,13 @@ it.effect(
         "two",
       ]);
       expect(initialMessages.get(thread("plan"))).toContain("New <split>");
+      const invalidDraft = {
+        experiments: [plannerDraft("one", { ...cpuSpec, killCriteria: "extra field" })],
+        informalTheorems: [],
+      };
+      expect(
+        (yield* checkOutput(schemas.get(thread("plan"))!, JSON.stringify(invalidDraft)))._tag,
+      ).toBe("Failure");
       yield* store.write("limit the director to one worker", project.id, () =>
         store.ledger.putProject({ ...snapshot().project, directorWorkers: 1 }),
       );
@@ -1225,6 +1259,100 @@ it.effect(
       expect(projections.get(thread("repro", winner!.id))?.thread.worktreePath).not.toEqual(
         projections.get(thread("repro", loser!.id))?.thread.worktreePath,
       );
+      catalog.push({
+        instanceId: ProviderInstanceId.make("codex"),
+        driver: ProviderDriverKind.make("codex"),
+        status: "ready",
+        enabled: true,
+        installed: true,
+        auth: { status: "authenticated" },
+        checkedAt: DateTime.formatIso(yield* DateTime.now),
+        version: null,
+        models: ["gpt-6.2-sol", "gpt-6.2-astra"].map((slug) => ({
+          slug,
+          name: slug,
+          isCustom: false,
+          capabilities: null,
+        })),
+        slashCommands: [],
+        skills: [],
+      });
+      const unavailable = (threadId: ThreadId, stalled: boolean) => {
+        const projection = projections.get(threadId)!;
+        const run = providerRun(projection.thread, 1);
+        const at = run.requestedAt;
+        const error = {
+          type: "error",
+          id: TurnItemId.make("failure-" + threadId),
+          threadId,
+          runId: run.id,
+          nodeId: null,
+          providerThreadId: null,
+          providerTurnId: null,
+          nativeItemRef: null,
+          parentItemId: null,
+          ordinal: 1,
+          status: stalled ? "running" : "failed",
+          title: null,
+          startedAt: at,
+          updatedAt: at,
+          completedAt: stalled ? null : at,
+          failure: {
+            class: "provider_error",
+            code: stalled ? "serverOverloaded" : null,
+            message: stalled ? "At capacity" : "Failed to open antigravity provider session.",
+            retryable: null,
+          },
+          ...(stalled ? { retry: { attempt: 1, maxAttempts: 5, retryDelayMs: null } } : {}),
+        } as const;
+        projections.set(threadId, {
+          ...projection,
+          runs: [{ ...run, status: stalled ? "running" : "failed" }],
+          turnItems: [error],
+        });
+        return { run, error, projection };
+      };
+      const unavailableThread = thread("repro", loser!.id);
+      const original = unavailable(unavailableThread, false);
+      yield* flow.finishTurn(unavailableThread, true, undefined, original.run.id);
+      const backup = thread("repro", loser!.id);
+      expect(backup).not.toEqual(unavailableThread);
+      expect(projections.get(backup)?.thread).toMatchObject({
+        providerInstanceId: "codex",
+        worktreePath: original.projection.thread.worktreePath,
+      });
+      yield* flow.finishTurn(unavailableThread, true, undefined, original.run.id);
+      expect(thread("repro", loser!.id)).toBe(backup);
+      const stalled = unavailable(selected, true);
+      yield* TestClock.adjust("2 minutes");
+      allowCompute = false;
+      yield* flow.retryPending();
+      expect(stops.has(selected)).toBe(false);
+      allowCompute = true;
+      yield* flow.retryPending();
+      expect(stops.has(selected)).toBe(true);
+      expect(thread("repro", winner!.id)).toBe(selected);
+      projections.set(selected, {
+        ...stalled.projection,
+        runs: [{ ...stalled.run, status: "interrupted" }],
+        turnItems: [
+          { ...stalled.error, status: "interrupted" },
+          {
+            ...stalled.error,
+            type: "run_interrupt_request",
+            message: stops.get(selected)!,
+            status: "completed",
+          },
+        ],
+      });
+      yield* flow.finishTurn(selected, true, undefined, stalled.run.id);
+      const recovered = thread("repro", winner!.id);
+      expect(recovered).not.toEqual(selected);
+      expect(projections.get(recovered)?.thread).toMatchObject({
+        modelSelection: { model: "gpt-6.2-astra" },
+        worktreePath: stalled.projection.thread.worktreePath,
+      });
+      catalog.length = 0;
       const run = Effect.fnUntraced(function* (
         key: string,
         branchId: BranchId,
@@ -1337,7 +1465,9 @@ it.effect(
       yield* critique();
       const report = Context.get(ctx, Report.ResearchReportService);
       expect(yield* report.isPublishable(project.id)).toBe(false);
-      expect(initialMessages.has(thread("report"))).toBe(false);
+      expect(node("report").status).toBe("pending");
+      expect(node("report").startedAt).toBeUndefined();
+      expect(snapshot().sessions?.some((s) => s.nodeId === node("report").id)).toBe(false);
       yield* flow.finding(finding.id, "sent-back", "Revise the experiment with another run.");
       expect(node("experiment", winner!.id).status).toBe("running");
       const evidenceRevision = yield* run("experiment", winner!.id);
@@ -1347,7 +1477,12 @@ it.effect(
       expect(snapshot().findings.find(({ id }) => id === finding.id)?.evidenceRunIds).toContain(
         evidenceRevision,
       );
+      const other = { ...snapshot().findings[0]!, id: FindingId.make("other") };
+      store.ledger.putFinding(other);
       yield* flow.finding(finding.id, "approved");
+      expect(node("report").status).toBe("pending");
+      yield* flow.finding(other.id, "rejected");
+      expect(node("report").status).toBe("running");
       yield* flow.finding(finding.id, "sent-back").pipe(Effect.flip);
       yield* flow.finding(finding.id, "rejected").pipe(Effect.flip);
       expect(yield* report.isPublishable(project.id)).toBe(true);
@@ -1456,6 +1591,20 @@ it.effect(
       );
       expect(store.snapshot(unsupported.id).stageArtifacts).toEqual([]);
       expect(store.snapshot(unsupported.id).branches[0]?.status).toBe("pruned");
+      const invalidPlan = yield* start("reproduce");
+      const badRule = {
+        experiments: [plannerDraft("goal", { ...cpuSpec, stopRule: "stop eventually" })],
+        informalTheorems: [],
+      };
+      yield* finish(invalidPlan.threadId!, badRule);
+      const badPlan = () => store.snapshot(invalidPlan.id).nodes.find((n) => n.key === "plan");
+      expect(badPlan()).toMatchObject({
+        status: "running",
+        summary: expect.stringContaining("minGain"),
+      });
+      expect(store.snapshot(invalidPlan.id).stageArtifacts).toEqual([]);
+      yield* finish(invalidPlan.threadId!, badRule, 2);
+      expect(badPlan()?.status).toBe("failed");
       const paperRequest = {
         goal: "Reproduce the main result",
         workflow: "reproduce",
@@ -1472,10 +1621,15 @@ it.effect(
       expect(store.snapshot(noReproduction.id).literature).toMatchObject([
         { id: "arxiv:1706.03762v7", title: "Attention Is All You Need" },
       ]);
-      yield* finish(noReproduction.threadId!, {
-        experiments: [plannerDraft("goal", cpuSpec)],
-        informalTheorems: [],
-      });
+      yield* finish(noReproduction.threadId!, badRule);
+      yield* finish(
+        noReproduction.threadId!,
+        {
+          experiments: [plannerDraft("goal", cpuSpec)],
+          informalTheorems: [],
+        },
+        2,
+      );
       const repro = store
         .snapshot(noReproduction.id)
         .sessions?.find(

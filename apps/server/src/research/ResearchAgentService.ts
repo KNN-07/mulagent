@@ -1,4 +1,7 @@
-import { validateFindingEvidence } from "@t3tools/research-agents/roleValidation";
+import {
+  validateCritiqueEvidence,
+  validateFindingEvidence,
+} from "@t3tools/research-agents/roleValidation";
 import { mergePapers, type Paper } from "@t3tools/research-agents/papers";
 import {
   createLiteratureSearch,
@@ -53,6 +56,7 @@ export const DecisionQuestion = Schema.Struct({
 export const JobRequest = Schema.Struct({
   spec: ExperimentSpec,
   seed: Schema.Int,
+  additionalSeeds: Schema.optional(Schema.Array(Schema.Int).check(Schema.isMaxLength(31))),
   change: Schema.String,
 });
 export const JobLogs = Schema.Struct({ text: Schema.String, truncated: Schema.Boolean });
@@ -65,6 +69,7 @@ export const FindingEvidence = Schema.Struct({
       metrics: Schema.Array(RunMetric),
       logs: Schema.optional(JobLogs),
       artifacts: Schema.Array(ResearchArtifactsBody.fields.artifact),
+      predictionRows: Schema.optional(ResearchComputeService.PredictionRows),
     }),
   ),
 });
@@ -172,7 +177,9 @@ const make = Effect.gen(function* () {
           ),
         )
       )
-        throw Error("Unverified evidence");
+        throw new ResearchOperationError({
+          operation: "Cite at least one finished, checked run from this project",
+        });
       const candidates = ctx.snapshot.runs.filter((run) =>
         run.gainInterval?.runIds.every((runId) => draft.evidenceRunIds.includes(runId)),
       );
@@ -246,6 +253,16 @@ const make = Effect.gen(function* () {
           store.ledger.putBranch({ ...b, gitBranch: prepared.branch });
       });
     }
+    if (input.additionalSeeds?.length)
+      return yield* compute.submitSeeds(
+        ctx.project,
+        branchId,
+        workspace,
+        input.spec,
+        [input.seed, ...input.additionalSeeds],
+        input.change,
+        ctx.node.id,
+      );
     return yield* compute.submit(
       ctx.project,
       branchId,
@@ -316,11 +333,16 @@ const make = Effect.gen(function* () {
     });
     const runs = yield* Effect.forEach(
       evidence.runs,
-      (entry) =>
-        compute.jobLogs(ctx.project, entry.run.id).pipe(
-          Effect.orElseSucceed(() => undefined),
-          Effect.map((logs) => ({ ...entry, logs })),
-        ),
+      Effect.fnUntraced(function* (entry, index) {
+        const logs = yield* compute
+          .jobLogs(ctx.project, entry.run.id)
+          .pipe(Effect.orElseSucceed(() => undefined));
+        const predictionRows =
+          entry.run.jobId && entry.artifacts.length && index < 8
+            ? yield* compute.predictionRows(entry.run.jobId, entry.artifacts)
+            : undefined;
+        return { ...entry, logs, predictionRows };
+      }),
       { concurrency: 3 },
     );
     return { finding: evidence.finding, runs };
@@ -335,6 +357,10 @@ const make = Effect.gen(function* () {
       const f = findClaim(ctx.project, id);
       if (!f || !isReviewable(f, ctx.family) || !critic.length)
         throw Error("Independent critic required");
+      validateCritiqueEvidence(
+        critic,
+        f.evidenceRunIds.flatMap((run) => store.ledger.metricSeries(run)),
+      );
       const reviewed: Finding = {
         ...f,
         critic,

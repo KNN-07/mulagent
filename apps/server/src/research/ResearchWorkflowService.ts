@@ -33,7 +33,8 @@ import { createArxiv, type Paper } from "@t3tools/research-agents/literature";
 import { rolePrompt } from "@t3tools/research-agents/prompt";
 import { ServerConfig } from "../config.ts";
 import { ModelRouter, routerFromJson, type ModelRoute } from "@t3tools/research-agents/modelRouter";
-import { roleSchemas, type Role } from "@t3tools/research-agents/roles";
+import type { Role } from "@t3tools/research-agents/roles";
+import { makeResearchRouting } from "./researchRouting.ts";
 import {
   advanceWorkflow,
   canonicalJson,
@@ -64,6 +65,7 @@ import {
   makeStageDeliverables,
   readFrozenSpecs,
   ResearchLiteratureSearch,
+  unsupportedPlan,
 } from "./stageDeliverables.ts";
 import * as Report from "./ResearchReportService.ts";
 import { makeBundleActions } from "./researchBundle.ts";
@@ -115,6 +117,7 @@ const make = Effect.gen(function* () {
   const router = (yield* fs.exists(routesFile))
     ? routerFromJson(yield* fs.readFileString(routesFile))
     : new ModelRouter();
+  const routing = yield* makeResearchRouting(router);
   const generateWorkflow = yield* makeWorkflowGenerator;
   const lookupPaper = yield* ResearchPaperLookup;
   const cache = new Map<string, ReturnType<typeof parseWorkflow>>();
@@ -433,14 +436,16 @@ const make = Effect.gen(function* () {
       if (
         row.action === "resume-node" ||
         row.action === "continue-loop" ||
-        row.action === "evaluate-ideas"
+        row.action === "evaluate-ideas" ||
+        row.action === "repair-plan"
       ) {
         const branch = nodeBranch(snapshot, String(row.node));
         const node = snapshot.nodes.find((n) => n.id === row.node);
         if (branch?.paused) continue;
         if (
           branch?.status === "pruned" ||
-          (row.action === "evaluate-ideas" && node?.status !== "running")
+          ((row.action === "evaluate-ideas" || row.action === "repair-plan") &&
+            node?.status !== "running")
         ) {
           db.prepare("DELETE FROM research_controls WHERE id=?").run(row.id!);
           continue;
@@ -460,6 +465,7 @@ const make = Effect.gen(function* () {
           ? stages.evaluationSchema
           : node && stages.requirement(node)?.schema;
         const text = [
+          row.action === "repair-plan" ? node?.summary : "",
           row.action === "continue-loop"
             ? "Research has resumed. Continue the experiment step from the current ledger state."
             : row.action === "resume-node"
@@ -498,7 +504,7 @@ const make = Effect.gen(function* () {
     }
     for (const row of db
       .prepare(
-        "SELECT node,thread FROM research_sessions WHERE project=? AND launched=0 ORDER BY rowid",
+        "SELECT node,thread,workspace FROM research_sessions WHERE project=? AND launched=0 ORDER BY rowid",
       )
       .all(id)) {
       const snapshot = ledger.snapshot(id);
@@ -517,28 +523,9 @@ const make = Effect.gen(function* () {
       const direction = directed ? node.direction : undefined;
       const role = coding ? "coder" : node.agent;
       if (role === "writer" && !(yield* reports.isPublishable(id))) continue;
-      if (!role || !(role === "coder" || Object.hasOwn(roleSchemas, role)))
-        throw Error("Unknown workflow agent");
-      const parentFamily =
-        role === "critic" &&
-        db
-          .prepare(
-            "SELECT family FROM research_routes JOIN research_sessions USING(thread) JOIN json_each(?) AS parent ON parent.value=node ORDER BY parent.key DESC LIMIT 1",
-          )
-          .get(canonicalJson(node.parentIds))?.family;
-      const author =
-        snapshot.findings.find((finding) => finding.status === "draft")?.authorModelFamily ??
-        (parentFamily === "anthropic" || parentFamily === "google" ? parentFamily : "openai");
-      const codingRole =
-        node.key === "preflight"
-          ? "debug"
-          : branch && branch.rung !== "toy"
-            ? "hardCoder"
-            : "coder";
-      const route = router.select(
-        coding ? (direction?.role ?? codingRole) : (role as Role),
-        author,
-      );
+      const threadId = ThreadId.make(String(row.thread));
+      const route = yield* routing.select(snapshot, node, branch, threadId);
+      if (!route) continue;
       const baseInstructions = coding
         ? "Run the frozen experiment in the branch worktree. Submit the job with research_submit_job. The job must log its holdout score, matched baseline, training loss and split evidence through the Python SDK."
         : yield* Effect.tryPromise({
@@ -551,7 +538,6 @@ const make = Effect.gen(function* () {
           canonicalJson(direction)
         : baseInstructions;
       const stage = stages.requirement(node);
-      const threadId = ThreadId.make(String(row.thread));
       db.prepare("INSERT OR REPLACE INTO research_routes VALUES(?,?,?)").run(
         threadId,
         route.family,
@@ -563,6 +549,7 @@ const make = Effect.gen(function* () {
           .prepare("SELECT workspace FROM research_sessions WHERE thread=?")
           .get(branch.threadId ?? "");
       const existingWorkspace =
+        row.workspace ??
         prior?.workspace ??
         (branch?.threadId
           ? (yield* threads.getThreadRecords(branch.threadId, [])).thread.worktreePath
@@ -575,10 +562,11 @@ const make = Effect.gen(function* () {
         project.archivedAt ||
         currentBranch?.paused ||
         currentBranch?.status === "pruned" ||
-        current.nodes.find((n) => n.id === node.id)?.status !== "running"
+        current.nodes.find((n) => n.id === node.id)?.status !== "running" ||
+        !db.prepare("SELECT 1 FROM research_sessions WHERE thread=? AND launched=0").get(threadId)
       )
         continue;
-      const result = yield* launcher.launch({
+      const launch = launcher.launch({
         projectId: snapshot.project.projectId,
         commandId: CommandId.make("research-" + threadId),
         threadId,
@@ -611,17 +599,27 @@ const make = Effect.gen(function* () {
           outputSchema: stage?.schema,
         },
       });
+      const result = yield* launch.pipe(
+        Effect.catchTags({
+          ThreadManagementProviderInstanceDisabledError: (error) => Effect.logWarning(error),
+        }),
+      );
+      if (!result) continue;
       yield* store.write(
         "record launch",
         id,
         () => {
-          db.prepare(
-            "UPDATE research_sessions SET launched=1, workspace=?, started_at=? WHERE node=?",
-          ).run(
-            result.projection.thread.worktreePath,
-            DateTime.formatIso(result.projection.thread.createdAt),
-            node.id,
-          );
+          const saved = db
+            .prepare(
+              "UPDATE research_sessions SET launched=1, workspace=?, started_at=? WHERE node=? AND thread=?",
+            )
+            .run(
+              result.projection.thread.worktreePath,
+              DateTime.formatIso(result.projection.thread.createdAt),
+              node.id,
+              threadId,
+            );
+          if (!saved.changes) return false;
           if (branch)
             ledger.putBranch({
               ...ledger.snapshot(id).branches.find((b) => b.id === branch.id)!,
@@ -1008,6 +1006,8 @@ const make = Effect.gen(function* () {
               note: note ?? "Run additional evidence for " + f.claim,
             },
           ]);
+        } else if (s.nodes.some((node) => node.agent === "writer" && node.status === "pending")) {
+          advance(id, []);
         }
         return updated;
       },
@@ -1326,12 +1326,21 @@ const make = Effect.gen(function* () {
     const node = snapshot.nodes.find((candidate) => candidate.id === nodeId);
     const requirement = node && stages.requirement(node);
     const records = runId
-      ? yield* threads.getThreadRecords(threadId, requirement ? ["messages", "runs"] : ["messages"])
+      ? yield* threads.getThreadRecords(
+          threadId,
+          requirement ? ["messages", "runs"] : ["messages"],
+          {
+            messageRunIds: [runId],
+            messageRoles: ["assistant"],
+            runIds: [runId],
+          },
+        )
       : undefined;
     const summary = records?.messages.findLast(
       (m) => m.runId === runId && m.role === "assistant" && !m.streaming,
     )?.text;
-    const output = records?.runs.find((run) => run.id === runId)?.output;
+    const turn = records?.runs?.find((run) => run.id === runId);
+    const output = turn?.output;
     const criticFamily =
       node?.agent === "critic"
         ? db.prepare("SELECT family FROM research_routes WHERE thread=?").get(threadId)?.family
@@ -1355,6 +1364,10 @@ const make = Effect.gen(function* () {
     const writer = node?.agent === "writer";
     const proof = node?.key === "prove" && node.agent === "prover";
     const nodeRuns = snapshot.runs.filter((run) => run.nodeId === nodeId);
+    const replacement =
+      failed && ready && runId
+        ? yield* routing.fallback(snapshot, node, owner, threadId, runId)
+        : undefined;
     const keep = !failed && nodeRuns.at(-1)?.verdict === "keep";
     const prepared =
       !failed && node?.status === "running" && requirement && !awaitingEvaluation && !deferredAtRead
@@ -1472,6 +1485,45 @@ const make = Effect.gen(function* () {
               db.prepare("INSERT INTO research_controls VALUES(?,?,'continue-loop')").run(
                 NodeCrypto.randomUUID(),
                 nodeId,
+              );
+            } else if (
+              node.agent === "planner" &&
+              turn?.ordinal === 1 &&
+              output &&
+              prepared?._tag === "Failure" &&
+              prepared.failure.operation !== unsupportedPlan
+            ) {
+              ledger.putNode({ ...node, summary: prepared.failure.operation });
+              db.prepare("INSERT INTO research_controls VALUES(?,?,'repair-plan')").run(
+                NodeCrypto.randomUUID(),
+                nodeId,
+              );
+            } else if (
+              replacement &&
+              compute.canDirect(id) &&
+              !snapshot.runs.some((run) => run.nodeId === nodeId)
+            ) {
+              const next = ThreadId.make(NodeCrypto.randomUUID());
+              db.prepare(
+                "UPDATE research_sessions SET thread=?, launched=0, started_at=NULL, workspace=? WHERE node=? AND thread=?",
+              ).run(next, replacement.workspace, nodeId, threadId);
+              db.prepare("INSERT INTO research_routes VALUES(?,?,?)").run(
+                next,
+                replacement.route.family,
+                replacement.route.model,
+              );
+              if (snapshot.project.threadId === threadId)
+                ledger.putProject({ ...snapshot.project, threadId: next });
+              ledger.recordCorrection(
+                id,
+                "Retry unavailable research provider",
+                canonicalJson({
+                  nodeId,
+                  previousThread: threadId,
+                  thread: next,
+                  model: replacement.route.model,
+                }),
+                timestamp(),
               );
             } else if (proof && proofs) {
               for (const claim of proofs) ledger.putLeanClaim(claim);
@@ -1614,6 +1666,7 @@ const make = Effect.gen(function* () {
     return updated;
   });
   const retryPending = Effect.fn("ResearchWorkflowService.retryPending")(function* () {
+    yield* routing.stopStalledRetries();
     const rows = db
       .prepare(`SELECT project FROM research_sessions s WHERE launched=0 AND EXISTS(SELECT 1 FROM workflow_nodes n WHERE n.id=s.node AND json_extract(n.payload,'$.status')='running')
       UNION SELECT project FROM research_controls JOIN research_sessions USING(node)`)

@@ -71,7 +71,7 @@ MulAgent gives each frozen spec its own branch and a share of the project GPU-ho
 
 Hillclimb requires a pinned evaluation file and an explicit list of editable paths. It restores the best retained files after a discarded or crashed trial and continues up to the budget or trial limit. Uncapped compute lets work continue beyond project and branch compute budgets while backend limits, experiment stop rules, risk approvals, and the weekly LLM cap still apply. Switching back to capped compute reapplies the saved limits. If the plan includes theoretical claims, review the Lean statements and their back-translations before proof attempts begin. For verification, configure a local Docker or Podman backend whose default image starts in a Lake project with Mathlib already built.
 
-At Gate 3, you can approve a claim that passed the critic, send a claim back for more evidence, or reject it. Claims the critic broke stay in review until you send them back or reject them.
+At Gate 3, you can approve a claim that passed the critic, send a claim back for more evidence, or reject it. Claims the critic broke stay in review until you send them back or reject them. The report stays pending until you resolve every claim.
 
 ## Decide from your phone
 
@@ -214,6 +214,10 @@ Under ask-risky, Gate 2 opens when a job requests more than 20 GPU-hours by defa
 
 Workflow roles run in native Claude Code, Codex or Gemini threads. Autonomous projects launch full-access threads in their branch worktree. Ask-risky allows routine edits and gates commands that require escalation. Ask-always requires approval.
 
+For built-in routes, MulAgent checks the available models, sign-in state and reported usage limits before dispatch. If the first turn fails to connect, runs out of credits or stalls at capacity before doing work, MulAgent can try another enabled model once. This can switch providers. The critic must still come from a different model family than the author. Set a role override to pin it to one model.
+
+Under ask-risky, Codex can record draft findings and critiques in the corresponding research roles without repeated tool prompts. Explicit permission settings still apply. Claim approval remains a human decision.
+
 To override a role, place `research-routes.json` beside the environment’s `settings.json` and restart the server. Each entry specifies a native instance, its model family, a model ID and a `low` or `high` effort. Preflight uses the debug route. Experiment coding uses the coder route on the toy rung and hardCoder on the small and target rungs. Omitted entries use the defaults. Critic overrides are keyed by the author's family and must use a different family.
 
 ```json
@@ -236,6 +240,12 @@ When you submit a run, MulAgent captures the branch worktree in a local Git chec
 Log the frozen metric and its matched baseline on the `holdout` split. Log initial and final `loss` on the `train` split. Record `specHash` from `MULAGENT_SPEC_HASH`, the command actually run as `command`, the seed actually used as `seed`, and the training and test example IDs as `trainIds` and `testIds`. When the spec freezes a split hash, include the measured `splitHash`. A pinned evaluation file must match its Git blob before submission and before and after the command. The server checks the SDK receipt and the process exit before publishing the result. If the job reports LLM usage, pass `llm_tokens` and `llm_usd` to SDK `finish()`.
 
 For a multi-seed comparison, use the same change label for the planned seeds and record the same code and data hashes for the matched runs. The report marks evidence preliminary until the integrity checker has all planned seeds, at least three distinct seeds, and a confidence interval that excludes zero.
+
+During the experiment step, an agent can submit up to 32 planned seeds together with `research_submit_job` using `seed` and `additionalSeeds`. The jobs share a source checkpoint. Each job still has its own budget and approval checks. If submission stops partway through, check the returned run IDs and retry only the remaining seeds.
+
+For new runs, **keep** means the reproduction matched its baseline, the preflight passed its setup checks, or the experiment beat its own paired baseline. A hillclimb trial must beat the retained result. A discarded result still counts as evidence when its integrity checks pass.
+
+To let the critic recount a classification score, log a small `predictions.json` artifact with aligned `truth` and `predictions` arrays and an optional `baseline` array. Only include labels and predictions you can share with the critic's provider. The critic can receive verified files up to 8 KiB for the first eight cited runs.
 
 The run that completes a trusted comparison stores the mean gain and its 95% bootstrap interval. Cite all runs in that comparison when recording a confirmed finding. When the evidence identifies exactly one comparison, MulAgent attaches its bounds automatically. If several qualify, specify the completing run’s `mulagent.gain_ci_lower` and `mulagent.gain_ci_upper` metrics. The server reserves these names.
 

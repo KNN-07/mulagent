@@ -230,6 +230,74 @@ it.effect("the director reuses only idle branch hours and cannot increase the pr
   }).pipe(Effect.scoped, Effect.provide(config)),
 );
 
+it.effect(
+  "batches only planned seeds from one checkpoint and returns progress at the budget cap",
+  () =>
+    Effect.gen(function* () {
+      const { compute, store, project, branch, t3Project, workspace } = yield* fixture(true);
+      const node = WorkflowNodeId.make("experiment");
+      const frozen = store.ledger.putSpec(
+        project,
+        branch,
+        { ...spec, seeds: [7, 8, 9] },
+        "2026-01-01T00:00:00.000Z",
+      );
+      store.ledger.putBranch({ ...store.snapshot(project).branches[0]!, spec: frozen });
+      store.ledger.putNode({
+        id: node,
+        researchProjectId: project,
+        branchId: branch,
+        key: "experiment",
+        kind: "experiment",
+        agent: "experimenter",
+        status: "running",
+        title: "Train",
+        parentIds: [],
+      });
+      yield* compute.setSpendSettings(t3Project, { gpuHours: 4, riskGpuHours: 0.5 });
+      const submit = (seeds: number[]) =>
+        compute.submitSeeds(project, branch, workspace, frozen, seeds, "variant", node);
+      yield* Effect.flip(submit([7, 10]));
+      yield* Effect.flip(submit([7, 7]));
+      expect(store.snapshot(project).runs).toHaveLength(0);
+      const result = yield* submit([7, 8, 9]);
+      const { runs, gates } = store.snapshot(project);
+      expect(result).toMatchObject({
+        submitted: [
+          { seed: 7, runId: runs[0]!.id },
+          { seed: 8, runId: runs[1]!.id },
+        ],
+        remainingSeeds: [9],
+        error: expect.stringContaining("budget"),
+      });
+      expect(runs[1]?.sourceCommit).toBe(runs[0]!.sourceCommit);
+      expect(runs[1]?.sourceRef).not.toBe(runs[0]!.sourceRef);
+      expect(gates.map((g) => g.status)).toEqual(["open", "open"]);
+      yield* compute.setSpendSettings(t3Project, { gpuHours: 20 });
+      yield* Effect.flip(submit([9, 8, 7]));
+      expect(store.snapshot(project).runs).toHaveLength(2);
+      const concurrent = compute.submitSeeds(
+        project,
+        branch,
+        workspace,
+        frozen,
+        [7, 8, 9],
+        "second",
+        node,
+      );
+      const attempts = yield* Effect.all([Effect.result(concurrent), Effect.result(concurrent)], {
+        concurrency: 2,
+      });
+      expect(attempts.filter((attempt) => attempt._tag === "Success")).toHaveLength(1);
+      expect(
+        store
+          .snapshot(project)
+          .runs.filter((r) => r.change === "second")
+          .map((r) => r.seed),
+      ).toEqual([7, 8, 9]);
+    }).pipe(Effect.scoped, Effect.provide(config)),
+);
+
 it.effect("keeps queued jobs within the approved price after backend edits", () =>
   Effect.gen(function* () {
     const { compute, store, project, branch, t3Project, workspace } = yield* fixture(true);
@@ -686,6 +754,21 @@ it.effect("collects the final attempt and accounts for retries, LLM usage and gl
     expect(
       (yield* Effect.flip(compute.submit(project, branch, workspace, spec, 7, "over cap"))).message,
     ).toContain("weekly project LLM spend cap");
+    yield* TestClock.adjust("8 days");
+    const paired = yield* compute.submit(
+      project,
+      branch,
+      workspace,
+      spec,
+      7,
+      "matched improvement",
+    );
+    [...attempts.values()].at(-1)!.status = { state: "succeeded", elapsedSeconds: 30 };
+    yield* compute.tick();
+    expect(store.snapshot(project).runs.find((run) => run.id === paired)).toMatchObject({
+      status: "finished",
+      verdict: "keep",
+    });
     yield* TestClock.adjust("8 days");
     const active = yield* compute.submit(project, branch, workspace, spec, 7, "active");
     expect(yield* compute.setStopped(true)).toEqual({ stopped: true });

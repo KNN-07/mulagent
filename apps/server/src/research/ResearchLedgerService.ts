@@ -85,6 +85,23 @@ const make = Effect.gen(function* () {
     SELECT node,thread,started_at,workspace FROM research_sessions
     WHERE project=? AND launched=1 ORDER BY started_at DESC,node LIMIT 100
   `);
+  const activeRole = db.prepare(`
+    SELECT json_extract(n.payload,'$.agent') AS agent FROM research_sessions s
+    JOIN workflow_nodes n ON n.id=s.node AND n.project=s.project
+    JOIN projects p ON p.id=s.project
+    WHERE s.thread=? AND json_extract(p.payload,'$.approvalMode')='ask-risky'
+      AND json_extract(n.payload,'$.status')='running'
+  `);
+  const evidenceTool = (threadId: ThreadId) => {
+    switch (activeRole.get(threadId)?.agent) {
+      case "analyst":
+        return "research_log_finding" as const;
+      case "critic":
+        return "research_critique" as const;
+      default:
+        return undefined;
+    }
+  };
   const write = Effect.fn("ResearchLedgerService.write")(function* <T>(
     operation: string,
     project: ResearchProjectId | (() => ResearchProjectId | readonly ResearchProjectId[]),
@@ -325,6 +342,7 @@ const make = Effect.gen(function* () {
   return {
     ledger,
     db,
+    evidenceTool,
     write,
     papers,
     recordPapers,

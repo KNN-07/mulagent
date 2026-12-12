@@ -6,6 +6,7 @@ import {
   FindingId,
   GateId,
   gainMetricRefs,
+  JobId,
   ProjectId,
   ResearchProjectId,
   ResearchRunId,
@@ -16,13 +17,16 @@ import {
   type Run,
 } from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
+import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
+import * as Path from "effect/Path";
 import { ServerConfig } from "../config.ts";
 import { ThreadManagementService } from "../orchestration-v2/ThreadManagementService.ts";
 import * as Agent from "./ResearchAgentService.ts";
 import * as Compute from "./ResearchComputeService.ts";
 import * as Ledger from "./ResearchLedgerService.ts";
 import * as Report from "./ResearchReportService.ts";
+import { directorBrief, directorQueue } from "./swarmDirector.ts";
 
 const project = ResearchProjectId.make("test-project");
 const branch = BranchId.make("test-branch");
@@ -144,7 +148,7 @@ const computeWithTestLogs = Layer.effect(
 const layer = Layer.merge(Agent.layer, Report.layer).pipe(
   Layer.provide(computeWithTestLogs),
   Layer.provideMerge(Ledger.layer),
-  Layer.provide(
+  Layer.provideMerge(
     Layer.mergeAll(
       Layer.mock(ThreadManagementService)({}),
       ServerConfig.layerTest(".", { prefix: "research-review-test-" }).pipe(
@@ -152,6 +156,44 @@ const layer = Layer.merge(Agent.layer, Report.layer).pipe(
       ),
     ),
   ),
+);
+
+it.effect("limits draft tool defaults to the active role on an ask-risky project", () =>
+  Effect.gen(function* () {
+    const { ledger, installRole } = yield* setup;
+    const { evidenceTool } = yield* Ledger.ResearchLedgerService;
+    const analyst = installRole("analyst", "openai");
+    const critic = installRole("critic", "anthropic");
+    expect(evidenceTool(analyst)).toBe("research_log_finding");
+    expect(evidenceTool(critic)).toBe("research_critique");
+    expect(evidenceTool(installRole("writer", "openai"))).toBeUndefined();
+    const node = ledger.snapshot(project).nodes.find((n) => n.agent === "analyst")!;
+    ledger.putNode({ ...node, status: "done" });
+    expect(evidenceTool(analyst)).toBeUndefined();
+    ledger.putProject({ ...testProject, approvalMode: "ask-always" });
+    expect(evidenceTool(critic)).toBeUndefined();
+  }).pipe(Effect.provide(layer)),
+);
+
+it.effect(
+  "distinguishes incomplete seed statistics from failed checks in director assignments",
+  () =>
+    Effect.gen(function* () {
+      const { ledger } = yield* setup;
+      ledger.putRun({
+        ...run,
+        id: uncited,
+        number: 2,
+        integrity: "rejected",
+        checks: [{ name: "leakage", passed: false, detail: "overlap" }],
+      });
+      const snapshot = ledger.snapshot(project);
+      const brief = directorBrief(snapshot, directorQueue(snapshot, new Set()));
+      expect(JSON.parse(brief.split("\n").at(-1)!).results).toMatchObject([
+        { id: cited, integrity: "preliminary", failedChecks: [] },
+        { id: uncited, integrity: "rejected", failedChecks: ["leakage"] },
+      ]);
+    }).pipe(Effect.provide(layer)),
 );
 
 it.effect("binds a confirmed finding to the computed interval and renders it from the ledger", () =>
@@ -189,6 +231,9 @@ it.effect("binds a confirmed finding to the computed interval and renders it fro
     yield* Effect.flip(
       agent.finding(analyst, { ...proposal, ciMetricRefs: { lower: raw, upper: raw } }),
     );
+    expect(
+      yield* Effect.flip(agent.finding(analyst, { ...proposal, caveats: ["Only 3 seeds"] })),
+    ).toMatchObject({ operation: expect.stringContaining("caveat") });
     const finding = yield* agent.finding(analyst, proposal);
     expect(finding.ciMetricRefs).toEqual(refs);
     ledger.putFinding({ ...finding, status: "approved" });
@@ -209,7 +254,28 @@ it.effect("gives an independent critic only the cited finding's evidence", () =>
       evidenceRunIds: [uncited],
       authorModelFamily: "anthropic",
     });
-    const artifact = { name: "trace", path: "out/trace.json", type: "application/json" };
+    const fs = yield* FileSystem.FileSystem;
+    const path = yield* Path.Path;
+    const config = yield* ServerConfig;
+    const jobId = JobId.make("checked-job");
+    ledger.putRun({ ...run, jobId }, spec.specHash);
+    const contents = '{"truth":[1,0],"predictions":[1,1],"baseline":[0,1],"other":"private"}';
+    const artifact = {
+      name: "predictions.json",
+      path: "artifacts/" + "a".repeat(32) + "/predictions.json",
+      type: "file",
+      sizeBytes: contents.length,
+      sha256: "ef603f03fee9195e8e0a131a86acb2fc615db04ff4d932a524cad76b34c48bcd",
+    };
+    const file = path.join(
+      config.stateDir,
+      "research-artifacts",
+      jobId,
+      ".mulagent-output",
+      artifact.path,
+    );
+    yield* fs.makeDirectory(path.dirname(file), { recursive: true });
+    yield* fs.writeFileString(file, contents);
     db.prepare("INSERT INTO research_job_inputs (run,digest,artifacts) VALUES(?,?,?)").run(
       cited,
       "unused",
@@ -217,7 +283,8 @@ it.effect("gives an independent critic only the cited finding's evidence", () =>
     );
 
     expect(yield* agent.listFindingsToCritique(critic)).toEqual([draft.id]);
-    expect(yield* agent.findingEvidence(critic, draft.id)).toMatchObject({
+    const evidence = yield* agent.findingEvidence(critic, draft.id);
+    expect(evidence).toMatchObject({
       finding: { id: draft.id },
       runs: [
         {
@@ -232,14 +299,37 @@ it.effect("gives an independent critic only the cited finding's evidence", () =>
         },
       ],
     });
+    expect(evidence.runs[0]?.predictionRows).toEqual({
+      truth: [1, 0],
+      predictions: [1, 1],
+      baseline: [0, 1],
+    });
+    yield* fs.writeFileString(file, contents.replace("[1,1]", "[1,0]"));
+    expect(
+      (yield* agent.findingEvidence(critic, draft.id)).runs[0]?.predictionRows,
+    ).toBeUndefined();
     expect((yield* Effect.result(agent.findingEvidence(sameFamily, draft.id)))._tag).toBe(
       "Failure",
     );
     expect((yield* Effect.result(agent.snapshot(critic)))._tag).toBe("Failure");
-    const attacks = [{ attack: "Missing seed", response: "Only one seed ran", landed: true }];
+    const attacks = [
+      {
+        attack: "Missing seed",
+        response: "Only one seed supports {{metric:cited-run:accuracy}}.",
+        landed: true,
+      },
+    ];
     expect((yield* Effect.result(agent.critique(sameFamily, draft.id, attacks)))._tag).toBe(
       "Failure",
     );
+    for (const response of ["Accuracy was 0.9", "Accuracy was {{metric:uncited-run:accuracy}}"]) {
+      expect(
+        yield* Effect.flip(
+          agent.critique(critic, draft.id, [{ attack: "Leakage", response, landed: false }]),
+        ),
+      ).toMatchObject({ operation: expect.stringContaining("response") });
+    }
+    expect(ledger.snapshot(project).findings.find((f) => f.id === draft.id)?.status).toBe("draft");
     expect(yield* agent.critique(critic, draft.id, attacks)).toMatchObject({
       status: "critic-broken",
     });

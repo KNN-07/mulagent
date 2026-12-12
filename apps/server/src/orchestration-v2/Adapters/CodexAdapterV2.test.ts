@@ -2689,6 +2689,48 @@ describe("CodexAdapterV2 post-settle continuation", () => {
       }).pipe(Effect.scoped, Effect.provide(layerAdapterTest)),
   );
 
+  it("restricts the native research approval to the assigned draft tool and default policy", () => {
+    const threadId = ThreadId.make("analyst");
+    const input = {
+      threadId,
+      backgroundCompaction: false,
+      mcpSession: {
+        threadId,
+        environmentId: EnvironmentId.make("research-environment"),
+        providerSessionId: "research-session",
+        providerInstanceId: ProviderInstanceId.make("codex"),
+        endpoint: "http://127.0.0.1:43123/mcp",
+        authorizationHeader: "Bearer test",
+        browserToolsAvailable: false,
+        researchEvidenceTool: "research_log_finding",
+      },
+      mcpServerNames: { all: [], stdio: [], canSetT3Defaults: true },
+      runtimePolicy: { ...CODEX_TEST_RUNTIME_POLICY, runtimeMode: "auto-accept-edits" },
+    } as const;
+    const overrides = (
+      change: Partial<Parameters<typeof CodexAdapterV2.codexThreadRuntimeParams>[0]>,
+    ) =>
+      CodexAdapterV2.codexThreadRuntimeParams({ ...input, ...change }).config[
+        "mcp_servers.t3-code"
+      ];
+    assert.deepInclude(overrides({}), {
+      tools: { research_log_finding: { approval_mode: "approve" } },
+    });
+    assert.notProperty(
+      overrides({ runtimePolicy: { ...input.runtimePolicy, runtimeMode: "approval-required" } }),
+      "tools",
+    );
+    assert.notProperty(
+      overrides({ runtimePolicy: { ...input.runtimePolicy, approvalPolicy: "untrusted" } }),
+      "tools",
+    );
+    assert.notProperty(
+      overrides({ mcpServerNames: { all: ["t3-code"], stdio: [], canSetT3Defaults: false } }),
+      "tools",
+    );
+    assert.notProperty(overrides({ threadId: ThreadId.make("another-thread") }), "tools");
+  });
+
   it.effect("adds the session MCP server and gives stdio servers the thread id", () =>
     Effect.gen(function* () {
       const scenario = "launch-mcp-servers";

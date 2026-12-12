@@ -388,6 +388,11 @@ export function advanceWorkflow(
       } else if ((terminalJoin ? done + lost : done) >= required) {
         if (snapshot.branches.some((b) => b.id === branch && b.paused)) continue;
         if (
+          n.agent === "writer" &&
+          snapshot.findings.some((f) => f.status !== "approved" && f.status !== "rejected")
+        )
+          continue;
+        if (
           !project.uncappedCompute &&
           (def.gate === "budget" || exceedsGpuBudget(def.budget_hours ?? 0, gpuThreshold))
         )

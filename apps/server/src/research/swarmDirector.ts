@@ -91,7 +91,9 @@ export function directorBrief(snapshot: ResearchSnapshot, queue: ReturnType<type
     status: run.status,
     verdict: run.verdict,
     integrity: run.integrity,
-    failedChecks: run.checks.filter((c) => !c.passed).map((c) => c.name),
+    failedChecks: run.checks
+      .filter((c) => !c.passed && !(c.name === "stats" && run.integrity === "preliminary"))
+      .map((c) => c.name),
     gain: run.gainInterval?.effect,
     lowerBound: run.gainInterval?.lower,
   }));

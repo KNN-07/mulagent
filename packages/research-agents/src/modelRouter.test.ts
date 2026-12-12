@@ -26,6 +26,13 @@ describe("research model router", () => {
     expect(router.select("planner").model).toBe("gpt-6.2-astra");
     expect(router.select("critic", "openai").model).toBe("claude-fable-5-2");
     expect(router.select("critic", "anthropic").model).toBe("gpt-6.2-astra");
+    expect(router.candidates("critic", "openai").map((route) => route.model)).toEqual([
+      "claude-fable-5-2",
+      "claude-sonnet-5-5",
+    ]);
+    expect(
+      router.candidates("critic", "anthropic").every((route) => route.family !== "anthropic"),
+    ).toBe(true);
     expect(() => router.select("critic")).toThrow("author's model family");
   });
 
@@ -36,6 +43,8 @@ describe("research model router", () => {
       JSON.stringify({ roles: { coder: route }, critics: { anthropic: route } }),
     );
     expect(configured.select("coder")).toEqual(route);
+    expect(configured.candidates("coder")).toEqual([route]);
+    expect(configured.candidates("critic", "anthropic")).toEqual([route]);
     expect(configured.select("critic", "anthropic")).toEqual(route);
     expect(() =>
       routerFromJson(JSON.stringify({ roles: { coder: { ...route, instanceId: "pi" } } })),

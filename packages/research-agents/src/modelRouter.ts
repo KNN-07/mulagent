@@ -36,6 +36,7 @@ const fable = {
   model: "claude-fable-5-2",
   effort: "high",
 } as const;
+const sonnet = { ...fable, model: "claude-sonnet-5-5" } as const;
 const hydrogen = {
   family: "google",
   instanceId: "antigravity",
@@ -82,22 +83,45 @@ export function routerFromJson(source: string) {
         throw new Error("Unknown research route: " + key);
     }
   }
-  return new ModelRouter({
-    roles: { ...defaultModelRouterConfig.roles, ...overrides.roles },
-    critics: { ...defaultModelRouterConfig.critics, ...overrides.critics },
-  });
+  return new ModelRouter(overrides);
 }
 
 export class ModelRouter {
   readonly #config: ModelRouterConfig;
+  readonly #pinned: ReturnType<typeof decodeOverrides>;
 
-  constructor(config: ModelRouterConfig = defaultModelRouterConfig) {
+  constructor(overrides: ReturnType<typeof decodeOverrides> = {}) {
+    const config = {
+      roles: { ...defaultModelRouterConfig.roles, ...overrides.roles },
+      critics: { ...defaultModelRouterConfig.critics, ...overrides.critics },
+    };
     for (const family of ["openai", "anthropic", "google"] as const) {
       if (config.critics[family].family === family) {
         throw new Error(`The critic for ${family} must use a different model family`);
       }
     }
     this.#config = config;
+    this.#pinned = overrides;
+  }
+
+  candidates(
+    role: Role | "coder" | "hardCoder",
+    authorFamily?: ModelFamily,
+  ): readonly [ModelRoute, ...ModelRoute[]] {
+    const primary = this.select(role, authorFamily);
+    const pinned =
+      role === "critic" ? this.#pinned.critics?.[authorFamily!] : this.#pinned.roles?.[role];
+    if (pinned) return [primary];
+    const alternatives =
+      primary.family === "openai"
+        ? [primary.model === sol.model ? astra : sol, sonnet]
+        : primary.family === "anthropic"
+          ? [sonnet, astra]
+          : [primary.model === neon.model ? hydrogen : neon, astra];
+    return [
+      primary,
+      ...alternatives.filter((candidate) => role !== "critic" || candidate.family !== authorFamily),
+    ];
   }
 
   select(role: Role | "coder" | "hardCoder", authorFamily?: ModelFamily): ModelRoute {

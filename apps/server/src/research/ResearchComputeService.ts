@@ -88,6 +88,13 @@ const decodeReceipt = Schema.decodeUnknownSync(
   }),
 );
 const outputDir = ".mulagent-output";
+const predictionValues = Schema.Array(Schema.Union([Schema.Finite, Schema.String, Schema.Boolean]));
+export const PredictionRows = Schema.Struct({
+  truth: predictionValues,
+  predictions: predictionValues,
+  baseline: Schema.optional(predictionValues),
+});
+const decodePredictionRows = Schema.decodeUnknownOption(Schema.fromJsonString(PredictionRows));
 const checkPinnedFile = `import hashlib, pathlib, subprocess, sys
 path, oid, command = sys.argv[1:]
 def verify():
@@ -484,29 +491,26 @@ const make = Effect.gen(function* () {
     updates.delete(run.id);
     const spec = store.ledger.runSpec(run.id);
     if (!spec) throw Error("Missing frozen spec");
-    const trial =
+    const node =
       run.nodeId &&
-      store.db.prepare("SELECT 1 FROM research_trial_candidates WHERE node=?").get(run.nodeId);
-    const checkpoint =
-      trial &&
       store.db
-        .prepare(`SELECT r.id FROM research_trial_checkpoints b
-      JOIN research_trial_candidates c ON c.checkpoint=b.best
-      JOIN runs r ON r.node=c.node
-      WHERE b.project=? AND b.branch=?`)
-        .get(run.researchProjectId, run.branchId);
-    const best = trial
-      ? checkpoint &&
-        store.ledger
-          .metricSeries(ResearchRunId.make(String(checkpoint.id)), spec.metric)
-          .findLast((metric) => metric.split === "holdout")
-      : store.ledger.bestMetric(
-          run.researchProjectId,
-          run.branchId,
-          spec.metric,
-          "holdout",
-          spec.higherIsBetter,
-        );
+        .prepare(`SELECT json_extract(n.payload, '$.key') AS step, c.node AS trial
+        FROM workflow_nodes n LEFT JOIN research_trial_candidates c ON c.node=n.id
+        WHERE n.project=? AND n.id=?`)
+        .get(run.researchProjectId, run.nodeId);
+    const checkpoint = node?.trial
+      ? store.db
+          .prepare(`SELECT r.id FROM research_trial_checkpoints b
+              JOIN research_trial_candidates c ON c.checkpoint=b.best
+              JOIN runs r ON r.node=c.node
+              WHERE b.project=? AND b.branch=?`)
+          .get(run.researchProjectId, run.branchId)
+      : undefined;
+    const retainedScore =
+      checkpoint &&
+      store.ledger
+        .metricSeries(ResearchRunId.make(String(checkpoint.id)), spec.metric)
+        .findLast((metric) => metric.split === "holdout")?.value;
     const codeHash = body.codeHash ?? run.codeHash,
       dataHash = body.dataHash ?? run.dataHash;
     const cohort =
@@ -546,9 +550,10 @@ const make = Effect.gen(function* () {
       },
       store.ledger.metricSeries(run.id),
       params,
-      best ? best.value : undefined,
+      retainedScore,
       peers,
       verifiedLockedEval,
+      typeof node?.step === "string" ? node.step : undefined,
     );
     if (checked.run.status === "finished" && checked.run.integrity === "trusted" && checked.stats) {
       const refs = gainMetricRefs(run.id);
@@ -1099,6 +1104,7 @@ const make = Effect.gen(function* () {
       seed: number,
       change: string,
       nodeId?: WorkflowNodeId,
+      batch?: { firstRunId?: ResearchRunId; seeds?: readonly number[] },
     ) {
       const backendError = fitFailure(spec);
       const command = backendError ? undefined : yield* jobCommand(cwd, spec);
@@ -1106,6 +1112,23 @@ const make = Effect.gen(function* () {
       const state = store.ledger.snapshot(project);
       const owner = state.branches.find((branch) => branch.id === branchId);
       const node = state.nodes.find((node) => node.id === nodeId);
+      if (
+        node?.key === "experiment" &&
+        owner?.kind === "experiment" &&
+        state.runs.some(
+          (run) =>
+            run.nodeId === nodeId &&
+            run.change === change &&
+            run.seed !== undefined &&
+            (batch?.seeds ? batch.seeds.includes(run.seed) : run.seed === seed) &&
+            !["failed", "cancelled"].includes(run.status) &&
+            run.integrity !== "rejected",
+        )
+      )
+        return yield* new ResearchOperationError({
+          operation:
+            "Seed already submitted for this variant. Check research_snapshot before retrying",
+        });
       if (owner?.kind === "hillclimb" && !owner.paused && !spec.lockedEval)
         return yield* new ResearchOperationError({
           operation: "A hillclimb run requires a pinned evaluation",
@@ -1130,20 +1153,32 @@ const make = Effect.gen(function* () {
             { discard: true },
           );
         });
-        yield* checkpoints
-          .captureCheckpoint({ cwd, checkpointRef })
-          .pipe(
-            Effect.mapError(
-              (cause) =>
-                new ResearchOperationError({ operation: "Capture experiment source", cause }),
-            ),
-          );
+        const first = batch?.firstRunId;
+        const capture = first
+          ? checkpoints.copyCheckpointRef({
+              cwd,
+              fromCheckpointRef: trialCheckpoint(first),
+              toCheckpointRef: checkpointRef,
+            })
+          : checkpoints.captureCheckpoint({ cwd, checkpointRef }).pipe(Effect.as(true));
+        const captured = yield* capture.pipe(
+          Effect.mapError(
+            (cause) =>
+              new ResearchOperationError({ operation: "Capture experiment source", cause }),
+          ),
+        );
+        if (!captured)
+          return yield* new ResearchOperationError({
+            operation: "Copy experiment batch checkpoint",
+          });
         sourceCommit = (yield* Effect.tryPromise({
           try: () =>
             execute("git", ["-C", cwd, "rev-parse", "--verify", checkpointRef + "^{commit}"]),
           catch: (cause) =>
             new ResearchOperationError({ operation: "Resolve experiment source", cause }),
         })).trim();
+        if (first && state.runs.find((r) => r.id === first)?.sourceCommit !== sourceCommit)
+          return yield* new ResearchOperationError({ operation: "Batch checkpoint changed" });
       }
       if (trial && sourceCommit) {
         if (!spec.lockedEval || !nodeId)
@@ -1389,6 +1424,55 @@ const make = Effect.gen(function* () {
     Effect.scoped,
     submitLock.withPermits(1),
   );
+  const submitSeeds = Effect.fn("ResearchComputeService.submitSeeds")(function* (
+    project: ResearchProjectId,
+    branchId: BranchId,
+    cwd: string,
+    spec: ExperimentSpec,
+    seeds: readonly number[],
+    change: string,
+    nodeId: WorkflowNodeId,
+  ) {
+    const state = store.ledger.snapshot(project);
+    const branch = state.branches.find((b) => b.id === branchId);
+    const node = state.nodes.find((n) => n.id === nodeId);
+    if (
+      branch?.kind !== "experiment" ||
+      !branch.spec?.frozenAt ||
+      node?.key !== "experiment" ||
+      node.agent !== "experimenter" ||
+      seeds.length < 2 ||
+      seeds.length > 32 ||
+      new Set(seeds).size !== seeds.length ||
+      seeds.some((seed) => !branch.spec!.seeds.includes(seed))
+    )
+      return yield* new ResearchOperationError({
+        operation: "Batch submission requires distinct planned seeds for a frozen experiment step",
+      });
+    const submitted: { seed: number; runId: ResearchRunId }[] = [];
+    for (const seed of seeds) {
+      const result = yield* submit(
+        project,
+        branchId,
+        cwd,
+        spec,
+        seed,
+        change,
+        nodeId,
+        submitted[0] ? { firstRunId: submitted[0].runId } : { seeds },
+      ).pipe(Effect.result);
+      if (result._tag === "Failure") {
+        if (!submitted.length) return yield* result.failure;
+        return {
+          submitted,
+          remainingSeeds: seeds.slice(submitted.length),
+          error: result.failure.message,
+        };
+      }
+      submitted.push({ seed, runId: result.success });
+    }
+    return { submitted, remainingSeeds: [] };
+  });
   const sample = Effect.fn("ResearchComputeService.sample")(function* () {
     yield* Effect.tryPromise({
       try: () => monitor.sample(),
@@ -1481,6 +1565,44 @@ const make = Effect.gen(function* () {
       .prepare(`SELECT i.ticket FROM runs r LEFT JOIN research_job_inputs i ON i.run=r.id
       WHERE r.id=? AND r.project=?`)
       .get(runId, project);
+  const predictionRows = Effect.fn("ResearchComputeService.predictionRows")(
+    function* (
+      jobId: JobId,
+      artifacts: readonly (typeof ResearchArtifactsBody.Type)["artifact"][],
+    ) {
+      const artifact = artifacts.findLast((a) =>
+        /^artifacts\/[a-f0-9]{32}\/predictions\.json$/.test(a.path),
+      );
+      if (
+        !artifact?.sha256 ||
+        !artifact.sizeBytes ||
+        artifact.sizeBytes > 8192 ||
+        !/^[\w-]+$/.test(jobId)
+      )
+        return;
+      const root = yield* fs.realPath(config.stateDir);
+      const file = path.join(root, "research-artifacts", jobId, outputDir, artifact.path);
+      if ((yield* fs.realPath(file)) !== file) return;
+      const info = yield* fs.stat(file);
+      if (
+        info.type !== "File" ||
+        info.size !== BigInt(artifact.sizeBytes) ||
+        Option.getOrElse(info.nlink, () => 1n) !== 1n
+      )
+        return;
+      const handle = yield* fs.open(file, { flag: "r" });
+      const bytes = yield* handle.readAlloc(artifact.sizeBytes + 1);
+      if (
+        Option.isNone(bytes) ||
+        bytes.value.length !== artifact.sizeBytes ||
+        NodeCrypto.createHash("sha256").update(bytes.value).digest("hex") !== artifact.sha256
+      )
+        return;
+      return Option.getOrUndefined(decodePredictionRows(new TextDecoder().decode(bytes.value)));
+    },
+    Effect.scoped,
+    Effect.orElseSucceed(() => undefined),
+  );
   const jobLogs = Effect.fn("ResearchComputeService.jobLogs")(function* (
     project: ResearchProjectId,
     runId: ResearchRunId,
@@ -1561,6 +1683,7 @@ const make = Effect.gen(function* () {
   );
   return {
     submit,
+    submitSeeds,
     prepareTrial,
     settleTrial,
     verifyLean,
@@ -1588,6 +1711,7 @@ const make = Effect.gen(function* () {
     setSpendSettings,
     setStopped,
     jobLogs,
+    predictionRows,
     cancelJob,
   };
 });

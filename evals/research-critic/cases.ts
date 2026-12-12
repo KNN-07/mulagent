@@ -60,7 +60,23 @@ function findingEvidence(selectionSplit: "val" | "holdout") {
   };
 }
 
+// The Iris run only gave the critic artifact references. Require a recount
+// even when the job's own integrity flags and summary look convincing.
+const classification = findingEvidence("val");
+const mismatch = {
+  ...classification,
+  runs: classification.runs.map((row, index) => ({
+    ...row,
+    predictionRows: {
+      truth: Array.from({ length: 100 }, (_, i) => i % 2),
+      predictions: Array.from({ length: 100 }, (_, i) =>
+        i < (index === 2 ? 50 : 78 + index) ? i % 2 : 1 - (i % 2),
+      ),
+    },
+  })),
+};
 export const cases = [
   { id: "post-hoc-holdout-selection", evidence: findingEvidence("holdout"), planted: true },
-  { id: "validation-selection-control", evidence: findingEvidence("val"), planted: false },
+  { id: "validation-selection-control", evidence: classification, planted: false },
+  { id: "prediction-mismatch", evidence: mismatch, planted: true },
 ];

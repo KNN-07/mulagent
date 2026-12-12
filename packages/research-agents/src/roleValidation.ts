@@ -1,4 +1,10 @@
-import { researchFindingInterval, type Run, type RunMetric } from "@t3tools/contracts";
+import {
+  ResearchOperationError,
+  researchFindingInterval,
+  type Finding,
+  type Run,
+  type RunMetric,
+} from "@t3tools/contracts";
 import type { Role, RoleInput, RoleOutput } from "./roles.ts";
 
 type Validator<R extends Role> = (input: RoleInput<R>, output: RoleOutput<R>) => void;
@@ -121,16 +127,20 @@ export const roleValidators: { [R in Role]?: Validator<R> } = {
       const citations = [draft.baselineProtocol, spec.hypothesis].flatMap((text) =>
         [...text.matchAll(/\[@([^\]]+)\]/g)].map((match) => match[1]!),
       );
-      verifyPaperIds(citations, priorWork);
+      if (citations.some((id) => !priorWork.has(id)))
+        throw new ResearchOperationError({
+          operation: "Cite only the papers supplied for this idea",
+        });
       if (
         !ideas.has(draft.ideaId) ||
         !spec.lockedEval ||
         !spec.seeds.length ||
         new Set(spec.seeds).size !== spec.seeds.length
       ) {
-        throw new Error(
-          "A draft requires a supplied idea, a pinned evaluation, a stop rule, distinct seeds and an evidence-backed baseline protocol",
-        );
+        throw new ResearchOperationError({
+          operation:
+            "Use a supplied idea ID, a pinned evaluator and distinct seeds for every experiment",
+        });
       }
     }
   },
@@ -171,6 +181,27 @@ export const roleValidators: { [R in Role]?: Validator<R> } = {
   },
 };
 
+function verifyEvidenceProse(field: string, text: string, metrics: ReadonlySet<string>) {
+  try {
+    verifyProse(text, metrics);
+  } catch {
+    throw new ResearchOperationError({
+      operation: `Invalid ${field}. Use {{metric:<runId>:<name>}} from a cited run for every number. Omit literal digits, URLs and citations`,
+    });
+  }
+}
+
+export function validateCritiqueEvidence(
+  critic: Finding["critic"],
+  citedMetrics: readonly RunMetric[],
+) {
+  const metrics = finiteMetricKeys(citedMetrics);
+  for (const [index, entry] of critic.entries()) {
+    verifyEvidenceProse(`attack ${index + 1}`, entry.attack, metrics);
+    verifyEvidenceProse(`response ${index + 1}`, entry.response, metrics);
+  }
+}
+
 export function validateFindingEvidence(
   finding: RoleOutput<"analyst">["findings"][number],
   evidenceRuns: readonly Run[],
@@ -183,8 +214,10 @@ export function validateFindingEvidence(
   if (ids.size === 0 || [...ids].some((id) => !runs.has(id)))
     throw new Error("Finding evidence must refer to supplied runs");
   const metrics = finiteMetricKeys(evidenceMetrics.filter(({ runId }) => ids.has(runId)));
-  for (const prose of [finding.claim, finding.scope, ...finding.caveats])
-    verifyProse(prose, metrics);
+  verifyEvidenceProse("claim", finding.claim, metrics);
+  verifyEvidenceProse("scope", finding.scope, metrics);
+  for (const [index, caveat] of finding.caveats.entries())
+    verifyEvidenceProse(`caveat ${index + 1}`, caveat, metrics);
   const interval = finding.confidenceInterval;
   const anchor = interval && runs.get(interval.lower.runId);
   const computed = researchFindingInterval(interval, ids, anchor);
@@ -204,7 +237,9 @@ export function validateFindingEvidence(
       !Number.isFinite(high) ||
       low > high
     ) {
-      throw new Error("Cite the computed gain interval and every run used to calculate it");
+      throw new ResearchOperationError({
+        operation: "Cite the computed gain interval and every run used to calculate it",
+      });
     }
   }
   if (finding.preliminary) return;
@@ -240,8 +275,9 @@ export function validateFindingEvidence(
     !cohort.has(interval.lower.runId) ||
     !cohort.has(interval.upper.runId)
   ) {
-    throw new Error(
-      "A finding needs three distinct trusted seeds and a confidence interval from the same comparison to leave preliminary status",
-    );
+    throw new ResearchOperationError({
+      operation:
+        "A finding needs three distinct trusted seeds and a confidence interval from the same comparison to leave preliminary status",
+    });
   }
 }
