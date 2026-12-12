@@ -107,6 +107,7 @@ export const SidebarProjectFolderHeader = memo(function SidebarProjectFolderHead
           className="flex h-8 min-w-0 flex-1 cursor-pointer items-center gap-2 rounded-(--control-radius) pl-(--sidebar-row-content-inset) pr-1 text-left outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
         >
           <ProjectFavicon
+            defer
             project={group}
             fallbackProjects={groupIconFallbacks(group.memberProjects, group)}
             className="size-4 shrink-0"
