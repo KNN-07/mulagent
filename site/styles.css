@@ -96,7 +96,7 @@ svg {
   height: 0;
 }
 .container {
-  width: min(84%, 1220px);
+  width: min(84%, max(1220px, 60vw));
   margin-inline: auto;
 }
 header {
@@ -377,8 +377,13 @@ h1 span {
   --bright: #ff8149;
   padding-block: 36px 50px;
 }
-.tour :focus-visible {
-  outline-color: var(--bright);
+.tour :focus-visible,
+#quickstart :focus-visible,
+#trailer :focus-visible {
+  outline-color: #ff8149;
+}
+.tour .container {
+  max-width: max(1220px, calc(160dvh - 110px));
 }
 .tour-heading,
 .theme,
@@ -539,7 +544,17 @@ h1 span {
   font-size: 15px;
   color: #dedfd6;
   min-height: 3.2em;
-  max-width: 78ch;
+  max-width: 100ch;
+  text-wrap: balance;
+}
+.section p {
+  text-wrap: pretty;
+}
+@media (min-width: 961px) and (min-height: 821px) {
+  .caption {
+    padding-top: 9px;
+    min-height: calc(3.2em + 9px);
+  }
 }
 @media (prefers-reduced-motion: no-preference) {
   .playing .progress {
@@ -769,6 +784,12 @@ summary::after {
   line-height: 1;
   font-weight: 400;
 }
+@media (min-width: 921px) {
+  .details > :first-child summary,
+  dl div:first-child {
+    padding-top: 0;
+  }
+}
 details[open] summary::after {
   content: "−";
   color: var(--accent);
@@ -935,8 +956,14 @@ dialog::backdrop {
   width: 40px;
   height: 40px;
 }
+.toolbar button:focus-visible {
+  outline-offset: -3px;
+}
 
 @media (min-width: 1900px) {
+  h1 {
+    font-size: clamp(122px, 6.1vw, 156px);
+  }
   .hero {
     min-height: 36.5vw;
   }

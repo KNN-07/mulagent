@@ -85,7 +85,8 @@ function setPlaying(playing) {
   if (!playing) return;
   if (!reducedMotion.matches) {
     progress.animate([{ scale: "0 1" }, { scale: "1 1" }], duration);
-    const scale = shot.clientWidth < 550 ? 2.25 : 1.65;
+    // Keeps the 2880px captures close to their own resolution on a 2x display.
+    const scale = shot.clientWidth < 550 ? 2.25 : Math.min(1.65, 1575 / shot.clientWidth);
     zoom = screenshot.animate(
       [
         { transform: "scale(1)", offset: 0.18, easing: "ease-in-out" },
