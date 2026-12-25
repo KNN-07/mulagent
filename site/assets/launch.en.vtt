@@ -12,65 +12,65 @@ Meet MulAgent.
 00:05.354 --> 00:08.227
 Open source AI for machine learning research.
 
-00:08.600 --> 00:09.752
+00:08.600 --> 00:09.752 line:1%
 Start with a question.
 
-00:09.752 --> 00:13.235
+00:09.752 --> 00:13.235 line:1%
 Can a model plan a better route
 through a maze it's never seen?
 
-00:14.170 --> 00:16.420
+00:14.170 --> 00:16.420 line:1%
 Agents survey the literature.
 
-00:16.420 --> 00:18.494
+00:16.420 --> 00:18.494 line:1%
 You choose which ideas are worth testing.
 
-00:20.190 --> 00:21.165
+00:20.190 --> 00:21.165 line:1%
 Set a budget.
 
-00:21.165 --> 00:24.480
+00:21.165 --> 00:24.480 line:1%
 The swarm director splits
 the work across agents.
 
-00:25.300 --> 00:28.159
+00:25.300 --> 00:28.159 line:1%
 Each experiment runs in its own Git worktree.
 
-00:29.450 --> 00:33.838
+00:29.450 --> 00:33.838 line:1%
 Follow training loss and holdout scores,
 while the jobs are still running.
 
-00:34.250 --> 00:38.129
+00:34.250 --> 00:38.129 line:1%
 Or let Autoresearch try one change
 at a time, and keep what works.
 
-00:40.250 --> 00:41.888
+00:40.250 --> 00:41.888 line:1%
 Ask your agent what changed.
 
-00:41.888 --> 00:44.355
+00:41.888 --> 00:44.355 line:1%
 Here's where the longer routes get interesting.
 
-00:46.130 --> 00:51.396
+00:46.130 --> 00:51.396 line:12%
 In this example, latent rollouts improved
 success by twelve point two percentage points.
 
-00:52.190 --> 00:53.342
+00:52.190 --> 00:53.342 line:1%
 But there's a catch.
 
-00:53.342 --> 00:58.122
+00:53.342 --> 00:58.122 line:1%
 An independent critic spotted a whole
 family of mazes where the gain disappeared.
 
-00:59.100 --> 01:00.862
+00:59.100 --> 01:00.862 line:1%
 Request more evidence.
 
-01:00.862 --> 01:03.203
+01:00.862 --> 01:03.203 line:1%
 Or approve the claim with that caveat.
 
-01:04.190 --> 01:08.543
+01:04.190 --> 01:08.543 line:1%
 Trace each number to the exact run,
 the code, and the checks it passed.
 
-01:09.770 --> 01:13.759
+01:09.770 --> 01:13.759 line:1%
 Share the evidence, or turn
 the report into a manuscript.
 
