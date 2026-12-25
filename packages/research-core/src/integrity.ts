@@ -1,4 +1,4 @@
-import type { IntegrityCheck, Run } from "@t3tools/contracts";
+import type { IntegrityCheck, Run } from "@t3tools/contracts/research";
 import { canonicalJson, specHash, type SpecWithSplit } from "./spec.ts";
 
 export interface SeedObservation {

@@ -1,4 +1,5 @@
-﻿import { ProjectId, type ResearchActivity } from "@t3tools/contracts";
+﻿import { ProjectId } from "@t3tools/contracts/baseSchemas";
+import type { ResearchActivity } from "@t3tools/contracts/research";
 import { describe, expect, it } from "vite-plus/test";
 
 import { createSeedBackends } from "./fixtures/mockSeedData";

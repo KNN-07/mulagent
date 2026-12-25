@@ -1,9 +1,5 @@
-import type {
-  BackendConfig,
-  BackendDescription,
-  BackendId,
-  EnvironmentId,
-} from "@t3tools/contracts";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { BackendConfig, BackendDescription, BackendId } from "@t3tools/contracts/research";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { part, plural, T, useGT, useMessages, Var } from "gt-react";
 import {

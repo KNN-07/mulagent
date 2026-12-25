@@ -1,4 +1,4 @@
-import type { RunMetric } from "@t3tools/contracts";
+import type { RunMetric } from "@t3tools/contracts/research";
 import { escapeAttr, escapeHtml, formatMetric, renderLinkedNumber } from "./html.ts";
 
 const PLACEHOLDER_REGEX = /\{\{metric(?=[:}\s]|$)[^{}\r\n]*(?:\}\}?)?/g;

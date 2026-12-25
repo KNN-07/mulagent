@@ -11,7 +11,7 @@ import {
   type Gate,
   type ResearchSnapshot,
   type WorkflowNode,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/research";
 import { exceedsGpuBudget, needsApproval } from "./gates.ts";
 import { evaluateLadder, type KillRule, type RungResult } from "./ladder.ts";
 

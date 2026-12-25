@@ -1,4 +1,5 @@
-import { BranchId, EnvironmentId, ProjectId } from "@t3tools/contracts";
+import { EnvironmentId, ProjectId } from "@t3tools/contracts/baseSchemas";
+import { BranchId } from "@t3tools/contracts/research";
 import { createFileRoute } from "@tanstack/react-router";
 
 import { BranchWorkspaceView } from "../research/BranchWorkspaceView";

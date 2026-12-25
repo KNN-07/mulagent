@@ -1,4 +1,5 @@
-import { EnvironmentId, ResearchProjectId, ThreadId } from "@t3tools/contracts";
+import { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import { ResearchProjectId } from "@t3tools/contracts/research";
 import { describe, expect, it } from "vite-plus/test";
 
 import { createInitialSeedSnapshots, WORLD_MODEL_PROJECT_ID } from "./fixtures/mockSeedData";

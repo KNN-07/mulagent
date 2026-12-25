@@ -1,4 +1,5 @@
-import type { EnvironmentId, Gate, ResearchActivity, Run, ThreadId } from "@t3tools/contracts";
+import type { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import type { Gate, ResearchActivity, Run } from "@t3tools/contracts/research";
 
 type ThreadActivity = ResearchActivity["threads"][number];
 

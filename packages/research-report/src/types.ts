@@ -1,4 +1,4 @@
-import type { RunMetric } from "@t3tools/contracts";
+import type { RunMetric } from "@t3tools/contracts/research";
 
 export interface BranchSpecOption {
   readonly metric?: string | undefined;

@@ -1,26 +1,23 @@
 import { useAtomValue } from "@effect/atom-react";
+import type { EnvironmentId, ProjectId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import type {
   BackendDescription,
   CloudProvider,
   CloudConnection,
   BackendSetup,
-  EnvironmentId,
-  ProjectId,
   ResearchActivity,
   ResearchActivityQuery,
   ResearchProject,
   ResearchProjectId,
   ResearchSnapshot,
-  ThreadId,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/research";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
-import { Atom } from "effect/reactivity";
+import * as Atom from "effect/reactivity/Atom";
 import * as Cause from "effect/Cause";
-import { msg } from "gt-react";
+import { msg, useMessages } from "gt-react";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 
 import { toastManager } from "../components/ui/toast";
-import { m } from "../i18n/messages";
 import { useEnvironment } from "../state/environments";
 import { primaryEnvironmentIdAtom } from "../state/primaryEnvironment";
 import type { ResearchClient, ResearchWorkspaceSnapshot } from "./client";
@@ -442,6 +439,7 @@ function useSubscriptionResource<Raw, Value>(input: {
   readonly result: AsyncResult.AsyncResult<Raw, unknown>;
   readonly mapValue: (raw: Raw) => Value;
 }): ResearchResource<Value> {
+  const m = useMessages();
   const { key, environmentId, disconnected, result, mapValue } = input;
   const [seen, setSeen] = useState<{
     readonly key: string;
@@ -614,6 +612,7 @@ export function useResearchActivity(
 export function useResearchBackends(
   explicitEnvironmentId?: EnvironmentId | null,
 ): ResearchResource<ReadonlyArray<BackendDescription>> {
+  const m = useMessages();
   const environmentId = useResolvedResearchEnvironmentId(explicitEnvironmentId);
   const env = useEnvironment(environmentId);
   const connectionPhase = env?.connection.phase ?? null;
@@ -655,6 +654,7 @@ export function useResearchBackendSetup(
   explicitEnvironmentId?: EnvironmentId | null,
   options?: { readonly enabled?: boolean },
 ): ResearchResource<BackendSetup> {
+  const m = useMessages();
   const enabled = options?.enabled ?? true;
   const environmentId = useResolvedResearchEnvironmentId(explicitEnvironmentId);
   const env = useEnvironment(environmentId);

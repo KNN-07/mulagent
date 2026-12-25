@@ -4,7 +4,8 @@ import {
   derivePhysicalProjectKey,
   selectProjectGroupingSettings,
 } from "@t3tools/client-runtime/state/project-grouping";
-import type { EnvironmentId, ProjectId, ResearchProjectId } from "@t3tools/contracts";
+import type { EnvironmentId, ProjectId } from "@t3tools/contracts/baseSchemas";
+import type { ResearchProjectId } from "@t3tools/contracts/research";
 import { projectMonogram } from "@t3tools/shared/projectMonogram";
 import { Link, Outlet, useLocation, useParams } from "@tanstack/react-router";
 import { T, useGT, Var } from "gt-react";

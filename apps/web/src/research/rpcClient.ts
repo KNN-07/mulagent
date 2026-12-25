@@ -1,14 +1,18 @@
 import { useAtomValue } from "@effect/atom-react";
 import { formatDuration } from "@t3tools/shared/usageLimitsCopy";
-import type { EnvironmentId, ResearchSnapshot } from "@t3tools/contracts";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { CloudAccount, ResearchSnapshot } from "@t3tools/contracts/research";
 import { createResearchRpcClient } from "@t3tools/client-runtime/state/research-rpc";
 import { connectionAtomRuntime } from "../connection/runtime";
 import { appAtomRegistry } from "../rpc/atomRegistry";
 import { primaryEnvironmentIdAtom } from "../state/primaryEnvironment";
 import type { BranchLiveTelemetry, ResearchClient, ResearchWorkspaceSnapshot } from "./client";
 import { colabNetworkDetail, localizeCloudAccount } from "./backendSetup.logic";
-import { m } from "../i18n/messages";
+import { getMessages } from "gt-react";
 import { comparisonTables, workedDuration } from "./snapshot.logic";
+
+const localizeAccount = async (account: CloudAccount) =>
+  localizeCloudAccount(account, await getMessages());
 
 export function normalizeResearchSnapshot(s: ResearchSnapshot): ResearchWorkspaceSnapshot {
   const now = Date.now();
@@ -203,9 +207,9 @@ export class RpcResearchClient implements ResearchClient {
   listProjects: ResearchClient["listProjects"] = (environmentId) => listProjects({}, environmentId);
   listBackends: ResearchClient["listBackends"] = (environmentId) => listBackends({}, environmentId);
   getCloudAccount: ResearchClient["getCloudAccount"] = (provider, environmentId) =>
-    getCloudAccount({ provider }, environmentId).then(localizeCloudAccount);
+    getCloudAccount({ provider }, environmentId).then(localizeAccount);
   connectCloudProvider: ResearchClient["connectCloudProvider"] = (input, environmentId) =>
-    connectCloudProvider(input, environmentId).then(localizeCloudAccount);
+    connectCloudProvider(input, environmentId).then(localizeAccount);
   disconnectCloudProvider: ResearchClient["disconnectCloudProvider"] = (provider, environmentId) =>
     disconnectCloudProvider({ provider }, environmentId);
   startColabSignIn: ResearchClient["startColabSignIn"] = (environmentId) =>
@@ -217,14 +221,17 @@ export class RpcResearchClient implements ResearchClient {
   removeBackend: ResearchClient["removeBackend"] = (backendId, environmentId) =>
     removeBackend({ backendId }, environmentId);
   testBackend: ResearchClient["testBackend"] = (config, environmentId) =>
-    testBackend({ config }, environmentId).then((result) => ({
-      ...result,
-      checks: result.checks.map((check) =>
-        check.detail === "Dedicated disposable VM with open network access"
-          ? { ...check, detail: m(colabNetworkDetail) }
-          : check,
-      ),
-    }));
+    testBackend({ config }, environmentId).then(async (result) => {
+      const resolve = await getMessages();
+      return {
+        ...result,
+        checks: result.checks.map((check) =>
+          check.detail === "Dedicated disposable VM with open network access"
+            ? { ...check, detail: resolve(colabNetworkDetail) }
+            : check,
+        ),
+      };
+    });
   reloadBackends: ResearchClient["reloadBackends"] = (environmentId) =>
     reloadBackends({}, environmentId);
   getSnapshot: ResearchClient["getSnapshot"] = async (researchProjectId, environmentId) =>

@@ -1,5 +1,5 @@
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
-import { m } from "~/i18n/messages";
+
 import {
   isAtomCommandInterrupted,
   settlePromise,
@@ -7,12 +7,13 @@ import {
   type AtomCommandResult,
 } from "@t3tools/client-runtime/state/runtime";
 import {
-  ANTIGRAVITY_AUTH_METHODS,
-  type AntigravityAuthMethod,
-  type EnvironmentId,
-  type ProviderInstanceId,
-  type ServerProvider,
-} from "@t3tools/contracts";
+  providerRuntimeState,
+  vendorInstallerNote,
+} from "@t3tools/client-runtime/provider-install";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import type { ServerProvider } from "@t3tools/contracts/server";
+import { ANTIGRAVITY_AUTH_METHODS, type AntigravityAuthMethod } from "@t3tools/contracts/settings";
 import { T, useGT, useMessages } from "gt-react";
 import { useRef, useState } from "react";
 import { Trash2Icon } from "lucide-react";
@@ -25,6 +26,8 @@ import { Button } from "../ui/button";
 import { SettingsRow } from "./settingsLayout";
 import { ProviderAuthenticationSection } from "./ProviderAuthenticationSection";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
+import { textDirection } from "~/textDirection";
+import { useFormattingLocale } from "~/i18n/I18nProvider";
 
 interface ProviderSetupSectionProps {
   readonly environmentId: EnvironmentId;
@@ -67,7 +70,10 @@ export function ProviderSetupSection(props: ProviderSetupSectionProps) {
         description={gt`Device that runs this provider.`}
         control={
           <div className="flex min-w-0 flex-col gap-2 sm:items-end">
-            <span className="text-muted-foreground [overflow-wrap:anywhere]">
+            <span
+              className="text-muted-foreground [overflow-wrap:anywhere]"
+              dir={textDirection(props.environmentLabel)}
+            >
               {props.environmentLabel}
             </span>
             {!props.enabled && !props.readOnly ? (
@@ -121,7 +127,12 @@ function ProviderSetupActions({
   readonly name: string;
   readonly managedRuntime: boolean;
 }) {
+  const m = useMessages();
   const gt = useGT();
+  const megabytes = new Intl.NumberFormat(useFormattingLocale(), {
+    minimumFractionDigits: 1,
+    maximumFractionDigits: 1,
+  });
   const target = { environmentId, input: { instanceId } };
   const authQuery = useEnvironmentQuery(serverEnvironment.providerAuthState(target), useMessages());
   const installQuery = useEnvironmentQuery(
@@ -142,49 +153,18 @@ function ProviderSetupActions({
   const [error, setError] = useState<string | null>(null);
   const authActive =
     auth?.phase === "starting" || auth?.phase === "waiting" || auth?.phase === "verifying";
-  const installActive =
-    installation?.phase === "downloading" ||
-    installation?.phase === "extracting" ||
-    installation?.phase === "verifying";
   const usesCustomBinary = Boolean(binaryPath?.trim());
-  const installed =
-    provider.installed || (!usesCustomBinary && installation?.installedVersion != null);
-  const cancelOperationId = installActive ? installation.operationId : null;
-  const canStartInstall =
-    !installActive &&
-    provider.setup?.canInstall === true &&
-    !usesCustomBinary &&
-    (managedRuntime ||
-      !installed ||
-      // The vendor scripts (Claude Code, and Codex outside ChatGPT account mode)
-      // stop at an installed CLI, so they cannot reinstall it.
-      (installation?.installedVersion != null &&
-        provider.driver !== "claudeAgent" &&
-        provider.driver !== "codex"));
-  const canRemove = installation?.canRemove === true && !installActive;
+  const runtime = providerRuntimeState(
+    provider,
+    installation,
+    { name, enabled, customBinary: usesCustomBinary, managedRuntime },
+    megabytes,
+    m,
+  );
+  const installerNote =
+    runtime.install === null ? null : vendorInstallerNote(provider, installation);
   const queryError = authQuery.error ?? installQuery.error;
   const actionsDisabled = pendingLabel !== null || queryError !== null;
-  const installationStatusMessage =
-    installation === null
-      ? gt`Checking ${{ name }}.`
-      : installation?.phase === "downloading"
-        ? installation.totalBytes === null
-          ? gt`Downloading ${{ downloaded: (installation.downloadedBytes / 1_000_000).toFixed(1) }} MB.`
-          : gt`Downloading ${{ downloaded: (installation.downloadedBytes / 1_000_000).toFixed(1) }} MB of ${{ total: (installation.totalBytes / 1_000_000).toFixed(1) }} MB.`
-        : installation?.phase === "extracting"
-          ? gt`Extracting ${{ name }}.`
-          : installation?.phase === "verifying"
-            ? gt`Checking ${{ name }}.`
-            : installed
-              ? gt`Installed.`
-              : usesCustomBinary
-                ? enabled
-                  ? gt`The configured ${{ name }} binary is unavailable.`
-                  : gt`The configured ${{ name }} binary has not been checked.`
-                : installation?.totalBytes
-                  ? gt`${{ size: Math.ceil(installation.totalBytes / 1_000_000) }} MB download.`
-                  : gt`Not installed.`;
-
   async function runCommand<A, E>(
     label: string,
     request: () => Promise<AtomCommandResult<A, E>>,
@@ -237,12 +217,17 @@ function ProviderSetupActions({
         description={gt`Install and manage ${{ name }}.`}
         status={
           <div className="space-y-2">
+            {installerNote === null ? null : (
+              <p dir={textDirection(m(installerNote))} className="text-muted-foreground">
+                {m(installerNote)}
+              </p>
+            )}
             {usesCustomBinary ? (
               <p className="text-muted-foreground">
                 <T>Uses the custom binary path below. Installation keeps that path.</T>
               </p>
             ) : null}
-            {!installed && !provider.setup?.canInstall && !usesCustomBinary ? (
+            {!runtime.installed && !provider.setup?.canInstall && !usesCustomBinary ? (
               <p className="text-muted-foreground">
                 <T>
                   Automatic installation unavailable. Set a binary path or use another environment.
@@ -254,97 +239,79 @@ function ProviderSetupActions({
         control={
           <div className="flex w-full min-w-0 flex-col gap-2 @min-[32rem]/settings-row:w-56 @min-[32rem]/settings-row:text-right">
             <p role="status" className="min-h-4 text-muted-foreground tabular-nums">
-              {installationStatusMessage}
+              {runtime.status}
             </p>
-            {installActive ? (
-              <div className="h-1">
-                {installation.phase === "downloading" &&
-                installation.totalBytes !== null &&
-                installation.totalBytes > 0 ? (
-                  <progress
-                    aria-label={gt`${{ name }} download`}
-                    // Forced-colors mode repaints the track and fill as Canvas, and
-                    // appearance:auto cannot bring the native widget back: the
-                    // preflight border reset marks every <progress> as author-styled,
-                    // so Chromium keeps its fallback paint. Use system colors instead.
-                    className="block h-1 w-full appearance-none overflow-hidden rounded-full bg-muted forced-colors:border [&::-moz-progress-bar]:rounded-full [&::-moz-progress-bar]:bg-primary forced-colors:[&::-moz-progress-bar]:bg-[Highlight] [&::-webkit-progress-bar]:rounded-full [&::-webkit-progress-bar]:bg-muted [&::-webkit-progress-value]:rounded-full [&::-webkit-progress-value]:bg-primary forced-colors:[&::-webkit-progress-value]:bg-[Highlight]"
-                    value={installation.downloadedBytes}
-                    max={installation.totalBytes}
-                  />
-                ) : null}
-              </div>
+            <div className="h-1">
+              {installation?.phase === "downloading" &&
+              installation.totalBytes !== null &&
+              installation.totalBytes > 0 ? (
+                <progress
+                  aria-label={gt`${{ name }} download`}
+                  // Forced-colors mode repaints the track and fill as Canvas, and
+                  // appearance:auto cannot bring the native widget back: the
+                  // preflight border reset marks every <progress> as author-styled,
+                  // so Chromium keeps its fallback paint. Use system colors instead.
+                  className="block h-1 w-full appearance-none overflow-hidden rounded-full bg-muted forced-colors:border [&::-moz-progress-bar]:rounded-full [&::-moz-progress-bar]:bg-primary forced-colors:[&::-moz-progress-bar]:bg-[Highlight] [&::-webkit-progress-bar]:rounded-full [&::-webkit-progress-bar]:bg-muted [&::-webkit-progress-value]:rounded-full [&::-webkit-progress-value]:bg-primary forced-colors:[&::-webkit-progress-value]:bg-[Highlight]"
+                  value={installation.downloadedBytes}
+                  max={installation.totalBytes}
+                />
+              ) : null}
+            </div>
+            {runtime.message && runtime.message !== runtime.status ? (
+              <p className="text-muted-foreground [overflow-wrap:anywhere]">{runtime.message}</p>
             ) : null}
-            {!installActive &&
-            installation?.message &&
-            installation.message !== installationStatusMessage ? (
-              <p className="text-muted-foreground [overflow-wrap:anywhere]">
-                {installation.message}
-              </p>
-            ) : null}
-            {cancelOperationId || canStartInstall || canRemove ? (
-              <div className="grid min-h-7 grid-cols-[1.75rem_minmax(0,1fr)] gap-2">
-                <div className="col-start-2 row-start-1 grid">
-                  {cancelOperationId ? (
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      disabled={actionsDisabled}
-                      onClick={() => {
-                        void runCommand(gt`Cancelling installation`, () =>
-                          cancelInstall({
-                            environmentId,
-                            input: { instanceId, operationId: cancelOperationId },
-                          }),
-                        );
-                      }}
-                    >
-                      <T>Cancel installation</T>
-                    </Button>
-                  ) : canStartInstall ? (
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      disabled={actionsDisabled || authActive}
-                      onClick={() =>
-                        void runCommand(gt`Starting installation`, () => startInstall(target))
-                      }
-                    >
-                      {installation?.installedVersion
-                        ? installation.version &&
-                          installation.version !== installation.installedVersion
-                          ? gt`Update ${{ name }}`
-                          : gt`Reinstall ${{ name }}`
-                        : installation?.phase === "failed" || installation?.phase === "cancelled"
-                          ? gt`Retry installation`
-                          : installed
-                            ? gt`Install managed runtime`
-                            : gt`Install ${{ name }}`}
-                    </Button>
-                  ) : null}
-                </div>
-                {canRemove ? (
-                  <SharedTooltipTrigger
-                    render={
-                      <Button
-                        size="icon-sm"
-                        variant="ghost"
-                        className="col-start-1 row-start-1"
-                        aria-label={gt`Remove downloaded runtime`}
-                        disabled={actionsDisabled || authActive}
-                        onClick={() => void removeRuntime()}
-                      />
-                    }
-                    label={
-                      <>
-                        <T>Remove downloaded runtime</T>
-                      </>
+            <div className="grid min-h-7 grid-cols-[1.75rem_minmax(0,1fr)] gap-2">
+              <div className="col-start-2 row-start-1 grid">
+                {runtime.running?.operationId ? (
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    disabled={actionsDisabled}
+                    onClick={() => {
+                      const operationId = runtime.running?.operationId;
+                      if (!operationId) return;
+                      void runCommand(gt`Cancelling installation`, () =>
+                        cancelInstall({ environmentId, input: { instanceId, operationId } }),
+                      );
+                    }}
+                  >
+                    <T>Cancel installation</T>
+                  </Button>
+                ) : runtime.install ? (
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    disabled={actionsDisabled || authActive}
+                    onClick={() =>
+                      void runCommand(gt`Starting installation`, () => startInstall(target))
                     }
                   >
-                    <Trash2Icon className="size-3.5" />
-                  </SharedTooltipTrigger>
+                    {runtime.install.label}
+                  </Button>
                 ) : null}
               </div>
-            ) : null}
+              {runtime.canRemove ? (
+                <SharedTooltipTrigger
+                  render={
+                    <Button
+                      size="icon-sm"
+                      variant="ghost"
+                      className="col-start-1 row-start-1"
+                      aria-label={gt`Remove downloaded runtime`}
+                      disabled={actionsDisabled || authActive}
+                      onClick={() => void removeRuntime()}
+                    />
+                  }
+                  label={
+                    <>
+                      <T>Remove downloaded runtime</T>
+                    </>
+                  }
+                >
+                  <Trash2Icon className="size-3.5" />
+                </SharedTooltipTrigger>
+              ) : null}
+            </div>
           </div>
         }
       />

@@ -1,4 +1,4 @@
-import type { ResearchSnapshot, Run, ScaleRung } from "@t3tools/contracts";
+import type { ResearchSnapshot, Run, ScaleRung } from "@t3tools/contracts/research";
 
 export interface RungResult {
   rung: ScaleRung;

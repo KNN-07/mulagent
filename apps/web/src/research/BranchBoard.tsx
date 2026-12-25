@@ -1,10 +1,9 @@
+import type { EnvironmentId, ProjectId } from "@t3tools/contracts/baseSchemas";
 import type {
-  EnvironmentId,
-  ProjectId,
   ResearchActivity,
   ResearchProject,
   ResearchProjectId,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/research";
 import { Link } from "@tanstack/react-router";
 import { T, useGT, useMessages } from "gt-react";
 import { ChevronDownIcon, ChevronRightIcon } from "lucide-react";

@@ -1,4 +1,4 @@
-import { isResearchSurvey, type ResearchSnapshot } from "@t3tools/contracts";
+import { isResearchSurvey, type ResearchSnapshot } from "@t3tools/contracts/research";
 
 function surveyEvidence(snapshot: ResearchSnapshot) {
   const survey = snapshot.stageArtifacts?.findLast((entry) => entry.kind === "survey")?.output;

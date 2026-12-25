@@ -1,12 +1,12 @@
-import {
-  ResearchOperationError,
-  type BackendConfig,
-  type BackendId,
-  type BackendSetup,
-  type BackendTestResult,
-  type CloudAccount,
-  type EnvironmentId,
-} from "@t3tools/contracts";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type {
+  BackendConfig,
+  BackendId,
+  BackendSetup,
+  BackendTestResult,
+  CloudAccount,
+} from "@t3tools/contracts/research";
+import { ResearchOperationError } from "@t3tools/contracts/researchRpc";
 import * as Schema from "effect/Schema";
 import { T, useGT, useMessages, Var } from "gt-react";
 import {

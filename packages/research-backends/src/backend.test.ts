@@ -2,7 +2,7 @@ import * as NodeSqlite from "node:sqlite";
 // oxlint-disable-next-line effecttsgo/node-builtin-import -- Tests use private, disposable OS directories.
 import * as NodeFSP from "node:fs/promises";
 import * as NodeOS from "node:os";
-import { BackendId, JobId, ResearchRunId } from "@t3tools/contracts";
+import { BackendId, JobId, ResearchRunId } from "@t3tools/contracts/research";
 import { it, expect } from "vite-plus/test";
 import { ComputeBackend } from "./backend.ts";
 import { batchScript, batchStatus, parsePbs } from "./batch.ts";

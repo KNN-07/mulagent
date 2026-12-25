@@ -1,5 +1,5 @@
 import type * as NodeSqlite from "node:sqlite";
-import { ResearchActivity, type ResearchActivityQuery } from "@t3tools/contracts";
+import { ResearchActivity, type ResearchActivityQuery } from "@t3tools/contracts/research";
 import * as DateTime from "effect/DateTime";
 import * as Schema from "effect/Schema";
 

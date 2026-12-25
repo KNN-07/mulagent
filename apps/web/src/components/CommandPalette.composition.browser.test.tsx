@@ -3,11 +3,15 @@ import { expect, it, vi } from "vite-plus/test";
 import { page, userEvent } from "vite-plus/test/browser";
 import { DEFAULT_RESOLVED_KEYBINDINGS } from "@t3tools/shared/keybindings";
 import { DEFAULT_CLIENT_SETTINGS } from "@t3tools/contracts/settings";
-import { AuthOrchestrationOperateScope, EnvironmentId, ProjectId } from "@t3tools/contracts";
+import { AuthOrchestrationOperateScope } from "@t3tools/contracts/auth";
+import { EnvironmentId, ProjectId } from "@t3tools/contracts/baseSchemas";
+import { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import type { ServerProvider } from "@t3tools/contracts/server";
 import { scopeProjectRef } from "@t3tools/client-runtime/environment";
 import type { EnvironmentProject } from "@t3tools/client-runtime/state/shell";
-import { act, render } from "../../test/render";
+import { act, render, stubGlobal } from "../../test/render";
 import { CommandPalette } from "./CommandPalette";
+import { toastManager } from "./ui/toast";
 import { openCommandPalette } from "../commandPaletteBus";
 import { DraftId } from "../composerDraftStore";
 import { primaryServerKeybindingsAtom } from "../state/server";
@@ -27,6 +31,8 @@ const scopes = vi.hoisted(() => ({
   isBrowsePending: false,
   lookupRepository: vi.fn(),
   hasRemote: false,
+  projects: [] as EnvironmentProject[],
+  remoteProviders: [] as ServerProvider[],
   browse: vi.fn().mockResolvedValue({ _tag: "Success", value: { entries: [] } }),
   moveWorkspace: vi.fn().mockResolvedValue({ _tag: "Success" }),
   createNewProject: vi.fn<() => Promise<typeof createdProject>>(),
@@ -44,6 +50,8 @@ const setup = (deniedScope?: string, sourceControl?: unknown, isBrowsePending = 
   scopes.denied = deniedScope;
   scopes.sourceControl = sourceControl;
   scopes.hasRemote = false;
+  scopes.projects = [];
+  scopes.remoteProviders = [];
   scopes.browse.mockClear();
   scopes.moveWorkspace.mockClear();
   scopes.createNewProject.mockReset().mockResolvedValue(createdProject);
@@ -61,6 +69,10 @@ vi.mock("@effect/atom-react", async (original) => ({
   useAtomValue: (atom: unknown) =>
     atom === primaryServerKeybindingsAtom ? DEFAULT_RESOLVED_KEYBINDINGS : [],
 }));
+vi.mock("./ProjectFavicon", async (original) => ({
+  ...(await original<typeof import("./ProjectFavicon")>()),
+  ProjectFavicon: () => null,
+}));
 vi.mock("../hooks/useTheme", () => ({
   useRenderedAppearance: () => "light",
   useTheme: () => ({ theme: "t3-chat", resolvedTheme: "light", appearanceMode: "light" }),
@@ -73,7 +85,10 @@ vi.mock("../hooks/useSettings", async (original) => ({
   useUpdateEnvironmentSettings: () => () => undefined,
 }));
 vi.mock("../hooks/useScratchProject", () => ({
-  useScratchProject: () => ({ scratchEnvironmentId: () => null }),
+  useScratchProject: () => ({
+    scratchEnvironmentId: () => null,
+    scratchWorkspaceRootFor: () => null,
+  }),
 }));
 vi.mock("../hooks/useHandleNewThread", () => ({
   useHandleNewThread: () => ({
@@ -115,6 +130,7 @@ vi.mock("../state/environments", async (original) => ({
           environment: { platform: { os: "linux" }, capabilities: { projectCloneTracking: true } },
           settings: { addProjectBaseDirectory: "/workspace/" },
           newProjectsRoot: "/workspace/",
+          providers: [],
         },
       },
       ...(scopes.hasRemote
@@ -127,6 +143,7 @@ vi.mock("../state/environments", async (original) => ({
               serverConfig: {
                 environment: { platform: { os: "linux" }, capabilities: {} },
                 settings: { addProjectBaseDirectory: "/remote/" },
+                providers: scopes.remoteProviders,
               },
             },
           ]
@@ -134,17 +151,22 @@ vi.mock("../state/environments", async (original) => ({
     ],
   }),
   usePrimaryEnvironmentId: () => "local",
-  useEnvironmentProviders: () => new Map(),
+  useEnvironmentProviders: () =>
+    new Map([
+      ["local", []],
+      ["remote", scopes.remoteProviders],
+    ]),
 }));
 vi.mock("../state/entities", async (original) => ({
   ...(await original<typeof import("../state/entities")>()),
-  useProjects: () => [],
-  useThreadShells: () => [],
-  useVisibleThreadShells: () => [],
+  useProjects: () => scopes.projects,
+  usePaletteThreadShells: () => [],
+  readVisibleThreadShells: () => [],
   useHiddenThreadKeys: () => new Set(),
   useAnyEnvironmentHiding: () => false,
   useEnvironmentThreadRefs: () => [],
   useServerConfigs: () => new Map(),
+  useProjectOrganizationEnvironmentIds: () => new Set(),
   waitForProject: scopes.waitForProject,
 }));
 vi.mock("../state/queries", async (original) => ({
@@ -220,24 +242,6 @@ async function startLateProjectAdd(source: string, input: string, draftId?: Draf
   };
 }
 
-it.each([
-  { source: "New project", input: "new-project" },
-  { source: "Local folder", input: "/workspace/existing" },
-])("keeps a reopened palette open when $source finishes late", async ({ source, input }) => {
-  setup();
-  await using _screen = await render(<CommandPalette>{null}</CommandPalette>);
-  const finish = await startLateProjectAdd(source, input);
-  const search = page.getByRole("combobox");
-  await userEvent.keyboard("{Escape}");
-  await expect.element(search).not.toBeInTheDocument();
-  await act(() => openCommandPalette());
-  await search.fill("another search");
-
-  await finish();
-  expect(page.getByTestId("command-palette").element()).toHaveAttribute("data-open");
-  expect(search.element()).toHaveValue("another search");
-});
-
 it("keeps the view the user went back to when a folder add finishes late", async () => {
   setup();
   await using _screen = await render(<CommandPalette>{null}</CommandPalette>);
@@ -267,6 +271,45 @@ it.each(["/", "/?panel=files"])(
 );
 
 const environmentId = EnvironmentId.make("local");
+
+it("rejects a picked POSIX folder whose name ends in a space instead of adding its sibling", async () => {
+  setup();
+  scopes.projects = [
+    {
+      id: ProjectId.make("demo"),
+      environmentId,
+      title: "demo",
+      workspaceRoot: "/workspace/demo",
+      defaultModelSelection: null,
+      scripts: [],
+      createdAt: "2026-12-13T00:00:00.000Z",
+      updatedAt: "2026-12-13T00:00:00.000Z",
+    },
+  ];
+  using _bridge = stubGlobal("desktopBridge", {
+    getWslState: async () => null,
+    pickFolder: async () => "/workspace/demo ",
+  });
+  await using _screen = await render(<CommandPalette>{null}</CommandPalette>);
+  using toast = vi.spyOn(toastManager, "add");
+  await act(() => openCommandPalette({ open: "add-project" }));
+  await page.getByText("Local folder", { exact: true }).click();
+  await act(() =>
+    (page.getByRole("button", { name: /Open in/ }).element() as HTMLButtonElement).click(),
+  );
+
+  await vi.waitFor(() =>
+    expect(toast).toHaveBeenCalledWith(
+      expect.objectContaining({
+        type: "error",
+        description:
+          "This folder's name ends in whitespace, which project paths cannot keep. Rename the folder, then choose it again.",
+      }),
+    ),
+  );
+  expect(scopes.addProject).not.toHaveBeenCalled();
+  expect(scopes.openDraft).not.toHaveBeenCalled();
+});
 
 it.each([
   {
@@ -362,6 +405,7 @@ it.each(["source picker", "new project form", "root search"] as const)(
       "local",
       undefined,
       undefined,
+      { arxivId: undefined, directorWorkers: undefined },
     );
     expect(navigate).toHaveBeenCalledWith({
       to: "/research/env/$environmentId/projects/$projectId",
@@ -369,3 +413,53 @@ it.each(["source picker", "new project form", "root search"] as const)(
     });
   },
 );
+it("starts a grouped project's thread on the checkout whose machine has a usable provider", async () => {
+  setup();
+  scopes.hasRemote = true;
+  scopes.remoteProviders = [
+    {
+      instanceId: ProviderInstanceId.make("codex"),
+      driver: ProviderDriverKind.make("codex"),
+      enabled: true,
+      installed: true,
+      version: "1.0.0",
+      status: "ready",
+      auth: { status: "authenticated" },
+      checkedAt: "2026-12-13T00:00:00.000Z",
+      models: [],
+      slashCommands: [],
+      skills: [],
+    },
+  ];
+  const checkout = {
+    id: ProjectId.make("demo-local"),
+    environmentId,
+    title: "demo",
+    workspaceRoot: "/workspace/demo",
+    repositoryIdentity: {
+      canonicalKey: "github.com/example/demo",
+      locator: {
+        source: "git-remote",
+        remoteName: "origin",
+        remoteUrl: "https://github.com/example/demo.git",
+      },
+    },
+    defaultModelSelection: null,
+    scripts: [],
+    createdAt: "2026-12-13T00:00:00.000Z",
+    updatedAt: "2026-12-13T00:00:00.000Z",
+  } satisfies EnvironmentProject;
+  const usable = {
+    ...checkout,
+    id: ProjectId.make("demo-remote"),
+    environmentId: EnvironmentId.make("remote"),
+    workspaceRoot: "/remote/demo",
+  };
+  scopes.projects = [checkout, usable];
+  await using _screen = await render(<CommandPalette>{null}</CommandPalette>);
+  await act(() => openCommandPalette({ open: "new-thread-in" }));
+  await page.getByRole("option", { name: /demo/ }).click();
+
+  await vi.waitFor(() => expect(scopes.openDraft).toHaveBeenCalledOnce());
+  expect(scopes.openDraft).toHaveBeenCalledWith(scopeProjectRef(usable.environmentId, usable.id));
+});

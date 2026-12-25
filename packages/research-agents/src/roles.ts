@@ -1,3 +1,4 @@
+import { TrimmedNonEmptyString } from "@t3tools/contracts/baseSchemas";
 import {
   ExperimentSpec,
   Finding,
@@ -8,8 +9,7 @@ import {
   ResearchSurveyClaim,
   Run,
   RunMetric,
-  TrimmedNonEmptyString,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/research";
 import * as Schema from "effect/Schema";
 import * as Struct from "effect/Struct";
 import { Paper } from "./papers.ts";

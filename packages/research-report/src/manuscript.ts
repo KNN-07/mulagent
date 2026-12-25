@@ -1,4 +1,8 @@
-import { researchFindingInterval, type ResearchSnapshot, type Run } from "@t3tools/contracts";
+import {
+  researchFindingInterval,
+  type ResearchSnapshot,
+  type Run,
+} from "@t3tools/contracts/research";
 import { groupMetricsByRun, parsePlaceholders, selectMetricForRun } from "./placeholders.ts";
 
 const tex = String.raw;

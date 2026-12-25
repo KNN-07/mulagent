@@ -1,12 +1,11 @@
+import { IsoDateTime, TrimmedNonEmptyString } from "@t3tools/contracts/baseSchemas";
 import {
   ExperimentSpec,
-  IsoDateTime,
-  ResearchOperationError,
-  TrimmedNonEmptyString,
   type ResearchSnapshot,
   type WorkflowNode,
   type WorkflowNodeId,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/research";
+import { ResearchOperationError } from "@t3tools/contracts/researchRpc";
 import {
   createLiteratureSearch,
   literatureProviders,

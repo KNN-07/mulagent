@@ -1,4 +1,4 @@
-import { parseResearchArxivId } from "@t3tools/contracts";
+import { parseResearchArxivId } from "@t3tools/contracts/research";
 import * as DateTime from "effect/DateTime";
 import * as Schema from "effect/Schema";
 import { XMLParser, XMLValidator } from "fast-xml-parser";

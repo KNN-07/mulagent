@@ -1,5 +1,5 @@
 import { scopeProjectRef } from "@t3tools/client-runtime/environment";
-import type { EnvironmentId, ProjectId } from "@t3tools/contracts";
+import type { EnvironmentId, ProjectId } from "@t3tools/contracts/baseSchemas";
 import { T, useGT, useMessages, Var } from "gt-react";
 import { FileCode2Icon, FolderOpenIcon, RefreshCwIcon, XIcon } from "lucide-react";
 import { lazy, Suspense, useState } from "react";

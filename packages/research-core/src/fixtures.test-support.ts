@@ -1,6 +1,6 @@
+import { ProjectId } from "@t3tools/contracts/baseSchemas";
 import {
   BranchId,
-  ProjectId,
   ResearchProjectId,
   ResearchRunId,
   type ExperimentSpec,
@@ -8,7 +8,7 @@ import {
   type ResearchProject,
   type ResearchSnapshot,
   type Run,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/research";
 export const project: ResearchProject = {
   id: ResearchProjectId.make("study"),
   projectId: ProjectId.make("workspace"),

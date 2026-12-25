@@ -1,10 +1,12 @@
 ﻿import * as NodeSqlite from "node:sqlite";
 import { it } from "@effect/vitest";
-import { EnvironmentId, SecretProviderId, ThreadId } from "@t3tools/contracts";
+import { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import { SecretProviderId } from "@t3tools/contracts/secretReference";
 import { ResearchLedger } from "@t3tools/research-core";
 import { SecretResolver } from "@t3tools/secret-provider-core/server/SecretResolver";
 import * as Effect from "effect/Effect";
-import { HttpClient, HttpClientResponse } from "effect/http";
+import * as HttpClient from "effect/http/HttpClient";
+import * as HttpClientResponse from "effect/http/HttpClientResponse";
 import { expect } from "vite-plus/test";
 import {
   makeResearchNotificationService,

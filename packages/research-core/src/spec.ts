@@ -1,6 +1,6 @@
 // oxlint-disable-next-line effecttsgo/node-builtin-import -- Specs are hashed inside synchronous SQLite transactions.
 import * as NodeCrypto from "node:crypto";
-import type { ExperimentSpec } from "@t3tools/contracts";
+import type { ExperimentSpec } from "@t3tools/contracts/research";
 
 export function canonicalJson(value: unknown): string {
   if (

@@ -1,11 +1,11 @@
 import { DirectorControls } from "./DirectorControls";
 import { useCanOperateResearch } from "./rpcClient";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import {
   parseResearchArxivId,
   type ApprovalMode,
-  type EnvironmentId,
   type ResearchProject,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/research";
 import { msg, T, useGT, useMessages } from "gt-react";
 import { useRef, useState, type FormEvent } from "react";
 

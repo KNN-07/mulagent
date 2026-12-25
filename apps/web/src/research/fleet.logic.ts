@@ -1,4 +1,4 @@
-﻿import type { BackendDescription, ResearchActivity } from "@t3tools/contracts";
+﻿import type { BackendDescription, ResearchActivity } from "@t3tools/contracts/research";
 
 import { computeGpuCapacitySummary } from "./researchPresentation";
 

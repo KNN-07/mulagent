@@ -1,5 +1,6 @@
 import { toServerClock } from "@t3tools/client-runtime/clock";
-import type { EnvironmentId, ResearchSnapshot, ResearchBranch, Run } from "@t3tools/contracts";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { ResearchSnapshot, ResearchBranch, Run } from "@t3tools/contracts/research";
 import { Link } from "@tanstack/react-router";
 import { part, plural, T, Var, useGT, useMessages } from "gt-react";
 import { TriangleAlertIcon } from "lucide-react";

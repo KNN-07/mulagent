@@ -37,7 +37,7 @@ once it has one.
 | Webhook sender                                                                                   | A task's webhook URL, plus its signing secret when the task requires one | Start that one task's run with content of its choosing. Nothing in the request is trusted beyond the signature check.                                                                                                    |
 | T3 Connect relay                                                                                 | Environment link                                                         | Trusted broker for mint requests. It never sees environment session tokens. With `requireConnectDeviceApproval` on, a new device key also needs approval from someone with `access:write`.                               |
 | Machine asking to join (host request)                                                            | `t3 connect --for`, proofs signed by its environment key                 | File, poll and cancel its own request. It becomes a linked environment only after someone signed in with the addressed, verified email approves its exact key. It never receives an account credential.                  |
-| Managed policy                                                                                   | Admin-deployed file, read at startup                                     | Ceilings and locks the server enforces for every client.                                                                                                                                                                 |
+| Managed policy                                                                                   | Admin-deployed or signed remote file, read at startup                    | Ceilings and locks the server enforces for every client.                                                                                                                                                                 |
 | Preview pages, HTML renders, file previews, agent output                                         | Rendered by clients                                                      | Untrusted content. It must never run script in the app's origin or reach Electron IPC or Node.                                                                                                                           |
 
 ## A real finding crosses one of these
@@ -73,23 +73,39 @@ once it has one.
 
 ## Intended, not vulnerabilities
 
-- A full-scope token gives a shell. Leaking one is serious, but the bug is the
-  leak, not the shell.
-- The default grant includes `access:write`, so a full session can mint more
-  pairing links and sessions. They appear in Sharing & access, and "revoke all
-  others" removes them.
-- `filesystem:read` reads anything the server's user can read, including paths
-  outside projects.
-- Plain HTTP on a LAN or tailnet is the user's choice. `t3 serve` warns when it
-  advertises a non-loopback HTTP address. The iOS app allows arbitrary loads so
-  it can reach these addresses.
+- A full-scope session gives a shell. Leaking its token is serious, but the bug
+  is the leak, not the shell. The same applies to a narrow session holding
+  `terminal:operate` or `orchestration:operate`: reaching via another route
+  what its shell can already do crosses no boundary, though it can still be an
+  ordinary bug. That stops at what a shell as the server's OS user cannot reach:
+  another client's device, what another scope guards by name (as
+  `providers:manage` does for secret references), a managed-policy ceiling or
+  lock, and access that outlives the session's revocation. Where the session
+  can obtain that shell, file contents are within its reach, so reading a file
+  via a route that does not check `filesystem:read` crosses no boundary.
+- The default grant includes `access:write`, so a full-scope session can mint
+  more pairing links and sessions. They appear in Sharing & access, and "revoke
+  all others" removes them.
+- `filesystem:read` reads anything the server's OS user can read, including
+  paths outside projects.
+- Plain HTTP on a LAN or tailnet. T3 Connect devices use it when they can reach
+  the host on a private network, unless `T3CODE_HOST` keeps the server on
+  loopback. DPoP protects their credentials there, not the traffic. `t3 serve`
+  warns when advertising a non-loopback HTTP address. The iOS app allows
+  arbitrary loads so it can reach these addresses.
 - `access-control-allow-origin: *` on the environment API. Auth is a bearer
   header, so the wildcard grants nothing a caller without a token lacks.
 - An agent in full-access mode can do whatever the user can. Prompt injection
   that stays within the agent's mode is the provider's concern. One that lets
   it act above that mode is in scope (see 3).
 - A compromised relay signing key can mint for linked environments. That is
-  the stated trust assumption; device approval is the mitigation.
+  the stated trust assumption; device approval is the mitigation. An
+  environment trusts the key it pinned at link time, then the keys in the
+  newest key manifest it has followed, which must be signed by a key it already
+  trusts. A stolen key works until a new manifest from the relay drops it or
+  the environment relinks. It is a finding when a dropped key still verifies,
+  when an environment follows a manifest no trusted key signed, or when a
+  relink leaves keys from the earlier link trusted.
 - `T3CODE_DEV_AUTH_TOKEN` and dev startup URLs are administrative by design and
   ignored outside development servers.
 - A webhook URL is a credential for one task. Unless the task requires a
@@ -126,7 +142,7 @@ once it has one.
 - Guest links: [`guest/GuestShareService.ts`](apps/server/src/guest/GuestShareService.ts)
 - Files and assets: [`workspace/WorkspaceFileSystem.ts`](apps/server/src/workspace/WorkspaceFileSystem.ts), [`assets/AssetAccess.ts`](apps/server/src/assets/AssetAccess.ts)
 - Managed policy: [`apps/server/src/policy`](apps/server/src/policy)
-- T3 Connect: [`cloud/CloudLink.ts`](apps/server/src/cloud/CloudLink.ts), [`EnvironmentConnector.ts`](infra/relay/src/environments/EnvironmentConnector.ts)
+- T3 Connect: [`cloud/CloudLink.ts`](apps/server/src/cloud/CloudLink.ts), [`cloud/CloudMintKeys.ts`](apps/server/src/cloud/CloudMintKeys.ts), [`EnvironmentConnector.ts`](infra/relay/src/environments/EnvironmentConnector.ts)
 - Desktop preview isolation: [`preview/WebviewPreferences.ts`](apps/desktop/src/preview/WebviewPreferences.ts)
 
 ## How to audit and triage

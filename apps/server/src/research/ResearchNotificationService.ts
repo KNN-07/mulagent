@@ -1,4 +1,7 @@
-import { DateTime, Effect, Layer, Stream } from "effect";
+import * as DateTime from "effect/DateTime";
+import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
+import * as Stream from "effect/Stream";
 import * as Context from "effect/Context";
 import * as FetchHttpClient from "effect/http/FetchHttpClient";
 import * as HttpClient from "effect/http/HttpClient";
@@ -6,7 +9,8 @@ import * as HttpClientRequest from "effect/http/HttpClientRequest";
 import { SecretResolver } from "@t3tools/secret-provider-core/server/SecretResolver";
 import { DEFAULT_HOSTED_APP_URL } from "@t3tools/shared/connectAuth";
 import { hostedThreadLink } from "@t3tools/shared/threadLinks";
-import { ThreadId, type EnvironmentId, type ServerSettings } from "@t3tools/contracts";
+import { ThreadId, type EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { ServerSettings } from "@t3tools/contracts/settings";
 import type * as NodeSqlite from "node:sqlite";
 
 import { ServerEnvironment } from "../environment/ServerEnvironment.ts";

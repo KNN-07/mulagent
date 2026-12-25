@@ -1,3 +1,4 @@
+import { ThreadId } from "@t3tools/contracts/baseSchemas";
 import {
   BackendId,
   BranchId,
@@ -5,9 +6,8 @@ import {
   type BackendDescription,
   type ResearchActivity,
   ResearchProjectId,
-  ThreadId,
   GateId,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/research";
 import { describe, expect, it } from "vite-plus/test";
 
 import { createInitialSeedSnapshots, WORLD_MODEL_PROJECT_ID } from "./fixtures/mockSeedData";

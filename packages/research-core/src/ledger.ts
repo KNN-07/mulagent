@@ -1,14 +1,14 @@
 import * as NodeSqlite from "node:sqlite";
 // oxlint-disable-next-line effecttsgo/node-builtin-import -- Draft identities are allocated inside synchronous ledger operations.
 import * as NodeCrypto from "node:crypto";
-import { ResearchProjectId } from "@t3tools/contracts";
+import { ResearchProjectId } from "@t3tools/contracts/research";
+import type { ProjectId } from "@t3tools/contracts/baseSchemas";
 import type {
   BranchId,
   Finding,
   Gate,
   JobStatus,
   LeanClaim,
-  ProjectId,
   ResearchBranch,
   ResearchProject,
   ResearchRunId,
@@ -16,7 +16,7 @@ import type {
   Run,
   RunMetric,
   WorkflowNode,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/research";
 import { migrateLedger } from "./migrations.ts";
 import { openGate, resolveGate } from "./gates.ts";
 import { canonicalJson, freezeSpec, type SpecWithSplit } from "./spec.ts";

@@ -1,4 +1,4 @@
-import type { ResearchRunId, RunMetric } from "@t3tools/contracts";
+import type { ResearchRunId, RunMetric } from "@t3tools/contracts/research";
 import { describe, expect, it } from "vite-plus/test";
 import { parsePlaceholders, resolvePlaceholders, selectMetricForRun } from "./placeholders.ts";
 

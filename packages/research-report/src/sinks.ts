@@ -4,7 +4,7 @@ import type {
   ResearchSnapshot,
   Run,
   RunMetric,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/research";
 import type {
   MlflowMetric,
   MlflowParam,

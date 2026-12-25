@@ -1,4 +1,4 @@
-import type { ExperimentSpec, Run, RunMetric } from "@t3tools/contracts";
+import type { ExperimentSpec, Run, RunMetric } from "@t3tools/contracts/research";
 import { T, useGT, useMessages, Var } from "gt-react";
 import { ChevronLeftIcon, ChevronRightIcon, XIcon } from "lucide-react";
 import { Button } from "~/components/ui/button";

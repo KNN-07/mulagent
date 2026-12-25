@@ -1,16 +1,16 @@
+import type { ProjectId } from "@t3tools/contracts/baseSchemas";
 import type {
   BackendId,
   BranchId,
   FindingId,
   GateId,
   JobId,
-  ProjectId,
   ResearchProjectId,
   ResearchRunId,
   ResearchSnapshot,
   RunMetric,
   WorkflowNodeId,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/research";
 import { describe, expect, it } from "vite-plus/test";
 import { renderReport } from "./render.ts";
 

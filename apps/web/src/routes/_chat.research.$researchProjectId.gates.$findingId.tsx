@@ -1,4 +1,4 @@
-import { FindingId, ResearchProjectId } from "@t3tools/contracts";
+import { FindingId, ResearchProjectId } from "@t3tools/contracts/research";
 import { createFileRoute } from "@tanstack/react-router";
 
 import { GateReviewView } from "../research/GateReviewView";

@@ -1,4 +1,4 @@
-import { gainMetricRefs } from "@t3tools/contracts";
+import { gainMetricRefs } from "@t3tools/contracts/research";
 import { describe, expect, it } from "vite-plus/test";
 
 import { createInitialSeedSnapshots } from "./fixtures/mockSeedData";

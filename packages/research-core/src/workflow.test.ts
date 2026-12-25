@@ -1,4 +1,4 @@
-import { BranchId, type ResearchSnapshot } from "@t3tools/contracts";
+import { BranchId, type ResearchSnapshot } from "@t3tools/contracts/research";
 import { expect, it } from "vite-plus/test";
 import {
   advanceWorkflow,

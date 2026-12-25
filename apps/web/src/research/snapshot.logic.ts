@@ -1,5 +1,11 @@
-import { researchFindingInterval } from "@t3tools/contracts";
-import type { BranchId, Finding, ResearchSnapshot, Run, RunMetric } from "@t3tools/contracts";
+import { researchFindingInterval } from "@t3tools/contracts/research";
+import type {
+  BranchId,
+  Finding,
+  ResearchSnapshot,
+  Run,
+  RunMetric,
+} from "@t3tools/contracts/research";
 import type { ComparisonTable, VenueChecklistItem } from "./client";
 
 export function workedDuration(snapshot: ResearchSnapshot, now: number): number {

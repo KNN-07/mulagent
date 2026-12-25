@@ -7,28 +7,24 @@ import * as FileSystem from "effect/FileSystem";
 import * as Path from "effect/Path";
 import * as Clock from "effect/Clock";
 import * as DateTime from "effect/DateTime";
+import { CommandId, MessageId, ProjectId, ThreadId, RunId } from "@t3tools/contracts/baseSchemas";
+import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import {
   BranchId,
-  CommandId,
   FindingId,
   GateId,
-  MessageId,
   NodeKind,
   parseResearchArxivId,
-  ProjectId,
-  ProviderInstanceId,
-  ResearchOperationError,
   ResearchProjectId,
-  ThreadId,
   WorkflowNodeId,
-  RunId,
   type ApprovalMode,
   type Gate,
   type ResearchBranch,
   type ResearchProject,
   type Run,
   type WorkflowNode,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/research";
+import { ResearchOperationError } from "@t3tools/contracts/researchRpc";
 import { createArxiv, type Paper } from "@t3tools/research-agents/literature";
 import { rolePrompt } from "@t3tools/research-agents/prompt";
 import { ServerConfig } from "../config.ts";

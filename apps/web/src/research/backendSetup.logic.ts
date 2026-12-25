@@ -6,16 +6,19 @@ import {
   type CloudAccount,
   type BackendConfig,
   type BackendKind,
-} from "@t3tools/contracts";
-import { msg, type Msg } from "gt-react";
+} from "@t3tools/contracts/research";
+import { mSource, msg, type Msg } from "gt-react";
 
-import { m, type MessageResolver } from "~/i18n/messages";
+import type { MessageResolver } from "~/i18n/messages";
 
 export const modalBalanceReason = msg("Modal does not expose a credit balance.");
 export const colabNetworkDetail = msg("Dedicated disposable VM with open network access");
-export function localizeCloudAccount(account: CloudAccount): CloudAccount {
+export function localizeCloudAccount(
+  account: CloudAccount,
+  resolve: MessageResolver,
+): CloudAccount {
   return account.balanceUnavailableReason === "Modal does not expose a credit balance."
-    ? { ...account, balanceUnavailableReason: m(modalBalanceReason) }
+    ? { ...account, balanceUnavailableReason: resolve(modalBalanceReason) }
     : account;
 }
 
@@ -625,7 +628,7 @@ export function validateAndBuildBackendConfig(
   readonly config: BackendConfig | null;
   readonly errors: Partial<Record<BackendFormField, string>>;
 } {
-  const resolve = options?.resolve ?? m;
+  const resolve = options?.resolve ?? mSource;
   const errors: Partial<Record<BackendFormField, string>> = {};
 
   const id = draft.id.trim();
@@ -964,7 +967,7 @@ export function validateBackendConfigRules(config: BackendConfig): string | null
     !Number.isInteger(config.maxConcurrent) ||
     config.maxConcurrent < 1
   ) {
-    return m(msg("Invalid backend capacity, id or workspace"));
+    return mSource(msg("Invalid backend capacity, id or workspace"));
   }
   if (
     config.network &&
@@ -973,19 +976,19 @@ export function validateBackendConfigRules(config: BackendConfig): string | null
       d.kind === "kubernetes" ||
       d.kind === "cloud")
   )
-    return m(msg("Select a configured container network."));
+    return mSource(msg("Select a configured container network."));
   if ((d.kind === "ssh" && !config.host) || (config.host && !isValidHost(config.host))) {
-    return m(msg("Invalid SSH destination"));
+    return mSource(msg("Invalid SSH destination"));
   }
   if (d.kind === "kubernetes" && !config.workspaceClaim) {
-    return m(msg("Kubernetes needs a shared workspaceClaim mounted at workRoot"));
+    return mSource(msg("Kubernetes needs a shared workspaceClaim mounted at workRoot"));
   }
   if (
     d.kind === "cloud" &&
     (!config.cloudProvider ||
       (config.cloudProvider === "runpod" && !RUNPOD_ENDPOINT_RE.test(config.endpoint ?? "")))
   ) {
-    return m(msg("Configure a cloud provider and RunPod endpoint"));
+    return mSource(msg("Configure a cloud provider and RunPod endpoint"));
   }
   if (
     d.kind === "cloud" &&
@@ -996,7 +999,7 @@ export function validateBackendConfigRules(config: BackendConfig): string | null
       config.defaultImage ||
       d.usdPerGpuHour <= 0)
   ) {
-    return m(
+    return mSource(
       msg("Colab requires one supported GPU, a positive hourly cost and the provider VM image"),
     );
   }
@@ -1006,16 +1009,18 @@ export function validateBackendConfigRules(config: BackendConfig): string | null
       (!config.defaultImage && config.cloudProvider !== "colab") ||
       (d.gpusTotal > 0 && !d.accelerator))
   ) {
-    return m(msg("Cloud requires a local workspace, image and configured accelerator"));
+    return mSource(msg("Cloud requires a local workspace, image and configured accelerator"));
   }
   if (d.kind === "cloud" && config.cloudProvider === "runpod" && (d.nodes ?? 1) !== 1) {
-    return m(msg("Configure the endpoint worker shape as one node"));
+    return mSource(msg("Configure the endpoint worker shape as one node"));
   }
   if (
     d.kind === "cloud" &&
     config.cloudProvider === "hf" &&
     (d.gpusTotal < 1 || (d.nodes ?? 1) !== 1 || d.usdPerGpuHour <= 0 || config.isolatedNetwork)
   )
-    return m(msg("Hugging Face Jobs requires a priced GPU on one node with open network access."));
+    return mSource(
+      msg("Hugging Face Jobs requires a priced GPU on one node with open network access."),
+    );
   return null;
 }

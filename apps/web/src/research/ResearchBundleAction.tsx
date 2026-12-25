@@ -1,5 +1,6 @@
 import { useAtomValue } from "@effect/atom-react";
-import type { EnvironmentId, ResearchProjectId } from "@t3tools/contracts";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { ResearchProjectId } from "@t3tools/contracts/research";
 import { useNavigate } from "@tanstack/react-router";
 import { T } from "gt-react";
 import { ArchiveIcon, ImportIcon } from "lucide-react";

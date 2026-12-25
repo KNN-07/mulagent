@@ -1,4 +1,4 @@
-import { ExperimentSpec, type Run, type RunMetric } from "@t3tools/contracts";
+import { ExperimentSpec, type Run, type RunMetric } from "@t3tools/contracts/research";
 import { checkIntegrity, hillclimbHistory, type SeedObservation } from "@t3tools/research-core";
 import * as Schema from "effect/Schema";
 

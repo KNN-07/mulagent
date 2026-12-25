@@ -1,21 +1,20 @@
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { expect, it, vi } from "@effect/vitest";
+import { ProjectId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import {
   BranchId,
   FindingId,
   GateId,
   gainMetricRefs,
   JobId,
-  ProjectId,
   ResearchProjectId,
   ResearchRunId,
-  ThreadId,
   WorkflowNodeId,
   type Finding,
   type ResearchProject,
   type Run,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/research";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";

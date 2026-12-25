@@ -1,5 +1,6 @@
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
-import type { EnvironmentId, ProjectId, ResearchBranch } from "@t3tools/contracts";
+import type { EnvironmentId, ProjectId } from "@t3tools/contracts/baseSchemas";
+import type { ResearchBranch } from "@t3tools/contracts/research";
 import { Link } from "@tanstack/react-router";
 import { T, useMessages, Var } from "gt-react";
 import { MessageSquareTextIcon } from "lucide-react";

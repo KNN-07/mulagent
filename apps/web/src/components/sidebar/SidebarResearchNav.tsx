@@ -1,4 +1,5 @@
-import type { EnvironmentId, ResearchActivity } from "@t3tools/contracts";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { ResearchActivity } from "@t3tools/contracts/research";
 import { Link, useLocation, useParams } from "@tanstack/react-router";
 import { part, plural, T, useGT, Var } from "gt-react";
 import { CpuIcon, FileSpreadsheetIcon, LayersIcon, RefreshCwIcon } from "lucide-react";

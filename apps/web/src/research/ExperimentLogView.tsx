@@ -1,10 +1,5 @@
-import type {
-  EnvironmentId,
-  ProjectId,
-  ResearchProjectId,
-  Run,
-  RunVerdict,
-} from "@t3tools/contracts";
+import type { EnvironmentId, ProjectId } from "@t3tools/contracts/baseSchemas";
+import type { ResearchProjectId, Run, RunVerdict } from "@t3tools/contracts/research";
 import { groupMetricsByRun, selectMetricForRun } from "@t3tools/research-report/placeholders";
 import { Link, useLocation } from "@tanstack/react-router";
 import { part, plural, T, useGT, useMessages, Var } from "gt-react";

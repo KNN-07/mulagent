@@ -1,4 +1,5 @@
-import type { BranchId, EnvironmentId, ProjectId, ResearchProjectId } from "@t3tools/contracts";
+import type { EnvironmentId, ProjectId } from "@t3tools/contracts/baseSchemas";
+import type { BranchId, ResearchProjectId } from "@t3tools/contracts/research";
 import { Link } from "@tanstack/react-router";
 import { T, useGT, useMessages, Var } from "gt-react";
 import { FileTextIcon, GitForkIcon, MessageSquareTextIcon, MinusCircleIcon } from "lucide-react";

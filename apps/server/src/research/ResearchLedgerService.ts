@@ -7,18 +7,17 @@ import * as Path from "effect/Path";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import * as SubscriptionRef from "effect/SubscriptionRef";
+import { type ProjectId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import {
-  ResearchOperationError,
   ResearchBranch,
   type BranchId,
-  type ProjectId,
   type ResearchActivityQuery,
   type ResearchProjectId,
   type ResearchProject,
-  ThreadId,
   WorkflowNodeId,
   ResearchSnapshot,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/research";
+import { ResearchOperationError } from "@t3tools/contracts/researchRpc";
 import { parseKillRule, ResearchLedger } from "@t3tools/research-core";
 import { mergePapers, type Paper } from "@t3tools/research-agents/papers";
 import { ServerConfig } from "../config.ts";
@@ -185,7 +184,10 @@ const make = Effect.gen(function* () {
       ON v.project=p.id WHERE v.archived = 0 ORDER BY p.rowid`)
         .all()
         .map(
-          (row) => JSON.parse(String(row.payload)) as import("@t3tools/contracts").ResearchProject,
+          (row) =>
+            JSON.parse(
+              String(row.payload),
+            ) as import("@t3tools/contracts/research").ResearchProject,
         ),
     catch: () => new ResearchOperationError({ operation: "list projects" }),
   });

@@ -1,5 +1,6 @@
 import { ProjectThreadsLink } from "./ResearchThreadLinks";
-import type { BranchId, EnvironmentId, ResearchProjectId } from "@t3tools/contracts";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { BranchId, ResearchProjectId } from "@t3tools/contracts/research";
 import { formatDuration } from "@t3tools/shared/usageLimitsCopy";
 import { Link } from "@tanstack/react-router";
 import { part, plural, T, useGT, useMessages, Var } from "gt-react";

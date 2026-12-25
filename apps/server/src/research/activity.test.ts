@@ -1,14 +1,13 @@
 import { expect, it } from "@effect/vitest";
+import { ProjectId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import {
   BackendId,
   BranchId,
   FindingId,
   JobId,
-  ProjectId,
   ResearchRunId,
-  ThreadId,
   WorkflowNodeId,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/research";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";

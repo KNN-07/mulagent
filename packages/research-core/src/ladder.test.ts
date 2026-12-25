@@ -1,6 +1,6 @@
 import { it, expect } from "vite-plus/test";
 import { evaluateLadder, hillclimbHistory, type RungResult } from "./ladder.ts";
-import { ResearchRunId } from "@t3tools/contracts";
+import { ResearchRunId } from "@t3tools/contracts/research";
 it("requires two distinct supported rungs to reach target and evaluates kill rules first", () => {
   const toy: RungResult = { rung: "toy", integrity: "trusted", lowerGain95: 0.5 };
   const small: RungResult = { ...toy, rung: "small" };

@@ -1,3 +1,4 @@
+import { type EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import {
   researchExecution,
   type CloudProvider,
@@ -10,7 +11,6 @@ import {
   type BackendSetup,
   type BackendTestResult,
   type BranchId,
-  type EnvironmentId,
   type Finding,
   type FindingId,
   type Gate,
@@ -20,12 +20,9 @@ import {
   type ResearchBranch,
   type ResearchProject,
   ResearchProjectId,
-  ThreadId,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/research";
 
-import { msg } from "gt-react";
-
-import { m } from "~/i18n/messages";
+import { mSource, msg } from "gt-react";
 
 import {
   colabNetworkDetail,
@@ -150,7 +147,7 @@ export class MockResearchClient implements ResearchClient {
           }))
         : [],
       ...(connected && provider === "modal"
-        ? { balanceUnavailableReason: m(modalBalanceReason) }
+        ? { balanceUnavailableReason: mSource(modalBalanceReason) }
         : {}),
       ...(connected && provider !== "modal"
         ? { balance: { amount: 25, unit: provider === "colab" ? "compute_units" : "usd" } as const }
@@ -233,7 +230,7 @@ export class MockResearchClient implements ResearchClient {
         ? undefined
         : "Backend has no configured research sandbox");
     if (validationError) {
-      const skipped = m(msg("Skipped due to invalid configuration"));
+      const skipped = mSource(msg("Skipped due to invalid configuration"));
       return {
         healthy: false,
         checks: [
@@ -256,7 +253,7 @@ export class MockResearchClient implements ResearchClient {
         {
           name: "config",
           ok: true,
-          ...(config.cloudProvider === "colab" ? { detail: m(colabNetworkDetail) } : {}),
+          ...(config.cloudProvider === "colab" ? { detail: mSource(colabNetworkDetail) } : {}),
         },
         { name: "connection", ok: true },
         { name: "workRoot", ok: true, detail: config.workRoot },

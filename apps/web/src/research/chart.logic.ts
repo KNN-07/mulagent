@@ -1,4 +1,4 @@
-import type { ExperimentSpec, ResearchRunId, Run, RunMetric } from "@t3tools/contracts";
+import type { ExperimentSpec, ResearchRunId, Run, RunMetric } from "@t3tools/contracts/research";
 
 import { isKeptRun } from "@t3tools/research-report/chart";
 import { groupMetricsByRun, selectMetricForRun } from "@t3tools/research-report/placeholders";

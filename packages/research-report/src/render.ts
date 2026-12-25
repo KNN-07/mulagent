@@ -1,4 +1,4 @@
-import { isResearchSurvey, researchFindingInterval } from "@t3tools/contracts";
+import { isResearchSurvey, researchFindingInterval } from "@t3tools/contracts/research";
 import type {
   Finding,
   LeanClaim,
@@ -7,7 +7,7 @@ import type {
   Run,
   RunMetric,
   WorkflowNode,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/research";
 import { computeBestSoFarSeries, renderBestSoFarSvg } from "./chart.ts";
 import {
   escapeAttr,

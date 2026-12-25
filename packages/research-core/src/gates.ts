@@ -1,4 +1,4 @@
-import type { ApprovalMode, Gate, GateKind } from "@t3tools/contracts";
+import type { ApprovalMode, Gate, GateKind } from "@t3tools/contracts/research";
 
 export function needsApproval(mode: ApprovalMode, kind: GateKind, risky = kind !== "question") {
   return kind === "budget" || mode === "ask-always" || (mode === "ask-risky" && risky);

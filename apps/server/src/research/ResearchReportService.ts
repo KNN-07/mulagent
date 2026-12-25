@@ -1,9 +1,5 @@
-import {
-  type Finding,
-  type ResearchProjectId,
-  type ResearchSnapshot,
-  ResearchOperationError,
-} from "@t3tools/contracts";
+import type { Finding, ResearchProjectId, ResearchSnapshot } from "@t3tools/contracts/research";
+import { ResearchOperationError } from "@t3tools/contracts/researchRpc";
 import {
   auditReportProvenance,
   listApprovedClaims as approvedClaims,

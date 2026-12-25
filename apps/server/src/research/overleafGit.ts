@@ -4,7 +4,8 @@ import * as NodeCrypto from "node:crypto";
 import * as NodeFSP from "node:fs/promises";
 import * as NodePath from "node:path";
 import * as NodeUtil from "node:util";
-import { ResearchOperationError, type ResearchOverleafRequest } from "@t3tools/contracts";
+import type { ResearchOverleafRequest } from "@t3tools/contracts/research";
+import { ResearchOperationError } from "@t3tools/contracts/researchRpc";
 
 const execute = NodeUtil.promisify(NodeChildProcess.execFile);
 const filename = "mulagent.tex";

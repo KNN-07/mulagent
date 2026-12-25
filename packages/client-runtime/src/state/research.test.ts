@@ -1,13 +1,12 @@
 import { describe, expect, it } from "vite-plus/test";
+import { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import {
   BranchId,
-  EnvironmentId,
   GateId,
   ResearchProjectId,
   ResearchRunId,
-  ThreadId,
   type ResearchActivity,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/research";
 import {
   batchResearchThreads,
   canApproveResearchFinding,

@@ -12,10 +12,10 @@ import type {
   Run,
   RunVerdict,
   ScaleRung,
-} from "@t3tools/contracts";
-import { msg, type Msg } from "gt-react";
+} from "@t3tools/contracts/research";
+import { mSource, msg, type Msg } from "gt-react";
 
-import { m, type MessageResolver } from "~/i18n/messages";
+import type { MessageResolver } from "~/i18n/messages";
 
 import type { LineageTone } from "./lineage.logic";
 
@@ -176,7 +176,7 @@ export function findingStatusBadgeVariant(status: Finding["status"]): ResearchBa
 
 export function runVerdictLabel(
   run: Pick<Run, "status" | "verdict">,
-  resolve: MessageResolver = m,
+  resolve: MessageResolver = mSource,
 ): string {
   return resolve(
     run.status === "queued" || run.status === "cancelled"
@@ -305,7 +305,7 @@ export interface ResearchThreadSubtitle {
  */
 export function resolveResearchThreadSubtitle(
   activity: ResearchActivity["threads"][number] | undefined,
-  resolve: MessageResolver = m,
+  resolve: MessageResolver = mSource,
 ): ResearchThreadSubtitle | null {
   if (!activity) return null;
 

@@ -1,7 +1,8 @@
 import { BranchRecipient } from "./ResearchThreadLinks";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import { useCanOperateResearch } from "./rpcClient";
-import type { BranchId, EnvironmentId, ProjectId, ResearchProjectId } from "@t3tools/contracts";
+import type { EnvironmentId, ProjectId } from "@t3tools/contracts/baseSchemas";
+import type { BranchId, ResearchProjectId } from "@t3tools/contracts/research";
 import { Link } from "@tanstack/react-router";
 import { part, plural, T, useGT, useMessages, Var } from "gt-react";
 import {

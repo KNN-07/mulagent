@@ -3,20 +3,20 @@ import { it, expect } from "@effect/vitest";
 import * as NodeFSP from "node:fs/promises";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
+import { ProjectId } from "@t3tools/contracts/baseSchemas";
 import {
   BackendId,
   type BackendConfig,
   BranchId,
   gainMetricRefs,
   JobId,
-  ProjectId,
   ResearchProjectId,
   WorkflowNodeId,
   ResearchRunId,
   type ExperimentSpec,
   type Run,
   type RunMetric,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/research";
 import { validateFindingEvidence } from "@t3tools/research-agents/roleValidation";
 import { freezeSpec, type SeedObservation } from "@t3tools/research-core";
 import {

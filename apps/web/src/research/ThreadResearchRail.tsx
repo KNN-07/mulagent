@@ -1,4 +1,5 @@
-import type { EnvironmentId, ProjectId, ResearchBranch, ThreadId } from "@t3tools/contracts";
+import type { EnvironmentId, ProjectId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import type { ResearchBranch } from "@t3tools/contracts/research";
 import { Link } from "@tanstack/react-router";
 import { T, useGT, useMessages, Var } from "gt-react";
 import {

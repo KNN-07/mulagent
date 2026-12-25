@@ -1,4 +1,4 @@
-import type { Run, RunMetric } from "@t3tools/contracts";
+import type { Run, RunMetric } from "@t3tools/contracts/research";
 import { escapeAttr, escapeHtml, formatMetric, runAnchorId } from "./html.ts";
 import { groupMetricsByRun, selectMetricForRun } from "./placeholders.ts";
 

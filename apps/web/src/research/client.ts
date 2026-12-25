@@ -1,4 +1,10 @@
 import type {
+  EnvironmentId,
+  IsoDateTime,
+  ProjectId,
+  ThreadId,
+} from "@t3tools/contracts/baseSchemas";
+import type {
   CloudProvider,
   CloudConnection,
   CloudAccount,
@@ -10,13 +16,10 @@ import type {
   BackendSetup,
   BackendTestResult,
   BranchId,
-  EnvironmentId,
   Finding,
   FindingId,
   Gate,
   GateId,
-  IsoDateTime,
-  ProjectId,
   ResearchActivity,
   ResearchActivityQuery,
   ResearchBranch,
@@ -25,8 +28,7 @@ import type {
   ResearchRunId,
   ResearchSnapshot,
   ResearchSpendSettings,
-  ThreadId,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/research";
 
 export interface ResearchProjectBudget {
   readonly gpuHours: number;

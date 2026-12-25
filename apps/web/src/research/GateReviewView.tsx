@@ -1,13 +1,12 @@
 import { useCanOperateResearch } from "./rpcClient";
-import { researchFindingInterval } from "@t3tools/contracts";
+import { researchFindingInterval } from "@t3tools/contracts/research";
+import type { EnvironmentId, ProjectId } from "@t3tools/contracts/baseSchemas";
 import type {
-  EnvironmentId,
   Finding,
   FindingId,
-  ProjectId,
   ResearchProjectId,
   IntegrityVerdict,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/research";
 import { selectMetricForRun } from "@t3tools/research-report/placeholders";
 import { Link } from "@tanstack/react-router";
 import { part, plural, T, useGT, useMessages, Var } from "gt-react";

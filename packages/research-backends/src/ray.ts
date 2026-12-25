@@ -1,6 +1,6 @@
 import * as DateTime from "effect/DateTime";
 import * as Schema from "effect/Schema";
-import type { JobId } from "@t3tools/contracts";
+import type { JobId } from "@t3tools/contracts/research";
 import { workload } from "./batch.ts";
 import type { BackendConfig, Job } from "./model.ts";
 import { quote, type Execute } from "./transport.ts";

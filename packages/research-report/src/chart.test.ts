@@ -4,7 +4,7 @@ import type {
   ResearchRunId,
   Run,
   RunMetric,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/research";
 import { describe, expect, it } from "vite-plus/test";
 import { computeBestSoFarSeries, renderBestSoFarSvg } from "./chart.ts";
 

@@ -1,4 +1,5 @@
-import type { EnvironmentId, Gate } from "@t3tools/contracts";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { Gate } from "@t3tools/contracts/research";
 import { T, useGT, Var } from "gt-react";
 import { useState } from "react";
 

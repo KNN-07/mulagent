@@ -6,7 +6,7 @@ import type {
   Run,
   RunMetric,
   WorkflowNode,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/research";
 
 const isWaiting = (node: WorkflowNode) =>
   node.status === "waiting-question" || node.status === "waiting-gate";

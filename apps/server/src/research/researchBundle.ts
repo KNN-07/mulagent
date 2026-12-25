@@ -1,9 +1,9 @@
 import {
-  ResearchOperationError,
   ResearchSnapshot,
   ResearchSurvey,
   type ResearchProjectId,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/research";
+import { ResearchOperationError } from "@t3tools/contracts/researchRpc";
 import { execute } from "@t3tools/research-backends";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";

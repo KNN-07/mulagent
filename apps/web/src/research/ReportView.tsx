@@ -1,4 +1,5 @@
-import type { EnvironmentId, ProjectId, ResearchProjectId } from "@t3tools/contracts";
+import type { EnvironmentId, ProjectId } from "@t3tools/contracts/baseSchemas";
+import type { ResearchProjectId } from "@t3tools/contracts/research";
 import { part, plural, T, useGT } from "gt-react";
 import { DownloadIcon, RefreshCwIcon, ShieldCheckIcon } from "lucide-react";
 

@@ -1,13 +1,11 @@
+import { ThreadId, EnvironmentId, ProjectId } from "@t3tools/contracts/baseSchemas";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import {
   BranchId,
   FindingId,
-  ThreadId,
-  EnvironmentId,
-  ProjectId,
   ResearchProjectId,
   type ResearchProject,
-  type ScopedThreadRef,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/research";
 import { describe, expect, it, vi } from "vite-plus/test";
 import { page, userEvent } from "vite-plus/test/browser";
 

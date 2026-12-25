@@ -9,12 +9,12 @@ import type {
   Run,
   WorkflowNode,
   WorkflowNodeId,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/research";
 
 import { isKeptRun } from "@t3tools/research-report/chart";
-import { msg } from "gt-react";
+import { mSource, msg } from "gt-react";
 
-import { m, type MessageResolver } from "~/i18n/messages";
+import type { MessageResolver } from "~/i18n/messages";
 
 import { resolveProjectStatus } from "./overview.logic";
 import { latestMetricValueByRun } from "./chart.logic";
@@ -146,7 +146,7 @@ function matchesFilter(
 export function buildResearchMap(
   snapshot: ResearchWorkspaceSnapshot,
   filter: MapFilterMode = "all",
-  resolve: MessageResolver = m,
+  resolve: MessageResolver = mSource,
 ): ResearchMapModel {
   const drafts: DraftMapNode[] = [];
 

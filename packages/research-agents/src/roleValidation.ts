@@ -1,10 +1,10 @@
 import {
-  ResearchOperationError,
   researchFindingInterval,
   type Finding,
   type Run,
   type RunMetric,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/research";
+import { ResearchOperationError } from "@t3tools/contracts/researchRpc";
 import type { Role, RoleInput, RoleOutput } from "./roles.ts";
 
 type Validator<R extends Role> = (input: RoleInput<R>, output: RoleOutput<R>) => void;

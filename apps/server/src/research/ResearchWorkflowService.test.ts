@@ -6,29 +6,30 @@ import * as ServerSettings from "../serverSettings.ts";
 import { ModelRouter } from "@t3tools/research-agents/modelRouter";
 import { createLiteratureSearch } from "@t3tools/research-agents/literature";
 import { it, expect } from "@effect/vitest";
+import type { ApplicationProjectEvent } from "@t3tools/contracts/applicationEvent";
+import {
+  EventId,
+  MessageId,
+  ProjectId,
+  TurnItemId,
+  RunId,
+  ThreadId,
+} from "@t3tools/contracts/baseSchemas";
+import type { OrchestrationV2Run } from "@t3tools/contracts/orchestrationV2";
+import { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import {
   BranchId,
-  EventId,
   FindingId,
   GateId,
   JobId,
-  MessageId,
   BackendId,
-  ProjectId,
-  ProviderDriverKind,
-  ProviderInstanceId,
-  TurnItemId,
-  type ServerProvider,
   ResearchRunId,
-  RunId,
-  ThreadId,
   WorkflowNodeId,
-  ResearchOperationError,
-  type ApplicationProjectEvent,
   type ExperimentSpec,
-  type OrchestrationV2Run,
   type ResearchActivity,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/research";
+import { ResearchOperationError } from "@t3tools/contracts/researchRpc";
+import type { ServerProvider } from "@t3tools/contracts/server";
 import * as DateTime from "effect/DateTime";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
@@ -268,6 +269,8 @@ it.effect("backfills and follows T3 projects, then activates each draft once", (
               }),
           }),
           Layer.mock(OrchestrationEventStore)({
+            eventLogId: "test",
+            holdsCursor: () => true,
             latestApplicationSequence: Effect.succeed(40),
             streamProjectedApplicationEvents: ({ afterSequence, project }) =>
               Stream.fromEffect(Deferred.succeed(followed, afterSequence)).pipe(
@@ -974,7 +977,7 @@ it.effect(
                   };
                 }),
             }),
-            Layer.mock(OrchestrationEventStore)({}),
+            Layer.mock(OrchestrationEventStore)({ eventLogId: "test", holdsCursor: () => true }),
             Layer.mock(ProjectStoreV2)({
               get: (id) => Effect.succeedSome(projectRow(id, root)),
             }),

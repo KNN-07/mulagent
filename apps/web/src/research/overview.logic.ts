@@ -10,12 +10,12 @@ import type {
   ResearchRunId,
   Run,
   WorkflowNode,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/research";
 
 import { isKeptRun } from "@t3tools/research-report/chart";
-import { msg } from "gt-react";
+import { mSource, msg } from "gt-react";
 
-import { m, type MessageResolver } from "~/i18n/messages";
+import type { MessageResolver } from "~/i18n/messages";
 
 import { latestMetricValueByRun } from "./chart.logic";
 import type { ResearchWorkspaceSnapshot } from "./client";
@@ -284,7 +284,7 @@ export interface ProjectActivityFeedItem {
 export function deriveRecentActivityFeed(
   snapshot: ResearchWorkspaceSnapshot,
   limit = 12,
-  resolve: MessageResolver = m,
+  resolve: MessageResolver = mSource,
 ): ReadonlyArray<ProjectActivityFeedItem> {
   const branchLabelById = new Map<BranchId, string>();
   for (const branch of snapshot.branches) {

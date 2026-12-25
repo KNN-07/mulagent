@@ -10,6 +10,7 @@ import {
   type LiteratureSource,
 } from "@t3tools/research-agents/literature";
 import { listApprovedClaims } from "@t3tools/research-report";
+import type { ThreadId } from "@t3tools/contracts/baseSchemas";
 import {
   type BranchId,
   ExperimentSpec,
@@ -18,15 +19,14 @@ import {
   gainMetricRefs,
   Gate,
   GateId,
-  ResearchOperationError,
   ResearchProjectId,
   ResearchArtifactsBody,
   Run,
   RunMetric,
   WorkflowNode,
   type ResearchRunId,
-  type ThreadId,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/research";
+import { ResearchOperationError } from "@t3tools/contracts/researchRpc";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as DateTime from "effect/DateTime";

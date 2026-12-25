@@ -4,7 +4,7 @@ import {
   type ResearchSnapshot,
   type ResearchBranch,
   type WorkflowNode,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/research";
 import { workflowBranchId } from "@t3tools/research-core";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";

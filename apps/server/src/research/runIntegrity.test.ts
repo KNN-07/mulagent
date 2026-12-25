@@ -5,7 +5,7 @@ import {
   ResearchRunId,
   type ExperimentSpec,
   type Run,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/research";
 import { freezeSpec } from "@t3tools/research-core";
 import { evaluateFinishedRun } from "./runIntegrity.ts";
 

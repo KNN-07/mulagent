@@ -1,6 +1,7 @@
 import { BranchRecipient } from "./ResearchThreadLinks";
 import { scopeProjectRef } from "@t3tools/client-runtime/environment";
-import type { BranchId, EnvironmentId, ProjectId, ResearchProjectId } from "@t3tools/contracts";
+import type { EnvironmentId, ProjectId } from "@t3tools/contracts/baseSchemas";
+import type { BranchId, ResearchProjectId } from "@t3tools/contracts/research";
 import { Link } from "@tanstack/react-router";
 import { msg, T, useGT, useMessages, Var, type Msg } from "gt-react";
 import { ArrowUpIcon } from "lucide-react";

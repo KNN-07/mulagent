@@ -8,7 +8,7 @@ import {
   type JobId,
   type JobStatus,
   type ResearchRunId,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/research";
 import * as S from "effect/Schema";
 import { parse } from "yaml";
 // oxlint-disable-next-line effecttsgo/node-builtin-import -- The backend boundary runs directly on Node and exposes a Promise API.

@@ -1,3 +1,4 @@
+import { ProjectId } from "@t3tools/contracts/baseSchemas";
 import {
   type ApprovalMode,
   type BackendConfig,
@@ -12,7 +13,6 @@ import {
   JobId,
   type JobStatus,
   type LeanClaim,
-  ProjectId,
   type ResearchBranch,
   type ResearchProject,
   ResearchProjectId,
@@ -21,7 +21,7 @@ import {
   type RunMetric,
   type WorkflowNode,
   WorkflowNodeId,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/research";
 
 import type {
   BranchLiveTelemetry,

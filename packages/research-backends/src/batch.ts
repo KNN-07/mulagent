@@ -1,5 +1,5 @@
 import type { BackendConfig, Job, Status } from "./model.ts";
-import type { JobState } from "@t3tools/contracts";
+import type { JobState } from "@t3tools/contracts/research";
 import { quote, shell, type Execute } from "./transport.ts";
 
 export function workload(c: BackendConfig, j: Job, dir: string, name?: string): string {

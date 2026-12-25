@@ -4,7 +4,7 @@ import {
   ResearchRunId,
   type Run,
   type RunMetric,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/research";
 import { describe, expect, it } from "vite-plus/test";
 
 import { computeBestSoFarChart, latestMetricValueByRun } from "./chart.logic";

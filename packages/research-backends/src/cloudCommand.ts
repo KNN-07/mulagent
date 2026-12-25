@@ -1,4 +1,4 @@
-import type { CloudProvider } from "@t3tools/contracts";
+import type { CloudProvider } from "@t3tools/contracts/research";
 import * as NodeURL from "node:url";
 
 declare const __MULAGENT_CLOUD_PY__: string;

@@ -1,4 +1,4 @@
-import { BackendId, type BackendConfig } from "@t3tools/contracts";
+import { BackendId, type BackendConfig } from "@t3tools/contracts/research";
 import { describe, expect, it } from "vite-plus/test";
 
 import {

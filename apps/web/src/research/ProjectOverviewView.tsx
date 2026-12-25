@@ -1,11 +1,6 @@
 import { DirectorControls } from "./DirectorControls";
-import type {
-  BranchId,
-  EnvironmentId,
-  Gate,
-  ProjectId,
-  ResearchProjectId,
-} from "@t3tools/contracts";
+import type { EnvironmentId, ProjectId } from "@t3tools/contracts/baseSchemas";
+import type { BranchId, Gate, ResearchProjectId } from "@t3tools/contracts/research";
 import { Link } from "@tanstack/react-router";
 import { part, plural, msg, T, useGT, useMessages, Var, type Msg } from "gt-react";
 import { ArrowRightIcon, FlaskConicalIcon, PlayIcon } from "lucide-react";

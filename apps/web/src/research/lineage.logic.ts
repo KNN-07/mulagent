@@ -7,7 +7,7 @@ import type {
   RunMetric,
   ScaleRung,
   WorkflowNode,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/research";
 
 import { isKeptRun } from "@t3tools/research-report/chart";
 import { latestMetricValueByRun } from "./chart.logic";

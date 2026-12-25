@@ -1,3 +1,4 @@
+import type { ProjectId } from "@t3tools/contracts/baseSchemas";
 import type {
   BranchId,
   ResearchBranch,
@@ -6,8 +7,7 @@ import type {
   ResearchRunId,
   Run,
   RunMetric,
-  ProjectId,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/research";
 import { describe, expect, it } from "vite-plus/test";
 import { mapRunToMlflowPayload, mapRunToWandbPayload } from "./sinks.ts";
 

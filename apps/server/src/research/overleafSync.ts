@@ -1,8 +1,5 @@
-import {
-  ResearchOperationError,
-  type ResearchOverleafRequest,
-  type ResearchOverleafState,
-} from "@t3tools/contracts";
+import type { ResearchOverleafRequest, ResearchOverleafState } from "@t3tools/contracts/research";
+import { ResearchOperationError } from "@t3tools/contracts/researchRpc";
 import { researchManuscript } from "@t3tools/research-report";
 import * as Config from "effect/Config";
 import * as Effect from "effect/Effect";

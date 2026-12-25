@@ -1,9 +1,9 @@
 import {
   CloudAccount,
-  ResearchOperationError,
   type CloudConnection,
   type CloudProvider,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/research";
+import { ResearchOperationError } from "@t3tools/contracts/researchRpc";
 import { cloudCommand, execute, type Execute } from "@t3tools/research-backends";
 import * as DateTime from "effect/DateTime";
 import * as Context from "effect/Context";

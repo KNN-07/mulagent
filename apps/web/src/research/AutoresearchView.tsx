@@ -1,11 +1,6 @@
 import { BranchRecipient } from "./ResearchThreadLinks";
-import type {
-  BranchId,
-  EnvironmentId,
-  ResearchBranch,
-  ResearchProjectId,
-  Run,
-} from "@t3tools/contracts";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { BranchId, ResearchBranch, ResearchProjectId, Run } from "@t3tools/contracts/research";
 import { projectMonogram } from "@t3tools/shared/projectMonogram";
 import { Link } from "@tanstack/react-router";
 import { T, useGT, useMessages, Var } from "gt-react";

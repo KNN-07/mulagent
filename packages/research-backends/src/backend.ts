@@ -7,7 +7,7 @@ import * as NodePath from "node:path";
 import { cloudCommand } from "./cloudCommand.ts";
 // oxlint-disable-next-line effecttsgo/node-builtin-import -- The backend boundary runs directly on Node and exposes a Promise API.
 import * as NodeTimersPromises from "node:timers/promises";
-import { JobId, LiveRunMetrics, type BackendDescription } from "@t3tools/contracts";
+import { JobId, LiveRunMetrics, type BackendDescription } from "@t3tools/contracts/research";
 import * as DateTime from "effect/DateTime";
 import * as Schema from "effect/Schema";
 import { checkRay, rayStatus, stopRay, submitRay } from "./ray.ts";

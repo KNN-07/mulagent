@@ -1,10 +1,10 @@
 import { useAtomValue } from "@effect/atom-react";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import type {
-  EnvironmentId,
   ResearchProjectId,
   ResearchOverleafRequest,
   ResearchOverleafState,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/research";
 import { T } from "gt-react";
 import { useState } from "react";
 

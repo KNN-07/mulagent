@@ -1,4 +1,5 @@
-import { GateKind, NodeKind, ResearchOperationError } from "@t3tools/contracts";
+import { GateKind, NodeKind } from "@t3tools/contracts/research";
+import { ResearchOperationError } from "@t3tools/contracts/researchRpc";
 import { roleSchemas } from "@t3tools/research-agents/roles";
 import { parseWorkflow, workflowSource } from "@t3tools/research-core";
 import * as Schema from "effect/Schema";

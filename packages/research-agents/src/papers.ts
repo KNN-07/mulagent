@@ -1,4 +1,4 @@
-import { ResearchPaper } from "@t3tools/contracts";
+import { ResearchPaper } from "@t3tools/contracts/research";
 
 export const Paper = ResearchPaper;
 export type Paper = typeof Paper.Type;

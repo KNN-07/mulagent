@@ -1,4 +1,6 @@
 import { Paper } from "@t3tools/research-agents/papers";
+import { ProjectId } from "@t3tools/contracts/baseSchemas";
+import { OrchestratorMcpFailure } from "@t3tools/contracts/orchestratorMcp";
 import {
   BackendConfig,
   BackendDescription,
@@ -9,7 +11,6 @@ import {
   Gate,
   GateId,
   JobStatus,
-  ProjectId,
   ResearchRunId,
   ResearchProjectId,
   ResearchProject,
@@ -18,12 +19,13 @@ import {
   WorkflowNode,
   RunMetric,
   ResearchSnapshot,
-  ResearchOperationError,
   ResearchSpendSettings,
   ResearchComputeControl,
-  OrchestratorMcpFailure,
-} from "@t3tools/contracts";
-import { Tool, Toolkit, McpSchema } from "effect/ai";
+} from "@t3tools/contracts/research";
+import { ResearchOperationError } from "@t3tools/contracts/researchRpc";
+import * as Tool from "effect/ai/Tool";
+import * as Toolkit from "effect/ai/Toolkit";
+import * as McpSchema from "effect/ai/McpSchema";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import * as Access from "../mcp/McpToolAccess.ts";

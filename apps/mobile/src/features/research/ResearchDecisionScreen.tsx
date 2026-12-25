@@ -5,8 +5,9 @@ import {
   computeHoldOptions,
   toggleResearchOption,
 } from "@t3tools/client-runtime/state/research";
-import type { EnvironmentId, Finding, Gate, ResearchProjectId, Run } from "@t3tools/contracts";
-import { AsyncResult } from "effect/reactivity";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { Finding, Gate, ResearchProjectId, Run } from "@t3tools/contracts/research";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { useGT } from "gt-react-native";
 import { useRef, useState } from "react";
 import { Pressable, View } from "react-native";

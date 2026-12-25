@@ -12,17 +12,16 @@ import * as Path from "effect/Path";
 import * as Semaphore from "effect/Semaphore";
 import * as Schema from "effect/Schema";
 import { stringify, YAMLParseError } from "yaml";
+import { CheckpointRef, type ProjectId } from "@t3tools/contracts/baseSchemas";
 import {
   GateId,
   gainMetricRefs,
-  CheckpointRef,
   JobId,
   JobStatus,
   LiveRunMetrics,
   Run as RunSchema,
   ResearchRunId,
   ResearchProjectId,
-  ResearchOperationError,
   ResearchMetricsBody,
   ResearchParamsBody,
   ResearchArtifactsBody,
@@ -40,8 +39,8 @@ import {
   type BranchId,
   type Run,
   type ExperimentSpec,
-  type ProjectId,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/research";
+import { ResearchOperationError } from "@t3tools/contracts/researchRpc";
 import { canonicalJson, exceedsGpuBudget, releasedBranchHours } from "@t3tools/research-core";
 import { verifyLeanTerm } from "@t3tools/research-agents/lean";
 import {

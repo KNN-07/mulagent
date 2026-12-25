@@ -1,4 +1,4 @@
-import { BranchId, ResearchProjectId, ResearchRunId } from "@t3tools/contracts";
+import { BranchId, ResearchProjectId, ResearchRunId } from "@t3tools/contracts/research";
 import { describe, expect, it, vi } from "vite-plus/test";
 import { defaultModelRouterConfig, ModelRouter, routerFromJson } from "./modelRouter.ts";
 import type { Complete } from "./runner.ts";

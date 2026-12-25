@@ -2,10 +2,12 @@
 import * as NodeFSP from "node:fs/promises";
 import * as NodePath from "node:path";
 import * as NodeUtil from "node:util";
-import { RunMetric } from "@t3tools/contracts";
+import { RunMetric } from "@t3tools/contracts/research";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
-import { FetchHttpClient, HttpClient, HttpClientRequest } from "effect/http";
+import * as FetchHttpClient from "effect/http/FetchHttpClient";
+import * as HttpClient from "effect/http/HttpClient";
+import * as HttpClientRequest from "effect/http/HttpClientRequest";
 import { toolkit } from "../../apps/server/src/research/mcp.ts";
 import { rolePrompt } from "../../packages/research-agents/src/prompt.ts";
 import { validateCritiqueEvidence } from "../../packages/research-agents/src/roleValidation.ts";
