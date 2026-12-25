@@ -1,7 +1,6 @@
 import { T, Var } from "gt-react";
 import { AlertTriangleIcon, LockIcon, RefreshCwIcon, UnplugIcon } from "lucide-react";
 
-import { Badge } from "~/components/ui/badge";
 import { Button } from "~/components/ui/button";
 
 import type { ResearchResourceStatus } from "./researchStore";
@@ -104,12 +103,7 @@ export function ResearchStatePanel({
     <div className="flex flex-1 items-center justify-center p-8">
       <div className="flex max-w-md flex-col items-center gap-3 rounded-xl border border-border bg-card p-6 text-center">
         {icon}
-        <div className="flex items-center gap-2">
-          <h2 className="text-sm font-semibold text-foreground">{title}</h2>
-          <Badge size="sm" variant="outline">
-            {status}
-          </Badge>
-        </div>
+        <h2 className="text-sm font-semibold text-foreground">{title}</h2>
         {detail ? <p className="text-xs text-muted-foreground">{detail}</p> : null}
         {onRetry ? (
           <Button size="sm" variant="outline" onClick={onRetry}>

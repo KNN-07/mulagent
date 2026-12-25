@@ -22,10 +22,10 @@ export function StandalonePageHeader({
 }) {
   return (
     <>
-      <div className="flex items-baseline justify-between gap-3 text-muted-foreground">
-        <span className="flex items-baseline gap-1.5" role="img" aria-label="MulAgent">
-          <MulAgentIcon className="h-3 w-auto shrink-0 text-foreground" aria-hidden />
-          <span className="text-lg font-medium tracking-tight">MulAgent</span>
+      <div className="flex items-center justify-between gap-3 text-muted-foreground">
+        <span className="flex items-center gap-2" role="img" aria-label="MulAgent">
+          <MulAgentIcon className="size-5 shrink-0" aria-hidden />
+          <span className="text-lg font-medium tracking-tight text-foreground">MulAgent</span>
         </span>
         {context ? <span className="text-sm">{context}</span> : null}
       </div>

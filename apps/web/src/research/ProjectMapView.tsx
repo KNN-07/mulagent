@@ -1,15 +1,17 @@
-import { BranchRecipient, ProjectThreadsLink } from "./ResearchThreadLinks";
+import { BranchRecipient } from "./ResearchThreadLinks";
 import { scopeProjectRef } from "@t3tools/client-runtime/environment";
 import type { BranchId, EnvironmentId, ProjectId, ResearchProjectId } from "@t3tools/contracts";
 import { Link } from "@tanstack/react-router";
-import { T, useGT, useMessages, Var } from "gt-react";
+import { msg, T, useGT, useMessages, Var, type Msg } from "gt-react";
 import { ArrowUpIcon } from "lucide-react";
 import { useState, type FormEvent, type KeyboardEvent } from "react";
 
 import { Badge } from "~/components/ui/badge";
 import { Button } from "~/components/ui/button";
 import { Label } from "~/components/ui/label";
+import { SharedTooltipTrigger } from "~/components/ui/shared-tooltip";
 import { Toggle, ToggleGroup } from "~/components/ui/toggle-group";
+import { WorkspacePageContainer } from "~/components/WorkspacePageContainer";
 import { cn } from "~/lib/utils";
 import { useNowMinute } from "~/hooks/useNowMinute";
 import { useThreadShellsForProjectRefs } from "~/state/entities";
@@ -18,9 +20,10 @@ import type { ResearchWorkspaceSnapshot } from "./client";
 import { DecisionQuestionCard } from "./DecisionQuestionCard";
 import {
   buildResearchMap,
-  mapEdgeBezierPath,
+  MAP_NODE_SIZE,
   resolveSelectedMapNodeId,
   type MapFilterMode,
+  type MapNodeKind,
   type MapVisualTone,
   type ResearchMapNode,
 } from "./map.logic";
@@ -60,6 +63,15 @@ const TONE_BADGE_VARIANT: Record<
   rejected: "error",
   planned: "outline",
   claim: "success",
+};
+
+const KIND_LABELS: Record<MapNodeKind, string | Msg> = {
+  question: msg({ context: "research map node kind" })`Question`,
+  branch: msg({ context: "research map node kind" })`Branch`,
+  "workflow-node": msg("Workflow step"),
+  run: msg({ context: "research map node kind, an experiment run" })`Run`,
+  claim: msg({ context: "research map node kind" })`Claim`,
+  unassigned: msg({ context: "research map node kind" })`Unassigned`,
 };
 
 function MapComposer({
@@ -121,14 +133,8 @@ function MapComposer({
         }
         className="w-full bg-transparent text-sm text-foreground outline-none placeholder:text-muted-foreground"
       />
-      <div className="flex flex-wrap items-center justify-between gap-2 pt-1 text-xs text-muted-foreground">
-        <div className="flex flex-wrap items-center gap-2">
-          {nodeLabel ? (
-            <Badge size="sm" variant="secondary">
-              {nodeLabel.slice(0, 40)}
-            </Badge>
-          ) : null}
-        </div>
+      <div className="flex items-center justify-between gap-2 pt-1 text-xs text-muted-foreground">
+        <span className="min-w-0 flex-1 truncate">{nodeLabel}</span>
         <Button
           type="submit"
           size="icon-sm-pill"
@@ -168,7 +174,6 @@ function ProjectMapBody({
   const selectedNode: ResearchMapNode | null =
     mapModel.nodes.find((node) => node.id === selectedId) ?? null;
 
-  const nodeById = new Map(mapModel.nodes.map((node) => [node.id, node] as const));
   const selectedGate = selectedNode?.gateId
     ? (snapshot.gates.find((gate) => gate.id === selectedNode.gateId) ?? null)
     : null;
@@ -201,7 +206,7 @@ function ProjectMapBody({
 
   return (
     <div className="topbar-scroll-fade scrollbar-gutter-both min-h-0 flex-1 overflow-y-auto">
-      <div className="mx-auto flex w-full max-w-7xl flex-col gap-4 px-4 pt-4 pb-8 sm:px-6 lg:flex-row lg:items-start">
+      <WorkspacePageContainer width="workspace" className="gap-4 lg:flex-row lg:items-start">
         <div className="flex min-w-0 flex-1 flex-col gap-4">
           <section
             aria-labelledby="research-map-heading"
@@ -250,7 +255,7 @@ function ProjectMapBody({
               </ToggleGroup>
             </div>
 
-            <div className="scrollbar-gutter-both max-h-[60dvh] overflow-auto bg-background/60 p-3">
+            <div className="overflow-x-auto bg-background/60 p-3">
               <div
                 className="relative mx-auto"
                 role="group"
@@ -262,38 +267,38 @@ function ProjectMapBody({
                   className="pointer-events-none absolute inset-0 size-full"
                   aria-hidden="true"
                 >
-                  {mapModel.edges.map((edge) => {
-                    const from = nodeById.get(edge.fromId);
-                    const to = nodeById.get(edge.toId);
-                    if (!from || !to) return null;
-                    return (
-                      <path
-                        key={edge.id}
-                        d={mapEdgeBezierPath(from, to)}
-                        fill="none"
-                        stroke="currentColor"
-                        strokeWidth={1.75}
-                        strokeDasharray={edge.dashed ? "5 5" : undefined}
-                        className={cn(TONE_SVG_CLASS[edge.tone], "opacity-75")}
-                      />
-                    );
-                  })}
+                  {mapModel.edges.map((edge) => (
+                    <path
+                      key={edge.id}
+                      d={edge.path}
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth={1.75}
+                      strokeDasharray={edge.dashed ? "5 5" : undefined}
+                      className={TONE_SVG_CLASS[edge.tone]}
+                    />
+                  ))}
                 </svg>
                 {mapModel.nodes.map((node, index) => {
                   const isSelected = node.id === selectedNode?.id;
                   return (
-                    <button
+                    <SharedTooltipTrigger
                       key={node.id}
-                      type="button"
-                      aria-pressed={isSelected}
-                      aria-label={`${node.label} (${node.statusText})`}
-                      className={cn(
-                        "absolute flex h-14 w-48 -translate-x-1/2 -translate-y-1/2 items-center gap-2.5 rounded-lg border bg-card px-3 text-left outline-none hover:border-foreground/50 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
-                        isSelected ? "border-foreground/60 shadow-sm" : "border-border",
-                      )}
-                      style={{ left: node.x, top: node.y }}
-                      onClick={() => setRequestedNodeId(node.id)}
-                      onKeyDown={(event) => handleNodeKeyDown(event, index)}
+                      label={node.label}
+                      render={
+                        <button
+                          type="button"
+                          aria-pressed={isSelected}
+                          aria-label={`${node.label} (${node.statusText})`}
+                          className={cn(
+                            "absolute flex -translate-x-1/2 -translate-y-1/2 items-center gap-2 rounded-lg border bg-card px-2.5 text-left outline-none hover:border-foreground/50 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
+                            isSelected ? "border-foreground/60 shadow-sm" : "border-border",
+                          )}
+                          style={{ left: node.x, top: node.y, ...MAP_NODE_SIZE }}
+                          onClick={() => setRequestedNodeId(node.id)}
+                          onKeyDown={(event) => handleNodeKeyDown(event, index)}
+                        />
+                      }
                     >
                       <span
                         aria-hidden="true"
@@ -307,7 +312,7 @@ function ProjectMapBody({
                         )}
                       />
                       <span className="min-w-0">
-                        <span className="block truncate text-xs font-medium text-foreground">
+                        <span className="line-clamp-2 text-xs font-medium text-foreground">
                           {node.label}
                         </span>
                         <span className="mt-0.5 block truncate text-2xs text-muted-foreground">
@@ -317,7 +322,7 @@ function ProjectMapBody({
                             : ""}
                         </span>
                       </span>
-                    </button>
+                    </SharedTooltipTrigger>
                   );
                 })}
               </div>
@@ -362,16 +367,13 @@ function ProjectMapBody({
             </div>
           </section>
 
-          {!dormant &&
-            (selectedBranch ? (
-              <BranchRecipient
-                environmentId={environmentId}
-                projectId={projectId}
-                branch={selectedBranch}
-              />
-            ) : (
-              <ProjectThreadsLink environmentId={environmentId} projectId={projectId} />
-            ))}
+          {!dormant && selectedBranch ? (
+            <BranchRecipient
+              environmentId={environmentId}
+              projectId={projectId}
+              branch={selectedBranch}
+            />
+          ) : null}
           {(dormant || selectedBranch?.threadId) && (
             <MapComposer
               key={JSON.stringify([environmentId, snapshot.project.id, selectedBranch?.threadId])}
@@ -390,8 +392,8 @@ function ProjectMapBody({
           {selectedNode ? (
             <section className="flex flex-col gap-3 rounded-xl border border-border bg-card p-4">
               <div className="flex items-center justify-between gap-2">
-                <span className="text-xs font-medium capitalize text-muted-foreground">
-                  {selectedNode.kind}
+                <span className="text-xs font-medium text-muted-foreground">
+                  {m(KIND_LABELS[selectedNode.kind])}
                 </span>
                 <Badge size="sm" variant={TONE_BADGE_VARIANT[selectedNode.tone]}>
                   {selectedNode.statusText}
@@ -492,7 +494,7 @@ function ProjectMapBody({
             )}
           </section>
         </aside>
-      </div>
+      </WorkspacePageContainer>
     </div>
   );
 }

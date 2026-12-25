@@ -311,7 +311,7 @@ function DiscoveryItemRow({
               {version ? <code className="text-xs text-muted-foreground">{version}</code> : null}
               {isVcsNotReady(item) ? (
                 <Badge variant="warning" size="sm">
-                  <T>Coming Soon</T>
+                  <T>Coming soon</T>
                 </Badge>
               ) : null}
               {authStatus?.badge ? (
@@ -320,7 +320,7 @@ function DiscoveryItemRow({
                 </Badge>
               ) : null}
             </div>
-            <p className="flex min-w-0 flex-wrap items-center gap-x-1 text-xs leading-normal text-muted-foreground/80">
+            <p className="flex min-w-0 flex-wrap items-center gap-x-1 text-xs leading-normal text-muted-foreground">
               {itemSummary({ item, auth, authAccount, resolve: messages })}
             </p>
           </div>
@@ -590,7 +590,7 @@ export function SourceControlSettingsPanel() {
       ) : isInitialScanPending ? (
         <>
           <SourceControlSectionSkeleton
-            title={`${gt`Version Control`}${environmentSuffix}`}
+            title={`${gt`Version control`}${environmentSuffix}`}
             headerAction={scanButton}
           />
           <SourceControlSectionSkeleton title={gt`Source control providers`} />
@@ -600,7 +600,7 @@ export function SourceControlSettingsPanel() {
           {hasVersionControlSystems ? (
             <SettingsSection
               id={searchableSetting("source-control").id}
-              title={`${gt`Version Control`}${environmentSuffix}`}
+              title={`${gt`Version control`}${environmentSuffix}`}
               headerAction={scanButton}
             >
               {result.versionControlSystems.map((item) => (

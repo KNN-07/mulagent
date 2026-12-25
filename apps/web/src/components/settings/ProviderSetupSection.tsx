@@ -149,6 +149,19 @@ function ProviderSetupActions({
   const usesCustomBinary = Boolean(binaryPath?.trim());
   const installed =
     provider.installed || (!usesCustomBinary && installation?.installedVersion != null);
+  const cancelOperationId = installActive ? installation.operationId : null;
+  const canStartInstall =
+    !installActive &&
+    provider.setup?.canInstall === true &&
+    !usesCustomBinary &&
+    (managedRuntime ||
+      !installed ||
+      // The vendor scripts (Claude Code, and Codex outside ChatGPT account mode)
+      // stop at an installed CLI, so they cannot reinstall it.
+      (installation?.installedVersion != null &&
+        provider.driver !== "claudeAgent" &&
+        provider.driver !== "codex"));
+  const canRemove = installation?.canRemove === true && !installActive;
   const queryError = authQuery.error ?? installQuery.error;
   const actionsDisabled = pendingLabel !== null || queryError !== null;
   const installationStatusMessage =
@@ -243,22 +256,24 @@ function ProviderSetupActions({
             <p role="status" className="min-h-4 text-muted-foreground tabular-nums">
               {installationStatusMessage}
             </p>
-            <div className="h-1">
-              {installation?.phase === "downloading" &&
-              installation.totalBytes !== null &&
-              installation.totalBytes > 0 ? (
-                <progress
-                  aria-label={gt`${{ name }} download`}
-                  // Forced-colors mode repaints the track and fill as Canvas, and
-                  // appearance:auto cannot bring the native widget back: the
-                  // preflight border reset marks every <progress> as author-styled,
-                  // so Chromium keeps its fallback paint. Use system colors instead.
-                  className="block h-1 w-full appearance-none overflow-hidden rounded-full bg-muted forced-colors:border [&::-moz-progress-bar]:rounded-full [&::-moz-progress-bar]:bg-primary forced-colors:[&::-moz-progress-bar]:bg-[Highlight] [&::-webkit-progress-bar]:rounded-full [&::-webkit-progress-bar]:bg-muted [&::-webkit-progress-value]:rounded-full [&::-webkit-progress-value]:bg-primary forced-colors:[&::-webkit-progress-value]:bg-[Highlight]"
-                  value={installation.downloadedBytes}
-                  max={installation.totalBytes}
-                />
-              ) : null}
-            </div>
+            {installActive ? (
+              <div className="h-1">
+                {installation.phase === "downloading" &&
+                installation.totalBytes !== null &&
+                installation.totalBytes > 0 ? (
+                  <progress
+                    aria-label={gt`${{ name }} download`}
+                    // Forced-colors mode repaints the track and fill as Canvas, and
+                    // appearance:auto cannot bring the native widget back: the
+                    // preflight border reset marks every <progress> as author-styled,
+                    // so Chromium keeps its fallback paint. Use system colors instead.
+                    className="block h-1 w-full appearance-none overflow-hidden rounded-full bg-muted forced-colors:border [&::-moz-progress-bar]:rounded-full [&::-moz-progress-bar]:bg-primary forced-colors:[&::-moz-progress-bar]:bg-[Highlight] [&::-webkit-progress-bar]:rounded-full [&::-webkit-progress-bar]:bg-muted [&::-webkit-progress-value]:rounded-full [&::-webkit-progress-value]:bg-primary forced-colors:[&::-webkit-progress-value]:bg-[Highlight]"
+                    value={installation.downloadedBytes}
+                    max={installation.totalBytes}
+                  />
+                ) : null}
+              </div>
+            ) : null}
             {!installActive &&
             installation?.message &&
             installation.message !== installationStatusMessage ? (
@@ -266,76 +281,70 @@ function ProviderSetupActions({
                 {installation.message}
               </p>
             ) : null}
-            <div className="grid min-h-7 grid-cols-[1.75rem_minmax(0,1fr)] gap-2">
-              <div className="col-start-2 row-start-1 grid">
-                {installActive && installation.operationId ? (
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    disabled={actionsDisabled}
-                    onClick={() => {
-                      const operationId = installation.operationId;
-                      if (!operationId) return;
-                      void runCommand(gt`Cancelling installation`, () =>
-                        cancelInstall({ environmentId, input: { instanceId, operationId } }),
-                      );
-                    }}
-                  >
-                    <T>Cancel installation</T>
-                  </Button>
-                ) : !installActive &&
-                  provider.setup?.canInstall &&
-                  !usesCustomBinary &&
-                  (managedRuntime ||
-                    !installed ||
-                    // The vendor scripts (Claude Code, and Codex outside ChatGPT account mode)
-                    // stop at an installed CLI, so they cannot reinstall it.
-                    (installation?.installedVersion &&
-                      provider.driver !== "claudeAgent" &&
-                      provider.driver !== "codex")) ? (
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    disabled={actionsDisabled || authActive}
-                    onClick={() =>
-                      void runCommand(gt`Starting installation`, () => startInstall(target))
+            {cancelOperationId || canStartInstall || canRemove ? (
+              <div className="grid min-h-7 grid-cols-[1.75rem_minmax(0,1fr)] gap-2">
+                <div className="col-start-2 row-start-1 grid">
+                  {cancelOperationId ? (
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      disabled={actionsDisabled}
+                      onClick={() => {
+                        void runCommand(gt`Cancelling installation`, () =>
+                          cancelInstall({
+                            environmentId,
+                            input: { instanceId, operationId: cancelOperationId },
+                          }),
+                        );
+                      }}
+                    >
+                      <T>Cancel installation</T>
+                    </Button>
+                  ) : canStartInstall ? (
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      disabled={actionsDisabled || authActive}
+                      onClick={() =>
+                        void runCommand(gt`Starting installation`, () => startInstall(target))
+                      }
+                    >
+                      {installation?.installedVersion
+                        ? installation.version &&
+                          installation.version !== installation.installedVersion
+                          ? gt`Update ${{ name }}`
+                          : gt`Reinstall ${{ name }}`
+                        : installation?.phase === "failed" || installation?.phase === "cancelled"
+                          ? gt`Retry installation`
+                          : installed
+                            ? gt`Install managed runtime`
+                            : gt`Install ${{ name }}`}
+                    </Button>
+                  ) : null}
+                </div>
+                {canRemove ? (
+                  <SharedTooltipTrigger
+                    render={
+                      <Button
+                        size="icon-sm"
+                        variant="ghost"
+                        className="col-start-1 row-start-1"
+                        aria-label={gt`Remove downloaded runtime`}
+                        disabled={actionsDisabled || authActive}
+                        onClick={() => void removeRuntime()}
+                      />
+                    }
+                    label={
+                      <>
+                        <T>Remove downloaded runtime</T>
+                      </>
                     }
                   >
-                    {installation?.installedVersion
-                      ? installation.version &&
-                        installation.version !== installation.installedVersion
-                        ? gt`Update ${{ name }}`
-                        : gt`Reinstall ${{ name }}`
-                      : installation?.phase === "failed" || installation?.phase === "cancelled"
-                        ? gt`Retry installation`
-                        : installed
-                          ? gt`Install managed runtime`
-                          : gt`Install ${{ name }}`}
-                  </Button>
+                    <Trash2Icon className="size-3.5" />
+                  </SharedTooltipTrigger>
                 ) : null}
               </div>
-              {installation?.canRemove && !installActive ? (
-                <SharedTooltipTrigger
-                  render={
-                    <Button
-                      size="icon-sm"
-                      variant="ghost"
-                      className="col-start-1 row-start-1"
-                      aria-label={gt`Remove downloaded runtime`}
-                      disabled={actionsDisabled || authActive}
-                      onClick={() => void removeRuntime()}
-                    />
-                  }
-                  label={
-                    <>
-                      <T>Remove downloaded runtime</T>
-                    </>
-                  }
-                >
-                  <Trash2Icon className="size-3.5" />
-                </SharedTooltipTrigger>
-              ) : null}
-            </div>
+            ) : null}
           </div>
         }
       />

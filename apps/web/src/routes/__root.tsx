@@ -386,7 +386,11 @@ function EventRouter({
   const projectGroupingSettings = useClientSettings(selectProjectGroupingSettings);
   const serverConfig = useAtomValue(primaryServerConfigAtom);
   const serverWelcome = useAtomValue(primaryServerWelcomeAtom);
+  const opensCodingDraft = useLocation({
+    select: (loc) => "mode" in loc.search && loc.search.mode === "coding",
+  });
   const readPathname = useEffectEvent(() => pathname);
+  const readOpensCodingDraft = useEffectEvent(() => opensCodingDraft);
   const handledBootstrapThreadIdRef = useRef<string | null>(null);
   const skipInitialBootstrapNavigationRef = useRef(skipInitialBootstrapNavigation);
 
@@ -412,7 +416,7 @@ function EventRouter({
         );
       useUiStateStore.getState().setProjectExpanded(bootstrapProjectKey, true);
 
-      if (readPathname() !== "/") {
+      if (readPathname() !== "/" || readOpensCodingDraft()) {
         return;
       }
       if (skipInitialBootstrapNavigationRef.current) {
@@ -423,11 +427,14 @@ function EventRouter({
       if (handledBootstrapThreadIdRef.current === payload.bootstrapThreadId) {
         return;
       }
+      // The project can still be loading here, so the home route decides whether it can open.
       await navigate({
-        to: "/research/env/$environmentId/projects/$projectId",
-        params: {
-          environmentId: payload.environment.environmentId,
-          projectId: payload.bootstrapProjectId,
+        to: "/",
+        state: {
+          bootstrapProject: {
+            environmentId: payload.environment.environmentId,
+            projectId: payload.bootstrapProjectId,
+          },
         },
         replace: true,
       });

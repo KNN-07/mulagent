@@ -5072,8 +5072,8 @@
   "36f90da0385c22bf": ["Connexion à ", ["target"], "…"],
   "a225a064cdcfc41a": [["target"], " n’a pas encore approuvé cet appareil."],
   "9a0dec0467a9d35e": ["Impossible de se connecter à ", ["target"], "."],
-  "308d0f4d21435be5": [["target"], " n’est pas en ligne dans T3 Code."],
-  "8b02d3cdb4d6ac64": "Lancez T3 Code dessus, puis reconnectez-vous pour associer sans code d’appairage.",
+  "68e3553b13d22bbc": [["target"], " n’est pas en ligne dans MulAgent."],
+  "a057456da38fbfb9": "Lancez MulAgent dessus, puis reconnectez-vous pour associer sans code d’appairage.",
   "3286abe604774ebb": "En attente d’une réponse dans le fil d’origine",
   "c2214771bde36125": "Machine associée",
   "2cf067643b7be5e5": [["target"], " associé"],
@@ -7522,10 +7522,10 @@
   "1264a8595d7f54c0": "L’horloge de cet appareil est décalée",
   "4b3c32488aeb6888": ["La session de cet appareil sur ", ["host"], " a expiré"],
   "4f999b756625e3c9": ["L’accès de cet appareil à ", ["host"], " a été révoqué"],
-  "2c0262f6931c8c4d": ["T3 Code sur ", ["host"], " n’a pas reçu la connexion de cet appareil"],
+  "69c8b7434cec029d": ["MulAgent sur ", ["host"], " n’a pas reçu la connexion de cet appareil"],
   "96b19540d3b0d48b": "T3 Connect a rejeté la preuve de connexion de cet appareil",
-  "133b5b6c6db541b9": [
-    "T3 Code sur ",
+  "a85175db5fb47a1a": [
+    "MulAgent sur ",
     ["host"],
     " a rejeté la preuve de connexion de cet appareil"
   ],
@@ -7660,8 +7660,8 @@
     ["host"],
     " qui accorde les permissions nécessaires."
   ],
-  "a424fe10a4cfed9d": [
-    "T3 Code sur ",
+  "ff69f6961b8d62d4": [
+    "MulAgent sur ",
     ["host"],
     " n’a pas accepté la connexion de cet appareil. Réessayez, ou déconnectez-vous de T3 Connect puis reconnectez-vous."
   ],
@@ -7734,7 +7734,7 @@
   "a00650204a67f954": "Seule une adresse trouvée par T3 Connect peut être associée directement.",
   "3706b4712aa54731": "Connectez-vous à cet environnement avant de l’associer directement.",
   "4d46008614db6682": "Connectez-vous à cet environnement via T3 Connect avant de l’associer directement.",
-  "19ec7f443ee94399": "Mettez à jour T3 Code sur cet environnement pour l’associer directement.",
+  "f107723f5317a3bd": "Mettez à jour MulAgent sur cet environnement pour l’associer directement.",
   "2f27f3ecb9bf8c15": ["L’environnement n’a pas pu émettre de code d’association : ", ["cause"]],
   "fdf05ae83a79abfe": "Cet environnement n’est plus enregistré.",
   "515cd49a93147b17": "Cet appareil n’a pas pu signer la demande d’association.",
@@ -10512,6 +10512,7 @@
   "fa8fc2599c4baea4": [["program"], " refusé"],
   "9381c8db61c7b0d4": [["program"], " arrêté"],
   "2916e741be39d31d": [["program"], " exécuté"],
+  "eaf3beb8101eccd9": "Aucune sélection",
   "49b406b255637447": "Aperçu limité aux fichiers de moins de 50 Mo.",
   "ad271893f311ae30": "Cette archive contient plus de 2 048 entrées.",
   "81cddad25a0e45f4": "Un chemin de l’archive est trop long pour l’aperçu.",
@@ -14225,6 +14226,5 @@
   "1ab119761e56e578": "Définit les apparences claire et sombre",
   "24acaf6376f08666": ["Thème ", ["theme"]],
   "fc81bc22e1922b68": ["Apparence ", ["mode"]],
-  "8d545d54c0a9e950": "Masque les commandes, modifications et recherches lancées par les agents. Masquer les réussis garde les échecs. Zen n’affiche que les réponses finales. Les approbations, questions et erreurs s’affichent toujours.",
-  "eaf3beb8101eccd9": "Aucune sélection"
+  "8d545d54c0a9e950": "Masque les commandes, modifications et recherches lancées par les agents. Masquer les réussis garde les échecs. Zen n’affiche que les réponses finales. Les approbations, questions et erreurs s’affichent toujours."
 }

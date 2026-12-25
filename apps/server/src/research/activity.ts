@@ -110,7 +110,8 @@ export function makeActivityQuery(db: NodeSqlite.DatabaseSync) {
       coalesce(owner.workEndedAt,CASE WHEN owner.status IN ('waiting-gate','waiting-question') THEN ${created("g")} END) AS workEndedAt
     FROM owners owner ${joinGate} ORDER BY owner.thread`);
   const metric = db.prepare(`
-    SELECT r.id AS runId, m.name, m.value, m.step, m.split FROM branches b
+    SELECT json_extract(r.payload,'$.number') AS runNumber, r.id AS runId, m.name, m.value, m.step, m.split
+    FROM branches b
     JOIN runs r ON r.project=b.project AND r.branch=b.id
     JOIN run_specs sp ON sp.run=r.id AND sp.hash=json_extract(b.payload,'$.spec.specHash')
     JOIN run_metrics m ON m.rowid=(
@@ -237,8 +238,10 @@ export function makeActivityQuery(db: NodeSqlite.DatabaseSync) {
             result && String(result.name).length <= 160 ? omitNulls(result) : undefined,
           );
         }
-        const score = metrics.get(key);
-        return { ...omitNulls(row), ...(score ? { metric: score } : {}) };
+        const best = metrics.get(key);
+        if (!best) return omitNulls(row);
+        const { runNumber, ...score } = best;
+        return { ...omitNulls(row), runNumber, metric: score };
       });
     const base = { ...counts.get(), threads: badges };
     switch (query.view) {

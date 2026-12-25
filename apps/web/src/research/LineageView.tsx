@@ -19,6 +19,7 @@ import {
 } from "~/components/ui/table";
 import { Textarea } from "~/components/ui/textarea";
 import { Toggle, ToggleGroup } from "~/components/ui/toggle-group";
+import { WorkspacePageContainer } from "~/components/WorkspacePageContainer";
 import { useNowMinute } from "~/hooks/useNowMinute";
 import { cn } from "~/lib/utils";
 
@@ -34,9 +35,11 @@ import {
   BRANCH_STATUS_LABELS,
   branchStatusBadgeVariant,
   formatMetricCompact,
+  formatMetricDelta,
   formatShortRelativeAge,
   LINEAGE_LANE_BG,
   NODE_STATUS_LABELS,
+  nodeStatusBadgeVariant,
   SCALE_RUNG_LABELS,
 } from "./researchPresentation";
 import { ResearchStaleBanner, ResearchStatePanel } from "./ResearchResourceState";
@@ -63,12 +66,14 @@ const LANE_START_X = 14;
 const LANE_STEP_X = 20;
 const ROW_SVG_HEIGHT = 52;
 const NODE_CENTER_Y = 26;
+const ROW_CONTENT =
+  "flex min-w-0 flex-1 flex-col py-1.5 @[80rem]:flex-row @[80rem]:items-baseline @[80rem]:gap-4";
 
 const LANE_STROKE_CLASS: Record<LineageTone, string> = {
   main: "text-muted-foreground",
   info: "text-info",
   guest: "text-guest",
-  muted: "text-border",
+  muted: "text-muted-foreground/50",
   success: "text-success",
   warning: "text-warning",
 };
@@ -457,8 +462,8 @@ function LineageBody({
   };
 
   return (
-    <div className="topbar-scroll-fade scrollbar-gutter-both min-h-0 flex-1 overflow-y-auto">
-      <div className="mx-auto flex w-full max-w-6xl flex-col gap-5 px-4 pt-4 pb-10 sm:px-6">
+    <div className="topbar-scroll-fade scrollbar-gutter-both @container min-h-0 flex-1 overflow-y-auto">
+      <WorkspacePageContainer width="workspace" className="gap-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex flex-wrap items-center gap-x-2 gap-y-1.5 text-xs text-muted-foreground">
             {lanes.map((lane) => {
@@ -510,7 +515,7 @@ function LineageBody({
         </div>
 
         <div className="flex flex-col gap-6 lg:flex-row lg:items-start">
-          <main className="min-w-0 flex-1">
+          <div className="min-w-0 flex-1">
             {mode === "graph" ? (
               rows.length === 0 ? (
                 <div className="rounded-xl border border-border bg-card p-6 text-center text-xs text-muted-foreground">
@@ -528,7 +533,7 @@ function LineageBody({
                       <>
                         <span
                           className={cn(
-                            "truncate text-sm font-medium",
+                            "truncate text-sm font-medium @[80rem]:w-96 @[80rem]:shrink-0",
                             isPruned ? "text-muted-foreground line-through" : "text-foreground",
                           )}
                         >
@@ -613,7 +618,7 @@ function LineageBody({
                             <button
                               type="button"
                               onClick={() => setRequestedBranchId(row.node.branchId ?? null)}
-                              className="flex min-w-0 flex-1 cursor-pointer flex-col py-1.5 text-left"
+                              className={cn(ROW_CONTENT, "cursor-pointer text-left")}
                             >
                               {content}
                             </button>
@@ -621,12 +626,12 @@ function LineageBody({
                             <Link
                               to="/$environmentId/$threadId"
                               params={{ environmentId, threadId }}
-                              className="flex min-w-0 flex-1 flex-col py-1.5 hover:underline"
+                              className={cn(ROW_CONTENT, "hover:underline")}
                             >
                               {content}
                             </Link>
                           ) : (
-                            <div className="flex min-w-0 flex-1 flex-col py-1.5">{content}</div>
+                            <div className={ROW_CONTENT}>{content}</div>
                           )}
 
                           {gate?.kind === "claims" && defaultFindingId ? (
@@ -667,7 +672,7 @@ function LineageBody({
                                 />
                               }
                             >
-                              <T>Review gate</T>
+                              <T>Answer</T>
                             </Button>
                           ) : row.node.status === "waiting-question" ? (
                             <span className="shrink-0 font-mono text-xs text-warning-foreground">
@@ -728,24 +733,44 @@ function LineageBody({
                       const branch = snapshot.branches.find(
                         (candidate) => candidate.id === row.node.branchId,
                       );
+                      const node = (
+                        <>
+                          <span className="block font-medium text-foreground">
+                            {row.node.title}
+                          </span>
+                          {row.node.summary ? (
+                            <span className="block text-muted-foreground">{row.node.summary}</span>
+                          ) : null}
+                        </>
+                      );
                       return (
                         <TableRow
                           key={row.node.id}
+                          data-state={
+                            branch && branch.id === selectedBranch?.id ? "selected" : undefined
+                          }
                           onClick={() => {
                             if (branch) setRequestedBranchId(branch.id);
                           }}
                         >
                           <TableCell className="whitespace-normal">
-                            <div className="font-medium text-foreground">{row.node.title}</div>
-                            {row.node.summary ? (
-                              <div className="text-muted-foreground">{row.node.summary}</div>
-                            ) : null}
+                            {branch ? (
+                              <button
+                                type="button"
+                                aria-pressed={branch.id === selectedBranch?.id}
+                                className="w-full cursor-pointer rounded-sm text-left outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+                              >
+                                {node}
+                              </button>
+                            ) : (
+                              node
+                            )}
                           </TableCell>
                           <TableCell>
                             {branch ? `${branch.label} · ${branch.title}` : "main"}
                           </TableCell>
                           <TableCell>
-                            <Badge size="sm" variant="secondary">
+                            <Badge size="sm" variant={nodeStatusBadgeVariant(row.node.status)}>
                               {m(NODE_STATUS_LABELS[row.node.status])}
                             </Badge>
                           </TableCell>
@@ -775,12 +800,12 @@ function LineageBody({
                 canOperate={canOperate && !isDormantResearchProject(snapshot.project)}
               />
             )}
-          </main>
+          </div>
 
           {selectedBranch && selectedBranchStats ? (
             <aside
               aria-label={gt`Selected branch details`}
-              className="w-full shrink-0 lg:sticky lg:top-4 lg:w-72"
+              className="w-full shrink-0 lg:sticky lg:top-4 lg:w-80"
             >
               <div className="flex flex-col gap-1 rounded-xl border border-border bg-card p-2 text-sm">
                 <div className="flex items-center gap-2.5 px-2.5 py-2">
@@ -839,8 +864,8 @@ function LineageBody({
                       <T>
                         <Var>{selectedBranchStats.totalRuns}</Var> ·{" "}
                         <Var>{selectedBranchStats.keptRuns}</Var> kept ·{" "}
-                        <Var>{selectedBranchStats.discardedRuns}</Var> discard ·{" "}
-                        <Var>{selectedBranchStats.crashedRuns}</Var> crash
+                        <Var>{selectedBranchStats.discardedRuns}</Var> discarded ·{" "}
+                        <Var>{selectedBranchStats.crashedRuns}</Var> crashed
                       </T>
                     </dd>
                   </div>
@@ -850,8 +875,10 @@ function LineageBody({
                         <T>vs. baseline</T>
                       </dt>
                       <dd className="m-0 font-mono text-foreground tabular-nums">
-                        {selectedBranchStats.deltaVsBaseline >= 0 ? "+" : ""}
-                        {selectedBranchStats.deltaVsBaseline.toFixed(4)}
+                        {formatMetricDelta(
+                          selectedBranchStats.deltaVsBaseline,
+                          selectedBranchStats.metricName ?? undefined,
+                        )}
                       </dd>
                     </div>
                   ) : null}
@@ -1029,7 +1056,7 @@ function LineageBody({
             </aside>
           ) : null}
         </div>
-      </div>
+      </WorkspacePageContainer>
     </div>
   );
 }

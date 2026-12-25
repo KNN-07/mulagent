@@ -3,7 +3,7 @@ import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import { useCanOperateResearch } from "./rpcClient";
 import type { BranchId, EnvironmentId, ProjectId, ResearchProjectId } from "@t3tools/contracts";
 import { Link } from "@tanstack/react-router";
-import { T, useGT, useMessages, Var } from "gt-react";
+import { part, plural, T, useGT, useMessages, Var } from "gt-react";
 import {
   ArrowUpIcon,
   FileCode2Icon,
@@ -64,6 +64,7 @@ interface BranchWorkspaceViewProps {
 }
 
 type MobilePane = "doc" | "agent" | "files";
+const RECENT_RUNS = 10;
 const FileBrowserPanel = lazy(() => import("~/components/files/FileBrowserPanel"));
 
 function defaultWorkspaceExtras(branchTitle: string): BranchWorkspaceExtras {
@@ -98,6 +99,7 @@ function BranchWorkspaceBody({
 
   const branch = snapshot.branches.find((candidate) => candidate.id === branchId);
   const spec = branch?.spec;
+  const killRule = (branch?.killRule ?? spec?.stopRule)?.trim().replace(/\.$/, "");
   const extras =
     snapshot.branchWorkspaces[branchId] ??
     defaultWorkspaceExtras(branch?.title ?? snapshot.project.title);
@@ -130,7 +132,7 @@ function BranchWorkspaceBody({
   const allBranchRuns = snapshot.runs
     .filter((run) => run.branchId === branchId)
     .sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt) || b.number - a.number);
-  const visibleTableRuns = showAllRuns ? allBranchRuns : allBranchRuns.slice(0, 6);
+  const visibleTableRuns = showAllRuns ? allBranchRuns : allBranchRuns.slice(0, RECENT_RUNS);
   const activeFile = extras.files.find((file) => file.path === activeFilePath);
   const latestFinished = allBranchRuns.find((run) => run.endedAt);
 
@@ -210,7 +212,7 @@ function BranchWorkspaceBody({
         <nav
           aria-label={gt`Sessions and files`}
           className={cn(
-            "min-h-0 shrink-0 overflow-y-auto border-border p-3 text-sm @[64rem]:block @[64rem]:flex-none @[64rem]:w-60 @[64rem]:border-r",
+            "min-h-0 shrink-0 overflow-y-auto border-border p-3 text-sm @[64rem]:block @[64rem]:flex-none @[64rem]:w-60 @[64rem]:border-r @[120rem]:w-72",
             mobilePane === "files" ? "flex-1" : "hidden",
           )}
         >
@@ -320,7 +322,13 @@ function BranchWorkspaceBody({
           </div>
           {cwd ? (
             <div className="mt-1 flex h-80 min-h-0 flex-col">
-              <Suspense fallback={<T>Loading workspace files…</T>}>
+              <Suspense
+                fallback={
+                  <p className="px-2 py-1 text-xs text-muted-foreground">
+                    <T>Loading workspace files…</T>
+                  </p>
+                }
+              >
                 <FileBrowserPanel
                   environmentId={environmentId}
                   cwd={cwd}
@@ -388,7 +396,7 @@ function BranchWorkspaceBody({
           </div>
         </nav>
 
-        <main
+        <div
           className={cn(
             "min-h-0 min-w-0 flex-1 flex-col border-border @[64rem]:flex @[64rem]:border-r",
             mobilePane === "doc" ? "flex" : "hidden",
@@ -448,9 +456,9 @@ function BranchWorkspaceBody({
             </div>
           ) : null}
 
-          <div className="min-h-0 flex-1 overflow-y-auto px-4 py-6 sm:px-8">
+          <div className="@container min-h-0 flex-1 overflow-y-auto px-4 py-6 sm:px-8">
             {isResultsDoc ? (
-              <article className="flex max-w-3xl flex-col gap-5 wrap-anywhere">
+              <article className="flex flex-col gap-5 wrap-anywhere">
                 <div>
                   {extras.docPath ? (
                     <p className="text-xs text-muted-foreground">
@@ -467,7 +475,7 @@ function BranchWorkspaceBody({
                       {m(BRANCH_STATUS_LABELS[branch.status])}
                     </Badge>
                   </div>
-                  <p className="mt-2 text-xs leading-relaxed text-muted-foreground">
+                  <p className="mt-2 max-w-[110ch] text-xs leading-relaxed text-muted-foreground">
                     {spec?.editable.length ? (
                       <T>
                         Edits only{" "}
@@ -494,7 +502,11 @@ function BranchWorkspaceBody({
                         Baseline <Var>{formatMetricCompact(spec.baseline, spec.metric)}</Var>.
                       </T>
                     ) : null}{" "}
-                    {branch.killRule ?? spec?.stopRule}
+                    {killRule ? (
+                      <T>
+                        Kill rule: <Var>{killRule}</Var>.
+                      </T>
+                    ) : null}
                   </p>
                 </div>
 
@@ -507,85 +519,87 @@ function BranchWorkspaceBody({
                   />
                 ) : null}
 
-                <div className="rounded-xl border border-border bg-card p-3">
-                  <Table>
-                    <TableHeader>
-                      <TableRow>
-                        <TableHead className="w-14">
-                          <T>Run</T>
-                        </TableHead>
-                        <TableHead>
-                          <T>Change</T>
-                        </TableHead>
-                        <TableHead className="text-right">{spec?.metric ?? ""}</TableHead>
-                        <TableHead className="w-24 text-right">
-                          <T>Verdict</T>
-                        </TableHead>
-                      </TableRow>
-                    </TableHeader>
-                    <TableBody>
-                      {visibleTableRuns.map((run) => {
-                        const metricVal = metricValues.get(run.id);
-                        return (
-                          <TableRow key={run.id}>
-                            <TableCell>
-                              <span className="font-mono text-muted-foreground tabular-nums">
-                                {run.number}
-                              </span>
-                            </TableCell>
-                            <TableCell className="whitespace-normal">
-                              <span className="text-foreground">{run.change}</span>
-                            </TableCell>
-                            <TableCell className="text-right">
-                              <span className="font-mono tabular-nums">
-                                {formatMetricCompact(metricVal, spec?.metric)}
-                              </span>
-                            </TableCell>
-                            <TableCell className="text-right">
-                              <Badge size="sm" variant={runVerdictBadgeVariant(run.verdict)}>
-                                {runVerdictLabel(run, m)}
-                              </Badge>
-                            </TableCell>
-                          </TableRow>
-                        );
-                      })}
-                    </TableBody>
-                  </Table>
-                  {allBranchRuns.length > 6 ? (
-                    <div className="mt-2 flex justify-end">
-                      <Button
-                        size="xs"
-                        variant="ghost-muted"
-                        onClick={() => setShowAllRuns((prev) => !prev)}
-                      >
-                        {showAllRuns ? (
-                          <T>Show recent runs</T>
-                        ) : (
-                          <T>
-                            Show all <Var>{allBranchRuns.length}</Var> runs
-                          </T>
-                        )}
-                      </Button>
-                    </div>
-                  ) : null}
-                </div>
+                <div className="grid grid-cols-1 items-start gap-x-8 gap-y-5 @[60rem]:grid-cols-2">
+                  <div className="rounded-xl border border-border bg-card p-3">
+                    <Table>
+                      <TableHeader>
+                        <TableRow>
+                          <TableHead className="w-14">
+                            <T>Run</T>
+                          </TableHead>
+                          <TableHead>
+                            <T>Change</T>
+                          </TableHead>
+                          <TableHead className="text-right">{spec?.metric ?? ""}</TableHead>
+                          <TableHead className="w-24 text-right">
+                            <T>Verdict</T>
+                          </TableHead>
+                        </TableRow>
+                      </TableHeader>
+                      <TableBody>
+                        {visibleTableRuns.map((run) => {
+                          const metricVal = metricValues.get(run.id);
+                          return (
+                            <TableRow key={run.id}>
+                              <TableCell>
+                                <span className="font-mono text-muted-foreground tabular-nums">
+                                  {run.number}
+                                </span>
+                              </TableCell>
+                              <TableCell className="whitespace-normal">
+                                <span className="text-foreground">{run.change}</span>
+                              </TableCell>
+                              <TableCell className="text-right">
+                                <span className="font-mono tabular-nums">
+                                  {formatMetricCompact(metricVal, spec?.metric)}
+                                </span>
+                              </TableCell>
+                              <TableCell className="text-right">
+                                <Badge size="sm" variant={runVerdictBadgeVariant(run.verdict)}>
+                                  {runVerdictLabel(run, m)}
+                                </Badge>
+                              </TableCell>
+                            </TableRow>
+                          );
+                        })}
+                      </TableBody>
+                    </Table>
+                    {allBranchRuns.length > RECENT_RUNS ? (
+                      <div className="mt-2 flex justify-end">
+                        <Button
+                          size="xs"
+                          variant="ghost-muted"
+                          onClick={() => setShowAllRuns((prev) => !prev)}
+                        >
+                          {showAllRuns ? (
+                            <T>Show recent runs</T>
+                          ) : (
+                            <T>
+                              Show all <Var>{allBranchRuns.length}</Var> runs
+                            </T>
+                          )}
+                        </Button>
+                      </div>
+                    ) : null}
+                  </div>
 
-                <section className="flex flex-col gap-2">
-                  <h2 className="text-sm font-semibold text-foreground">
-                    <T>Best so far</T>
-                  </h2>
-                  {spec ? (
-                    <BestSoFarChart
-                      runs={allBranchRuns}
-                      metrics={snapshot.metrics}
-                      spec={spec}
-                      scopeLabel={branch.rung}
-                    />
-                  ) : null}
-                </section>
+                  <section className="flex flex-col gap-2">
+                    <h2 className="text-sm font-semibold text-foreground">
+                      <T>Best so far</T>
+                    </h2>
+                    {spec ? (
+                      <BestSoFarChart
+                        runs={allBranchRuns}
+                        metrics={snapshot.metrics}
+                        spec={spec}
+                        scopeLabel={branch.rung}
+                      />
+                    ) : null}
+                  </section>
+                </div>
               </article>
             ) : (
-              <div className="flex max-w-3xl flex-col gap-3">
+              <div className="flex flex-col gap-3">
                 <div className="flex items-center justify-between gap-2">
                   <code className="font-mono text-xs text-foreground">{activeFilePath}</code>
                   {activeFile?.locked || activeFilePath === spec?.lockedEval?.path ? (
@@ -608,12 +622,12 @@ function BranchWorkspaceBody({
               </div>
             )}
           </div>
-        </main>
+        </div>
 
         <aside
           aria-label={gt`Branch agent panel`}
           className={cn(
-            "min-h-0 shrink-0 flex-col @[64rem]:flex @[64rem]:flex-none @[64rem]:w-88",
+            "min-h-0 shrink-0 flex-col @[64rem]:flex @[64rem]:flex-none @[64rem]:w-88 @[120rem]:w-112",
             mobilePane === "agent" ? "flex flex-1" : "hidden",
           )}
         >
@@ -688,31 +702,6 @@ function BranchWorkspaceBody({
               </div>
             </div>
 
-            {telemetry ? (
-              <div className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border border-border bg-card px-3 py-2 font-mono text-2xs text-muted-foreground tabular-nums">
-                <span>
-                  <T>
-                    step <Var>{telemetry.step}</Var>/<Var>{telemetry.totalSteps}</Var>
-                  </T>
-                </span>
-                <span>
-                  <T>
-                    seed <Var>{telemetry.seedIndex}</Var>/<Var>{telemetry.totalSeeds}</Var>
-                  </T>
-                </span>
-                <span>
-                  <T>
-                    <Var>{telemetry.gpus}</Var> GPU
-                  </T>
-                </span>
-                <span className="ml-auto text-foreground">
-                  <T>
-                    eta <Var>{telemetry.etaMinutes}</Var>m
-                  </T>
-                </span>
-              </div>
-            ) : null}
-
             {latestFinished ? (
               <p className="text-muted-foreground">
                 <T>
@@ -727,7 +716,7 @@ function BranchWorkspaceBody({
             {extras.agentNotes.map((note, idx) => (
               <div
                 key={`${branchId}-note-${note}-${idx === 0 ? "first" : "next"}`}
-                className="self-end rounded-xl bg-message px-3 py-2 text-message-foreground"
+                className="text-foreground"
               >
                 {note}
               </div>
@@ -737,9 +726,7 @@ function BranchWorkspaceBody({
           {pendingEdit ? (
             <div className="mx-3 mb-2 flex items-center gap-2 rounded-xl border border-border bg-card px-3 py-2 text-xs text-muted-foreground">
               <span>
-                <T>
-                  <Var>{pendingEdit.filesChanged}</Var> file changed
-                </T>
+                {gt`${plural({ count: pendingEdit.filesChanged }, { one: part`${{ count: pendingEdit.filesChanged }} file changed`, other: part`${{ count: pendingEdit.filesChanged }} files changed` })}`}
               </span>
               <span className="font-mono text-diff-addition-foreground tabular-nums">
                 +{pendingEdit.additions}

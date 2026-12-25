@@ -149,6 +149,16 @@ it.effect("projects session time and fleet spend and persists review choices", (
       { nodeId, threadId, startedAt: at, workspace: "/branch" },
     ]);
 
+    yield* store.write("score the first run and add an unscored one", project.id, () => {
+      const run = store.ledger.snapshot(project.id).runs[0]!;
+      store.ledger.addMetric({ runId, name: "score", value: 0.7, step: 1, split: "holdout" });
+      store.ledger.putRun({ ...run, id: ResearchRunId.make("eval"), number: 2 });
+    });
+    expect(activity({ threadIds: [threadId] }, now).threads[0]).toMatchObject({
+      runNumber: 1,
+      metric: { runId, value: 0.7 },
+    });
+
     yield* store.setKillRule(project.id, branchId, "minGain=0.5");
     yield* store.setCodeRelease(project.id, "withhold");
     expect(store.snapshot(project.id).branches[0]?.killRule).toBe("minGain=0.5");

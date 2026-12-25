@@ -1142,11 +1142,11 @@ const SETTINGS_SEARCH_ITEMS = [
     to: "/settings/maintenance",
     searchTerms: [
       msg("logs traces processes resource history failures spans cpu memory"),
-      msg("Live Processes"),
-      msg("Latest Failures"),
-      msg("Most Common Failures"),
-      msg("Slowest Spans"),
-      msg("Top Span Names"),
+      msg("Live processes"),
+      msg("Latest failures"),
+      msg("Most common failures"),
+      msg("Slowest spans"),
+      msg("Top span names"),
       msg("Resource monitor"),
       msg("Host & collection"),
       msg("Resource timeline"),
@@ -1376,7 +1376,7 @@ const SETTINGS_SEARCH_ITEMS = [
   },
   {
     id: "pull-request-links-open-in-app",
-    title: msg("Open pull requests in T3 Code"),
+    title: msg("Open pull requests in MulAgent"),
     to: "/settings/diffs",
     searchTerms: [
       `pr commit links ${SOURCE_CONTROL_HOST_LABELS} browser external click default pull request view panel`,
@@ -1424,7 +1424,7 @@ const SETTINGS_SEARCH_ITEMS = [
     to: "/settings/source-control",
     scope: "environment-defaults",
     searchTerms: [
-      msg("Version Control"),
+      msg("Version control"),
       msg("Server environment"),
       `version control git ${SOURCE_CONTROL_HOST_TERMS} hosting integrations credentials scan server environment`,
     ],

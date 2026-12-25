@@ -44,9 +44,9 @@ describe("placeholders", () => {
     expect(result.resolved).toHaveLength(2);
     expect(result.html).toContain('href="#run-run-1"');
     expect(result.html).toContain('data-run-id="run-1"');
-    expect(result.html).toContain(">0.776</a>");
+    expect(result.html).toContain(">77.6%</a>");
     expect(result.html).toContain('href="#run-run-2"');
-    expect(result.html).toContain(">0.654</a>");
+    expect(result.html).toContain(">65.4%</a>");
   });
 
   it("renders unresolvable placeholders as visible errors instead of guessing", () => {
@@ -78,6 +78,6 @@ describe("placeholders", () => {
     );
     expect(result.html).not.toContain("<script>");
     expect(result.html).toContain("&lt;script&gt;alert(1)&lt;/script&gt;");
-    expect(result.html).toContain(">0.776</a>");
+    expect(result.html).toContain(">77.6%</a>");
   });
 });

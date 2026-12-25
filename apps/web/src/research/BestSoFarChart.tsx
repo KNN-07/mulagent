@@ -1,8 +1,10 @@
 import type { ExperimentSpec, Run, RunMetric } from "@t3tools/contracts";
 import { T, useGT, useMessages, Var } from "gt-react";
-import { ChevronLeftIcon, ChevronRightIcon } from "lucide-react";
+import { ChevronLeftIcon, ChevronRightIcon, XIcon } from "lucide-react";
 import { Button } from "~/components/ui/button";
 import { useState } from "react";
+
+import { cn } from "~/lib/utils";
 
 import {
   computeBestSoFarChart,
@@ -49,6 +51,10 @@ export function BestSoFarChart({
     );
   }
 
+  const { height, padTop } = DEFAULT_CHART_GEOMETRY;
+  const plotWidth = model.plotRight - model.plotLeft;
+  // Positions are percentages, so the plot fills any width while text and marks keep their size.
+  const xAt = (x: number) => `${((x - model.plotLeft) / plotWidth) * 100}%`;
   const chartDescription = gt`Best ${{ metric: spec.metric }} after each run: ${{ best: formatMetricCompact(model.bestValue, spec.metric) }} across ${{ total: model.counts.total }} runs, ${{ kept: model.counts.kept }} kept, ${{ crashed: model.counts.crashed }} crashed.`;
 
   return (
@@ -67,9 +73,7 @@ export function BestSoFarChart({
             <T>discarded</T>
           </span>
           <span className="inline-flex items-center gap-1.5">
-            <span className="font-mono text-destructive" aria-hidden="true">
-              ×
-            </span>
+            <XIcon className="size-3 text-destructive" aria-hidden="true" />
             <T>crash</T>
           </span>
           {model.baselineValue !== null ? (
@@ -84,135 +88,144 @@ export function BestSoFarChart({
             </span>
           ) : null}
         </div>
-        <span>{spec.higherIsBetter ? <T>Higher is better</T> : <T>Lower is better</T>}</span>
+        <span>
+          {spec.higherIsBetter ? (
+            <T>Higher is better</T>
+          ) : (
+            <T>Lower is better, so lower values are plotted higher</T>
+          )}
+        </span>
       </div>
 
-      <svg
-        viewBox={`0 0 ${DEFAULT_CHART_GEOMETRY.width} ${DEFAULT_CHART_GEOMETRY.height}`}
-        className="block w-full max-w-xl"
-        role="img"
-        aria-label={chartDescription}
-      >
-        <line
-          x1={model.plotLeft}
-          y1={model.xAxisY}
-          x2={model.plotRight}
-          y2={model.xAxisY}
-          stroke="currentColor"
-          className="text-border"
-        />
+      <div className="px-4">
+        <svg
+          height={height}
+          className="block w-full overflow-visible"
+          role="img"
+          aria-label={chartDescription}
+        >
+          <line
+            x1="0"
+            y1={model.xAxisY}
+            x2="100%"
+            y2={model.xAxisY}
+            stroke="currentColor"
+            className="text-border"
+          />
 
-        {model.baselineY !== null && model.baselineValue !== null ? (
-          <g className="text-muted-foreground">
+          {model.baselineY !== null ? (
             <line
-              x1={model.plotLeft}
+              x1="0"
               y1={model.baselineY}
-              x2={model.plotRight}
+              x2="100%"
               y2={model.baselineY}
               stroke="currentColor"
-              strokeDasharray="3 3"
+              strokeDasharray="4 4"
               opacity={0.7}
+              className="text-muted-foreground"
             />
-          </g>
-        ) : null}
+          ) : null}
 
-        {model.stepPath ? (
-          <path
-            d={model.stepPath}
-            fill="none"
+          {model.stepPath ? (
+            <svg
+              viewBox={`${model.plotLeft} 0 ${plotWidth} ${height}`}
+              preserveAspectRatio="none"
+              width="100%"
+              height={height}
+              className="overflow-visible"
+            >
+              <path
+                d={model.stepPath}
+                fill="none"
+                stroke="currentColor"
+                strokeWidth={2}
+                vectorEffect="non-scaling-stroke"
+                className="text-info"
+              />
+            </svg>
+          ) : null}
+
+          <line
+            x1={xAt(selectedPoint.x)}
+            x2={xAt(selectedPoint.x)}
+            y1={padTop}
+            y2={model.xAxisY}
             stroke="currentColor"
-            strokeWidth={1.5}
-            className="text-info"
+            className="text-muted-foreground/50"
+            strokeDasharray="3 4"
           />
-        ) : null}
-
-        <line
-          x1={selectedPoint.x}
-          x2={selectedPoint.x}
-          y1={DEFAULT_CHART_GEOMETRY.padTop}
-          y2={model.xAxisY}
-          stroke="currentColor"
-          className="text-muted-foreground/50"
-          strokeDasharray="2 3"
-        />
-        {model.points.map((point) => {
-          const isSelected = selectedPoint.runId === point.runId;
-          if (point.kind === "crash") {
+          {model.points.map((point) => {
+            const radius = selectedPoint.runId === point.runId ? 5 : 3.5;
             return (
-              <g
+              <svg
                 key={point.runId}
-                className="cursor-pointer text-destructive"
+                x={xAt(point.x)}
+                y={point.y}
+                className={cn(
+                  "cursor-pointer overflow-visible",
+                  point.kind === "crash"
+                    ? "text-destructive"
+                    : point.kind === "kept"
+                      ? "text-info"
+                      : "text-muted-foreground",
+                )}
                 onMouseEnter={() => setSelectedId(point.runId)}
                 onClick={() => setSelectedId(point.runId)}
               >
-                <path
-                  d={`M${point.x - 3} ${point.y - 3}l6 6M${point.x + 3} ${point.y - 3}l-6 6`}
-                  stroke="currentColor"
-                  strokeWidth={1.5}
-                />
-              </g>
+                <circle r={9} fill="transparent" />
+                {point.kind === "crash" ? (
+                  <path d="M-4 -4l8 8M4 -4l-8 8" stroke="currentColor" strokeWidth={2} />
+                ) : point.kind === "kept" ? (
+                  <circle r={radius} fill="currentColor" />
+                ) : (
+                  <circle
+                    r={radius}
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth={1.5}
+                    strokeDasharray={point.kind === "running" ? "2 2" : undefined}
+                  />
+                )}
+              </svg>
             );
-          }
+          })}
 
-          if (point.kind === "kept") {
-            return (
-              <circle
-                key={point.runId}
-                cx={point.x}
-                cy={point.y}
-                r={isSelected ? 3.5 : 2.5}
-                fill="currentColor"
-                className="cursor-pointer text-info"
-                onMouseEnter={() => setSelectedId(point.runId)}
-                onClick={() => setSelectedId(point.runId)}
-              />
-            );
-          }
-
-          return (
-            <circle
-              key={point.runId}
-              cx={point.x}
-              cy={point.y}
-              r={isSelected ? 3.5 : 2.5}
-              fill="none"
-              stroke="currentColor"
-              strokeWidth={1.2}
-              strokeDasharray={point.kind === "running" ? "1.5 1.5" : undefined}
-              className="cursor-pointer text-muted-foreground"
-              onMouseEnter={() => setSelectedId(point.runId)}
-              onClick={() => setSelectedId(point.runId)}
-            />
-          );
-        })}
-
-        {model.bestPoint && model.bestValue !== null ? (
-          <text
-            x={model.bestPoint.x}
-            y={Math.max(12, model.bestPoint.y - 7)}
-            textAnchor={
-              model.bestPoint.x < 45
-                ? "start"
-                : model.bestPoint.x > DEFAULT_CHART_GEOMETRY.width - 45
-                  ? "end"
-                  : "middle"
-            }
-            fontSize="9"
-            fill="currentColor"
-            className="text-foreground"
-          >
-            {formatMetricCompact(model.bestValue, spec.metric)}
-          </text>
-        ) : null}
-
-        <g fontSize="9" fill="currentColor" textAnchor="middle" className="text-muted-foreground">
-          {model.ticks.map((tick) => (
-            <text key={tick.runNumber} x={tick.x} y={DEFAULT_CHART_GEOMETRY.height - 8}>
-              {tick.runNumber}
+          {model.bestPoint && model.bestValue !== null ? (
+            <text
+              x={xAt(model.bestPoint.x)}
+              y={Math.max(12, model.bestPoint.y - 11)}
+              textAnchor={
+                model.bestPoint.x < model.plotLeft + plotWidth * 0.1
+                  ? "start"
+                  : model.bestPoint.x > model.plotRight - plotWidth * 0.1
+                    ? "end"
+                    : "middle"
+              }
+              fontSize="11"
+              fill="currentColor"
+              stroke="var(--background)"
+              strokeWidth={4}
+              paintOrder="stroke"
+              className="pointer-events-none text-foreground"
+            >
+              {formatMetricCompact(model.bestValue, spec.metric)}
             </text>
-          ))}
-        </g>
-      </svg>
+          ) : null}
+
+          <g
+            fontSize="11"
+            fill="currentColor"
+            textAnchor="middle"
+            className="text-muted-foreground tabular-nums"
+          >
+            {model.ticks.map((tick) => (
+              <text key={tick.runNumber} x={xAt(tick.x)} y={height - 8}>
+                {tick.runNumber}
+              </text>
+            ))}
+          </g>
+        </svg>
+      </div>
 
       <div className="flex items-center gap-2 rounded-lg border border-border bg-background/60 px-2 py-1.5 text-xs">
         <Button

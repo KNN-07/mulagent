@@ -1,7 +1,8 @@
 import { workspaceAreaProps } from "../lib/workspaceFocus";
 import { RefreshIcon } from "~/components/ui/refresh-icon";
 import { scopeProjectRef } from "@t3tools/client-runtime/environment";
-import { createFileRoute, Navigate, useRouter } from "@tanstack/react-router";
+import { createFileRoute, Navigate, useLocation, useRouter } from "@tanstack/react-router";
+import type { ScopedProjectRef } from "@t3tools/contracts";
 import { T, useGT } from "gt-react";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 
@@ -22,6 +23,13 @@ import {
 } from "../state/entities";
 import { useEnvironments } from "../state/environments";
 
+declare module "@tanstack/react-router" {
+  interface HistoryState {
+    /** The project for the server's own folder, which the first landing prefers. */
+    bootstrapProject?: ScopedProjectRef;
+  }
+}
+
 function ChatIndexRouteView() {
   const { authGateState } = Route.useRouteContext();
   const { mode } = Route.useSearch();
@@ -39,21 +47,46 @@ function IndexResearchLanding() {
   const projects = useProjects();
   const threads = useVisibleThreadShells();
   const bootstrapped = useAllEnvironmentShellsBootstrapped();
+  const requestedBootstrap = useLocation({ select: (location) => location.state.bootstrapProject });
+  // Kept once seen: this route is still mounted when the redirect below clears the state, and
+  // without it would redirect again to the most recent project.
+  const [bootstrapRef, setBootstrapRef] = useState(requestedBootstrap);
+  if (
+    requestedBootstrap !== undefined &&
+    requestedBootstrap.projectId !== bootstrapRef?.projectId
+  ) {
+    setBootstrapRef(requestedBootstrap);
+  }
+  const bootstrapProject =
+    bootstrapRef === undefined
+      ? undefined
+      : projects.find(
+          (project) =>
+            project.id === bootstrapRef.projectId &&
+            project.environmentId === bootstrapRef.environmentId,
+        );
 
-  const mostRecentProject =
-    sortScopedProjectsForSidebar(
-      projects.filter((project) => project.archivedAt == null),
-      threads,
-      "updated_at",
-    )[0] ?? null;
+  if (bootstrapRef !== undefined && bootstrapProject === undefined && !bootstrapped) return null;
 
-  if (mostRecentProject !== null) {
+  // An archived project has no research overview to open.
+  const landingProject =
+    bootstrapProject !== undefined && bootstrapProject.archivedAt == null
+      ? bootstrapProject
+      : (sortScopedProjectsForSidebar(
+          projects.filter((project) => project.archivedAt == null),
+          threads,
+          "updated_at",
+        )[0] ?? null);
+
+  if (landingProject !== null) {
     return (
       <Navigate
+        // The bootstrap state replaces a redirect already on its way, so it has to fire again.
+        key={bootstrapRef?.projectId ?? "recent"}
         to="/research/env/$environmentId/projects/$projectId"
         params={{
-          environmentId: mostRecentProject.environmentId,
-          projectId: mostRecentProject.id,
+          environmentId: landingProject.environmentId,
+          projectId: landingProject.id,
         }}
         replace
       />

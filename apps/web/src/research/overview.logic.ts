@@ -303,7 +303,12 @@ export function deriveRecentActivityFeed(
       id: `node:${node.id}`,
       kind: "node",
       title: node.title,
-      subtitle: node.summary ? `${scope} · ${node.summary}` : scope,
+      // Branch steps often open their summary with the branch label already.
+      subtitle: !node.summary
+        ? scope
+        : node.summary.startsWith(`${scope} ·`)
+          ? node.summary
+          : `${scope} · ${node.summary}`,
       timestamp: ts,
       tsMs,
       tone:

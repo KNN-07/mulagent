@@ -59,6 +59,8 @@ function NewProjectAction({ environmentId }: { readonly environmentId: Environme
   );
 }
 
+const CARD_GRID = "grid grid-cols-1 gap-3 @[40rem]:grid-cols-2 @[88rem]:grid-cols-4";
+
 const FLEET_GROUPS = [
   ["running", msg({ context: "research session state" })`Running`],
   ["waiting-question", msg("Waiting on a question")],
@@ -177,7 +179,7 @@ function EnvironmentProjectSection({
       ) : null}
 
       {grouped ? (
-        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+        <div className={CARD_GRID}>
           {FLEET_GROUPS.map(([group, label]) => (
             <section key={group} className="min-w-0 rounded-xl border border-border bg-card p-3">
               <h3 className="mb-2 text-xs font-semibold">{m(label)}</h3>
@@ -236,7 +238,7 @@ function EnvironmentProjectSection({
           <T>No projects registered in this environment yet.</T>
         </p>
       ) : (
-        <div className="grid grid-cols-1 gap-3 md:grid-cols-2 lg:grid-cols-3">
+        <div className={CARD_GRID}>
           {envProjects.map((project) => {
             const research = researchProjects.byT3ProjectId.get(project.id);
             const dormant = !research || isDormantResearchProject(research);
@@ -252,7 +254,7 @@ function EnvironmentProjectSection({
                 key={project.id}
                 to="/research/env/$environmentId/projects/$projectId"
                 params={{ environmentId, projectId: project.id }}
-                className="flex min-w-0 flex-col justify-between gap-3 rounded-xl border border-border bg-card p-4 transition-colors hover:bg-accent/40"
+                className="flex min-w-0 flex-col gap-3 rounded-xl border border-border bg-card p-4 transition-colors hover:bg-accent/40"
               >
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex min-w-0 items-center gap-2">
@@ -285,7 +287,7 @@ function EnvironmentProjectSection({
                   )}
                 </p>
 
-                <div className="flex items-center justify-between gap-2 text-2xs text-muted-foreground tabular-nums">
+                <div className="mt-auto flex items-center justify-between gap-2 text-2xs text-muted-foreground tabular-nums">
                   <span className="truncate">
                     {research ? (
                       research.uncappedCompute ? (
@@ -350,8 +352,8 @@ export function FleetView() {
         </div>
       </WorkspacePageHeader>
 
-      <div className="topbar-scroll-fade scrollbar-gutter-both min-h-0 flex-1 overflow-y-auto">
-        <WorkspacePageContainer width="expanded" className="gap-6">
+      <div className="topbar-scroll-fade scrollbar-gutter-both @container min-h-0 flex-1 overflow-y-auto">
+        <WorkspacePageContainer width="workspace">
           <div>
             <p className="text-xs text-muted-foreground">
               {gt`Choose a project to open its research overview, map, lineage, and experiment ledger.`}

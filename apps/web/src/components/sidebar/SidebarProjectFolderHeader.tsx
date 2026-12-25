@@ -79,7 +79,7 @@ export const SidebarProjectFolderHeader = memo(function SidebarProjectFolderHead
       <div
         data-project-folder={group.projectKey}
         className={cn(
-          "flex h-8 w-full items-center gap-1 rounded-(--control-radius) pr-1 transition-colors data-thread-move-over:bg-sidebar-row-hover data-thread-move-over:ring-1 data-thread-move-over:ring-inset data-thread-move-over:ring-primary/70",
+          "relative flex h-8 w-full items-center gap-1 rounded-(--control-radius) pr-1 transition-colors data-thread-move-over:bg-sidebar-row-hover data-thread-move-over:ring-1 data-thread-move-over:ring-inset data-thread-move-over:ring-primary/70",
           isActiveProject
             ? "bg-sidebar-row-hover text-sidebar-foreground"
             : "hover:bg-sidebar-row-hover",
@@ -104,7 +104,7 @@ export const SidebarProjectFolderHeader = memo(function SidebarProjectFolderHead
               contextMenuSourceOf(event),
             );
           }}
-          className="flex h-8 min-w-0 flex-1 cursor-pointer items-center gap-2 rounded-(--control-radius) pl-(--sidebar-row-content-inset) pr-1 text-left outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+          className="flex h-8 min-w-0 flex-1 cursor-pointer items-center gap-2.5 rounded-(--control-radius) pl-(--sidebar-row-content-inset) pr-1 text-left outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring group-hover/project-folder:pr-13.5 group-has-[[data-sidebar-action-for]:focus-visible]/project-folder:pr-13.5 pointer-coarse:pr-13.5"
         >
           <ProjectFavicon
             defer
@@ -133,34 +133,33 @@ export const SidebarProjectFolderHeader = memo(function SidebarProjectFolderHead
           ) : null}
         </button>
 
-        <div className="flex shrink-0 items-center gap-0.5">
-          <span className="opacity-0 focus-within:opacity-100 group-hover/project-folder:opacity-100 pointer-coarse:opacity-100">
-            <SharedTooltipTrigger
-              render={
-                <Button
-                  data-sidebar-action-for={rowId}
-                  size="icon-xs"
-                  variant="ghost-muted"
-                  aria-label={gt`New thread in ${{ project: group.displayName }}`}
-                  onClick={() => props.onNewThread(group)}
-                />
-              }
-              label={
-                <>
-                  <T>
-                    New thread in <Var>{group.displayName}</Var>
-                  </T>
-                </>
-              }
-            >
-              <SquarePenIcon aria-hidden="true" />
-            </SharedTooltipTrigger>
-          </span>
-
+        {/* Over the name's end while shown; the name button makes room for it. */}
+        <span className="pointer-events-none absolute inset-y-0 right-7.5 flex items-center gap-0.5 opacity-0 group-hover/project-folder:pointer-events-auto group-hover/project-folder:opacity-100 has-focus-visible:pointer-events-auto has-focus-visible:opacity-100 pointer-coarse:pointer-events-auto pointer-coarse:opacity-100">
+          <SharedTooltipTrigger
+            render={
+              <Button
+                data-sidebar-action-for={rowId}
+                size="icon-xs"
+                variant="ghost-muted"
+                aria-label={gt`New thread in ${{ project: group.displayName }}`}
+                onClick={() => props.onNewThread(group)}
+              />
+            }
+            label={
+              <>
+                <T>
+                  New thread in <Var>{group.displayName}</Var>
+                </T>
+              </>
+            }
+          >
+            <SquarePenIcon aria-hidden="true" />
+          </SharedTooltipTrigger>
           {props.onShareProject ? (
             <SharedTooltipTrigger
               render={
                 <Button
+                  data-sidebar-action-for={rowId}
                   size="icon-xs"
                   variant="ghost-muted"
                   aria-label={gt`Share ${{ project: group.displayName }}`}
@@ -172,24 +171,23 @@ export const SidebarProjectFolderHeader = memo(function SidebarProjectFolderHead
               <Share2Icon aria-hidden="true" />
             </SharedTooltipTrigger>
           ) : null}
-
-          <Button
-            size="icon-xs"
-            variant="ghost-muted"
-            aria-expanded={!collapsed}
-            aria-label={
-              collapsed
-                ? gt`Expand ${{ project: group.displayName }}`
-                : gt`Collapse ${{ project: group.displayName }}`
-            }
-            onClick={() => props.onToggle(group)}
-          >
-            <ChevronDownIcon
-              aria-hidden="true"
-              className={cn("size-3 transition-transform", collapsed && "-rotate-90")}
-            />
-          </Button>
-        </div>
+        </span>
+        <Button
+          size="icon-xs"
+          variant="ghost-muted"
+          aria-expanded={!collapsed}
+          aria-label={
+            collapsed
+              ? gt`Expand ${{ project: group.displayName }}`
+              : gt`Collapse ${{ project: group.displayName }}`
+          }
+          onClick={() => props.onToggle(group)}
+        >
+          <ChevronDownIcon
+            aria-hidden="true"
+            className={cn("size-3 transition-transform", collapsed && "-rotate-90")}
+          />
+        </Button>
       </div>
     </li>
   );

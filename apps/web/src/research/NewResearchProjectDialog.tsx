@@ -459,11 +459,13 @@ function NewResearchProjectForm({
               </RadioGroup>
             </fieldset>
             {canDirect ? (
-              <DirectorControls
-                workers={directorWorkers}
-                disabled={submitting}
-                onChange={setDirectorWorkers}
-              />
+              <div className="rounded-lg border border-border px-3 py-2.5">
+                <DirectorControls
+                  workers={directorWorkers}
+                  disabled={submitting}
+                  onChange={setDirectorWorkers}
+                />
+              </div>
             ) : null}
             <div className="flex flex-col gap-3">
               <div className="flex items-center justify-between gap-3 rounded-lg border border-border px-3 py-2.5">
@@ -482,6 +484,7 @@ function NewResearchProjectForm({
                 </div>
                 <Switch
                   id="new-research-uncapped"
+                  size="sm"
                   checked={uncappedCompute}
                   onCheckedChange={setUncappedCompute}
                   disabled={submitting}

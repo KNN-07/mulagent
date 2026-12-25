@@ -1300,6 +1300,7 @@ function OpenCommandPaletteDialog(props: {
     searchTerms: ["research", "new research project"],
     title,
     description,
+    descriptionBelow: true,
     icon: <FlaskConicalIcon className={ITEM_ICON_CLASS} />,
     run: async () => {
       props.openResearchProject(environmentId, initialTitle);
@@ -1640,6 +1641,7 @@ function OpenCommandPaletteDialog(props: {
       searchTerms: ["triage", "bug", "issue", "report", "broken", "debug", "help", "support"],
       title: gt`Triage an issue`,
       description: gt`An agent investigates a MulAgent problem and helps file an issue`,
+      descriptionBelow: true,
       icon: <BugIcon className={ITEM_ICON_CLASS} />,
       run: () => startTriage(triageEnvironmentId),
     });

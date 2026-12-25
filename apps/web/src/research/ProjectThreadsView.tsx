@@ -7,8 +7,10 @@ import { MessageSquareTextIcon, PlusIcon } from "lucide-react";
 
 import { Badge } from "~/components/ui/badge";
 import { Button } from "~/components/ui/button";
+import { WorkspacePageContainer } from "~/components/WorkspacePageContainer";
 import { useNewThreadHandler } from "~/hooks/useHandleNewThread";
 import { useNowMinute } from "~/hooks/useNowMinute";
+import { cn } from "~/lib/utils";
 import { useProject, useThreadShellsForProjectRefs } from "~/state/entities";
 
 import { formatShortRelativeAge, resolveResearchThreadSubtitle } from "./researchPresentation";
@@ -39,16 +41,16 @@ export function ProjectThreadsView({ environmentId, projectId }: ProjectThreadsV
   const referenceMs = Date.parse(`${nowMinute}:00.000Z`);
 
   return (
-    <div className="topbar-scroll-fade scrollbar-gutter-both min-h-0 flex-1 overflow-y-auto">
-      <div className="mx-auto flex w-full max-w-5xl flex-col gap-4 px-4 pt-4 pb-10 sm:px-6">
+    <div className="@container topbar-scroll-fade scrollbar-gutter-both min-h-0 flex-1 overflow-y-auto">
+      <WorkspacePageContainer width="workspace">
         <div className="wrap-anywhere">
           <h1 className="text-base font-semibold text-foreground">
             <T>Threads</T>
           </h1>
           <p className="text-xs text-muted-foreground">
             {project
-              ? gt`All non-archived conversations in ${{ project: project.title }}.`
-              : gt`All non-archived conversations in this project.`}
+              ? gt`Conversations in ${{ project: project.title }}. Archived ones are hidden.`
+              : gt`Conversations in this project. Archived ones are hidden.`}
           </p>
         </div>
 
@@ -88,43 +90,40 @@ export function ProjectThreadsView({ environmentId, projectId }: ProjectThreadsV
                   key={thread.id}
                   to="/$environmentId/$threadId"
                   params={{ environmentId: thread.environmentId, threadId: thread.id }}
-                  className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 text-sm transition-colors hover:bg-accent/40"
+                  className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-6 gap-y-0.5 px-4 py-3 text-sm transition-colors hover:bg-accent/40 @[56rem]:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_10rem_3rem]"
                 >
-                  <div className="min-w-0 flex-1">
-                    <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                      <span className="wrap-anywhere font-medium text-foreground">
-                        {thread.title}
-                      </span>
-                      {thread.branch ? (
-                        <Badge size="sm" variant="outline">
-                          <span className="max-w-40 truncate">{thread.branch}</span>
-                        </Badge>
-                      ) : null}
-                    </div>
-                    {subtitle ? (
-                      <div
-                        className={
-                          subtitle.tone === "warning"
-                            ? "mt-0.5 truncate text-xs text-warning-foreground"
-                            : subtitle.tone === "success"
-                              ? "mt-0.5 truncate text-xs text-success-foreground"
-                              : subtitle.tone === "error"
-                                ? "mt-0.5 truncate text-xs text-destructive-foreground"
-                                : subtitle.tone === "info"
-                                  ? "mt-0.5 truncate text-xs text-info-foreground"
-                                  : "mt-0.5 truncate text-xs text-muted-foreground"
-                        }
-                      >
-                        {subtitle.text}
-                      </div>
-                    ) : null}
-                    {Number.isFinite(workEnd - workStart) ? (
-                      <div className="text-xs text-muted-foreground">
-                        {gt`Worked for ${{ duration: formatDuration(workEnd - workStart, m) }}`}
-                      </div>
+                  <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+                    <span className="wrap-anywhere font-medium text-foreground">
+                      {thread.title}
+                    </span>
+                    {thread.branch ? (
+                      <Badge size="sm" variant="outline">
+                        <span className="max-w-64 truncate">{thread.branch}</span>
+                      </Badge>
                     ) : null}
                   </div>
-                  <span className="shrink-0 font-mono text-xs text-muted-foreground tabular-nums">
+                  <div
+                    className={cn(
+                      "truncate text-xs @max-[56rem]:col-start-1",
+                      subtitle?.tone === "warning"
+                        ? "text-warning-foreground"
+                        : subtitle?.tone === "success"
+                          ? "text-success-foreground"
+                          : subtitle?.tone === "error"
+                            ? "text-destructive-foreground"
+                            : subtitle?.tone === "info"
+                              ? "text-info-foreground"
+                              : "text-muted-foreground",
+                    )}
+                  >
+                    {subtitle?.text}
+                  </div>
+                  <div className="text-xs text-muted-foreground @max-[56rem]:col-start-1">
+                    {workEnd - workStart >= 60_000
+                      ? gt`Worked for ${{ duration: formatDuration(workEnd - workStart, m) }}`
+                      : null}
+                  </div>
+                  <span className="text-right font-mono text-xs text-muted-foreground tabular-nums @max-[56rem]:col-start-2 @max-[56rem]:row-start-1">
                     {formatShortRelativeAge(thread.updatedAt, referenceMs) || "-"}
                   </span>
                 </Link>
@@ -132,7 +131,7 @@ export function ProjectThreadsView({ environmentId, projectId }: ProjectThreadsV
             })}
           </div>
         )}
-      </div>
+      </WorkspacePageContainer>
     </div>
   );
 }

@@ -1,7 +1,7 @@
 import { toServerClock } from "@t3tools/client-runtime/clock";
 import type { EnvironmentId, ResearchSnapshot, ResearchBranch, Run } from "@t3tools/contracts";
 import { Link } from "@tanstack/react-router";
-import { T, Var, useGT, useMessages } from "gt-react";
+import { part, plural, T, Var, useGT, useMessages } from "gt-react";
 import { TriangleAlertIcon } from "lucide-react";
 
 import { Button } from "~/components/ui/button";
@@ -108,9 +108,7 @@ export function LiveRunMonitor({
           ) : null}
           {job?.gpus !== undefined ? (
             <span>
-              <T>
-                <Var>{job.gpus}</Var> GPUs
-              </T>
+              {gt`${plural({ count: job.gpus }, { one: part`${{ count: job.gpus }} GPU`, other: part`${{ count: job.gpus }} GPUs` })}`}
             </span>
           ) : null}
           {job?.etaMinutes !== undefined ? (

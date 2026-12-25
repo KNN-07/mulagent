@@ -1,5 +1,5 @@
 import type { EnvironmentId, ProjectId, ResearchProjectId } from "@t3tools/contracts";
-import { T, useGT, Var } from "gt-react";
+import { part, plural, T, useGT } from "gt-react";
 import { DownloadIcon, RefreshCwIcon, ShieldCheckIcon } from "lucide-react";
 
 import { Badge } from "~/components/ui/badge";
@@ -13,6 +13,9 @@ import {
 } from "~/components/ui/popover";
 
 import { useState } from "react";
+
+import { useRenderedAppearance } from "~/hooks/useTheme";
+
 import { ResearchBundleAction } from "./ResearchBundleAction";
 import { OverleafSync } from "./OverleafSync";
 import { ResearchStaleBanner, ResearchStatePanel } from "./ResearchResourceState";
@@ -43,6 +46,7 @@ export function ReportView({
   researchProjectId,
 }: ReportViewProps) {
   const gt = useGT();
+  const appearance = useRenderedAppearance();
   const environmentId = useResolvedResearchEnvironmentId(explicitEnvId);
   const projectsResource = useResearchProjects(environmentId);
   const resolvedResearchId =
@@ -119,13 +123,11 @@ export function ReportView({
         />
       ) : null}
 
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border px-4 py-1.5 text-xs">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border py-1.5 pr-(--workspace-gutter-end) pl-(--workspace-gutter-start) text-xs">
         <div className="flex flex-wrap items-center gap-2 text-muted-foreground">
           <ShieldCheckIcon aria-hidden="true" className="size-4 text-success" />
           <span className="max-sm:sr-only">
-            <T>
-              Sandboxed HTML report generated from <Var>{runCount}</Var> ledger runs
-            </T>
+            {gt`Sandboxed HTML report generated from ${plural({ count: runCount }, { one: part`${{ count: runCount }} ledger run`, other: part`${{ count: runCount }} ledger runs` })}`}
           </span>
           <Badge size="sm" variant="outline">
             <T>scripts disabled</T>
@@ -235,10 +237,10 @@ export function ReportView({
           </T>
         </p>
       ) : null}
-      <div className="min-h-0 flex-1 bg-background p-3 sm:p-4">
+      <div className="min-h-0 flex-1 bg-background py-4 pr-(--workspace-gutter-end) pl-(--workspace-gutter-start)">
         <iframe
           title={gt`Research report for ${{ title: projectTitle }}`}
-          srcDoc={reportFrameSource(html)}
+          srcDoc={reportFrameSource(html, appearance)}
           sandbox=""
           className="h-full w-full rounded-xl border border-border bg-card"
         />

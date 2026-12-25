@@ -51,7 +51,7 @@ test(
 
       await t3.open("/settings/connections");
       await screen.getByRole("button", "Add environment").tap();
-      const dialog = screen.getByRole("dialog", "Add Environment", { exact: true });
+      const dialog = screen.getByRole("dialog", "Add environment", { exact: true });
       await dialog.getByPlaceholder("backend.example.com").fill(host);
       await dialog.getByPlaceholder("PAIRCODE").fill(token);
       await dialog.getByRole("button", "Add environment").tap();

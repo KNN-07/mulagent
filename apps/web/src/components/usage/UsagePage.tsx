@@ -540,7 +540,14 @@ export function UsagePage() {
           <AppRouteModalClose />
         </header>
 
-        <ScrollArea className="min-h-0 flex-1" observeContent>
+        <ScrollArea
+          className={cn(
+            "min-h-0 flex-1",
+            // The question centers itself in this pane, less the container's padding.
+            accessPrompts.length > 0 && "[container-type:size]",
+          )}
+          observeContent
+        >
           <WorkspacePageContainer width="wide">
             {accessPrompts.length > 0 ? (
               <UsageAccessQuestion prompts={accessPrompts} />

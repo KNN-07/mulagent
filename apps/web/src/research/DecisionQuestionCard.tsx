@@ -18,6 +18,8 @@ interface DecisionQuestionCardProps {
   readonly onAnswer: (optionIds: ReadonlyArray<string>, note?: string) => Promise<void>;
   readonly onSkip: () => Promise<void>;
   readonly compact?: boolean;
+  /** The caller already shows the gate's title and body around the options. */
+  readonly embedded?: boolean;
 }
 
 function initialSelectedIds(gate: Gate): ReadonlyArray<string> {
@@ -34,6 +36,7 @@ export function DecisionQuestionCard({
   onAnswer,
   onSkip,
   compact = false,
+  embedded = false,
 }: DecisionQuestionCardProps) {
   const gt = useGT();
   const canOperate = useCanOperateResearch(environmentId);
@@ -86,6 +89,18 @@ export function DecisionQuestionCard({
     );
   };
 
+  const selectionBadge = gate.multiSelect ? (
+    <Badge size="sm" variant="outline">
+      {gate.selectionLimit !== undefined ? (
+        <T>
+          Select up to <Var>{gate.selectionLimit}</Var>
+        </T>
+      ) : (
+        <T>Select one or more</T>
+      )}
+    </Badge>
+  ) : null;
+
   if (gate.status !== "open") {
     const selectedLabels = gate.options
       .filter((option) => gate.answer?.optionIds.includes(option.id))
@@ -130,32 +145,36 @@ export function DecisionQuestionCard({
 
   return (
     <section
-      aria-labelledby={headingId}
+      {...(embedded ? { "aria-label": gate.title } : { "aria-labelledby": headingId })}
       className={
-        compact
-          ? "rounded-xl border border-warning/30 bg-warning-surface/60 p-3.5 text-sm"
-          : "rounded-xl border border-warning/30 bg-card p-4 text-sm"
+        embedded
+          ? "text-sm"
+          : compact
+            ? "rounded-xl border border-warning/30 bg-warning-surface/60 p-3.5 text-sm"
+            : "rounded-xl border border-warning/30 bg-card p-4 text-sm"
       }
     >
-      <div className="flex items-center justify-between gap-2">
-        <span className="inline-flex items-center gap-1.5 text-xs font-medium text-warning-foreground">
-          <span aria-hidden="true" className="size-1.5 rounded-full bg-warning" />
-          <T>Agent asks</T>
-        </span>
-        {gate.multiSelect ? (
-          <Badge size="sm" variant="outline">
-            <T>Select one or more</T>
-          </Badge>
-        ) : null}
-      </div>
-      <h2 id={headingId} className="mt-1.5 font-medium text-foreground">
-        {gate.title}
-      </h2>
-      {gate.body ? (
-        <p className="mt-1 text-xs whitespace-pre-wrap text-muted-foreground [overflow-wrap:anywhere]">
-          {gate.body}
-        </p>
-      ) : null}
+      {embedded ? (
+        selectionBadge
+      ) : (
+        <>
+          <div className="flex items-center justify-between gap-2">
+            <span className="inline-flex items-center gap-1.5 text-xs font-medium text-warning-foreground">
+              <span aria-hidden="true" className="size-1.5 rounded-full bg-warning" />
+              <T>Agent asks</T>
+            </span>
+            {selectionBadge}
+          </div>
+          <h2 id={headingId} className="mt-1.5 font-medium text-foreground">
+            {gate.title}
+          </h2>
+          {gate.body ? (
+            <p className="mt-1 text-xs whitespace-pre-wrap text-muted-foreground [overflow-wrap:anywhere]">
+              {gate.body}
+            </p>
+          ) : null}
+        </>
+      )}
 
       <fieldset className="mt-3 flex flex-col gap-1 border-0 p-0">
         <legend className="sr-only">{gate.title}</legend>

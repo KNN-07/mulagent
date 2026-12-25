@@ -7,7 +7,7 @@ import type {
 } from "@t3tools/contracts";
 import { groupMetricsByRun, selectMetricForRun } from "@t3tools/research-report/placeholders";
 import { Link, useLocation } from "@tanstack/react-router";
-import { T, useGT, useMessages, Var } from "gt-react";
+import { part, plural, T, useGT, useMessages, Var } from "gt-react";
 import {
   ChevronDownIcon,
   ChevronRightIcon,
@@ -30,6 +30,7 @@ import {
   TableRow,
 } from "~/components/ui/table";
 import { Toggle, ToggleGroup } from "~/components/ui/toggle-group";
+import { WorkspacePageContainer } from "~/components/WorkspacePageContainer";
 import { WorkspacePageHeader } from "~/components/WorkspacePageHeader";
 import { isElectron } from "~/env";
 import { useNowMinute } from "~/hooks/useNowMinute";
@@ -88,9 +89,15 @@ export function GlobalExperimentLogView({
           <h1 className="text-sm font-semibold text-foreground">
             <T>Experiment log</T>
           </h1>
-          <Badge size="sm" variant="secondary">
-            <T>Most recent 50</T>
-          </Badge>
+          {activityResource.data ? (
+            <Badge size="sm" variant="secondary">
+              {runs.length < 50 ? (
+                gt`${plural({ count: runs.length }, { one: part`${{ count: runs.length }} run`, other: part`${{ count: runs.length }} runs` })}`
+              ) : (
+                <T>Most recent 50</T>
+              )}
+            </Badge>
+          ) : null}
         </div>
       </WorkspacePageHeader>
 
@@ -103,8 +110,8 @@ export function GlobalExperimentLogView({
           subject="experiment log"
         />
       ) : (
-        <div className="topbar-scroll-fade scrollbar-gutter-both min-h-0 flex-1 overflow-y-auto">
-          <div className="mx-auto flex w-full max-w-6xl flex-col gap-4 px-4 pt-4 pb-10 sm:px-6">
+        <div className="topbar-scroll-fade scrollbar-gutter-both @container min-h-0 flex-1 overflow-y-auto">
+          <WorkspacePageContainer width="workspace" className="gap-4">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div className="w-full max-w-xs">
                 <Input
@@ -141,7 +148,7 @@ export function GlobalExperimentLogView({
                     <T>Checks failed</T>
                   </Toggle>
                   <Toggle value="pending">
-                    <T>Pending</T>
+                    <T>No verdict</T>
                   </Toggle>
                 </ToggleGroup>
               </div>
@@ -169,14 +176,14 @@ export function GlobalExperimentLogView({
                       <TableHead>
                         <T>Change</T>
                       </TableHead>
+                      <TableHead className="@max-[72rem]:hidden">
+                        <T>Run ID</T>
+                      </TableHead>
                       <TableHead>
                         <T>Verdict</T>
                       </TableHead>
                       <TableHead className="text-right max-sm:hidden">
                         <T>Age</T>
-                      </TableHead>
-                      <TableHead className="text-right">
-                        <T>Full log</T>
                       </TableHead>
                     </TableRow>
                   </TableHeader>
@@ -189,7 +196,7 @@ export function GlobalExperimentLogView({
                             <span className="font-mono text-xs tabular-nums">#{run.number}</span>
                           </TableCell>
                           <TableCell className="max-sm:hidden">
-                            <span className="text-xs font-medium text-foreground">
+                            <span className="text-xs text-muted-foreground">
                               {project?.title ?? run.researchProjectId}
                             </span>
                           </TableCell>
@@ -198,7 +205,29 @@ export function GlobalExperimentLogView({
                               #{run.number} · {project?.title ?? run.researchProjectId} ·{" "}
                               {formatShortRelativeAge(run.createdAt, referenceMs)}
                             </div>
-                            <span className="text-xs text-foreground">{run.change}</span>
+                            {project ? (
+                              <Link
+                                to="/research/env/$environmentId/projects/$projectId/experiments"
+                                params={{ environmentId, projectId: project.projectId }}
+                                hash={`run-${run.runId}`}
+                                className="text-xs font-medium text-foreground hover:underline"
+                              >
+                                {run.change}
+                              </Link>
+                            ) : (
+                              <Link
+                                to="/research/$researchProjectId"
+                                params={{ researchProjectId: run.researchProjectId }}
+                                className="text-xs font-medium text-foreground hover:underline"
+                              >
+                                {run.change}
+                              </Link>
+                            )}
+                          </TableCell>
+                          <TableCell className="@max-[72rem]:hidden">
+                            <span className="font-mono text-xs text-muted-foreground">
+                              {run.runId}
+                            </span>
                           </TableCell>
                           <TableCell>
                             <Badge size="sm" variant={runVerdictBadgeVariant(run.verdict)}>
@@ -213,36 +242,6 @@ export function GlobalExperimentLogView({
                               {formatShortRelativeAge(run.createdAt, referenceMs) || "-"}
                             </span>
                           </TableCell>
-                          <TableCell className="text-right">
-                            {project ? (
-                              <Button
-                                size="xs"
-                                variant="ghost-muted"
-                                render={
-                                  <Link
-                                    to="/research/env/$environmentId/projects/$projectId/experiments"
-                                    params={{ environmentId, projectId: project.projectId }}
-                                    hash={`run-${run.runId}`}
-                                  />
-                                }
-                              >
-                                <T>Project log</T>
-                              </Button>
-                            ) : (
-                              <Button
-                                size="xs"
-                                variant="ghost-muted"
-                                render={
-                                  <Link
-                                    to="/research/$researchProjectId"
-                                    params={{ researchProjectId: run.researchProjectId }}
-                                  />
-                                }
-                              >
-                                <T>Open</T>
-                              </Button>
-                            )}
-                          </TableCell>
                         </TableRow>
                       );
                     })}
@@ -250,7 +249,7 @@ export function GlobalExperimentLogView({
                 </Table>
               </div>
             )}
-          </div>
+          </WorkspacePageContainer>
         </div>
       )}
     </div>
@@ -291,19 +290,18 @@ function ProjectExperimentLogBody({
   const referenceMs = Date.parse(`${nowMinute}:00.000Z`);
 
   return (
-    <div className="topbar-scroll-fade scrollbar-gutter-both min-h-0 flex-1 overflow-y-auto">
-      <div className="mx-auto flex w-full max-w-6xl flex-col gap-4 px-4 pt-4 pb-10 sm:px-6">
+    <div className="topbar-scroll-fade scrollbar-gutter-both @container min-h-0 flex-1 overflow-y-auto">
+      <WorkspacePageContainer width="workspace" className="gap-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
-            <h1 className="text-base font-semibold text-foreground">
+            <h1 className="text-sm font-semibold text-foreground">
               <T>Experiment log</T>
             </h1>
-            <p className="text-xs text-muted-foreground tabular-nums">
-              <T>
-                All <Var>{snapshot.runs.length}</Var> ledger runs including discarded, crashed, and
-                failed checks.
-              </T>
-            </p>
+            {snapshot.runs.length > 0 ? (
+              <p className="text-xs text-muted-foreground tabular-nums">
+                {gt`${plural({ count: snapshot.runs.length }, { one: part`${{ count: snapshot.runs.length }} ledger run`, other: part`${{ count: snapshot.runs.length }} ledger runs` })}, including discarded and crashed runs and failed checks.`}
+              </p>
+            ) : null}
           </div>
 
           <div className="max-w-full overflow-x-auto">
@@ -331,7 +329,7 @@ function ProjectExperimentLogBody({
                 <T>Checks failed</T>
               </Toggle>
               <Toggle value="pending">
-                <T>Pending</T>
+                <T>No verdict</T>
               </Toggle>
             </ToggleGroup>
           </div>
@@ -339,7 +337,11 @@ function ProjectExperimentLogBody({
 
         {filteredRuns.length === 0 ? (
           <div className="rounded-xl border border-border bg-card p-8 text-center text-xs text-muted-foreground">
-            <T>No experiment runs recorded for this filter.</T>
+            {snapshot.runs.length === 0 ? (
+              <T>No experiment runs recorded in this project yet.</T>
+            ) : (
+              <T>No runs match the current filter.</T>
+            )}
           </div>
         ) : (
           <div className="rounded-xl border border-border bg-card p-2">
@@ -432,7 +434,7 @@ function ProjectExperimentLogBody({
                             {metric ? (
                               <>
                                 {formatMetricCompact(metric.value, metric.name)}
-                                <div className="max-w-24 truncate text-2xs text-muted-foreground">
+                                <div className="ml-auto max-w-32 truncate text-2xs text-muted-foreground">
                                   {metric.name}
                                 </div>
                               </>
@@ -608,7 +610,7 @@ function ProjectExperimentLogBody({
             </Table>
           </div>
         )}
-      </div>
+      </WorkspacePageContainer>
     </div>
   );
 }

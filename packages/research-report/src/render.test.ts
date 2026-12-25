@@ -378,7 +378,7 @@ describe("renderReport", () => {
     expect(html).toContain("Model &lt;A&gt;");
     expect(html).toContain("p. 3");
     expect(html).toContain("Improve OOD maze planning with latent rollouts");
-    expect(html).toContain("ask-risky");
+    expect(html).toContain("Asks for risky actions");
     expect(html).toContain("14.20 / 40 h");
 
     // Template resolution + error visibility
@@ -389,7 +389,7 @@ describe("renderReport", () => {
     expect(html).toContain('role="alert">42 [untraced]</span>');
     expect(html).toContain('data-run-id="r-003"');
     expect(html).toContain('href="#run-r-003"');
-    expect(html).toContain("0.776");
+    expect(html).toContain("77.6%");
     expect(html).toContain('class="metric-error"');
     expect(html).toContain("MISSING METRIC");
 
@@ -398,9 +398,9 @@ describe("renderReport", () => {
     expect(html).toContain("small scale only");
     expect(html).toContain("Cherry-picked seeds?");
     expect(html).toContain("Flat maze family shows no gain.");
-    expect(html).toContain("approval: approved");
+    expect(html).toContain(">Approved</span>");
     expect(html).toMatch(
-      /<blockquote class="finding-claim">Latent rollouts reached <a [^>]*data-run-id="r-003"[^>]*>0\.776<\/a>/,
+      /<blockquote class="finding-claim">Latent rollouts reached <a [^>]*data-run-id="r-003"[^>]*>77\.6%<\/a>/,
     );
     expect(html).toContain("MISSING METRIC (unknown run): r-004:success_32");
     expect(html).not.toContain("finding-unapproved-");
@@ -411,11 +411,11 @@ describe("renderReport", () => {
     expect(html).toContain("Double latent width");
     expect(html).toContain("crash");
     expect(html).toContain("<svg");
-    expect(html).toContain("baseline 0.654");
+    expect(html).toContain("baseline 65.4%");
 
     // Sweep table with delta and CI
     expect(html).toContain("Horizon 32 comparison");
-    expect(html).toContain("+0.109");
+    expect(html).toContain("+10.9 pp");
     expect(html).toContain("(n=2)");
 
     // Lineage, Lean claims, Costs

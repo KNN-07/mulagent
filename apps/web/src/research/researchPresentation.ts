@@ -103,10 +103,10 @@ export const INTEGRITY_VERDICT_LABELS: Record<IntegrityVerdict, string | Msg> = 
 };
 
 export const LEAN_STATUS_LABELS: Record<LeanClaim["status"], string | Msg> = {
-  open: msg({ context: "Lean theorem proof status" })`open`,
-  proven: msg({ context: "Lean theorem proof status" })`proven`,
-  disproved: msg({ context: "Lean theorem proof status" })`disproved`,
-  rejected: msg({ context: "Lean theorem proof status" })`rejected`,
+  open: msg({ context: "Lean theorem proof status" })`Open`,
+  proven: msg({ context: "Lean theorem proof status" })`Proven`,
+  disproved: msg({ context: "Lean theorem proof status" })`Disproved`,
+  rejected: msg({ context: "Lean theorem proof status" })`Rejected`,
 };
 
 export function branchStatusBadgeVariant(status: BranchStatus): ResearchBadgeVariant {
@@ -203,7 +203,7 @@ export const LINEAGE_LANE_BG: Record<LineageTone, string> = {
   main: "bg-muted-foreground",
   info: "bg-info",
   guest: "bg-guest",
-  muted: "bg-border",
+  muted: "bg-muted-foreground/50",
   success: "bg-success",
   warning: "bg-warning",
 };
@@ -213,22 +213,29 @@ export function formatMetricValue(value: number | null | undefined, digits = 3):
   return value.toFixed(digits);
 }
 
+function isRateMetric(metricName: string | undefined): boolean {
+  return /(?:^|[./_:-])(?:acc|accuracy|success|error_rate|win_rate|hit_rate|pass_rate)(?:$|[./_:-])/i.test(
+    metricName ?? "",
+  );
+}
+
 export function formatMetricCompact(value: number | null | undefined, metricName?: string): string {
   if (value === null || value === undefined || !Number.isFinite(value)) return "-";
-  const lower = (metricName ?? "").toLowerCase();
-  if (
-    /(?:^|[./_:-])(?:acc|accuracy|success|error_rate|win_rate|hit_rate|pass_rate)(?:$|[./_:-])/.test(
-      lower,
-    ) &&
-    value >= 0 &&
-    value <= 1
-  ) {
+  if (isRateMetric(metricName) && value >= 0 && value <= 1) {
     return `${(value * 100).toFixed(1)}%`;
   }
   if (value !== 0 && Math.abs(value) < 0.0001) return value.toExponential(3);
   if (Math.abs(value) >= 100) return value.toFixed(1);
   if (Math.abs(value) >= 10) return value.toFixed(2);
   return value.toFixed(4);
+}
+
+/** A change in the unit `formatMetricCompact` shows the value in: percentage points for rates. */
+export function formatMetricDelta(delta: number, metricName?: string): string {
+  const sign = delta >= 0 ? "+" : "";
+  return isRateMetric(metricName) && Math.abs(delta) <= 1
+    ? `${sign}${(delta * 100).toFixed(1)} pp`
+    : `${sign}${formatMetricCompact(delta)}`;
 }
 
 export function formatShortRelativeAge(isoDate: string | undefined, referenceMs: number): string {
@@ -241,17 +248,6 @@ export function formatShortRelativeAge(isoDate: string | undefined, referenceMs:
   const diffHours = Math.round(diffMinutes / 60);
   if (diffHours < 24) return `${diffHours}h`;
   return `${Math.round(diffHours / 24)}d`;
-}
-
-export function projectMonogram(title: string): string {
-  const words = title
-    .split(/[^a-zA-Z0-9]+/)
-    .map((word) => word.trim())
-    .filter(Boolean);
-  if (words.length >= 2) {
-    return `${words[0]?.[0] ?? ""}${words[1]?.[0] ?? ""}`.toUpperCase();
-  }
-  return title.slice(0, 2).toUpperCase();
 }
 
 export interface GpuCapacitySummary {

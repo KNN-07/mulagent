@@ -1,11 +1,9 @@
-import { ProjectThreadsLink } from "./ResearchThreadLinks";
 import type { EnvironmentId, ProjectId, ResearchBranch, ThreadId } from "@t3tools/contracts";
 import { Link } from "@tanstack/react-router";
 import { T, useGT, useMessages, Var } from "gt-react";
 import {
   CpuIcon,
   FileCode2Icon,
-  FileSpreadsheetIcon,
   FlaskConicalIcon,
   GitBranchIcon,
   GitCompareArrowsIcon,
@@ -80,7 +78,7 @@ function MatchedBranchSection({
 
   const branchRuns = snapshot.runs
     .filter((run) => run.branchId === branch.id)
-    .sort((a, b) => b.number - a.number);
+    .sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt) || b.number - a.number);
   const spec = branch.spec;
   const metricValues = spec
     ? latestMetricValueByRun(snapshot.metrics, spec.metric)
@@ -120,22 +118,13 @@ function MatchedBranchSection({
           </Badge>
         </div>
 
-        <div className="flex flex-wrap gap-2">
-          <Link
-            className="underline underline-offset-4"
-            to="/research/env/$environmentId/projects/$projectId/branches/$branchId"
-            params={{ environmentId, projectId, branchId: branch.id }}
-          >
-            <T>Open branch workspace</T>
-          </Link>
-          <Link
-            className="underline underline-offset-4"
-            to="/research/env/$environmentId/projects/$projectId"
-            params={{ environmentId, projectId }}
-          >
-            <T>Project overview</T>
-          </Link>
-        </div>
+        <Link
+          className="w-fit underline underline-offset-4"
+          to="/research/env/$environmentId/projects/$projectId/branches/$branchId"
+          params={{ environmentId, projectId, branchId: branch.id }}
+        >
+          <T>Open branch workspace</T>
+        </Link>
 
         {backend ? (
           <div className="flex items-center justify-between gap-2 text-muted-foreground">
@@ -209,10 +198,12 @@ function MatchedBranchSection({
             </div>
           </div>
         ) : onOpenDiff ? (
-          <Button size="xs" variant="ghost-muted" className="justify-start" onClick={onOpenDiff}>
-            <GitCompareArrowsIcon aria-hidden="true" />
-            <T>Inspect workspace changes</T>
-          </Button>
+          <div>
+            <Button size="xs" variant="outline" onClick={onOpenDiff}>
+              <GitCompareArrowsIcon aria-hidden="true" />
+              <T>Inspect workspace changes</T>
+            </Button>
+          </div>
         ) : null}
       </section>
 
@@ -230,7 +221,7 @@ function MatchedBranchSection({
               <T>View all</T>
             </Link>
           </div>
-          <div className="flex flex-col gap-1">
+          <div className="-mx-2 flex flex-col gap-1">
             {snapshot.branches.slice(0, 4).map((candidate) => (
               <Link
                 key={candidate.id}
@@ -305,9 +296,11 @@ function MatchedBranchSection({
                     </div>
                   </div>
                   <div className="flex shrink-0 items-center gap-1.5">
-                    <span className="font-mono text-foreground tabular-nums">
-                      {formatMetricCompact(metricValues.get(run.id), spec?.metric)}
-                    </span>
+                    {metricValues.has(run.id) ? (
+                      <span className="font-mono text-foreground tabular-nums">
+                        {formatMetricCompact(metricValues.get(run.id), spec?.metric)}
+                      </span>
+                    ) : null}
                     <Badge size="sm" variant={runVerdictBadgeVariant(run.verdict)}>
                       {runVerdictLabel(run, m)}
                     </Badge>
@@ -440,8 +433,19 @@ function ProjectContextSummary({
             />
           }
         >
-          <FileSpreadsheetIcon aria-hidden="true" />
           <T>Log</T>
+        </Button>
+        <Button
+          size="xs"
+          variant="outline"
+          render={
+            <Link
+              to="/research/env/$environmentId/projects/$projectId/threads"
+              params={{ environmentId, projectId }}
+            />
+          }
+        >
+          <T>Threads</T>
         </Button>
       </div>
     </div>
@@ -477,43 +481,25 @@ export function ThreadResearchRail({
   return (
     <aside
       aria-label={gt`Research experiment rail`}
-      className="flex h-full w-80 shrink-0 flex-col border-l border-border bg-background"
+      className="flex h-full w-80 shrink-0 min-[1800px]:w-96 flex-col border-l border-border bg-background"
     >
-      <div className="flex h-[var(--workspace-topbar-height)] shrink-0 items-center justify-between gap-2 border-b border-border px-3">
-        <div className="flex min-w-0 items-center gap-2">
-          <FlaskConicalIcon aria-hidden="true" className="size-4 text-muted-foreground" />
-          <span className="truncate text-xs font-semibold text-foreground">
-            <T>Research</T>
-          </span>
-        </div>
-        <div className="flex shrink-0 items-center gap-1">
-          <Button
-            size="xs"
-            variant="ghost-muted"
-            render={
-              <Link
-                to="/research/env/$environmentId/projects/$projectId/experiments"
-                params={{ environmentId, projectId }}
-              />
-            }
-          >
-            <FileSpreadsheetIcon aria-hidden="true" />
-            <T>Log</T>
-          </Button>
-          <Button
-            size="icon-xs"
-            variant="ghost-muted"
-            aria-label={gt`Close research rail`}
-            onClick={onClose}
-          >
-            <XIcon aria-hidden="true" />
-          </Button>
-        </div>
+      {/* The window's panel controls float over the end of this row. */}
+      <div className="mr-[calc(var(--workspace-controls-right)+6rem)] flex h-[var(--workspace-topbar-height)] shrink-0 items-center gap-2 pl-3">
+        <FlaskConicalIcon aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
+        <span className="min-w-0 flex-1 truncate text-xs font-semibold text-foreground">
+          <T>Research</T>
+        </span>
+        <Button
+          size="icon-xs"
+          variant="ghost-muted"
+          aria-label={gt`Close research rail`}
+          onClick={onClose}
+        >
+          <XIcon aria-hidden="true" />
+        </Button>
       </div>
+      <Separator />
 
-      <div className="px-3 pt-2">
-        <ProjectThreadsLink environmentId={environmentId} projectId={projectId} />
-      </div>
       {snapshotResource.stale ? <ResearchStaleBanner status={snapshotResource.status} /> : null}
 
       <div className="min-h-0 flex-1 overflow-y-auto p-3">
@@ -523,6 +509,10 @@ export function ThreadResearchRail({
             error={projectsResource.error}
             subject="research context"
           />
+        ) : !researchProject ? (
+          <p className="py-6 text-center text-xs text-muted-foreground">
+            <T>No research in this project yet.</T>
+          </p>
         ) : !snapshot ? (
           <ResearchStatePanel
             status={snapshotResource.status === "ready" ? "missing" : snapshotResource.status}

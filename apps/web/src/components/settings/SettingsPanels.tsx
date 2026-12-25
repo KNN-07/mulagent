@@ -1343,7 +1343,7 @@ export function ChatSettingsPanel() {
         />
         <SettingsRow
           {...setting("send-shortcut")}
-          description={gt`Choose when Enter sends a prompt or inserts a new line`}
+          description={gt`Choose when Enter sends a prompt or inserts a new line.`}
           resetAction={
             settings.sendShortcut !== DEFAULT_UNIFIED_SETTINGS.sendShortcut ? (
               <SettingResetButton

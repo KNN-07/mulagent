@@ -90,14 +90,14 @@ export function StatBlock({
   const gt = useGT();
   return (
     <div className="min-w-0 border-border/60 px-4 py-3 sm:px-5">
-      <div className="flex min-w-0 items-center gap-1.5 text-2xs font-medium uppercase tracking-widest text-muted-foreground/70">
+      <div className="flex min-w-0 items-center gap-1.5 text-2xs font-medium uppercase tracking-widest text-muted-foreground">
         <span className="min-w-0 truncate">{label}</span>
         {tooltip ? (
           <SharedTooltipTrigger
             render={
               <button
                 type="button"
-                className="cursor-pointer inline-flex size-3.5 shrink-0 items-center justify-center rounded-sm text-muted-foreground/60 hover:text-foreground"
+                className="cursor-pointer inline-flex size-3.5 shrink-0 items-center justify-center rounded-sm text-muted-foreground hover:text-foreground"
                 aria-label={gt`${{ label }} details`}
               >
                 <InfoIcon className="size-3" />
@@ -111,7 +111,7 @@ export function StatBlock({
         className={cn(
           "mt-1 truncate font-mono text-lg font-semibold tabular-nums text-foreground",
           tone === "warning" && "text-warning-foreground",
-          tone === "danger" && "text-destructive",
+          tone === "danger" && "text-destructive-foreground",
         )}
       >
         {value}
@@ -177,7 +177,7 @@ function DiagnosticsTable({
             ))}
           </colgroup>
         ) : null}
-        <thead className="border-b border-border/60 text-2xs uppercase tracking-widest text-muted-foreground/70">
+        <thead className="border-b border-border/60 text-2xs uppercase tracking-widest text-muted-foreground">
           <tr>
             {headers.map((header, index) => (
               <th
@@ -352,17 +352,17 @@ function ProcessDiagnosticsTable({
         hideScrollbars
         className="max-h-[min(64vh,44rem)] w-full max-w-full"
       >
-        <table className="w-full min-w-[1040px] table-fixed text-left text-xs">
+        <table className="w-full min-w-[44rem] table-fixed text-left text-xs">
           <colgroup>
-            <col className="w-[24%]" />
-            <col className="w-[8%]" />
-            <col className="w-[10%]" />
-            <col className="w-[33%]" />
-            <col className="w-[8%]" />
-            <col className="w-[11%]" />
-            <col className="w-[6%]" />
+            <col className="w-[26%]" />
+            <col className="w-20" />
+            <col className="w-24" />
+            <col />
+            <col className="w-20" />
+            <col className="w-26" />
+            <col className="w-24" />
           </colgroup>
-          <thead className="sticky top-0 z-10 border-b border-border/60 bg-card text-2xs uppercase tracking-widest text-muted-foreground/70">
+          <thead className="sticky top-0 z-10 border-b border-border/60 bg-card text-2xs uppercase tracking-widest text-muted-foreground">
             <tr>
               <th className="px-4 py-2 font-semibold sm:pl-5">
                 <T>Name</T>
@@ -577,18 +577,18 @@ function ProcessResourceHistoryTable({
         hideScrollbars
         className="max-h-[min(64vh,44rem)] w-full max-w-full"
       >
-        <table className="w-full min-w-[980px] table-fixed text-left text-xs">
+        <table className="w-full min-w-[56rem] table-fixed text-left text-xs">
           <colgroup>
-            <col className="w-[24%]" />
+            <col className="w-[22%]" />
             <col className="w-[10%]" />
-            <col className="w-[10%]" />
-            <col className="w-[10%]" />
-            <col className="w-[10%]" />
-            <col className="w-[10%]" />
+            <col className="w-[11%]" />
+            <col className="w-[11%]" />
+            <col className="w-[9%]" />
+            <col className="w-[11%]" />
             <col className="w-[16%]" />
             <col className="w-[10%]" />
           </colgroup>
-          <thead className="sticky top-0 z-10 border-b border-border/60 bg-card text-2xs uppercase tracking-widest text-muted-foreground/70">
+          <thead className="sticky top-0 z-10 border-b border-border/60 bg-card text-2xs uppercase tracking-widest text-muted-foreground">
             <tr>
               <th className="px-4 py-2 font-semibold sm:pl-5">
                 <T>Process</T>
@@ -676,7 +676,7 @@ function DiagnosticsLastChecked({ checkedAt }: { checkedAt: DateTime.Utc | null 
 
   if (relative.status === "missing") {
     return (
-      <span className="text-2xs text-muted-foreground/50">
+      <span className="text-2xs text-muted-foreground">
         <T>Checking</T>
       </span>
     );
@@ -684,14 +684,14 @@ function DiagnosticsLastChecked({ checkedAt }: { checkedAt: DateTime.Utc | null 
 
   if (relative.status === "invalid") {
     return (
-      <span className="text-2xs text-muted-foreground/50">
+      <span className="text-2xs text-muted-foreground">
         <T>Checked unavailable</T>
       </span>
     );
   }
 
   return (
-    <span className="text-2xs text-muted-foreground/60">
+    <span className="text-2xs text-muted-foreground">
       {relative.suffix ? (
         <T context="the time is an elapsed time such as 5m">
           Checked{" "}
@@ -925,7 +925,7 @@ function DiagnosticsSettingsBody() {
         toastManager.add({
           type: "info",
           title: gt`Process already exited`,
-          description: gt`The process is not a child of the T3 Server. It might already have exited.`,
+          description: gt`The process is not a child of the MulAgent server. It might already have exited.`,
         });
         return;
       }
@@ -966,7 +966,7 @@ function DiagnosticsSettingsBody() {
       <ResourceTelemetryDiagnostics environmentId={environmentId} />
 
       <SettingsSection
-        title={gt`Live Processes`}
+        title={gt`Live processes`}
         headerAction={
           <div className="flex items-center gap-1.5">
             <DiagnosticsLastChecked checkedAt={processData?.readAt ?? null} />
@@ -1028,7 +1028,7 @@ function DiagnosticsSettingsBody() {
       </SettingsSection>
 
       <SettingsSection
-        title={gt`Resource History`}
+        title={gt`Resource history`}
         headerAction={
           <div className="flex items-center gap-1.5">
             <ResourceHistoryWindowSelector
@@ -1048,7 +1048,7 @@ function DiagnosticsSettingsBody() {
           <StatBlock
             label={gt`CPU Time`}
             value={resourceData ? formatCpuTime(resourceData.totalCpuSecondsApprox, m) : "..."}
-            tooltip={gt`Approximate active CPU time for the T3 server root process and its descendants during the selected window. It grows only while sampled processes use CPU and older samples leave as the window moves.`}
+            tooltip={gt`Approximate active CPU time for the MulAgent server root process and its descendants during the selected window. It grows only while sampled processes use CPU and older samples leave as the window moves.`}
           />
           <StatBlock
             label={gt`Samples`}
@@ -1098,7 +1098,7 @@ function DiagnosticsSettingsBody() {
       </SettingsSection>
 
       <SettingsSection
-        title={gt`Trace Diagnostics`}
+        title={gt`Trace diagnostics`}
         headerAction={
           <div className="flex items-center gap-1.5">
             <DiagnosticsLastChecked checkedAt={data?.readAt ?? null} />
@@ -1191,7 +1191,7 @@ function DiagnosticsSettingsBody() {
         ) : null}
       </SettingsSection>
 
-      <SettingsSection title={gt`Latest Failures`}>
+      <SettingsSection title={gt`Latest failures`}>
         {data && data.latestFailures.length > 0 ? (
           <DiagnosticsTable headers={[gt`Span`, gt`Cause`, gt`Duration`, gt`Ended`]}>
             {data.latestFailures.map((failure) => (
@@ -1218,7 +1218,7 @@ function DiagnosticsSettingsBody() {
         )}
       </SettingsSection>
 
-      <SettingsSection title={gt`Most Common Failures`}>
+      <SettingsSection title={gt`Most common failures`}>
         {data && data.commonFailures.length > 0 ? (
           <DiagnosticsTable
             headers={[gt`Span`, gt`Count`, gt`Cause`, gt`Last Seen`]}
@@ -1250,7 +1250,7 @@ function DiagnosticsSettingsBody() {
         )}
       </SettingsSection>
 
-      <SettingsSection title={gt`Slowest Spans`}>
+      <SettingsSection title={gt`Slowest spans`}>
         {data && data.slowestSpans.length > 0 ? (
           <DiagnosticsTable
             headers={[gt`Span`, gt`Duration`, gt`Ended`, gt`Trace`]}
@@ -1279,7 +1279,7 @@ function DiagnosticsSettingsBody() {
         )}
       </SettingsSection>
 
-      <SettingsSection title={gt`Span Logs`}>
+      <SettingsSection title={gt`Span logs`}>
         {data && data.latestWarningAndErrorLogs.length > 0 ? (
           <ScrollArea
             radius="none"
@@ -1296,7 +1296,7 @@ function DiagnosticsSettingsBody() {
                 <col className="w-[26%]" />
                 <col className="w-[30%]" />
               </colgroup>
-              <thead className="border-b border-border/60 text-2xs uppercase tracking-widest text-muted-foreground/70">
+              <thead className="border-b border-border/60 text-2xs uppercase tracking-widest text-muted-foreground">
                 <tr>
                   <th className="whitespace-nowrap px-4 py-2.5 font-semibold sm:pl-5">
                     <T>Time</T>
@@ -1354,7 +1354,7 @@ function DiagnosticsSettingsBody() {
         )}
       </SettingsSection>
 
-      <SettingsSection title={gt`Top Span Names`}>
+      <SettingsSection title={gt`Top span names`}>
         {data && data.topSpansByCount.length > 0 ? (
           <DiagnosticsTable
             headers={[gt`Span`, gt`Count`, gt`Failures`, gt`Average`, gt`Max`]}

@@ -485,7 +485,7 @@ function Lane(props: {
       <div className="flex min-w-0 flex-1 flex-wrap items-center gap-1.5">
         {nodes}
         {hidden && props.tokens.length === 0 && props.insertAt === null ? (
-          <span className="text-xs text-muted-foreground/70">
+          <span className="text-xs text-muted-foreground">
             <T>Drop an item here to hide it.</T>
           </span>
         ) : null}
@@ -605,7 +605,7 @@ function ItemFormMenu(props: { layout: SidebarRowLayout; token: SidebarRowToken;
 function ItemChip(props: { token: SidebarRowToken; lifted?: boolean; joined?: boolean }) {
   if (props.token.id === "spacer") {
     return (
-      <span className="flex h-7 w-full items-center justify-center rounded-md border border-dashed border-muted-foreground/35 text-xs text-muted-foreground/60">
+      <span className="flex h-7 w-full items-center justify-center rounded-md border border-dashed border-muted-foreground/35 text-xs text-muted-foreground">
         <T context="flexible empty space in a layout">space</T>
       </span>
     );
@@ -867,7 +867,7 @@ function ItemFace(props: { token: SidebarRowToken }) {
       <Icon aria-hidden className="size-3.5 shrink-0 text-muted-foreground" />
       <span className="min-w-0 truncate">{label(props.token.id)}</span>
       {props.token.form ? (
-        <span className="shrink-0 text-muted-foreground/70">{formLabel(props.token.form)}</span>
+        <span className="shrink-0 text-muted-foreground">{formLabel(props.token.form)}</span>
       ) : null}
     </span>
   );

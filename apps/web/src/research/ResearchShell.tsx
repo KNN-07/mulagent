@@ -5,6 +5,7 @@ import {
   selectProjectGroupingSettings,
 } from "@t3tools/client-runtime/state/project-grouping";
 import type { EnvironmentId, ProjectId, ResearchProjectId } from "@t3tools/contracts";
+import { projectMonogram } from "@t3tools/shared/projectMonogram";
 import { Link, Outlet, useLocation, useParams } from "@tanstack/react-router";
 import { T, useGT, Var } from "gt-react";
 import {
@@ -33,7 +34,6 @@ import { cn } from "~/lib/utils";
 import { useProject, useThreadShellsForProjectRefs } from "~/state/entities";
 
 import { isFindingReadyForReview } from "./overview.logic";
-import { projectMonogram } from "./researchPresentation";
 import {
   useResearchProjects,
   useResearchSnapshot,
@@ -291,7 +291,7 @@ function ScopedProjectHeader({
             <ShieldCheckIcon aria-hidden="true" />
             <T>Gate review</T>
             {reviewableFindings.length > 0 ? (
-              <span className="text-warning tabular-nums">
+              <span className="text-warning-foreground tabular-nums">
                 <Var>{reviewableFindings.length}</Var>
               </span>
             ) : null}

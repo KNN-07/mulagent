@@ -1,5 +1,4 @@
 import { DirectorControls } from "./DirectorControls";
-import { ProjectThreadsLink } from "./ResearchThreadLinks";
 import type {
   BranchId,
   EnvironmentId,
@@ -18,6 +17,7 @@ import { Input } from "~/components/ui/input";
 import { Label } from "~/components/ui/label";
 import { Switch } from "~/components/ui/switch";
 import { Textarea } from "~/components/ui/textarea";
+import { WorkspacePageContainer } from "~/components/WorkspacePageContainer";
 import { useNowMinute } from "~/hooks/useNowMinute";
 import { cn } from "~/lib/utils";
 
@@ -41,6 +41,7 @@ import {
   BRANCH_STATUS_LABELS,
   branchStatusBadgeVariant,
   formatMetricCompact,
+  formatMetricDelta,
   formatShortRelativeAge,
   LEAN_STATUS_LABELS,
   LINEAGE_LANE_BG,
@@ -451,7 +452,7 @@ function ActiveProjectOverviewBody({
   const stats = deriveProjectOverviewStats(snapshot);
   const bestSummary = deriveBranchBestResult(snapshot, selectedBranchId);
   const computeRows = deriveProjectComputeBreakdown(snapshot, backendsResource.data ?? []);
-  const agentNodes = deriveProjectAgentNodes(snapshot).slice(0, 4);
+  const agentNodes = deriveProjectAgentNodes(snapshot).slice(0, 8);
   const activityFeed = deriveRecentActivityFeed(snapshot, 6, m);
 
   const nowMinute = useNowMinute();
@@ -475,10 +476,10 @@ function ActiveProjectOverviewBody({
 
   return (
     <div className="flex flex-col gap-4">
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)]">
+      <div className="grid grid-cols-1 gap-4 @[48rem]:grid-cols-2">
         <section
           aria-labelledby="overview-question-heading"
-          className="flex flex-col gap-4 rounded-xl border border-border bg-card p-5"
+          className="flex flex-col gap-4 rounded-xl border border-border bg-card p-4"
         >
           <div className="flex flex-col gap-2.5">
             <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
@@ -511,16 +512,14 @@ function ActiveProjectOverviewBody({
               <span>{m(APPROVAL_MODE_LABELS[snapshot.project.approvalMode])}</span>
               <span>·</span>
               <span>{snapshot.project.workflow}</span>
-              <span>·</span>
-              <span className="tabular-nums">
-                {isUncapped ? (
-                  <T>Uncapped compute</T>
-                ) : (
-                  <T>
-                    Cap <Var>{snapshot.project.budget.gpuHours}</Var> GPU-h
-                  </T>
-                )}
-              </span>
+              {isUncapped ? (
+                <>
+                  <span>·</span>
+                  <span>
+                    <T>Uncapped compute</T>
+                  </span>
+                </>
+              ) : null}
             </div>
           </div>
 
@@ -558,7 +557,7 @@ function ActiveProjectOverviewBody({
                   ))}
                 </span>
               </summary>
-              <ol className="mt-2 max-h-64 divide-y divide-border overflow-y-auto">
+              <ol className="mt-2 divide-y divide-border">
                 {snapshot.nodes.map((node) => (
                   <li key={node.id} className="flex items-start justify-between gap-2 py-2">
                     <div className="min-w-0 wrap-anywhere">
@@ -575,7 +574,6 @@ function ActiveProjectOverviewBody({
               </ol>
             </details>
           ) : null}
-          <ProjectThreadsLink environmentId={environmentId} projectId={projectId} />
         </section>
 
         <section
@@ -639,30 +637,55 @@ function ActiveProjectOverviewBody({
                 ) : (
                   <div
                     key={item.id}
-                    className="flex items-center justify-between gap-3 rounded-lg border border-warning/30 bg-warning-surface/40 px-3 py-2.5"
+                    className="flex flex-col gap-2 rounded-lg border border-warning/30 bg-warning-surface/40 px-3 py-2.5"
                   >
-                    <div className="min-w-0 flex-1">
-                      <div className="wrap-anywhere text-xs font-medium text-foreground">
-                        {item.gate.title}
-                      </div>
-                      {item.gate.body ? (
-                        <div className="mt-0.5 line-clamp-2 wrap-anywhere text-xs text-muted-foreground">
-                          {item.gate.body}
+                    <div className="flex items-center justify-between gap-3">
+                      <div className="min-w-0 flex-1">
+                        <div className="wrap-anywhere text-xs font-medium text-foreground">
+                          {item.gate.title}
                         </div>
-                      ) : null}
+                        {item.gate.body ? (
+                          <div
+                            className={cn(
+                              "mt-0.5 wrap-anywhere text-xs text-muted-foreground",
+                              activeGate?.id === item.gate.id
+                                ? "whitespace-pre-wrap"
+                                : "line-clamp-2",
+                            )}
+                          >
+                            {item.gate.body}
+                          </div>
+                        ) : null}
+                      </div>
+                      <Button
+                        size="xs"
+                        variant={activeGate?.id === item.gate.id ? "outline" : "default"}
+                        aria-expanded={activeGate?.id === item.gate.id}
+                        onClick={() =>
+                          setActiveGateId((current) =>
+                            current === item.gate.id ? null : item.gate.id,
+                          )
+                        }
+                      >
+                        {activeGate?.id === item.gate.id ? <T>Close</T> : <T>Answer</T>}
+                      </Button>
                     </div>
-                    <Button
-                      size="xs"
-                      variant={activeGate?.id === item.gate.id ? "outline" : "default"}
-                      aria-expanded={activeGate?.id === item.gate.id}
-                      onClick={() =>
-                        setActiveGateId((current) =>
-                          current === item.gate.id ? null : item.gate.id,
-                        )
-                      }
-                    >
-                      {activeGate?.id === item.gate.id ? <T>Close</T> : <T>Answer</T>}
-                    </Button>
+                    {activeGate?.id === item.gate.id ? (
+                      <DecisionQuestionCard
+                        gate={activeGate}
+                        environmentId={environmentId}
+                        compact
+                        embedded
+                        onAnswer={async (optionIds, note) => {
+                          await client.answerGate(activeGate.id, optionIds, note, environmentId);
+                          setActiveGateId(null);
+                        }}
+                        onSkip={async () => {
+                          await client.skipGate(activeGate.id, environmentId);
+                          setActiveGateId(null);
+                        }}
+                      />
+                    ) : null}
                   </div>
                 ),
               )}
@@ -671,26 +694,9 @@ function ActiveProjectOverviewBody({
         </section>
       </div>
 
-      {activeGate ? (
-        <DecisionQuestionCard
-          key={activeGate.id}
-          gate={activeGate}
-          environmentId={environmentId}
-          compact
-          onAnswer={async (optionIds, note) => {
-            await client.answerGate(activeGate.id, optionIds, note, environmentId);
-            setActiveGateId(null);
-          }}
-          onSkip={async () => {
-            await client.skipGate(activeGate.id, environmentId);
-            setActiveGateId(null);
-          }}
-        />
-      ) : null}
-
       <section
         aria-label={gt`Project metrics summary`}
-        className="grid grid-cols-2 gap-3 lg:grid-cols-4"
+        className="grid grid-cols-2 gap-4 @[48rem]:grid-cols-4"
       >
         <div className="flex flex-col justify-between gap-1.5 rounded-xl border border-border bg-card p-3 sm:p-4">
           <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 text-xs text-muted-foreground">
@@ -708,7 +714,7 @@ function ActiveProjectOverviewBody({
               </Link>
             ) : null}
           </div>
-          <div className="font-mono text-lg font-semibold sm:text-2xl text-foreground tabular-nums">
+          <div className="text-lg font-semibold sm:text-2xl text-foreground tabular-nums">
             {bestSummary && bestSummary.bestValue !== null
               ? formatMetricCompact(bestSummary.bestValue, bestSummary.spec.metric)
               : "-"}
@@ -727,12 +733,13 @@ function ActiveProjectOverviewBody({
                       : "text-destructive-foreground"
                   }
                 >
-                  {bestSummary.spec.metric} · {bestSummary.deltaVsBaseline >= 0 ? "+" : ""}
-                  {formatMetricCompact(bestSummary.deltaVsBaseline)}
+                  {bestSummary.spec.metric} ·{" "}
+                  {formatMetricDelta(bestSummary.deltaVsBaseline, bestSummary.spec.metric)}
                 </span>
               ) : (
                 <span>
-                  {bestSummary.spec.metric} · {gt`${{ count: bestSummary.measuredRunsCount }} runs`}
+                  {bestSummary.spec.metric} ·{" "}
+                  {gt`${plural({ count: bestSummary.measuredRunsCount }, { one: part`${{ count: bestSummary.measuredRunsCount }} run`, other: part`${{ count: bestSummary.measuredRunsCount }} runs` })}`}
                 </span>
               )
             ) : (
@@ -776,7 +783,7 @@ function ActiveProjectOverviewBody({
           <span className="text-xs text-muted-foreground">
             <T>Budget</T>
           </span>
-          <div className="font-mono text-lg font-semibold sm:text-2xl text-foreground tabular-nums">
+          <div className="text-lg font-semibold sm:text-2xl text-foreground tabular-nums">
             <T>
               <Var>{stats.spentGpuHours.toFixed(1)}</Var> GPU-h
             </T>
@@ -786,8 +793,8 @@ function ActiveProjectOverviewBody({
               <T>Uncapped</T>
             </span>
           ) : (
-            <div className="flex flex-col gap-1.5">
-              <span className="text-xs text-muted-foreground tabular-nums">
+            <div className="flex items-center gap-2">
+              <span className="shrink-0 text-xs text-muted-foreground tabular-nums">
                 <T>
                   of <Var>{stats.budgetGpuHours}</Var> GPU-h
                 </T>
@@ -798,7 +805,7 @@ function ActiveProjectOverviewBody({
                 aria-valuenow={budgetPct}
                 aria-valuemin={0}
                 aria-valuemax={100}
-                className="h-1 w-full overflow-hidden rounded-full bg-secondary"
+                className="h-1 min-w-0 flex-1 overflow-hidden rounded-full bg-secondary"
               >
                 <div
                   className={cn("h-full rounded-full", budgetPct >= 90 ? "bg-warning" : "bg-info")}
@@ -810,10 +817,10 @@ function ActiveProjectOverviewBody({
         </div>
       </section>
 
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1.45fr)_minmax(0,1fr)]">
+      <div className="grid grid-cols-1 gap-4 @[48rem]:grid-cols-2 @[80rem]:grid-cols-4">
         <section
           aria-labelledby="overview-chart-heading"
-          className="flex flex-col gap-3 rounded-xl border border-border bg-card p-4"
+          className="flex min-w-0 flex-col gap-3 rounded-xl border border-border bg-card p-4 @[80rem]:col-span-2"
         >
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="min-w-0">
@@ -884,28 +891,6 @@ function ActiveProjectOverviewBody({
             </Link>
           </div>
 
-          <div className="flex items-baseline gap-2">
-            <span className="font-mono text-xl font-semibold text-foreground tabular-nums">
-              {stats.spentGpuHours.toFixed(1)}
-            </span>
-            <span className="text-xs text-muted-foreground tabular-nums">
-              {isUncapped ? (
-                <T>GPU-h · uncapped</T>
-              ) : (
-                <T>
-                  of <Var>{stats.budgetGpuHours}</Var> GPU-h
-                </T>
-              )}
-            </span>
-          </div>
-
-          <ProjectComputeCapControls
-            key={snapshot.project.id}
-            environmentId={environmentId}
-            project={snapshot.project}
-            canOperate={canOperate}
-          />
-
           {computeRows.length === 0 ? (
             <p className="text-xs text-muted-foreground">
               <T>No compute usage recorded for runs yet.</T>
@@ -936,36 +921,76 @@ function ActiveProjectOverviewBody({
             </div>
           )}
 
-          <div className="flex flex-col gap-2 border-t border-border pt-3">
-            <h3 className="text-xs font-medium text-muted-foreground">
-              <T>Workflow nodes on this project</T>
-            </h3>
-            {agentNodes.length === 0 ? (
-              <p className="text-xs text-muted-foreground">
-                <T>No active workflow nodes.</T>
-              </p>
-            ) : (
-              <div className="flex flex-col gap-1.5">
-                {agentNodes.map((node) => (
-                  <div key={node.id} className="flex items-center justify-between gap-2 text-xs">
-                    <span className="min-w-0 truncate text-foreground">
-                      {node.agent ? `${node.agent} · ${node.title}` : node.title}
-                    </span>
-                    <Badge size="sm" variant={nodeStatusBadgeVariant(node.status)}>
-                      {m(NODE_STATUS_LABELS[node.status])}
-                    </Badge>
-                  </div>
-                ))}
-              </div>
-            )}
-          </div>
+          <ProjectComputeCapControls
+            key={snapshot.project.id}
+            environmentId={environmentId}
+            project={snapshot.project}
+            canOperate={canOperate}
+          />
         </section>
-      </div>
 
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+        <section
+          aria-labelledby="overview-activity-heading"
+          className="order-1 flex min-w-0 flex-col gap-2 rounded-xl border border-border bg-card p-4 @[80rem]:order-none"
+        >
+          <div className="flex items-center justify-between gap-2 pb-1">
+            <h2 id="overview-activity-heading" className="text-sm font-semibold text-foreground">
+              <T>Recent activity</T>
+            </h2>
+            <Link
+              to="/research/env/$environmentId/projects/$projectId/experiments"
+              params={{ environmentId, projectId }}
+              className="inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground"
+            >
+              <T>Experiment log</T>
+              <ArrowRightIcon aria-hidden="true" className="size-3" />
+            </Link>
+          </div>
+
+          {activityFeed.length === 0 ? (
+            <p className="py-4 text-xs text-muted-foreground">
+              <T>No timestamped events recorded yet.</T>
+            </p>
+          ) : (
+            <div className="flex flex-col divide-y divide-border/60">
+              {activityFeed.map((item) => (
+                <div
+                  key={item.id}
+                  className="flex items-start justify-between gap-3 py-2.5 text-xs"
+                >
+                  <div className="flex min-w-0 items-start gap-2.5">
+                    <span
+                      aria-hidden="true"
+                      className={cn(
+                        "mt-1.5 size-2 shrink-0 rounded-full",
+                        item.tone === "success"
+                          ? "bg-success"
+                          : item.tone === "warning"
+                            ? "bg-warning"
+                            : item.tone === "error"
+                              ? "bg-destructive"
+                              : item.tone === "info"
+                                ? "bg-info"
+                                : "bg-muted-foreground",
+                      )}
+                    />
+                    <div className="min-w-0">
+                      <div className="truncate font-medium text-foreground">{item.title}</div>
+                      <div className="mt-0.5 truncate text-muted-foreground">{item.subtitle}</div>
+                    </div>
+                  </div>
+                  <span className="shrink-0 font-mono text-2xs text-muted-foreground tabular-nums">
+                    {formatShortRelativeAge(item.timestamp, referenceMs)}
+                  </span>
+                </div>
+              ))}
+            </div>
+          )}
+        </section>
+
         <section
           aria-labelledby="overview-branches-heading"
-          className="flex flex-col gap-2 rounded-xl border border-border bg-card p-4"
+          className="flex flex-col gap-2 rounded-xl border border-border bg-card p-4 @[80rem]:col-span-2"
         >
           <div className="flex items-center justify-between gap-2 pb-1">
             <h2 id="overview-branches-heading" className="text-sm font-semibold text-foreground">
@@ -1048,58 +1073,32 @@ function ActiveProjectOverviewBody({
         </section>
 
         <section
-          aria-labelledby="overview-activity-heading"
-          className="flex flex-col gap-2 rounded-xl border border-border bg-card p-4"
+          aria-labelledby="overview-nodes-heading"
+          className="order-1 flex min-w-0 flex-col gap-2 rounded-xl border border-border bg-card p-4 @[48rem]:col-span-2 @[80rem]:order-none"
         >
-          <div className="flex items-center justify-between gap-2 pb-1">
-            <h2 id="overview-activity-heading" className="text-sm font-semibold text-foreground">
-              <T>Recent activity</T>
-            </h2>
-            <Link
-              to="/research/env/$environmentId/projects/$projectId/experiments"
-              params={{ environmentId, projectId }}
-              className="inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground"
-            >
-              <T>Experiment log</T>
-              <ArrowRightIcon aria-hidden="true" className="size-3" />
-            </Link>
-          </div>
-
-          {activityFeed.length === 0 ? (
-            <p className="py-4 text-xs text-muted-foreground">
-              <T>No timestamped events recorded yet.</T>
+          <h2 id="overview-nodes-heading" className="pb-1 text-sm font-semibold text-foreground">
+            <T>Workflow nodes on this project</T>
+          </h2>
+          {agentNodes.length === 0 ? (
+            <p className="text-xs text-muted-foreground">
+              <T>No active workflow nodes.</T>
             </p>
           ) : (
             <div className="flex flex-col divide-y divide-border/60">
-              {activityFeed.map((item) => (
+              {agentNodes.map((node) => (
                 <div
-                  key={item.id}
-                  className="flex items-start justify-between gap-3 py-2.5 text-xs"
+                  key={node.id}
+                  className="flex items-center justify-between gap-3 py-2.5 text-xs"
                 >
-                  <div className="flex min-w-0 items-start gap-2.5">
-                    <span
-                      aria-hidden="true"
-                      className={cn(
-                        "mt-1.5 size-2 shrink-0 rounded-full",
-                        item.tone === "success"
-                          ? "bg-success"
-                          : item.tone === "warning"
-                            ? "bg-warning"
-                            : item.tone === "error"
-                              ? "bg-destructive"
-                              : item.tone === "info"
-                                ? "bg-info"
-                                : "bg-muted-foreground",
-                      )}
-                    />
-                    <div className="min-w-0">
-                      <div className="truncate font-medium text-foreground">{item.title}</div>
-                      <div className="mt-0.5 truncate text-muted-foreground">{item.subtitle}</div>
+                  <div className="min-w-0">
+                    <div className="truncate font-medium text-foreground">{node.title}</div>
+                    <div className="mt-0.5 truncate text-muted-foreground">
+                      {[node.agent, node.summary].filter(Boolean).join(" · ")}
                     </div>
                   </div>
-                  <span className="shrink-0 font-mono text-2xs text-muted-foreground tabular-nums">
-                    {formatShortRelativeAge(item.timestamp, referenceMs)}
-                  </span>
+                  <Badge size="sm" variant={nodeStatusBadgeVariant(node.status)}>
+                    {m(NODE_STATUS_LABELS[node.status])}
+                  </Badge>
                 </div>
               ))}
             </div>
@@ -1146,17 +1145,14 @@ export function ProjectOverviewView({
   return (
     <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
       {snapshotResource.stale ? <ResearchStaleBanner status={snapshotResource.status} /> : null}
-      <div className="topbar-scroll-fade scrollbar-gutter-both min-h-0 flex-1 overflow-y-auto">
-        <div className="mx-auto flex w-full max-w-6xl flex-col gap-4 px-4 pt-4 pb-10 sm:px-6">
+      <div className="topbar-scroll-fade scrollbar-gutter-both @container min-h-0 flex-1 overflow-y-auto">
+        <WorkspacePageContainer width="workspace" className="gap-4">
           {dormant ? (
-            <>
-              <DormantActivationCard
-                key={snapshot.project.id}
-                environmentId={environmentId}
-                snapshot={snapshot}
-              />
-              <ProjectThreadsLink environmentId={environmentId} projectId={projectId} />
-            </>
+            <DormantActivationCard
+              key={snapshot.project.id}
+              environmentId={environmentId}
+              snapshot={snapshot}
+            />
           ) : (
             <ActiveProjectOverviewBody
               key={snapshot.project.id}
@@ -1165,7 +1161,7 @@ export function ProjectOverviewView({
               snapshot={snapshot}
             />
           )}
-        </div>
+        </WorkspacePageContainer>
       </div>
     </div>
   );

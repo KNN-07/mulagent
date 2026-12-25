@@ -1,5 +1,5 @@
 import type { RunMetric } from "@t3tools/contracts";
-import { escapeAttr, escapeHtml, formatMetricNumber, renderLinkedNumber } from "./html.ts";
+import { escapeAttr, escapeHtml, formatMetric, renderLinkedNumber } from "./html.ts";
 
 const PLACEHOLDER_REGEX = /\{\{metric(?=[:}\s]|$)[^{}\r\n]*(?:\}\}?)?/g;
 const COMPLETE_PLACEHOLDER = /^\{\{metric:([^:}]+):([^}]+)\}\}$/;
@@ -234,7 +234,11 @@ export function resolvePlaceholders(
         metric,
       });
       parts.push(
-        renderLinkedNumber(token.runId, formatMetricNumber(metric.value, precision), metric.name),
+        renderLinkedNumber(
+          token.runId,
+          formatMetric(metric.value, metric.name, precision),
+          metric.name,
+        ),
       );
     }
   }

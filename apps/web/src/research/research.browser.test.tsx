@@ -11,6 +11,7 @@ import {
 import { describe, expect, it, vi } from "vite-plus/test";
 import { page, userEvent } from "vite-plus/test/browser";
 
+import "~/index.css";
 import { render } from "../../test/render";
 import type { ResearchWorkspaceSnapshot } from "./client";
 import { createInitialSeedSnapshots, WORLD_MODEL_PROJECT_ID } from "./fixtures/mockSeedData";
@@ -121,6 +122,12 @@ vi.mock("~/components/files/projectFilesQueryState", () => ({
   }),
 }));
 
+async function useDesktopViewport() {
+  const viewport = { width: window.innerWidth, height: window.innerHeight };
+  await page.viewport(1280, 800);
+  return { [Symbol.asyncDispose]: () => page.viewport(viewport.width, viewport.height) };
+}
+
 function setup(snapshot: ResearchWorkspaceSnapshot) {
   mockState.snapshot = snapshot;
   mockState.projects = [snapshot.project];
@@ -186,21 +193,6 @@ describe("research workspace browser interactions", () => {
     );
   });
 
-  it("links the overview to all project threads", async () => {
-    const snapshot = createInitialSeedSnapshots()[0]!;
-    setup(snapshot);
-    const environmentId = EnvironmentId.make("remote");
-    await using screen = await render(
-      <ProjectOverviewView environmentId={environmentId} projectId={snapshot.project.projectId} />,
-    );
-    await expect
-      .element(screen.getByRole("link", { name: "Project threads" }))
-      .toHaveAttribute(
-        "href",
-        `/research/env/remote/projects/${snapshot.project.projectId}/threads`,
-      );
-  });
-
   it.each(["linked", "unlinked", "missing"] as const)(
     "shows the recipient for a %s branch",
     async (state) => {
@@ -211,6 +203,7 @@ describe("research workspace browser interactions", () => {
       const threadId = ThreadId.make("experiment");
       setup({ ...base, branches: [state === "linked" ? { ...branch, threadId } : branch] });
       const environmentId = EnvironmentId.make("remote");
+      await using _viewport = await useDesktopViewport();
       await using screen = await render(
         <BranchWorkspaceView
           environmentId={environmentId}
@@ -332,6 +325,7 @@ describe("research workspace browser interactions", () => {
       },
     });
     const environmentId = EnvironmentId.make("remote");
+    await using _viewport = await useDesktopViewport();
     await using screen = await render(
       <BranchWorkspaceView
         environmentId={environmentId}

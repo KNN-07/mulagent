@@ -210,7 +210,7 @@ function TrackerRow({
               </Badge>
             ) : null}
           </div>
-          <p className="text-xs leading-normal text-muted-foreground/80">{summary}</p>
+          <p className="text-xs leading-normal text-muted-foreground">{summary}</p>
         </div>
         <Button
           size="icon-xs"

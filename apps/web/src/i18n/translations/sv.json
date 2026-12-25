@@ -269,8 +269,8 @@
   "36f90da0385c22bf": ["Ansluter till ", ["target"], "…"],
   "a225a064cdcfc41a": [["target"], " har inte godkänt den här enheten än."],
   "9a0dec0467a9d35e": ["Kunde inte ansluta till ", ["target"], "."],
-  "308d0f4d21435be5": [["target"], " är inte online i T3 Code."],
-  "8b02d3cdb4d6ac64": "Starta T3 Code där och återanslut sedan för att länka utan parkopplingskod.",
+  "68e3553b13d22bbc": [["target"], " är inte online i MulAgent."],
+  "a057456da38fbfb9": "Starta MulAgent där och återanslut sedan för att länka utan parkopplingskod.",
   "3286abe604774ebb": "Väntar på svar i den ursprungliga tråden",
   "c2214771bde36125": "Länkade en dator",
   "2cf067643b7be5e5": ["Länkade ", ["target"]],
@@ -2734,9 +2734,9 @@
   "1264a8595d7f54c0": "Den här enhetens klocka går fel",
   "4b3c32488aeb6888": ["Den här enhetens session på ", ["host"], " har gått ut"],
   "4f999b756625e3c9": ["Den här enhetens åtkomst till ", ["host"], " har återkallats"],
-  "2c0262f6931c8c4d": ["T3 Code på ", ["host"], " tog inte emot den här enhetens inloggning"],
+  "69c8b7434cec029d": ["MulAgent på ", ["host"], " tog inte emot den här enhetens inloggning"],
   "96b19540d3b0d48b": "T3 Connect avvisade den här enhetens inloggningsbevis",
-  "133b5b6c6db541b9": ["T3 Code på ", ["host"], " avvisade den här enhetens inloggningsbevis"],
+  "a85175db5fb47a1a": ["MulAgent på ", ["host"], " avvisade den här enhetens inloggningsbevis"],
   "7f1fbbeca06af652": [["host"], " är inte länkad till ditt T3 Connect-konto"],
   "a74cb03733de05dd": "T3 Connect returnerade ett fel",
   "9cb566bb725d2984": ["Tunneln för ", ["host"], " håller fortfarande på att konfigureras"],
@@ -2868,8 +2868,8 @@
     ["host"],
     " som ger de behörigheter som behövs."
   ],
-  "a424fe10a4cfed9d": [
-    "T3 Code på ",
+  "ff69f6961b8d62d4": [
+    "MulAgent på ",
     ["host"],
     " godtog inte den här enhetens inloggning. Försök igen, eller logga ut från T3 Connect och logga in igen."
   ],
@@ -2943,7 +2943,7 @@
   "a00650204a67f954": "Bara en adress som T3 Connect hittat kan parkopplas direkt.",
   "3706b4712aa54731": "Anslut till den här miljön innan du parkopplar direkt.",
   "4d46008614db6682": "Anslut till den här miljön via T3 Connect innan du parkopplar direkt.",
-  "19ec7f443ee94399": "Uppdatera T3 Code i den här miljön för att parkoppla direkt.",
+  "f107723f5317a3bd": "Uppdatera MulAgent i den här miljön för att parkoppla direkt.",
   "2f27f3ecb9bf8c15": ["Miljön kunde inte utfärda en parkopplingskod: ", ["cause"]],
   "fdf05ae83a79abfe": "Den här miljön är inte längre sparad.",
   "515cd49a93147b17": "Den här enheten kunde inte signera parkopplingsbegäran.",
@@ -9269,16 +9269,43 @@
   "3c508acf751e65ff": "Inspelat innehåll efter",
   "d3d4906c67de01ee": "Utforskaren",
   "3a046338454e5d36": "Filer",
-  "b9ae2f38d9313f20": [["hour"], " UTC: ", ["count"], " runs"],
-  "7f924aaa7f57c4a4": [
-    "Experiment starts per hour: ",
-    ["total"],
-    " runs across ",
+  "53df0600313b6fc3": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " körning"],
+        "other": [["count"], " körningar"]
+      }
+    ]
+  ],
+  "bd975f028eeaf780": [
+    ["hour"],
+    " UTC: ",
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " körning"],
+        "other": [["count"], " körningar"]
+      }
+    ]
+  ],
+  "65cd81853c5869a2": [
+    "Startade experiment per timme: ",
+    [
+      "total",
+      "plural",
+      {
+        "one": [["total"], " körning"],
+        "other": [["total"], " körningar"]
+      }
+    ],
+    " under ",
     ["hours"],
-    " UTC hours."
+    " UTC-timmar."
   ],
   "d2581e32e9a2cc12": "Target project for new thread",
-  "48841a169b206225": [["count"], " listed"],
   "81c23efb3853931e": [
     "Review claim ",
     {
@@ -9287,25 +9314,7 @@
     }
   ],
   "8bf95d40e85c2266": "Experiment börjar per timme",
-  "1563fb232b58b4af": [
-    "UTC window ",
-    {
-      "i": 1,
-      "v": "v"
-    },
-    "–",
-    {
-      "i": 2,
-      "v": "v"
-    }
-  ],
-  "1d8e7d3dd15ce6a7": [
-    {
-      "i": 1,
-      "v": "v"
-    },
-    " in window"
-  ],
+  "48bcf9b25d9a98ee": "Senaste 24 timmarna, UTC",
   "aaf97e543a857a19": "Dölj data",
   "90013eaf8d5ef73f": "Datadata Data Data Data Data",
   "3a38d8a4f875951a": "Agenter",
@@ -9319,11 +9328,10 @@
   "aed763efb0a6d555": "Ny tråd",
   "9fada40d47889eb1": "Aktiva och senaste agentroller",
   "1dc2eb828d6ae128": "Inga forskningsagenter kör för närvarande på denna miljö.",
+  "14d82a1ab2b6defe": "Autoresearch-mått",
   "b31701d360d5ad8e": "Add a constraint or guidance for the next run…",
   "3f225cccb28ff1cd": "paused",
   "ed2db88925c844e4": "Send constraint",
-  "e45ca4affdf87b56": "Autoresearch metrics and ledger",
-  "cc952e959d3a5468": "Score",
   "6e1cf7870eb5af9c": "Pausad",
   "40e92fad2d43978a": [
     {
@@ -9357,14 +9365,20 @@
     },
     " GPU-h"
   ],
-  "824580517320d8c9": "Lägg till en begränsning eller låt loopen fortsätta",
-  "c31027b7c4dd01fd": [
+  "d665febdb3fb51f6": [
+    "Visar ",
     {
       "i": 1,
       "v": "v"
     },
-    " locked"
+    " av ",
+    {
+      "i": 2,
+      "v": "v"
+    },
+    " körningar"
   ],
+  "e951b3f44b5fc2f5": "Öppna experimentloggen",
   "6cc03ffae6c12ef4": [
     "Best ",
     {
@@ -9386,9 +9400,7 @@
       "v": "v"
     }
   ],
-  "4e87e902dffe3485": "Körning",
-  "8536c096408c9e01": "Förändring",
-  "f078b124742231de": "Bedömning",
+  "824580517320d8c9": "Lägg till en begränsning eller låt loopen fortsätta",
   "53cdf4aad282f706": "Stoppa och avsluta den här automatiserade forskningsloopen?",
   "b50374a6480c2a01": [
     "Stopping permanently prunes branch ",
@@ -9676,7 +9688,7 @@
   "0186bda8705b1304": "förkastade",
   "3962ea64f09d31b9": "Crash",
   "3e998d199f3bc650": "Högre är bättre",
-  "f92d972235b6af1a": "Lägre är bättre",
+  "7c15f579b24a24b3": "Lägre är bättre, så lägre värden ritas högre upp",
   "cf069330a0e55400": [
     "Run ",
     {
@@ -9759,6 +9771,16 @@
   "c126bfbec487e70b": "Loading file…",
   "232d89286d7a88af": "File preview unavailable.",
   "d7734d6b4b4e7d25": "Branch agent panel",
+  "2c0675cc4a73fd46": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " fil ändrad"],
+        "other": [["count"], " filer ändrade"]
+      }
+    ]
+  ],
   "70c52f6a69fb147f": "Add a constraint, or let the loop continue",
   "ddb4354ee7d8c632": "Ingen gren hittades för detta forskningsprojekt.",
   "dbd3ef8b36ad1390": "Resultat",
@@ -9833,6 +9855,17 @@
     },
     "."
   ],
+  "8fbccf86dc268d92": [
+    "Stoppvillkor: ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    "."
+  ],
+  "4e87e902dffe3485": "Körning",
+  "8536c096408c9e01": "Förändring",
+  "f078b124742231de": "Bedömning",
   "1eed498862a3ecfa": "Visa senaste runs",
   "8cf69308563c62a6": [
     "Show all ",
@@ -9864,45 +9897,6 @@
       "v": "v"
     }
   ],
-  "856c2a83942b46cf": [
-    "step ",
-    {
-      "i": 1,
-      "v": "v"
-    },
-    "/",
-    {
-      "i": 2,
-      "v": "v"
-    }
-  ],
-  "0100daf5a9de841b": [
-    "seed ",
-    {
-      "i": 1,
-      "v": "v"
-    },
-    "/",
-    {
-      "i": 2,
-      "v": "v"
-    }
-  ],
-  "9f2355a6a7f8b9d1": [
-    {
-      "i": 1,
-      "v": "v"
-    },
-    " GPU"
-  ],
-  "cba9241a4317e448": [
-    "eta ",
-    {
-      "i": 1,
-      "v": "v"
-    },
-    "m"
-  ],
   "01b82a9e1e4b799d": [
     "Run ",
     {
@@ -9915,13 +9909,6 @@
       "i": 2,
       "v": "v"
     }
-  ],
-  "757752c82661b4e8": [
-    {
-      "i": 1,
-      "v": "v"
-    },
-    " file changed"
   ],
   "f510356291976f4f": "Ångra",
   "f81370897dcc6703": "Behåll",
@@ -9988,8 +9975,17 @@
       }
     ]
   ],
-  "5cf8e75d324776fa": [["count"], " shown (up to 50)"],
   "dfc266f775562044": "Selected backend details",
+  "b643936279294653": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " GPU"],
+        "other": [["count"], " GPU:er"]
+      }
+    ]
+  ],
   "4080d9d089cbe331": "Försämrad",
   "6398b21ac3cd20d7": "GPUs upptagen",
   "09b87ee56f942643": "Fri kapacitet okänd",
@@ -10014,6 +10010,7 @@
   "840c3d026b7470d2": "Inga beräkningsbackends konfigurerade på denna miljö.",
   "d7344408dca237ba": "Välj lokala resurser, en GPU-server, ett kösystem eller en moln-GPU för forskningsjobb.",
   "ddd088819f44be6f": "Jobb",
+  "22573fb71940925b": "Senaste 50",
   "0577f4003f5146e1": "Inga aktiva eller nya arbetstillfällen som rapporterats av denna miljö.",
   "b79370761ea8968f": "Jobb / körning",
   "614ddb432a8aeb97": "Beräkningstjänst",
@@ -10056,13 +10053,6 @@
   "e51b558122c93c09": "Kölängd",
   "d03804bf2a17fe46": "Jobb i den här beräkningstjänsten",
   "d564a91c556dab88": "Inga jobb listade på denna backend.",
-  "1f80a23cd5c2bfe1": [
-    {
-      "i": 1,
-      "v": "v"
-    },
-    " GPUs"
-  ],
   "5d4ce3c3bc67475d": "Ta bort beräkningsbackend",
   "af3fa1c1f729eca8": [
     "Remove ",
@@ -10080,6 +10070,14 @@
   "235f25266f14adb6": "Tar bort…",
   "02dc9183b4375165": "Ta bort backend",
   "7d0bc71bcb602428": "Optional note or constraint",
+  "f65a56424a4ebf48": [
+    "Välj upp till ",
+    {
+      "i": 1,
+      "v": "v"
+    }
+  ],
+  "b983f6d19fd370e2": "Välj en eller flera",
   "c10e27b7eb0535ee": "Beslut registrerat",
   "868cf870dcb75675": "Besvarad",
   "f4baf8deafbb227d": "Överhoppad",
@@ -10098,7 +10096,6 @@
     }
   ],
   "fd5d4b0133fd36b7": "Agent frågar",
-  "b983f6d19fd370e2": "Välj en eller flera",
   "2901e2de068612af": "Rekommenderas",
   "e4f6bf7dedff01c9": "Valfri anmärkning för agenten",
   "025538a612b475ea": "Hoppa över",
@@ -10109,30 +10106,30 @@
   "a1c39bda30dd4856": "Filter by change, run ID, or project…",
   "ad414fc76392e52b": "Filter experiment runs",
   "eb156f2118b33378": "Filter by run verdict",
+  "f18f247967b52b36": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " loggad körning"],
+        "other": [["count"], " loggade körningar"]
+      }
+    ],
+    ", inklusive förkastade och kraschade körningar och misslyckade kontroller."
+  ],
   "a6e18af5da9eda38": "Filter project runs by verdict",
   "d147ce8d57db19b4": ["Run ", ["number"], " · ", ["change"]],
   "ca2e8d81bc2c9f73": "Experimentlogg",
-  "22573fb71940925b": "Senaste 50",
   "a65ad03dda72be9a": "Alla",
   "97585565390197f6": "Kasta",
   "392c4e35d793d8d6": "Krasch",
-  "374dac09151d4578": "Väntar",
+  "7505a5dace414595": "Ingen bedömning",
   "18dae4ce93f7e45c": "Inget experiment går inspelat på denna miljö ännu.",
   "46aed879f994b082": "Inga körningar matchar det nuvarande filtret.",
   "80d58a3fd4e4212a": "Projekt",
+  "18e2d5ebda12d35b": "Körnings-ID",
   "87594c45b64b92a3": "Ålder",
-  "df089c40fddd4485": "Full logga",
-  "afa177900c9d74ac": "Projektlogg",
-  "115c69de3202f664": "Öppna",
-  "490d6b63b47448d4": [
-    "All ",
-    {
-      "i": 1,
-      "v": "v"
-    },
-    " ledger runs including discarded, crashed, and failed checks."
-  ],
-  "cbf991496dc9d1e9": "Inget experiment går inspelat för detta filter.",
+  "c9a36b5939f142b5": "Inga experimentkörningar har loggats i det här projektet än.",
   "8747248ce40d33be": "Gren",
   "e811fc4d5582d3c2": "Mätvärde",
   "3177b84b37339a25": "Integritet",
@@ -10244,9 +10241,32 @@
   "995747538291c2cd": "Starta en kodtråd",
   "300b1f2194007587": "Anslut en miljö för att bläddra i forskningsprojekt.",
   "a51ed3ab39ec200b": ["Add the critic's caveat: ", ["caveat"]],
+  "252d97874ea3a60d": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " angrepp"],
+        "other": [["count"], " angrepp"]
+      }
+    ],
+    " · ",
+    ["landed"],
+    " lyckade"
+  ],
   "0f88b02022a0b6e2": "Add caveats, scope limits, or follow-up instructions for the writer",
-  "02e5e4b5cceee879": "Approve with note",
   "7c8a0fdfed1733c0": "Evidence and venue checklist",
+  "24f8d30e03ed9818": [
+    "Belägg · ",
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " körning"],
+        "other": [["count"], " körningar"]
+      }
+    ]
+  ],
   "f8e5c61f2e8fb2f1": "Code release",
   "06f03ab9561267e2": [
     "Genomsnittlig förbättring ",
@@ -10264,13 +10284,6 @@
       "i": 3,
       "v": "v"
     }
-  ],
-  "69db00b2eadb69f5": [
-    {
-      "i": 1,
-      "v": "v"
-    },
-    " runs"
   ],
   "e5fa79a3ac99f51f": [
     "scope: ",
@@ -10295,18 +10308,7 @@
     ")"
   ],
   "932e9ba11e301f79": "Kritisk · färsk kontext, olika modellfamiljer",
-  "6172991dd60b1b22": [
-    {
-      "i": 1,
-      "v": "v"
-    },
-    " attacks · ",
-    {
-      "i": 2,
-      "v": "v"
-    },
-    " landed"
-  ],
+  "0905691f6d0559b2": "Inga angrepp har registrerats.",
   "47aac1fa83812722": "landade",
   "b70fd46bc571dd5d": "hölls",
   "52e508ed3db63ff8": [
@@ -10316,20 +10318,11 @@
       "v": "v"
     }
   ],
-  "adb4b6b523cfe710": "Lean · formell verifiering",
+  "4b63a0423be17f32": "Notera för författaren",
   "70d3b1f1e3562604": "Godkänna notera",
   "719f44a70a233a9d": "Skicka tillbaka för fler körningar",
   "b8cdfff5c128f754": "Avvisa",
-  "4b63a0423be17f32": "Notera för författaren",
-  "650f3f0a61521290": "Meddelande till skribenten",
-  "463ec6771e272fee": [
-    "Evidence · ",
-    {
-      "i": 1,
-      "v": "v"
-    },
-    " runs"
-  ],
+  "adb4b6b523cfe710": "Lean · formell verifiering",
   "bf9817c6a4b41ca5": "forskningslogg",
   "ace3070cbeb32e31": "Visa färre",
   "cabf89766b7449bf": [
@@ -10342,10 +10335,10 @@
   ],
   "ad57f6d2c19cb1d9": "Checklista för inskick",
   "5ea6a9568af55e19": "från forskningsloggen",
-  "31b7fca05a6e4862": "Felstaplar finns",
-  "ef9e3ef4291fe92a": "Beräkningsresurser redovisade",
-  "9d1dab2ad836f883": "Begränsningar angivna",
-  "ef97c7e7cd6901a4": "ja ja",
+  "fdd9c6c10e7bd309": "Felstaplar",
+  "4f58b39a41595dd0": "Beräkningskostnad",
+  "a1d2cb4a848d4a25": "Begränsningar",
+  "89347c6efbfc2ca1": "ingår",
   "bc9f0c11018eadf5": "saknas",
   "b7c2ae37972b44e9": "Kodpublicering",
   "bd88c7183bd05586": "Publicera",
@@ -10372,11 +10365,12 @@
   "dc6de46021f4f9ec": "Lista",
   "2ad2b71192acf5d3": "Inga arbetsflödesnoder registrerade i radering ännu.",
   "e8aaaaf788c44f71": "Granskningssteg",
+  "74a70575448e22cd": "Svar",
   "23483f7a105dbfb5": "väntar",
   "3b8acdb14b33d855": "Nod",
   "204167c06dc9fb6e": "Status",
   "55c16b90d148827c": "Körningar",
-  "9e83d893117345ac": [
+  "f70eac77d568b2b7": [
     {
       "i": 1,
       "v": "v"
@@ -10387,19 +10381,19 @@
       "i": 2,
       "v": "v"
     },
-    " kept ·",
+    " behållna ·",
     " ",
     {
       "i": 3,
       "v": "v"
     },
-    " discard ·",
+    " förkastade ·",
     " ",
     {
       "i": 4,
       "v": "v"
     },
-    " crash"
+    " kraschade"
   ],
   "1afc8aaa7cc4022c": "Budget",
   "05ed0b0856c466ce": "Stoppvillkor",
@@ -10413,6 +10407,14 @@
   "da9b709981920d0a": "Active run progress",
   "25b4515111a922f3": "Granska körning",
   "ea6eb0518c801ae7": "Slumpfrö",
+  "cba9241a4317e448": [
+    "eta ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    "m"
+  ],
   "84b6e626064a5110": "Träningsförlust",
   "b67854a0154295bd": "Undanhållna data",
   "dc1c94f11ed9cf6a": "Referensvärde",
@@ -10486,6 +10488,12 @@
     },
     " on the left."
   ],
+  "7889204b9869b291": "Fråga",
+  "c39f8962118df5a9": "Gren",
+  "d5cd6860c622f849": "Arbetsflödessteg",
+  "236e316d1212b3b8": "Körning",
+  "83b17e6321e1eaf8": "påstående",
+  "8de5cdc6b1bfab57": "Ej tilldelat",
   "4a7fa7be63660b60": "Enter your research question to start research…",
   "d2cadc15c6ad2729": "Add guidance for this branch",
   "6ed1f6ebea9e3f63": "Skicka meddelande",
@@ -10497,6 +10505,7 @@
   "5db6bc7795b8e12a": "Hypoteser",
   "ade7d193b1737b71": "Godkända påståenden",
   "da048c35113aca82": "Avvisade",
+  "115c69de3202f664": "Öppna",
   "2fb1fbc0628c0e4a": "Påståenden",
   "74696498ba5c2610": "Stödja",
   "38c413e729772e13": "körs",
@@ -10533,7 +10542,6 @@
     ]
   ],
   "b999b49047b16a11": "Project metrics summary",
-  "aa4ba33498d8f683": [["count"], " runs"],
   "bbef5ad17a636b05": "GPU-hour budget spent",
   "937c5d699709576f": "Forskningsprojekt",
   "ac1540950312f6eb": "Uncapped compute",
@@ -10581,14 +10589,6 @@
     },
     " ago"
   ],
-  "08bb7882664c9a75": [
-    "Cap ",
-    {
-      "i": 1,
-      "v": "v"
-    },
-    " GPU-h"
-  ],
   "5d1d588012e70b8d": "Arbetsflöde",
   "1b7c524fccf06537": "Behöver dig",
   "a61c6e3cfbba4fdb": "Inget som väntar på godkännande eller input just nu.",
@@ -10600,7 +10600,6 @@
     }
   ],
   "e39a57514be028e9": "Granska",
-  "74a70575448e22cd": "Svar",
   "960e8f25e1d2c433": "Bästa sparade resultat",
   "eb1582ed3292c646": [
     {
@@ -10645,30 +10644,32 @@
   "907711d95e3fdbf7": "Experiment framsteg",
   "67b0e45275f232f5": "Diagram visas när en filial fryser ett utvärderingsspek och loggar körs.",
   "9f90d63bcad3e2a7": "Hantera",
-  "2adfce366ed633e9": "GPU-h · uncapped",
   "8e76e9b592d9bd84": "Ingen beräkningsanvändning registrerad för körningar ännu.",
-  "324bc701709b5bca": "Arbetsflödesnoder på detta projekt",
-  "d24e9fc4353737da": "Inga aktiva arbetsflödesnoder.",
+  "b134f0b607456aad": "Ny aktivitet",
+  "648c6e63e1f2dd84": "Inga tidsstämplade händelser registrerade ännu.",
   "ba7d4d8b27548fba": "Hypoteser och grenar",
   "d19570d0b256a5fb": "Grenhistorik",
   "91eefb21bc07f118": "Inga grenar skapade ännu.",
-  "b134f0b607456aad": "Ny aktivitet",
-  "648c6e63e1f2dd84": "Inga tidsstämplade händelser registrerade ännu.",
-  "ce9cbe3b751646c9": ["All non-archived conversations in ", ["project"], "."],
-  "8a56901059a34a2c": "All non-archived conversations in this project.",
+  "324bc701709b5bca": "Arbetsflödesnoder på detta projekt",
+  "d24e9fc4353737da": "Inga aktiva arbetsflödesnoder.",
+  "46e038f788f8b26c": ["Konversationer i ", ["project"], ". Arkiverade är dolda."],
+  "4f45b330daa3931e": "Konversationer i det här projektet. Arkiverade är dolda.",
   "7de6cc7b1fe0d9e6": "Trådar",
   "522d0f2d58dfea63": "Inga trådar i detta projekt ännu",
   "ec7ebbe6d08e2425": "Starta en tråd för att köra experiment, inspektionskod eller arbeta med en agent.",
   "105682e782028eaf": "Starta en tråd",
-  "8580d520857183a7": ["Research report for ", ["title"]],
-  "da9dfc8e94cc4778": [
-    "Sandboxed HTML report generated from ",
-    {
-      "i": 1,
-      "v": "v"
-    },
-    " ledger runs"
+  "5020106ca090da01": [
+    "HTML-rapport i sandlåda baserad på ",
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " loggad körning"],
+        "other": [["count"], " loggade körningar"]
+      }
+    ]
   ],
+  "8580d520857183a7": ["Research report for ", ["title"]],
   "76ceda83cb063680": "skript funktionshindrade",
   "b635cdf5b1dc2d5f": "Importerat underlag",
   "d95518df257be572": "Uppdatera rapporten",
@@ -10733,20 +10734,24 @@
     }
   ],
   "918131714c96a2f7": "Ingen länkad tråd.",
+  "b35bc2d5f3d1efc5": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " gren"],
+        "other": [["count"], " grenar"]
+      }
+    ]
+  ],
   "8a7af6a15eb19512": "Research context",
+  "51d8979d0f97d033": "Kördes",
   "5101650fb41a6865": [
     "Worked for ",
     {
       "i": 1,
       "v": "v"
     }
-  ],
-  "dc4d5c9d53f838ec": [
-    {
-      "i": 1,
-      "v": "v"
-    },
-    " branches"
   ],
   "96e533d1e8319bf6": [
     {
@@ -10757,11 +10762,9 @@
   ],
   "3128c600570e4cfa": "Granska den",
   "43327e5f20dcd255": "Redigerad",
-  "51d8979d0f97d033": "Kördes",
   "0c9edb966e5ca699": "Bevisat",
   "d7459d0f4ffbf930": "i Lean",
   "fe259cdad2f03ccb": "Avslutad",
-  "8013478c42c5e950": "Skillnad",
   "ba5d1b219cfc6e8d": [
     {
       "i": 1,
@@ -10785,10 +10788,10 @@
   ],
   "5f659f53a3820e99": "Öppen graf",
   "d47988dbb47e3f71": "Öppen HTML-rapport",
+  "8013478c42c5e950": "Skillnad",
   "d0b646f03899ecc8": "Research rail details",
   "89cf1c6a25c5a3e1": "Research experiment rail",
   "161dfbfdc01a7c51": "Close research rail",
-  "3ea3aeb64ae78c78": "Projektöversikt",
   "fcbce7a967704a9e": "Ändringar",
   "ad137606ab2a5ccc": "Inspektera förändringar i arbetsytan",
   "178e0f62e7514791": "Visa alla",
@@ -10801,6 +10804,7 @@
   "29f0824614831f53": "Översikt",
   "3020e61b3303056d": "Karta",
   "1f8a6c7c0b4a3567": "Logga in",
+  "5a5c078dbd217d8f": "Ingen forskning i det här projektet än.",
   "c1702ed19e20fed2": "Ingen experimentgren kopplad till denna tråd",
   "f5ac4e7a04e2a4b0": "Detta är en allmän tråd i detta projekt. Experiment grenar som startades av arbetsflöden bifoga sina körningar, låsta bedömningar och mätvärden här automatiskt.",
   "281015029ae96556": "Proposed YAML matches the current workflow.",
@@ -10844,7 +10848,7 @@
   "afca0fd8c3cd57e5": "Colab backends must use 1 node.",
   "35655a6ad5f1dc82": "Välj en körmiljö och en avbildning eller tillåt uttryckligen jobb utan container.",
   "c23dec650636a130": "Ange en standardavbildning för containern.",
-  "c4884b4462faf072": "Konfigurera nätverksisolering innan du aktiverar det här alternativet.",
+  "19fd7dc6d8d4a302": "Konfigurera nätverksisolering och slå sedan på det här.",
   "98a0b5d0baf7ca99": "Select a configured container network.",
   "96b8d2515aae78ee": "Invalid backend capacity, id or workspace",
   "88fad8119041b647": "Invalid SSH destination",
@@ -10903,10 +10907,10 @@
   "45ff77d6c14250bd": "preliminary",
   "d27e4020a47a97cc": "rejected",
   "d7d1e9b30d40859e": "unchecked",
-  "437e9022201d0e85": "open",
-  "96d24eaecfbdc9b6": "proven",
-  "5776d7f9aed29f8c": "disproved",
-  "07ae19a8fd2246bd": "rejected",
+  "9d1f95077cbd035a": "Öppen",
+  "06dfdefcb5d960ef": "Bevisad",
+  "d4d83123e5f67825": "Motbevisad",
+  "c658c7fe5e3a2263": "Avvisade",
   "d146fb830fc0f519": ["Ready for review · ", ["metric"]],
   "d1def024f139f121": "Redo för granskning",
   "bdbe14fce5e7006d": "Waiting · one question for you",
@@ -11909,13 +11913,13 @@
     }
   ],
   "247271111f0b1553": ["Logga in på ", ["server"]],
-  "6a8ce5846e51d3bd": ["Stäng av ", ["server"], " för agenter i T3 Code"],
+  "fcd0ef2abb6c2331": ["Stäng av ", ["server"], " för agenter i MulAgent"],
   "44217ed844aab32e": ["Fråga inte igen om inloggning till ", ["server"]],
   "f43fa890850a3e27": "Avstängd",
   "34866ffe6c166212": "Stäng av",
   "7833bb766b06f6d4": "Fråga inte igen",
   "03266c0790a8be16": ["Inloggad på ", ["server"]],
-  "f52e87345a345e4a": [["server"], " behöver en inloggning i T3 Code"],
+  "7bbda5b6ab685f53": [["server"], " behöver en inloggning i MulAgent"],
   "40444c5493b45927": "Agenten behöver den här inloggningen för att använda servern. Du slutför den i webbläsaren.",
   "8aecbd38f1facf71": "Godkänn åtkomsten i webbläsaren. Den öppnar sedan en sida som kanske inte laddas: kopiera sidans adress och klistra in den här.",
   "2281dc87b05d4a4c": "Startar inloggningen…",
@@ -13745,7 +13749,7 @@
   "8b883c038d6b98a6": "Det gick inte att avvisa datorn",
   "d87189f4efe88d9a": "Försök igen om en stund.",
   "cd54512f1e4f9f95": "Datorer som väntar på att ansluta",
-  "d0f0ffdbc8828415": [
+  "aa13de2d2888cb0d": [
     "Rapporterat: ",
     {
       "i": 1,
@@ -13756,7 +13760,7 @@
       "i": 2,
       "v": "v"
     },
-    ", T3 Code ",
+    ", MulAgent ",
     {
       "i": 3,
       "v": "v"
@@ -14928,7 +14932,7 @@
   "02b46c0369b573ca": "Logga in med en nyckel",
   "271368293f28803c": "Välkommen",
   "47707c446d5d4f6b": "Hoppa över nu",
-  "edf393ff951b533a": "Välkommen till T3 Code",
+  "7f11c4ff0e95b9ff": "Välkommen till MulAgent",
   "f932a5c20cca3fa7": "Logga in nedan för bästa upplevelse",
   "4c55f95d7bf70897": "Kunde inte läsa inställningarna",
   "a88b5d1676f9a308": "Ansluter fortfarande",
@@ -15390,14 +15394,18 @@
   "368639f5fb5b6e49": ["Pull request ", ["pullRequest"]],
   "b70691c3397cbb6f": ["Repo ", ["repository"]],
   "cd186c9e57ca07aa": ["Modell ", ["model"]],
-  "69ece49dd9a80d0f": [
+  "d8a449752e88ec34": [
     [
       "count",
       "plural",
       {
-        "one": ["T3 Code tog bort ", ["count"], " dolt tecken. Läs prompten innan du skickar den."],
+        "one": [
+          "MulAgent tog bort ",
+          ["count"],
+          " dolt tecken. Läs prompten innan du skickar den."
+        ],
         "other": [
-          "T3 Code tog bort ",
+          "MulAgent tog bort ",
           ["count"],
           " dolda tecken. Läs prompten innan du skickar den."
         ]
@@ -17493,7 +17501,7 @@
   "20f3cb39c1f669d7": "Kunde inte inaktivera ACP-leverantören",
   "47d6ece51d3ebbb2": "Kunde inte logga ut från ACP-agenten",
   "d625821545e3ae43": "Inbyggda sessioner",
-  "d92270ccb20ba9fd": "Återuppta agentägda konversationer som T3-trådar.",
+  "22df4b5d038f5ef8": "Återuppta agentägda konversationer som MulAgent-trådar.",
   "e516960215bf709e": "Lägg till ett projekt innan du importerar sessioner.",
   "8b3cdd5bc557db66": "Loggar ut",
   "5271f62a8c9e39ef": "Logga ut",
@@ -17540,7 +17548,6 @@
   "f4a7346fa861118f": "Sök värdar eller skriv devbox",
   "c1870c996d00a8f9": ["Lägg till en rutt till ", ["environment"]],
   "5cfe84c84ebab779": ["Anslut till ", ["environment"]],
-  "92d06a062c5b5236": "Lägg till miljö",
   "57523972fdd8efe5": "Parkoppla den här datorn igen via en annan adress, till exempel dess Tailscale-namn. Den ansluter till de befintliga rutterna i stället för att lägga till en andra dator.",
   "063bcb497a48e505": [
     "Skapa en parkopplingskod på ",
@@ -18239,7 +18246,7 @@
   "a23970e21b5222ac": "Om inloggningen inte återvänder till MulAgent, klistra in URL:en från den sista localhost-sidan.",
   "2c2103f711ffceb5": "Prova att logga in i webbläsaren",
   "f2400365e53495c3": "Andra sätt att ansluta",
-  "90ad13e5c4703e22": "Använd T3-skrivbordsappen för automatisk återgång",
+  "3ead2a2af5fbba90": "Använd MulAgent-skrivbordsappen för automatisk återgång",
   "ee07cdc25d1562d0": "Uppdatera Codex",
   "c4e68ca143d1cb28": "Byt konto",
   "ad6392ce4488c5dc": "Använd befintligt CLI",
@@ -18627,10 +18634,10 @@
   "e2ac02a6e1c73828": ["Kunde inte skicka ", ["signal"], "."],
   "ce6972cd8f367f64": ["Kunde inte skicka ", ["signal"]],
   "ffdd21efa04271ce": "Processen har redan avslutats",
-  "9dc8e988e685158a": "Processen är inte en underprocess till T3-servern. Den kan redan ha avslutats.",
+  "16e422978c2711b1": "Processen är inte en underprocess till MulAgent-servern. Den kan redan ha avslutats.",
   "ed33043f6024489c": "Anslut en miljö för att se diagnostik.",
   "09dcfad3da6317c4": "Kontrollerar åtkomst till diagnostik…",
-  "3eb589386105b027": "Aktiva processer",
+  "6f1a93398f671210": "Aktiva processer",
   "0f76b72a688bd2b0": "Uppdatera processdiagnostik",
   "f12e33ac6932d443": "Underordnade processer",
   "ba2773577c0b84a6": "CPU",
@@ -18639,10 +18646,10 @@
   "63bef48529d7bdb4": "Totalt residentminne för aktiva underordnade processer till den aktuella serverprocessen. Skrivbordsskalet och andra överordnade processer ingår inte.",
   "7497c00d5a23b600": "Serverns PID",
   "a62a2e067932d7f9": "Läser in aktiva processer...",
-  "d489f6ab9a0ef0cd": "Resurshistorik",
+  "c72bd5e21f6e6b64": "Resurshistorik",
   "2f19f17367b3ab23": "Uppdatera resurshistorik",
   "cb4cf9fd738f6d4d": "CPU-tid",
-  "4721d7f4ca1f7953": "Ungefärlig aktiv CPU-tid för T3-serverns rotprocess och dess underordnade processer under det valda fönstret. Den växer bara medan de samplade processerna använder CPU, och äldre sampel försvinner när fönstret flyttas.",
+  "d833dc9ac9be88de": "Ungefärlig aktiv CPU-tid för MulAgent-serverns rotprocess och dess underordnade processer under det valda fönstret. Den växer bara medan de samplade processerna använder CPU, och äldre sampel försvinner när fönstret flyttas.",
   "683c45c1912cd9de": "Sampel",
   "c3b9d0afcb711282": "Processampel som servern håller i minnet. Servern samplar bara medan diagnostiken är öppen, och detta nollställs när servern startar om.",
   "6fc1033f8bf7f4ed": "Intervall",
@@ -18650,7 +18657,7 @@
   "5aaf480417b0d0a1": "Processer",
   "402b33ad4cdd5fbf": "Samlar in resurssampel för processer...",
   "5fedd626d16bd99f": "Inga resurssampel för processer hittades för det här fönstret.",
-  "9906104070d69f39": "Spårningsdiagnostik",
+  "c500ddc258ee332a": "Spårningsdiagnostik",
   "5e9530b8ecf540f0": "Öppna loggmappen",
   "cf9087c4a38b3ab3": "Uppdatera spårningsdiagnostik",
   "a8746aab35f3d034": "Spann",
@@ -18663,27 +18670,27 @@
     "Vissa spårningsfiler kunde inte läsas, så diagnostiken kan vara ofullständig. ",
     ["message"]
   ],
-  "d04a21c084ed59ec": "Senaste felen",
+  "f453b01ea3941ff8": "Senaste felen",
   "c4cff8f4d61cd9fd": "Spann",
   "b2174f1ce1985736": "Orsak",
   "3b5b767e7f5cb670": "Varaktighet",
   "1be55b1db636492b": "Avslutat",
   "f8d774cd63910456": "Läser in fel...",
   "e16e6c3287976323": "Inga misslyckade spann hittades.",
-  "134868bb47a51f28": "Vanligaste felen",
+  "13c3c819c38031a3": "Vanligaste felen",
   "08d3a0126b505350": "Antal",
   "070db499fea900d8": "Senast sedd",
   "cc2821f0c211601c": "Läser in felgrupper...",
   "0fd4ccd2f7765a83": "Inga återkommande fel hittades.",
-  "879ba17e4841fdc9": "Långsammaste spann",
+  "4964c2bb317d6daf": "Långsammaste spann",
   "705c9ba0d67d6903": "Spårning",
   "c66cdeed0a64f86b": "Läser in långsamma spann...",
   "603c21e4a84cbca7": "Inga spann hittades.",
-  "b0736c7edcc00af4": "Spannloggar",
+  "a0dbcd3263bc8594": "Spannloggar",
   "beec6937fad7528a": "Visa hela meddelandet",
   "4a612bd86b737a3d": "Läser in senaste loggar...",
   "de72b84d2f8f75a2": "Inga varningar eller fel hittades.",
-  "fd4eb211c6821a97": "Vanligaste spannamn",
+  "f3b751221e2ad197": "Vanligaste spannamn",
   "80a98fbe1ba4772d": "Genomsnitt",
   "a1a3b45ced645479": "Max",
   "1ee723c0197d6afc": "Läser in spannamn...",
@@ -19367,7 +19374,7 @@
   "b02798098387a77e": "Sparade överhoppade körningar",
   "bb45f1f3e73b1a88": "Blandat",
   "bfe8496c33b2169d": "Komprimering i bakgrunden",
-  "4674823505f89562": "Agenter når HTTP MCP-servrar via T3 Code, som loggar in på dem och håller inloggningen borta från agentens konfiguration. Servrar som är inloggade någon annanstans loggar in här igen. Öppna trådar byter när deras agent startar om.",
+  "3ccf92aeee6f70c7": "Agenter når HTTP MCP-servrar via MulAgent, som loggar in på dem och håller inloggningen borta från agentens konfiguration. Servrar som är inloggade någon annanstans loggar in här igen. Öppna trådar byter när deras agent startar om.",
   "889c35cc22f62748": "MCP-gateway",
   "a9a30551ce8c448f": "Simlock-enhetsvärdar",
   "852caba091be79ab": "På en Mac klonas nya worktrees från en utcheckning som cachas i T3-hemmappen i stället för att varje fil skrivs. Använder Gits vanliga utcheckning när det inte går. Om du stänger av det tas cachen bort.",
@@ -19547,12 +19554,12 @@
   "d4a54e392cc7b9aa": [["server"], " lades till"],
   "f59c4eab59b5c8dd": "Lägg till en MCP-server",
   "d3262164682ff1f5": ["Redigera ", ["server"]],
-  "66436082d2f0231b": ["Lägg till ", ["server"], " i T3 Code"],
-  "8c7e8e15a62e2dea": "Hur T3 Code når den",
+  "4de697fc2a96eb9f": ["Lägg till ", ["server"], " i MulAgent"],
+  "e96066ee1b19f521": "Hur MulAgent når den",
   "b9c4c7d3dfe7987e": "Klientregistrering",
   "e97d4e7821636f8b": "Sparat. Skriv för att ersätta det.",
   "29dd981bf838aad1": "Bara om klienten har en",
-  "a09e9567c6f08d66": ["T3 Code behåller inte de här inställningarna: ", ["settings"], "."],
+  "ed7f870f2b3f2e4d": ["MulAgent behåller inte de här inställningarna: ", ["settings"], "."],
   "be21b2f58d2e4c60": "Rubriknamn",
   "1894118c5ac15892": "Variabelnamn",
   "3bcdb4aa83c99ebf": "Värde",
@@ -19560,7 +19567,7 @@
   "9d81377ebcc1ad8c": ["Värde för ", ["name"]],
   "305dbd9eab931373": "Ta bort rubrik",
   "a8f1086a51ee475d": "Ta bort variabel",
-  "6c0859dc1af3b156": "Alla agenter får den från T3 Code. Agentens egen konfiguration förblir som den är.",
+  "39b8f30318f8f5a7": "Alla agenter får den från MulAgent. Agentens egen konfiguration förblir som den är.",
   "c6441dec648218e1": "Alla agenter i den här miljön får den.",
   "dc634d8a4725cea7": "URL",
   "4b38d6d240fa28ea": "Argument, ett per rad",
@@ -19580,15 +19587,15 @@
   "8bc4b2121710b2ea": "Klientregistrering",
   "5f35cdb6701a255d": "Automatisk",
   "503855211a14e0ae": "Manuell",
-  "f119b08bc6441449": "Använd en klient du registrerat hos servern, för servrar som Googles som inte låter T3 Code registrera en.",
-  "86e96d05466345ab": "T3 Code registrerar själv en klient när servern loggar in med OAuth och tillåter det.",
+  "b55bc2f8dae942d2": "Använd en klient du registrerat hos servern, för servrar som Googles som inte låter MulAgent registrera en.",
+  "26bec7efef798115": "MulAgent registrerar själv en klient när servern loggar in med OAuth och tillåter det.",
   "43c1f0f9ff920a00": "Klient-ID",
   "c684ff9c409fc8c0": "Klienthemlighet",
   "2645be659a9140fb": "Utfärdare, om det inte är serverns egen",
   "7cdd2d273988c65d": "Tokenslutpunkt, om den inte finns på utfärdarens adress",
   "ef9d2fa913e924e7": "MCP-servern finns inte längre.",
   "27b44316eab62b46": "Lägg till server",
-  "47ad995f980033f7": "T3 Code har redan en server med det här namnet.",
+  "7ea822f36e70765a": "MulAgent har redan en server med det här namnet.",
   "d5ae1220fef464ca": "Använd gemener, siffror, - och _, och börja med en bokstav.",
   "b8f689eb90bde889": "Ange kommandot som startar servern.",
   "5997d8db800cf069": "Ange serverns URL.",
@@ -20114,7 +20121,7 @@
   "49c842ce00271970": "Sökväg till Kiro CLI-binären.",
   "8c50f508a32ef536": "Sökväg till Muse Code-binären i den här miljön. Logga in med muse login på den värden.",
   "55c5e772a15a272b": "Sökväg till OpenCode-binären.",
-  "a52641d13d0ce376": "Lämna tomt för att låta T3 Code starta servern vid behov.",
+  "2780776d3023b65d": "Lämna tomt för att låta MulAgent starta servern vid behov.",
   "85ed7d87f9d82e97": "Lagras separat på värden.",
   "05100e67460b0231": "Sökväg till binären för kodagenten Pi.",
   "0cd1d572e8d4d0de": "Extra CLI-argument som skickas till pi --mode rpc när sessionen startar.",
@@ -20162,7 +20169,7 @@
   "e466d65f3252de93": ["Kunde inte uppdatera ", ["provider"]],
   "f3d22b20bb1626fd": "Leverantörens uppdateringskommando kunde inte startas.",
   "bf8dc75bfb03ff52": "Kunde inte uppdatera leverantörsinstansen",
-  "1e152e52e1854268": "Miljön stöder inte den här inställningen. Uppdatera T3 Code där.",
+  "37685555719e44b9": "This environment does not support this setting. Update MulAgent on it.",
   "169deb753849aaea": ["Ta bort leverantörsinstansen ", ["provider"], "?"],
   "c7cbf68c5346e288": "Kunde inte ta bort leverantörsinstansen",
   "e2b388715f77b641": "Leverantören togs bort, men hanterade filer finns kvar",
@@ -20348,7 +20355,7 @@
   "a7ed9f047a895afc": "Hoppa över kodblock vid uppläsning",
   "c4bc14284dfb850e": "Förhandsvisning",
   "327315889483ee44": "Spelar upp ett kort exempel med den valda talleverantören.",
-  "184c28e16922152d": "Det här är T3 Code. Agentens svar är redo att läsas upp.",
+  "d77398b85380d5c4": "Det här är MulAgent. Agentens svar är redo att läsas upp.",
   "95be9183d2878d55": "Stoppa förhandsvisningen",
   "92d17671e6a4dff8": "Spela upp förhandsvisning",
   "41713934f94f2521": [
@@ -20392,7 +20399,7 @@
   "172bd168010e1783": "Ingen talmodell matchar.",
   "15cf1e5f6faf65ee": "Ingen röst matchar.",
   "add9fe899cdbb545": "Anslut till den här miljön för att byta namn på den.",
-  "b628f596e7e9e45d": "Uppdatera T3 Code i den här miljön för att byta namn på den.",
+  "02471d8cc4c7f5fa": "Uppdatera MulAgent i den här miljön för att byta namn på den.",
   "d9b307729a2ddeaf": "Datornamn",
   "7a5b4572ef7aeae7": "Byt namn på miljö",
   "5316e9d9a5da0eb9": [["value"], " s"],
@@ -20417,7 +20424,7 @@
   "400a0f9306c4cf67": "Renderare",
   "c087e1da0dc9378b": "Electrons hjälpprocess",
   "3cbac41eddac50a5": "Övervakare",
-  "82d18b1120d49c38": "T3-process",
+  "0814b1384f51f524": "MulAgent-process",
   "addc78bb457301d6": "Lagringsbyte",
   "dbcb24b060cb8669": "Logiska byte",
   "002cdca641ce0cb6": "Alla I/O-byte",
@@ -20547,7 +20554,7 @@
   "cd6fd6913adfa373": "Antal",
   "4d05417a58dd4fc2": "Ingen instrumenterad I/O i applikationen har registrerats än.",
   "ca04162de1fbce83": "Uppdatera telemetriögonblicksbild",
-  "2b067fba95e3312b": "T3:s systemavtryck",
+  "5b9ec2889f2a200b": "MulAgent:s systemavtryck",
   "68adbf70a881158a": "Aktiva inbyggda räknare för servern, leverantörer, terminaler, skrivbordsprocesser och själva övervakaren.",
   "d8aa38c63052c605": "Försök starta övervakaren igen",
   "1486685f8451aff4": "Värdens tillstånd",
@@ -20564,7 +20571,7 @@
     }
   ],
   "e3f32bcf2e8f7f4e": "Logiska byte per åtgärd",
-  "1f9cf5bf4b81c465": "Inbyggda räknare visar vilken process som läser eller skriver. De här räknarna på applikationsnivå identifierar kända T3-åtgärder så att processtoppar kan kopplas till specifika lagrings- och loggningsvägar.",
+  "01a01b5e7216debf": "Inbyggda räknare visar vilken process som läser eller skriver. De här räknarna på applikationsnivå identifierar kända MulAgent-åtgärder så att processtoppar kan kopplas till specifika lagrings- och loggningsvägar.",
   "e3349eb2353ee27c": "Godkännande för nya enheter är avstängt, så en återkallad enhet som är inloggad på ditt T3 Connect-konto kan ansluta igen på egen hand.",
   "080160002915c666": "Kräv godkännande för nya enheter",
   "73dd0f86f5363431": "Enheten måste godkännas här innan den kan ansluta igen.",
@@ -21128,7 +21135,7 @@
   "1c1ab7ec5097e10c": ["Alltid ", ["modifierLabel"], " + Enter"],
   "0c806b0d379af99e": "Visa formaterad Markdown medan du skriver.",
   "38eb041dfa98da64": "Återställ inmatningsfält med formaterad text till standard",
-  "eeaf7e17a6924e98": "Välj när Enter skickar en prompt eller infogar en ny rad",
+  "2efda427dd10dbce": "Välj när Enter skickar en prompt eller infogar en ny rad.",
   "9258c0e31a62c306": "Återställ kortkommando för att skicka till standard",
   "0385e3e3daecde0e": "Skala bifogade bilder till högst 2000px på den längsta sidan. Stäng av för att behålla originalmåtten upp till 10 MB; vissa leverantörer avvisar för stora bilder i långa trådar. Sparas på den här enheten.",
   "1665f300c7036112": "Återställ storleksändring av bifogade bilder till standard",
@@ -21898,6 +21905,7 @@
   "af28cc71f5d384a9": "Inget har identifierats än",
   "e66ec0ee0c0d48bf": "Installera Git på servern, lägg till valfria värdintegrationer eller autentiseringsuppgifter som din arbetsyta behöver och sök sedan igen.",
   "9f34376031ff77dd": "Genomsök servermiljön igen",
+  "bce7d6e2ac5dab6e": "Versionshantering",
   "3de25d9875977472": "Leverantörer av versionshantering",
   "b1341a2ae07d83d1": [
     "Stöd för ",
@@ -21961,7 +21969,7 @@
     }
   ],
   "64481e76ed30c67f": "Tillgänglig",
-  "59045f37c3c67266": "Kommer snart",
+  "da8ee50967a68fe5": "Kommer snart",
   "2f547b15ac52a85e": "Erbjud när ett projekt läggs till eller publiceras",
   "03de6915d6392cf4": "Genomsök",
   "76a2280b1b70b042": "Eller använd dina egna autentiseringsuppgifter",
@@ -22198,7 +22206,7 @@
   "cc60f718e80871cf": "Ta bort mergade worktrees",
   "a13c935d29f2427f": "Ta bort worktrees vars pull request är mergad och vars commits ingår i standardgrenen.",
   "bea353d916b41c16": "Ta bort inaktiva worktrees",
-  "637c45d691822ab4": "Ta bort worktrees när deras trådar har varit inaktiva i så här många dagar. Grenar och trådhistorik behålls.",
+  "5032ea9aeec58603": "Ta bort worktrees när deras trådar har varit inaktiva ett angivet antal dagar. Grenar och trådhistorik behålls.",
   "7050cd507ede0fab": "Ta bort klara worktrees",
   "9ecd713745bf4623": "Datorer som är offline får inte den här inställningen",
   "3d0e295b86d9e213": "Ta bort worktrees så här många dagar efter att deras tråd markerats som klar. Ange 0 dagar för att ta bort dem vid nästa rensning. Grenar och trådhistorik behålls.",
@@ -22210,9 +22218,9 @@
   "574584b1cd0a6a88": "Behåll worktrees med lokala ändringar",
   "4c9d23857ae8ff93": "Artefakter och loggar",
   "e065d797ff57c64b": "Ta bort gamla webbläsarartefakter",
-  "bd4222786f070821": "Ta bort sparade webbläsarfångster efter så här många dagar. Äldre länkar till fångster öppnas inte längre.",
+  "5b9c3ebe0a106ac2": "Ta bort sparade webbläsarbilder efter ett angivet antal dagar. Länkar till äldre bilder går inte längre att öppna.",
   "2c7c50c2fa083703": "Ta bort gamla roterade loggar",
-  "9b4cb2120752a649": "Ta bort inaktiva roterade loggfiler efter så här många dagar. Aktuella loggar behålls.",
+  "128c8f4cd0da9b1e": "Ta bort inaktiva roterade loggfiler efter ett angivet antal dagar. Aktuella loggar behålls.",
   "de770505be25f1ff": "Mapp",
   "ada7b9a4d96959d2": "Tråd",
   "3c0300c97b7abfeb": [
@@ -22660,17 +22668,17 @@
   "ca1bdac0c5379462": ["Kontrollera ", ["server"], " igen"],
   "4f9386d0bebc066a": ["Mer för ", ["server"]],
   "68175de4e6df4d1d": ["Ta bort ", ["server"], "?"],
-  "2354a8fa6832f30f": ["Slå på ", ["server"], " igen för agenter i T3 Code"],
+  "06aac0cbbba12fbe": ["Slå på ", ["server"], " igen för agenter i MulAgent"],
   "ed16b7112186fcee": "Hittade i dina agenter",
   "ac0e43322ffe0fa7": "Visa servrar från",
-  "79a8700babd53540": "Redan i T3 Code.",
-  "4d1ac47e59ac5c68": "Använder SSE, som T3 Code inte stöder.",
+  "fee0a956278c3b99": "Redan i MulAgent.",
+  "2339a322819bab4d": "Använder SSE, som MulAgent inte stöder.",
   "62f675cebd956a18": "Avstängd",
-  "e2ee6e4a9f2bcaaa": "Avstängd i inställningarna. T3 Code har kvar inloggningen.",
+  "07d01be82471c576": "Avstängd i inställningarna. MulAgent har kvar inloggningen.",
   "0462bb0803bc46c8": "Lokal",
-  "cc1a9b02fe13c9a9": "Körs på den här datorn. T3 Code har kvar inloggningen.",
+  "a9098abc40ef5a2d": "Körs på den här datorn. MulAgent har kvar inloggningen.",
   "4fb23f60717d69d3": "Okrypterad HTTP",
-  "507dc2d8e54de112": "Okrypterad HTTP till en annan dator; T3 Code skickar ingen inloggning dit. T3 Code har kvar inloggningen.",
+  "60e5653efff97700": "Okrypterad HTTP till en annan dator; MulAgent skickar ingen inloggning dit. MulAgent har kvar inloggningen.",
   "eb18941d08cbd941": "Nåddes inte",
   "56f2dbd498ad43c7": "Kunde inte nå den för att kontrollera inloggning.",
   "6e26e63dc5feafca": "Använder rubriker",
@@ -22678,7 +22686,7 @@
   "599789f783e8fee1": "Ingen inloggning",
   "9eac33b5dfe37339": "Behöver ingen inloggning. Alla agenter får den.",
   "df44fd2648fe2216": "Körs på den här datorn; agenter startar den själva.",
-  "9707bea3eb79cb1a": "Okrypterad HTTP till en annan dator; T3 Code skickar ingen inloggning dit.",
+  "561078e98a587574": "Okrypterad HTTP till en annan dator; MulAgent skickar ingen inloggning dit.",
   "87f474254f5564fe": "Avstängd i inställningarna.",
   "d7bf7c4fdd617190": "Kontrollerar dina MCP-servrar …",
   "0b5843cf39b250c2": "Kunde inte kontrollera dina MCP-servrar",
@@ -22695,10 +22703,10 @@
   "09699211838572a5": "Kräver inloggning",
   "4cfc9c05b5b568d7": "Andra servrar",
   "ce3e67b64d87bb9c": "Loggar ut …",
-  "b8754f7527d78d38": "Agenterna slutar få den från T3 Code, och T3 Code loggar ut från den.",
-  "e1c877654d08f0ac": "Agenterna slutar få den från T3 Code.",
+  "d38adc8e6bed2bd7": "Agenterna slutar få den från MulAgent, och MulAgent loggar ut från den.",
+  "bd6dd39d81bdeca4": "Agenterna slutar få den från MulAgent.",
   "6e033e6754f40bdd": "Slå på",
-  "871c4d2ef9412bb1": "Servrar från dina agenters egna konfigurationer. När du lägger till en kopieras den till T3 Code utan att ändra deras filer.",
+  "e8c2abfe39e04055": "Servrar från dina agenters egna konfigurationer. När du lägger till en kopieras den till MulAgent utan att ändra deras filer.",
   "7d15dc75ec276b91": "Läser dina agenters konfigurationer …",
   "14f96c8b70800339": "Det gick inte att läsa dina agenters konfigurationer",
   "afa0931235ed3081": "Inga MCP-servrar hittades",
@@ -23019,7 +23027,6 @@
   "12036a935185b94f": "Anslut en miljö för att spara inställningen.",
   "a13bf104e9658b64": "Anslut de valda utcheckningarna, eller uppdatera deras miljöer, för att återställa åsidosättningen.",
   "ccbf9b85953438d9": "Anslut miljöerna för att återställa åsidosättningarna.",
-  "37685555719e44b9": "This environment does not support this setting. Update MulAgent on it.",
   "bb07d11abf370eed": "Detaljer om bakgrundspolicy",
   "0a8e9faa011e7f80": ["Återställ ", ["title"], " till standard"],
   "c0b6755ebd063022": "Återställ åsidosättning till standard",
@@ -23223,7 +23230,6 @@
   "6836bff6bce71512": "webbläsare förhandsvisning klick knappar dra överlägg inspelning",
   "ea2aa53884b638f2": "länkar standardwebbläsare inbyggd webbläsare extern öppna",
   "40d1fbb1d4441fae": "adressfält duckduckgo google bing brave kagi ecosia anpassad url sökmotor",
-  "90aa1603550454ad": "Öppna pull requests i T3 Code",
   "527d82ce175782b7": "agent öppnar webbläsare enhet simulator visas dölj",
   "c20dc0afc7217fec": "automatisk pull standardgren aktuell utcheckning fast-forward upstream",
   "28245cf117e2dba3": "Standardmetod för merge",
@@ -23412,7 +23418,6 @@
       }
     ]
   ],
-  "0335d10ff4df493a": [["used"], "/", ["total"], " GPUs"],
   "053c46bc90a60af6": "Research navigation",
   "e63fdfb872669542": ["Compute capacity: ", ["used"], " of ", ["total"], " GPUs in use"],
   "0af43a04d6549c63": "GPU utilization",
@@ -23502,6 +23507,7 @@
   "4eee0e126aaba815": "Stäng aviseringen Väckt",
   "2e39e8c8279662d7": "Väck tråden nu",
   "a8f30f631e2b010e": "Väntar på synkronisering med sin miljö",
+  "374dac09151d4578": "Väntar",
   "aca5896600bf173e": "Du har en annan gren utcheckad just nu.",
   "f3e8ac2b1320c301": [
     "Överlämnad från ",
@@ -24101,7 +24107,7 @@
       "v": "v"
     }
   ],
-  "2bebb2c9c65ced7b": "T3 Code kan inte visa gränser för ChatGPT-anslutningar. Visa din användning i ChatGPT eller använd en prenumerationsinloggning i Codex CLI för att se gränserna här.",
+  "0db656df7c9a0c0e": "MulAgent kan inte visa gränser för ChatGPT-anslutningar. Visa din användning i ChatGPT eller använd en prenumerationsinloggning i Codex CLI för att se gränserna här.",
   "8bd6f07136317c8f": "Ingen leverantör i de valda miljöerna rapporterar abonnemangsgränser.",
   "d57eef71f53204b9": "Kostnad",
   "794c799ae95f95cd": "Utan pris",
@@ -24365,16 +24371,6 @@
   "9df234c85ea4dd13": "Körningar",
   "cf89c8609f7d9be1": "Frågor",
   "ddb4eff81475fcdd": "Stängd någon annanstans",
-  "53df0600313b6fc3": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [["count"], " körning"],
-        "other": [["count"], " körningar"]
-      }
-    ]
-  ],
   "6e273cbecdaed47a": [["count"], " väntar på dig"],
   "eea200a1bede92b3": [["count"], " väntar"],
   "417e75621733422e": [["count"], " besvarade"],

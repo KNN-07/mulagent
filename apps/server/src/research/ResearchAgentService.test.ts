@@ -383,7 +383,7 @@ it.effect("passes the writer only approved findings and renders the narrative af
       JSON.stringify({ narrative }),
     );
     const html = yield* report.html(project);
-    expect(html).toMatch(/Writer observed <a [^>]*data-run-id="cited-run"[^>]*>0\.900<\/a>/);
+    expect(html).toMatch(/Writer observed <a [^>]*data-run-id="cited-run"[^>]*>90.0%<\/a>/);
     expect(html).not.toContain("Rejected claim");
     expect(html).toContain('role="alert">8.5 [untraced]</span>');
     expect(yield* report.auditProvenance(project)).toEqual({

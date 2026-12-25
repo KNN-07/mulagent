@@ -114,9 +114,11 @@ export function ProjectFilesView({ environmentId, projectId }: ProjectFilesViewP
                     <T>File preview truncated.</T>
                   </FileSurfaceNotice>
                 ) : null}
-                <Suspense fallback={<FileSurfaceLoading />}>
-                  <ReadOnlySourcePreview name={selectedPath} text={file.data.contents} />
-                </Suspense>
+                <div className="flex min-h-0 flex-1 flex-col bg-code">
+                  <Suspense fallback={<FileSurfaceLoading />}>
+                    <ReadOnlySourcePreview name={selectedPath} text={file.data.contents} />
+                  </Suspense>
+                </div>
               </>
             ) : (
               <FileSurfaceLoading />

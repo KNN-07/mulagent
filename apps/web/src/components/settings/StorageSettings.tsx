@@ -775,7 +775,7 @@ export function WorktreeCleanupSection() {
               title={gt`Delete inactive worktrees`}
               status={ruleStatus("worktreeAfterDays")}
               managedPaths={lockablePath("worktreeAfterDays")}
-              description={gt`Remove worktrees after their threads have been inactive for this many days. Branches and thread history are kept.`}
+              description={gt`Remove worktrees after their threads have been inactive for a set number of days. Branches and thread history are kept.`}
               serverScoped={!isProjectScope}
               control={
                 <RetentionControl
@@ -955,7 +955,7 @@ export function StorageCleanupSections() {
             title={gt`Delete old browser artifacts`}
             status={artifactsStatus}
             managedPaths={["storageCleanup.browserArtifactsAfterDays"]}
-            description={gt`Delete saved browser captures after this many days. Older capture links will no longer open.`}
+            description={gt`Delete saved browser captures after a set number of days. Older capture links will no longer open.`}
             serverScoped
             control={
               <RetentionControl
@@ -973,7 +973,7 @@ export function StorageCleanupSections() {
             title={gt`Delete old rotated logs`}
             status={logsStatus}
             managedPaths={["storageCleanup.logsAfterDays"]}
-            description={gt`Delete inactive rotated log files after this many days. Current logs are kept.`}
+            description={gt`Delete inactive rotated log files after a set number of days. Current logs are kept.`}
             serverScoped
             control={
               <RetentionControl

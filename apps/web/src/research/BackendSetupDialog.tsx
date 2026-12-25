@@ -1,11 +1,13 @@
-import type {
-  BackendConfig,
-  BackendId,
-  BackendSetup,
-  BackendTestResult,
-  CloudAccount,
-  EnvironmentId,
+import {
+  ResearchOperationError,
+  type BackendConfig,
+  type BackendId,
+  type BackendSetup,
+  type BackendTestResult,
+  type CloudAccount,
+  type EnvironmentId,
 } from "@t3tools/contracts";
+import * as Schema from "effect/Schema";
 import { T, useGT, useMessages, Var } from "gt-react";
 import {
   AlertTriangleIcon,
@@ -105,6 +107,15 @@ interface BackendSetupDialogProps {
 function describedBy(...ids: ReadonlyArray<string | false | undefined>): string | undefined {
   const joined = ids.filter(Boolean).join(" ");
   return joined || undefined;
+}
+
+const isResearchOperationError = Schema.is(ResearchOperationError);
+
+/** Setup instructions arrive as whole sentences; every other operation is a verb phrase that needs the wrapper. */
+function cloudErrorMessage(error: unknown): string {
+  return isResearchOperationError(error) && error.operation.endsWith(".")
+    ? error.operation
+    : errorMessage(error);
 }
 
 function formatCompactNumber(value: number): string {
@@ -260,7 +271,7 @@ function CloudAccountPanel({
           setLoadState((prev) => ({
             tick: refreshTick,
             account: prev?.account ?? null,
-            error: errorMessage(error),
+            error: cloudErrorMessage(error),
           }));
         },
       );
@@ -315,7 +326,7 @@ function CloudAccountPanel({
           setSubmitting(false);
         },
         (error) => {
-          setActionError(errorMessage(error));
+          setActionError(cloudErrorMessage(error));
           setSubmitting(false);
         },
       );
@@ -346,7 +357,7 @@ function CloudAccountPanel({
           setSubmitting(false);
         },
         (error) => {
-          setActionError(errorMessage(error));
+          setActionError(cloudErrorMessage(error));
           setSubmitting(false);
         },
       );
@@ -371,7 +382,7 @@ function CloudAccountPanel({
           window.open(started.verificationUrl, "_blank", "noopener,noreferrer");
         },
         (error) => {
-          setActionError(errorMessage(error));
+          setActionError(cloudErrorMessage(error));
           setSubmitting(false);
         },
       );
@@ -407,7 +418,7 @@ function CloudAccountPanel({
           setSubmitting(false);
         },
         (error) => {
-          const message = errorMessage(error);
+          const message = cloudErrorMessage(error);
           if (/expired/i.test(message)) {
             setColabExpired(true);
           }
@@ -437,7 +448,7 @@ function CloudAccountPanel({
           setSubmitting(false);
         },
         (error) => {
-          setActionError(errorMessage(error));
+          setActionError(cloudErrorMessage(error));
           setSubmitting(false);
         },
       );
@@ -527,7 +538,7 @@ function CloudAccountPanel({
       </div>
 
       {visibleError ? (
-        <Alert variant="error">
+        <Alert variant={actionError ? "error" : "warning"}>
           <AlertTriangleIcon aria-hidden="true" />
           <AlertDescription>{visibleError}</AlertDescription>
         </Alert>
@@ -596,11 +607,11 @@ function CloudAccountPanel({
                 </span>
               </div>
 
-              <div className="flex min-w-0 flex-col overflow-hidden rounded-lg border border-border bg-background/60">
+              <div className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto_auto] gap-x-3 overflow-hidden rounded-lg border border-border bg-background/60">
                 {provider === "modal" ? (
                   <div
                     aria-hidden="true"
-                    className="grid grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-3 border-b border-border/70 bg-muted/40 px-3 py-1.5 text-2xs font-medium text-muted-foreground"
+                    className="col-span-full grid grid-cols-subgrid items-center border-b border-border/70 bg-muted/40 px-3 py-1.5 text-2xs font-medium text-muted-foreground"
                   >
                     <span>
                       <T>GPU</T>
@@ -614,7 +625,7 @@ function CloudAccountPanel({
                   </div>
                 ) : null}
 
-                <div className="divide-y divide-border/60">
+                <div className="col-span-full grid grid-cols-subgrid divide-y divide-border/60">
                   {account.gpuTypes.map((gpu) => {
                     const selected = selectedAccelerator === gpu.id;
                     return (
@@ -624,7 +635,7 @@ function CloudAccountPanel({
                         aria-pressed={selected}
                         onClick={() => onSelectGpu(gpu)}
                         className={cn(
-                          "flex w-full min-w-0 cursor-pointer items-center justify-between gap-2 px-3 py-2 text-left text-xs transition-colors outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
+                          "col-span-full grid min-w-0 cursor-pointer grid-cols-subgrid items-center px-3 py-2 text-left text-xs transition-colors outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
                           selected ? "bg-accent/50 text-foreground" : "hover:bg-accent/30",
                         )}
                       >
@@ -644,30 +655,26 @@ function CloudAccountPanel({
                           ) : null}
                         </div>
 
-                        <div className="flex shrink-0 items-center gap-3 font-mono text-2xs text-muted-foreground tabular-nums">
+                        <span className="text-right font-mono text-2xs text-muted-foreground tabular-nums">
                           {gpu.memoryGb !== undefined ? (
-                            <span>
-                              <T>
-                                <Var>{gpu.memoryGb}</Var> GB
-                              </T>
-                            </span>
+                            <T>
+                              <Var>{gpu.memoryGb}</Var> GB
+                            </T>
                           ) : provider === "modal" ? (
-                            <span>-</span>
+                            "-"
                           ) : null}
+                        </span>
+                        <span className="text-right font-mono text-2xs text-foreground tabular-nums">
                           {gpu.usdPerGpuHour !== undefined ? (
-                            <span className="text-foreground">
-                              <T>
-                                $<Var>{gpu.usdPerGpuHour.toFixed(2)}</Var>/GPU-h
-                              </T>
-                            </span>
+                            <T>
+                              $<Var>{gpu.usdPerGpuHour.toFixed(2)}</Var>/GPU-h
+                            </T>
                           ) : gpu.computeUnitsPerHour !== undefined ? (
-                            <span className="text-foreground">
-                              <T>
-                                <Var>{formatCompactNumber(gpu.computeUnitsPerHour)}</Var> CU/h
-                              </T>
-                            </span>
+                            <T>
+                              <Var>{formatCompactNumber(gpu.computeUnitsPerHour)}</Var> CU/h
+                            </T>
                           ) : null}
-                        </div>
+                        </span>
                       </button>
                     );
                   })}
@@ -1123,6 +1130,7 @@ function BackendSetupForm({
   const m = useMessages();
   const canManage = useCanManageBackends(environmentId);
   const formRef = useRef<HTMLFormElement | null>(null);
+  const labelRef = useRef<HTMLInputElement | null>(null);
 
   const isEditing = initialConfig !== null;
   const replaceId = initialConfig?.description.id;
@@ -1318,7 +1326,10 @@ function BackendSetupForm({
         if (!saving && !testing) onOpenChange(nextOpen);
       }}
     >
-      <DialogPopup className="max-h-[calc(100dvh-3rem)] overflow-hidden sm:max-w-2xl">
+      <DialogPopup
+        className="max-h-[calc(100dvh-3rem)] overflow-hidden sm:max-w-2xl"
+        initialFocus={labelRef}
+      >
         <form
           ref={formRef}
           className="flex max-h-[calc(100dvh-3rem)] min-h-0 flex-1 flex-col overflow-hidden"
@@ -1346,7 +1357,7 @@ function BackendSetupForm({
           <DialogPanel inert={testing || saving}>
             <div className="flex min-w-0 flex-col gap-3">
               <fieldset className="flex min-w-0 flex-col gap-2 border-0 p-0">
-                <legend className="mb-1 text-xs font-medium text-foreground">
+                <legend className="mb-1 text-sm font-medium text-foreground">
                   <T>Backend type</T>
                 </legend>
                 <RadioGroup
@@ -1391,6 +1402,7 @@ function BackendSetupForm({
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <Field id="backend-label" label={<T>Display label</T>} error={visibleErrors.label}>
                   <Input
+                    ref={labelRef}
                     id="backend-label"
                     value={draft.label}
                     onChange={(event) => updateField("label", event.target.value)}
@@ -1430,7 +1442,7 @@ function BackendSetupForm({
             <FormSection headingId="backend-section-connection" title={connectionSectionTitle}>
               {isQueue ? (
                 <div className="flex min-w-0 flex-col gap-1.5">
-                  <span id="backend-queue-scheduler-label" className="text-xs font-medium">
+                  <span id="backend-queue-scheduler-label" className="text-sm/4 font-medium">
                     <T>Scheduler</T>
                   </span>
                   <div className="flex flex-wrap items-center gap-2">
@@ -1627,7 +1639,7 @@ function BackendSetupForm({
               {isCloud ? (
                 <>
                   <div className="flex min-w-0 flex-col gap-1.5">
-                    <span id="backend-cloud-provider-label" className="text-xs font-medium">
+                    <span id="backend-cloud-provider-label" className="text-sm/4 font-medium">
                       <T>Cloud provider</T>
                     </span>
                     <div className="flex flex-wrap items-center gap-2">
@@ -1681,7 +1693,7 @@ function BackendSetupForm({
                           </T>
                         </span>
                       ) : null}
-                      {draft.usdPerGpuHour.trim() ? (
+                      {draft.accelerator.trim() && draft.usdPerGpuHour.trim() ? (
                         <span className="font-mono text-muted-foreground tabular-nums">
                           <T>
                             · $<Var>{formattedRate}</Var>/GPU-h
@@ -1818,63 +1830,61 @@ function BackendSetupForm({
                   ) : null}
                   {supportsContainerRuntime ? (
                     <>
-                      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                        <Field
-                          id="backend-container-runtime"
-                          label={<T>Container runtime</T>}
-                          hint={<T>Required to run jobs inside a container image.</T>}
-                          error={visibleErrors.containerRuntime}
+                      <Field
+                        id="backend-container-runtime"
+                        label={<T>Container runtime</T>}
+                        hint={<T>Required to run jobs inside a container image.</T>}
+                        error={visibleErrors.containerRuntime}
+                      >
+                        <Select
+                          value={containerRuntimeValue}
+                          onValueChange={(next) => {
+                            const value: ContainerRuntimeChoice =
+                              next === "docker" || next === "podman" ? next : "";
+                            updateField("containerRuntime", value);
+                          }}
                         >
-                          <Select
-                            value={containerRuntimeValue}
-                            onValueChange={(next) => {
-                              const value: ContainerRuntimeChoice =
-                                next === "docker" || next === "podman" ? next : "";
-                              updateField("containerRuntime", value);
-                            }}
-                          >
-                            <SelectTrigger
-                              id="backend-container-runtime"
-                              aria-invalid={visibleErrors.containerRuntime ? true : undefined}
-                              aria-describedby={describedBy(
-                                "backend-container-runtime-hint",
-                                visibleErrors.containerRuntime && "backend-container-runtime-error",
-                              )}
-                            >
-                              <SelectValue>{containerRuntimeLabel}</SelectValue>
-                            </SelectTrigger>
-                            <SelectPopup>
-                              <SelectItem value="none">
-                                <T>None</T>
-                              </SelectItem>
-                              {/* oxlint-disable-next-line t3code/no-untranslated-copy -- container runtime product name */}
-                              <SelectItem value="docker">Docker</SelectItem>
-                              {/* oxlint-disable-next-line t3code/no-untranslated-copy -- container runtime product name */}
-                              <SelectItem value="podman">Podman</SelectItem>
-                            </SelectPopup>
-                          </Select>
-                        </Field>
-
-                        <Field
-                          error={visibleErrors.defaultImage}
-                          id="backend-image"
-                          label={<T>Default image</T>}
-                          hint={<T>Enter a default container image.</T>}
-                        >
-                          <Input
-                            id="backend-image"
-                            font="mono"
-                            value={draft.defaultImage}
-                            onChange={(event) => updateField("defaultImage", event.target.value)}
-                            placeholder="pytorch/pytorch:2.4.0-cuda12.4-cudnn9-runtime"
-                            aria-invalid={visibleErrors.defaultImage ? true : undefined}
+                          <SelectTrigger
+                            id="backend-container-runtime"
+                            aria-invalid={visibleErrors.containerRuntime ? true : undefined}
                             aria-describedby={describedBy(
-                              "backend-image-hint",
-                              visibleErrors.defaultImage && "backend-image-error",
+                              "backend-container-runtime-hint",
+                              visibleErrors.containerRuntime && "backend-container-runtime-error",
                             )}
-                          />
-                        </Field>
-                      </div>
+                          >
+                            <SelectValue>{containerRuntimeLabel}</SelectValue>
+                          </SelectTrigger>
+                          <SelectPopup>
+                            <SelectItem value="none">
+                              <T>None</T>
+                            </SelectItem>
+                            {/* oxlint-disable-next-line t3code/no-untranslated-copy -- container runtime product name */}
+                            <SelectItem value="docker">Docker</SelectItem>
+                            {/* oxlint-disable-next-line t3code/no-untranslated-copy -- container runtime product name */}
+                            <SelectItem value="podman">Podman</SelectItem>
+                          </SelectPopup>
+                        </Select>
+                      </Field>
+
+                      <Field
+                        error={visibleErrors.defaultImage}
+                        id="backend-image"
+                        label={<T>Default image</T>}
+                        hint={<T>Enter a default container image.</T>}
+                      >
+                        <Input
+                          id="backend-image"
+                          font="mono"
+                          value={draft.defaultImage}
+                          onChange={(event) => updateField("defaultImage", event.target.value)}
+                          placeholder="pytorch/pytorch:2.4.0-cuda12.4-cudnn9-runtime"
+                          aria-invalid={visibleErrors.defaultImage ? true : undefined}
+                          aria-describedby={describedBy(
+                            "backend-image-hint",
+                            visibleErrors.defaultImage && "backend-image-error",
+                          )}
+                        />
+                      </Field>
 
                       {!draft.defaultImage.trim() ? (
                         <SwitchField
@@ -2447,10 +2457,12 @@ function BackendSetupForm({
           </DialogPanel>
 
           {submitError ? (
-            <Alert variant="error">
-              <AlertTriangleIcon aria-hidden="true" />
-              <AlertDescription>{submitError}</AlertDescription>
-            </Alert>
+            <div className="px-6 pb-4">
+              <Alert variant="error">
+                <AlertTriangleIcon aria-hidden="true" />
+                <AlertDescription>{submitError}</AlertDescription>
+              </Alert>
+            </div>
           ) : null}
 
           <DialogFooter>

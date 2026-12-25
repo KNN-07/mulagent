@@ -58,7 +58,7 @@ export function ProjectsSettings() {
         unavailable
       ) : (
         <SettingsPageContainer className="min-h-full">
-          <div className="flex flex-1 flex-col justify-center gap-4">
+          <div className="flex flex-1 flex-col justify-center gap-8">
             <PageEmptyState
               icon={<FolderOpenIcon />}
               title={gt`Choose a project`}

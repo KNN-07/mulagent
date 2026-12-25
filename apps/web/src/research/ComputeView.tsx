@@ -53,6 +53,7 @@ import {
   TableHeader,
   TableRow,
 } from "~/components/ui/table";
+import { WorkspacePageContainer } from "~/components/WorkspacePageContainer";
 import { WorkspacePageHeader } from "~/components/WorkspacePageHeader";
 import { isElectron } from "~/env";
 import { useNowMinute } from "~/hooks/useNowMinute";
@@ -382,9 +383,11 @@ export function ComputeView({ environmentId }: { readonly environmentId: Environ
               {machineLabel}
             </span>
           )}
-          <span className="hidden shrink-0 text-xs text-muted-foreground tabular-nums @[42rem]:inline">
-            {gt`${plural({ count: backends.length }, { one: part`${{ count: backends.length }} backend`, other: part`${{ count: backends.length }} backends` })}`}
-          </span>
+          <div className="hidden shrink-0 @[42rem]:flex">
+            <Badge size="sm" variant="secondary">
+              {gt`${plural({ count: backends.length }, { one: part`${{ count: backends.length }} backend`, other: part`${{ count: backends.length }} backends` })}`}
+            </Badge>
+          </div>
         </div>
         <div className="flex shrink-0 items-center gap-1.5 [-webkit-app-region:no-drag]">
           <Button
@@ -430,7 +433,7 @@ export function ComputeView({ environmentId }: { readonly environmentId: Environ
         />
       ) : (
         <div className="topbar-scroll-fade scrollbar-gutter-both @container min-h-0 flex-1 overflow-y-auto">
-          <div className="mx-auto flex w-full max-w-7xl flex-col gap-5 px-4 pt-4 pb-10 sm:px-6">
+          <WorkspacePageContainer width="workspace">
             {canReadSetup &&
             setupResource.status !== "ready" &&
             setupResource.status !== "loading" ? (
@@ -564,7 +567,7 @@ export function ComputeView({ environmentId }: { readonly environmentId: Environ
                       </Empty>
                     </div>
                   ) : (
-                    <div className="grid grid-cols-1 gap-3 @[36rem]:grid-cols-2">
+                    <div className="grid grid-cols-1 gap-3 @[36rem]:grid-cols-2 @[80rem]:grid-cols-3">
                       {backends.map((backend) => {
                         const existingConfig = configById.get(backend.id);
                         return (
@@ -603,7 +606,7 @@ export function ComputeView({ environmentId }: { readonly environmentId: Environ
                     </h2>
                     {activityResource.data ? (
                       <span className="text-xs text-muted-foreground tabular-nums">
-                        {gt`${{ count: jobs.length }} shown (up to 50)`}
+                        {jobs.length < 50 ? formatJobs(jobs.length) : <T>Most recent 50</T>}
                       </span>
                     ) : null}
                   </div>
@@ -701,7 +704,7 @@ export function ComputeView({ environmentId }: { readonly environmentId: Environ
               {selectedBackend ? (
                 <aside
                   aria-label={gt`Selected backend details`}
-                  className="w-full shrink-0 @[60rem]:sticky @[60rem]:top-4 @[60rem]:w-80"
+                  className="w-full shrink-0 @[60rem]:sticky @[60rem]:top-6 @[60rem]:w-80"
                 >
                   <div className="flex flex-col gap-4 rounded-xl border border-border bg-card p-4">
                     <div className="flex items-start justify-between gap-2">
@@ -839,9 +842,7 @@ export function ComputeView({ environmentId }: { readonly environmentId: Environ
                                 </div>
                                 {job.gpus !== undefined ? (
                                   <div className="text-2xs text-muted-foreground tabular-nums">
-                                    <T>
-                                      <Var>{job.gpus}</Var> GPUs
-                                    </T>
+                                    {gt`${plural({ count: job.gpus }, { one: part`${{ count: job.gpus }} GPU`, other: part`${{ count: job.gpus }} GPUs` })}`}
                                   </div>
                                 ) : null}
                               </div>
@@ -857,7 +858,7 @@ export function ComputeView({ environmentId }: { readonly environmentId: Environ
                 </aside>
               ) : null}
             </div>
-          </div>
+          </WorkspacePageContainer>
         </div>
       )}
 

@@ -24,12 +24,10 @@ export function SidebarResearchNav({
 }) {
   const gt = useGT();
   const pathname = useLocation({ select: (location) => location.pathname });
-  const backendsResource = useResearchBackends(environmentId);
   const { isMobile, setOpenMobile } = useSidebarMobile();
 
   if (!environmentId) return null;
 
-  const gpuSummary = computeGpuCapacitySummary(backendsResource.data ?? []);
   const envPrefix = `/research/env/${environmentId}`;
   const isAgents = pathname === `${envPrefix}/agents`;
   const isAutoresearch = pathname === `${envPrefix}/autoresearch`;
@@ -54,9 +52,6 @@ export function SidebarResearchNav({
     activity !== null
       ? gt`${plural({ count: activity.runningLoops }, { one: part`${{ count: activity.runningLoops }} loop`, other: part`${{ count: activity.runningLoops }} loops` })}`
       : null;
-  const gpuCountLabel = gpuSummary.allKnown
-    ? gt`${{ used: gpuSummary.gpusInUse }}/${{ total: gpuSummary.gpusTotal }} GPUs`
-    : null;
 
   return (
     <nav aria-label={gt`Research navigation`} className="mb-2 flex flex-col gap-0.5">
@@ -110,11 +105,6 @@ export function SidebarResearchNav({
         <span className="min-w-0 flex-1 truncate">
           <T>Compute</T>
         </span>
-        {gpuCountLabel !== null ? (
-          <span className="shrink-0 text-xs text-sidebar-muted-foreground tabular-nums">
-            {gpuCountLabel}
-          </span>
-        ) : null}
       </Link>
 
       <Link

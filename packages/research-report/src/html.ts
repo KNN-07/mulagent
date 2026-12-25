@@ -36,6 +36,37 @@ export function formatSignedNumber(value: number, precision = 3): string {
   return value > 0 ? `+${formatted}` : formatted;
 }
 
+const RATE_METRIC =
+  /(?:^|[./_:-])(?:acc|accuracy|success|error_rate|win_rate|hit_rate|pass_rate)(?:$|[./_:-])/;
+
+// Rates read as percentages, matching the app.
+function isRate(value: number, metricName: string): boolean {
+  return value >= 0 && value <= 1 && RATE_METRIC.test(metricName.toLowerCase());
+}
+
+/** `reference` decides the unit, so an interval bound past 1 keeps the percent sign of its mean. */
+export function formatMetric(
+  value: number,
+  metricName: string,
+  precision = 3,
+  reference = value,
+): string {
+  return isRate(reference, metricName)
+    ? `${(value * 100).toFixed(Math.max(1, precision - 2))}%`
+    : formatMetricNumber(value, precision);
+}
+
+export function formatMetricDelta(
+  delta: number,
+  baseline: number,
+  metricName: string,
+  precision = 3,
+): string {
+  if (!isRate(baseline, metricName)) return formatSignedNumber(delta, precision);
+  const points = (delta * 100).toFixed(Math.max(1, precision - 2));
+  return `${delta > 0 ? "+" : ""}${points} pp`;
+}
+
 export function runAnchorId(runId: string): string {
   return `run-${runId}`;
 }

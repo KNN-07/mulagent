@@ -59,7 +59,7 @@ export function BranchBoard({
     >
       <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2">
         <h2 id="branch-board-heading">
-          <Button variant="ghost" size="xs" aria-expanded={open} onClick={() => setOpen(!open)}>
+          <Button variant="ghost" size="sm" aria-expanded={open} onClick={() => setOpen(!open)}>
             {open ? (
               <ChevronDownIcon aria-hidden="true" />
             ) : (

@@ -858,9 +858,7 @@ export function validateAndBuildBackendConfig(
       errors.defaultImage = resolve(msg("Enter a default container image."));
     }
     if ((draft.kind === "kubernetes" || cloudProvider === "runpod") && !draft.isolatedNetwork) {
-      errors.isolatedNetwork = resolve(
-        msg("Configure network isolation before enabling this option."),
-      );
+      errors.isolatedNetwork = resolve(msg("Set up network isolation, then turn this on."));
     }
   }
 

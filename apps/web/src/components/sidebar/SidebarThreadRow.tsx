@@ -1768,7 +1768,12 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
   const researchSubtitleLine = researchSubtitle ? (
     <div
       data-testid="sidebar-research-subtitle"
-      className={cn("mt-0.5 truncate text-xs leading-tight", researchSubtitleToneClass)}
+      className={cn(
+        "mt-0.5 truncate text-xs leading-tight",
+        // Starts under the title, past the row's project icon.
+        variant === "slim" && "ps-6.5",
+        researchSubtitleToneClass,
+      )}
     >
       {researchSubtitle.text}
     </div>
@@ -1893,9 +1898,16 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
           }
         >
           {/* `contents` keeps one-line rows a single flex row. */}
-          <div className={hasSecondLine ? "flex h-5 min-w-0 items-center gap-2" : "contents"}>
+          <div className={hasSecondLine ? "flex h-5 min-w-0 items-center gap-2.5" : "contents"}>
             {inFolder ? (
-              researchLeadingIcon
+              researchLeadingIcon !== null && !outline ? (
+                // Hangs in the row's indent, so the title keeps the folder's text edge.
+                <span className="-ms-6.5 flex size-4 shrink-0 items-center justify-center">
+                  {researchLeadingIcon}
+                </span>
+              ) : (
+                researchLeadingIcon
+              )
             ) : (
               <span
                 className={cn(

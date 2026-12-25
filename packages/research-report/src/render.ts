@@ -12,6 +12,8 @@ import { computeBestSoFarSeries, renderBestSoFarSvg } from "./chart.ts";
 import {
   escapeAttr,
   escapeHtml,
+  formatMetric,
+  formatMetricDelta,
   formatMetricNumber,
   formatSignedNumber,
   renderLinkedNumber,
@@ -54,8 +56,8 @@ const REPORT_CSS = `
     --muted: #71717a;
     --muted-2: #52525b;
     --accent: #2563eb;
-    --green: #16a34a;
-    --red: #dc2626;
+    --green: #15803d;
+    --red: #b91c1c;
     --amber: #b45309;
     --purple: #7c3aed;
   }
@@ -519,13 +521,35 @@ function badgeClassForBranchStatus(status: ResearchBranch["status"]): string {
   }
 }
 
+const APPROVAL_LABELS: Record<ResearchSnapshot["project"]["approvalMode"], string> = {
+  "ask-always": "Asks at every step",
+  "ask-risky": "Asks for risky actions",
+  autonomous: "Autonomous",
+};
+
+const NODE_STATUS_LABELS: Record<WorkflowNode["status"], string> = {
+  pending: "planned",
+  running: "running",
+  "waiting-gate": "ready for review",
+  "waiting-question": "waiting on you",
+  done: "done",
+  failed: "failed",
+  pruned: "pruned",
+  skipped: "skipped",
+};
+
+function verdictLabel(run: Run): string {
+  if (run.verdict === "pending") return run.status === "finished" ? "pending" : run.status;
+  return run.verdict === "checks-failed" ? "checks failed" : run.verdict;
+}
+
 function projectMonogram(title: string): string {
   const words = title
     .trim()
     .split(/[\s_-]+/)
     .filter(Boolean);
   if (words.length >= 2) {
-    return `${words[0]?.[0] ?? ""}${words[1]?.[0] ?? ""}`.toUpperCase();
+    return `${words[0]?.[0] ?? ""}${words.at(-1)?.[0] ?? ""}`.toUpperCase();
   }
   return title.trim().slice(0, 2).toUpperCase() || "MR";
 }
@@ -571,7 +595,7 @@ function renderHeader(snapshot: ResearchSnapshot, opts?: RenderReportOptions): s
     <span class="project-mark" aria-hidden="true">${escapeHtml(monogram)}</span>
     <span>${escapeHtml(project.title)}</span>
     <span class="badge">${escapeHtml(project.workflow)}</span>
-    <span class="badge ${approvalBadge}">approval: ${escapeHtml(project.approvalMode)}</span>
+    <span class="badge ${approvalBadge}">${escapeHtml(APPROVAL_LABELS[project.approvalMode])}</span>
   </div>
   <h1 class="report-title">${escapeHtml(title)}</h1>
   ${project.goal ? `<p class="report-goal">${escapeHtml(project.goal)}</p>` : ""}
@@ -770,7 +794,7 @@ function renderFindingsSection(
             ? selectMetricForRun(rows, runId, metricName, { split: spec?.split })
             : undefined;
           const label = metric
-            ? `${metric.name} ${formatMetricNumber(metric.value, precision)}`
+            ? `${metric.name} ${formatMetric(metric.value, metric.name, precision)}`
             : run.change;
           return renderLinkedNumber(
             runId,
@@ -799,7 +823,7 @@ function renderFindingsSection(
       return `<article class="finding-card" id="finding-${escapeAttr(finding.id)}">
   <div class="finding-head">
     <span class="badge">${escapeHtml(finding.label)}</span>
-    <span class="badge ${badgeClassForFindingStatus(finding.status)}">approval: approved</span>
+    <span class="badge ${badgeClassForFindingStatus(finding.status)}">Approved</span>
     <span class="muted">scope: ${renderProse(finding.scope)}</span>
     ${finding.preliminary ? '<span class="badge">Preliminary</span>' : ""}
     ${finding.criticModel ? `<span class="muted">critic: ${escapeHtml(finding.criticModel)}</span>` : ""}
@@ -837,7 +861,11 @@ function renderRunRow(
 
   const metricCell =
     primary && Number.isFinite(primary.value)
-      ? renderLinkedNumber(run.id, formatMetricNumber(primary.value, precision), primary.name)
+      ? renderLinkedNumber(
+          run.id,
+          formatMetric(primary.value, primary.name, precision),
+          primary.name,
+        )
       : `<span class="muted">&mdash;</span>`;
 
   const secondaryMetrics = rowMetrics
@@ -845,7 +873,7 @@ function renderRunRow(
     .slice(0, 3)
     .map((m) => {
       const label = m.split ? `${m.split}/${m.name}` : m.name;
-      return `<span class="muted" style="margin-left:8px">${escapeHtml(label)}=${renderLinkedNumber(run.id, formatMetricNumber(m.value, precision), m.name)}</span>`;
+      return `<span class="muted" style="margin-left:8px">${escapeHtml(label)}=${renderLinkedNumber(run.id, formatMetric(m.value, m.name, precision), m.name)}</span>`;
     })
     .join("");
 
@@ -873,7 +901,7 @@ function renderRunRow(
     ${secondaryMetrics ? `<div style="margin-top:2px;font-size:11px">${secondaryMetrics}</div>` : ""}
   </td>
   <td class="num">${metricCell}</td>
-  <td class="${toneForVerdict(run.verdict)}" style="text-align:right;white-space:nowrap">${escapeHtml(run.verdict)}</td>
+  <td class="${toneForVerdict(run.verdict)}" style="text-align:right;white-space:nowrap">${escapeHtml(verdictLabel(run))}</td>
   <td style="text-align:right;white-space:nowrap">
     <span class="badge ${badgeClassForIntegrity(run.integrity)}">${escapeHtml(run.integrity)}</span>
     ${integrityDetail}
@@ -938,8 +966,8 @@ function renderBranchSections(
         <a href="#branch-${escapeAttr(branch.id)}"><strong>${escapeHtml(branch.label)} · ${escapeHtml(branch.title)}</strong>
           <span class="mono muted-2">${escapeHtml(series.metric)} ${higherIsBetter ? "↑" : "↓"} · #${best.number} · ${escapeHtml(best.change)}</span>
         </a>
-        <div class="result-score">${renderLinkedNumber(best.id, formatMetricNumber(series.bestValue, precision), series.metric)}
-          ${delta !== undefined && baseline !== undefined ? `<span class="mono ${tone}">${formatSignedNumber(delta, precision)} vs ${formatMetricNumber(baseline, precision)}</span>` : ""}
+        <div class="result-score">${renderLinkedNumber(best.id, formatMetric(series.bestValue, series.metric, precision), series.metric)}
+          ${delta !== undefined && baseline !== undefined ? `<span class="mono ${tone}">${formatMetricDelta(delta, baseline, series.metric, precision)} vs ${formatMetric(baseline, series.metric, precision)}</span>` : ""}
         </div>
         <span class="badge ${badgeClassForIntegrity(best.integrity)}">${escapeHtml(best.integrity)}</span>
       </div>`);
@@ -1078,7 +1106,7 @@ function renderSweepRow(
     treatmentStats && treatmentAnchorRun
       ? renderLinkedNumber(
           treatmentAnchorRun,
-          formatMetricNumber(treatmentStats.mean, precision),
+          formatMetric(treatmentStats.mean, metricName, precision),
           metricName,
         )
       : `<span class="muted">&mdash;</span>`;
@@ -1088,12 +1116,12 @@ function renderSweepRow(
   if (baselineStats && baselineAnchorRun) {
     baselineHtml = renderLinkedNumber(
       baselineAnchorRun,
-      formatMetricNumber(baselineStats.mean, precision),
+      formatMetric(baselineStats.mean, metricName, precision),
       metricName,
     );
   } else if (row.baselineValue !== undefined && Number.isFinite(row.baselineValue)) {
     baselineMean = row.baselineValue;
-    baselineHtml = formatMetricNumber(row.baselineValue, precision);
+    baselineHtml = formatMetric(row.baselineValue, metricName, precision);
   }
 
   let deltaHtml = `<span class="muted">&mdash;</span>`;
@@ -1101,7 +1129,9 @@ function renderSweepRow(
     const delta = treatmentStats.mean - baselineMean;
     const higherIsBetter = table.higherIsBetter ?? true;
     const improved = higherIsBetter ? delta > 0 : delta < 0;
-    const deltaText = `${formatSignedNumber(delta, precision)}${table.unit ? ` ${table.unit}` : ""}`;
+    const deltaText = table.unit
+      ? `${formatSignedNumber(delta, precision)} ${table.unit}`
+      : formatMetricDelta(delta, baselineMean, metricName, precision);
     deltaHtml = `<span class="${improved ? "tone-green" : "tone-muted"}">${renderLinkedNumber(treatmentAnchorRun, deltaText, metricName)}</span>`;
   }
 
@@ -1112,8 +1142,8 @@ function renderSweepRow(
     treatmentStats.ciHigh !== undefined &&
     treatmentAnchorRun
   ) {
-    const lo = formatMetricNumber(treatmentStats.ciLow, precision);
-    const hi = formatMetricNumber(treatmentStats.ciHigh, precision);
+    const lo = formatMetric(treatmentStats.ciLow, metricName, precision, treatmentStats.mean);
+    const hi = formatMetric(treatmentStats.ciHigh, metricName, precision, treatmentStats.mean);
     ciHtml = renderLinkedNumber(
       treatmentAnchorRun,
       `[${lo}, ${hi}] (n=${treatmentStats.count})`,
@@ -1290,7 +1320,7 @@ function renderLineageSection(snapshot: ResearchSnapshot): string {
       return `<li class="lineage-item" id="node-${escapeAttr(node.id)}">
   <span class="mono muted">${escapeHtml(node.key)}</span>
   <span class="badge">${escapeHtml(node.kind)}</span>
-  <span class="badge ${badgeClassForNodeStatus(node.status)}">${escapeHtml(node.status)}</span>
+  <span class="badge ${badgeClassForNodeStatus(node.status)}">${escapeHtml(NODE_STATUS_LABELS[node.status])}</span>
   <strong style="color:var(--fg-strong);font-weight:500">${escapeHtml(node.title)}</strong>
   ${branchHtml}
   ${node.agent ? `<span class="muted">agent: ${escapeHtml(node.agent)}</span>` : ""}

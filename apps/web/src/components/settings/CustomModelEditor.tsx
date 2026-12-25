@@ -358,7 +358,7 @@ export function CustomModelEditor({
           ) : null}
         </div>
         {draft.descriptors.length === 0 ? (
-          <p className="text-xs text-muted-foreground/70">
+          <p className="text-xs text-muted-foreground">
             <T>No custom options. The composer uses the provider's default options.</T>
           </p>
         ) : null}

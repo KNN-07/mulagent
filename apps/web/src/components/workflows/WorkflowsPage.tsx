@@ -132,16 +132,19 @@ export function WorkflowsPage() {
     } else select({ ...env, ...scopeView, ...run });
   };
   const sidebar = useSidebar();
+  // Latched, so a server that drops for a moment does not bring the sidebar back mid-visit.
+  const [workflowsSeen, setWorkflowsSeen] = useState(false);
+  if (!workflowsSeen && workflowIds.length > 0) setWorkflowsSeen(true);
   // Workflows wants the width the threads sidebar takes, in either view; leaving gives it back.
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- collapses the app sidebar while Workflows is open and restores it after
   useEffect(() => {
-    const wasOpen = sidebar.open && !sidebar.isMobile;
-    if (wasOpen) sidebar.setOpen(false);
+    const wasOpen = workflowsSeen && sidebar.open && !sidebar.isMobile;
+    if (wasOpen) sidebar.setOpen(false, { persist: false });
     return () => {
       if (wasOpen) sidebar.setOpen(true);
     };
     // oxlint-disable-next-line react/exhaustive-effect-dependencies -- once per visit to Workflows
-  }, []);
+  }, [workflowsSeen]);
   // An open file stays open while its environment is away, so a draft in it is not lost.
   const fileEnvironmentId =
     environmentId ?? (search.file === undefined || turnedOff ? null : asked);

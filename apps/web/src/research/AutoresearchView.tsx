@@ -6,6 +6,7 @@ import type {
   ResearchProjectId,
   Run,
 } from "@t3tools/contracts";
+import { projectMonogram } from "@t3tools/shared/projectMonogram";
 import { Link } from "@tanstack/react-router";
 import { T, useGT, useMessages, Var } from "gt-react";
 import {
@@ -34,14 +35,7 @@ import {
 import { Badge } from "~/components/ui/badge";
 import { Button } from "~/components/ui/button";
 import { Label } from "~/components/ui/label";
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "~/components/ui/table";
+import { WorkspacePageContainer } from "~/components/WorkspacePageContainer";
 import { WorkspacePageHeader } from "~/components/WorkspacePageHeader";
 import { isElectron } from "~/env";
 import { useNowMinute } from "~/hooks/useNowMinute";
@@ -56,9 +50,9 @@ import {
   BRANCH_STATUS_LABELS,
   branchStatusBadgeVariant,
   formatMetricCompact,
+  formatMetricDelta,
   formatShortRelativeAge,
   jobStateBadgeVariant,
-  projectMonogram,
   runVerdictLabel,
   runVerdictBadgeVariant,
 } from "./researchPresentation";
@@ -113,6 +107,7 @@ function ActiveLoopWorkspace({
   const branchRuns = snapshot.runs
     .filter((run) => run.branchId === branch.id)
     .sort((a, b) => b.number - a.number);
+  const visibleRuns = branchRuns.slice(0, 20);
   const completedRuns = branchRuns.filter(
     (run) => run.status === "finished" || run.status === "failed" || run.status === "cancelled",
   );
@@ -190,7 +185,7 @@ function ActiveLoopWorkspace({
 
   return (
     <>
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border bg-card/40 px-4 py-2.5 sm:px-6">
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border bg-card/40 py-2.5 pl-(--workspace-gutter-start) pr-(--workspace-gutter-end)">
         <div className="flex flex-wrap items-center gap-2 text-xs">
           <span className="flex size-5 items-center justify-center rounded-sm bg-secondary font-mono text-2xs font-semibold text-secondary-foreground">
             {projectMonogram(snapshot.project.title)}
@@ -258,290 +253,253 @@ function ActiveLoopWorkspace({
       </div>
 
       <div className="topbar-scroll-fade scrollbar-gutter-both @container min-h-0 flex-1 overflow-y-auto">
-        <div className="mx-auto grid w-full max-w-7xl grid-cols-1 gap-5 px-4 pt-4 pb-10 sm:px-6 @[58rem]:grid-cols-[1.35fr_1fr]">
-          <div className="flex min-w-0 flex-col gap-4">
-            {paused ? (
-              <div className="rounded-xl border border-warning/30 bg-warning-surface/40 px-4 py-2.5 text-xs text-warning-foreground">
-                <T>
-                  Loop is paused: no new runs will be queued. Any already-submitted jobs will finish
-                  and log to the ledger.
-                </T>
-              </div>
-            ) : null}
-
-            {spec ? (
-              <div className="flex flex-col gap-2.5 rounded-xl border border-border bg-card p-4">
-                <p className="text-sm text-foreground">
-                  {spec.hypothesis || snapshot.project.goal}
-                </p>
-                <div className="flex flex-wrap items-center gap-2 text-xs">
-                  {spec.lockedEval ? (
-                    <span className="inline-flex min-w-0 items-start gap-1.5 font-mono wrap-anywhere text-muted-foreground">
-                      <LockIcon aria-hidden="true" className="mt-0.5 size-3 shrink-0" />
-                      {spec.lockedEval.path} @ {spec.lockedEval.commit.slice(0, 7)}
-                    </span>
-                  ) : null}
-                  {spec.stopRule ? (
-                    <span className="inline-flex min-w-0 items-start gap-1.5 wrap-anywhere text-muted-foreground">
-                      <ClockIcon aria-hidden="true" className="mt-0.5 size-3 shrink-0" />
-                      {spec.stopRule}
-                    </span>
-                  ) : null}
-                  {baselineValue !== null ? (
-                    <Badge size="sm" variant="outline">
-                      <T>
-                        baseline <Var>{formatMetricCompact(baselineValue, spec.metric)}</Var>
-                      </T>
-                    </Badge>
-                  ) : null}
+        <WorkspacePageContainer width="workspace">
+          <div className="grid grid-cols-1 items-start gap-5 @[58rem]:grid-cols-[1.35fr_1fr] @[80rem]:grid-cols-2">
+            <div className="flex min-w-0 flex-col gap-4">
+              {paused ? (
+                <div className="rounded-xl border border-warning/30 bg-warning-surface/40 px-4 py-2.5 text-xs text-warning-foreground">
+                  <T>
+                    Loop is paused: no new runs will be queued. Any already-submitted jobs will
+                    finish and log to the ledger.
+                  </T>
                 </div>
-              </div>
-            ) : null}
+              ) : null}
 
-            {!stale ? (
-              <LiveRunMonitor
-                environmentId={environmentId}
-                snapshot={snapshot}
-                branch={branch}
-                runs={branchRuns}
-              />
-            ) : null}
-
-            <div className="flex flex-col divide-y divide-border rounded-xl border border-border bg-card">
-              {branchRuns.length === 0 ? (
-                <p className="p-6 text-center text-xs text-muted-foreground">
-                  <T>No runs recorded on this loop yet.</T>
-                </p>
-              ) : (
-                branchRuns.slice(0, 20).map((run) => {
-                  const isExpanded = expandedRunId === run.id;
-                  const val = metricValues.get(run.id);
-                  return (
-                    <div key={run.id} className="flex flex-col">
-                      <button
-                        type="button"
-                        aria-expanded={isExpanded}
-                        onClick={() =>
-                          setExpandedRunId((current) => (current === run.id ? null : run.id))
-                        }
-                        className="flex w-full cursor-pointer items-center gap-2.5 px-3.5 py-2.5 text-left text-xs transition-colors hover:bg-accent/40 @max-[30rem]:grid @max-[30rem]:grid-cols-[auto_1fr_auto_auto] @max-[30rem]:gap-y-1"
-                      >
-                        {isExpanded ? (
-                          <ChevronDownIcon
-                            aria-hidden="true"
-                            className="size-3.5 shrink-0 text-muted-foreground"
-                          />
-                        ) : (
-                          <ChevronRightIcon
-                            aria-hidden="true"
-                            className="size-3.5 shrink-0 text-muted-foreground"
-                          />
-                        )}
-                        <span className="w-12 shrink-0 font-mono text-muted-foreground tabular-nums">
-                          <T>
-                            Run <Var>{run.number}</Var>
-                          </T>
-                        </span>
-                        <span className="min-w-0 flex-1 font-medium text-foreground @max-[30rem]:col-span-3 @max-[30rem]:col-start-2 @max-[30rem]:row-start-2 @max-[30rem]:wrap-anywhere @[30rem]:truncate">
-                          {run.change}
-                        </span>
-                        <span className="shrink-0 font-mono text-foreground tabular-nums">
-                          {val !== undefined ? formatMetricCompact(val, spec?.metric) : "-"}
-                        </span>
-                        <RunOutcome run={run} />
-                      </button>
-
-                      {isExpanded ? (
-                        <div className="flex flex-col gap-1.5 wrap-anywhere border-t border-border/60 bg-background/60 px-9 py-2.5 font-mono text-xs text-muted-foreground">
-                          {spec?.command ? <div>$ {spec.command}</div> : null}
-                          <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
-                            <span>id: {run.id}</span>
-                            <span>
-                              <T>
-                                <Var>{run.gpuHours.toFixed(2)}</Var> GPU-h
-                              </T>
-                            </span>
-                            <span>{formatShortRelativeAge(run.createdAt, referenceMs)}</span>
-                          </div>
-                        </div>
-                      ) : null}
-                    </div>
-                  );
-                })
-              )}
-            </div>
-
-            <BranchRecipient
-              environmentId={environmentId}
-              projectId={snapshot.project.projectId}
-              branch={branch}
-            />
-            {branch.threadId && branch.status === "running" && (
-              <form
-                onSubmit={handleSendConstraint}
-                className="flex flex-col gap-2 rounded-xl border border-border bg-card p-3.5"
-              >
-                <Label htmlFor="autoresearch-constraint-input" className="sr-only">
-                  <T>Add a constraint or let the loop continue</T>
-                </Label>
-                <input
-                  id="autoresearch-constraint-input"
-                  type="text"
-                  value={constraint}
-                  onChange={(event) => setConstraint(event.target.value)}
-                  disabled={!canOperate || mutating}
-                  placeholder={gt`Add a constraint or guidance for the next run…`}
-                  className="w-full bg-transparent text-sm text-foreground outline-none placeholder:text-muted-foreground"
-                />
-                <div className="flex items-center justify-between gap-2 text-xs text-muted-foreground">
-                  <span>
-                    {m(BRANCH_STATUS_LABELS[branch.status])}
-                    {paused ? ` · ${gt`paused`}` : ""}
-                  </span>
-                  <Button
-                    type="submit"
-                    size="icon-sm-pill"
-                    variant="default"
-                    aria-label={gt`Send constraint`}
-                    disabled={!canOperate || mutating || constraint.trim().length === 0}
-                  >
-                    <ArrowUpIcon aria-hidden="true" />
-                  </Button>
-                </div>
-              </form>
-            )}
-          </div>
-
-          <aside
-            aria-label={gt`Autoresearch metrics and ledger`}
-            className="flex min-w-0 flex-col gap-4"
-          >
-            <div className="flex flex-col gap-4 rounded-xl border border-border bg-card p-4">
-              <div>
-                <h2 className="text-base font-semibold text-foreground">{branch.title}</h2>
-                {spec ? (
-                  <p className="mt-1 text-xs text-muted-foreground">
-                    {spec.editable.length > 0 ? spec.editable.join(", ") : spec.metric}
+              {spec ? (
+                <div className="flex flex-col gap-2.5 rounded-xl border border-border bg-card p-4">
+                  <p className="text-sm text-foreground">
+                    {spec.hypothesis || snapshot.project.goal}
+                  </p>
+                  <div className="flex flex-wrap items-center gap-2 text-xs">
                     {spec.lockedEval ? (
-                      <>
-                        {" · "}
-                        <T>
-                          <Var>{spec.lockedEval.path}</Var> locked
-                        </T>
-                      </>
+                      <span className="inline-flex min-w-0 items-start gap-1.5 font-mono wrap-anywhere text-muted-foreground">
+                        <LockIcon aria-hidden="true" className="mt-0.5 size-3 shrink-0" />
+                        {spec.lockedEval.path} @ {spec.lockedEval.commit.slice(0, 7)}
+                      </span>
+                    ) : null}
+                    {spec.stopRule ? (
+                      <span className="inline-flex min-w-0 items-start gap-1.5 wrap-anywhere text-muted-foreground">
+                        <ClockIcon aria-hidden="true" className="mt-0.5 size-3 shrink-0" />
+                        {spec.stopRule}
+                      </span>
                     ) : null}
                     {baselineValue !== null ? (
-                      <>
-                        {" · "}
+                      <Badge size="sm" variant="outline">
                         <T>
                           baseline <Var>{formatMetricCompact(baselineValue, spec.metric)}</Var>
                         </T>
-                      </>
+                      </Badge>
                     ) : null}
-                  </p>
-                ) : null}
-              </div>
-
-              <div className="grid grid-cols-[repeat(auto-fit,minmax(7rem,1fr))] gap-2 wrap-anywhere">
-                <div className="rounded-lg border border-border bg-background/70 p-2.5">
-                  <div className="text-2xs text-muted-foreground">
-                    {spec ? (
-                      <T>
-                        Best <Var>{spec.metric}</Var>
-                      </T>
-                    ) : (
-                      <T>Best</T>
-                    )}
-                  </div>
-                  <div className="mt-1 font-mono text-base font-semibold text-foreground tabular-nums">
-                    {formatMetricCompact(bestValue, spec?.metric)}
                   </div>
                 </div>
+              ) : null}
 
-                <div className="rounded-lg border border-border bg-background/70 p-2.5">
-                  <div className="text-2xs text-muted-foreground">
-                    <T>vs. baseline</T>
-                  </div>
-                  <div
-                    className={cn(
-                      "mt-1 font-mono text-base font-semibold tabular-nums",
-                      deltaVsBaseline === null
-                        ? "text-muted-foreground"
-                        : deltaIsGood
-                          ? "text-success-foreground"
-                          : "text-destructive-foreground",
-                    )}
-                  >
-                    {deltaVsBaseline !== null
-                      ? `${deltaVsBaseline >= 0 ? "+" : ""}${deltaVsBaseline.toFixed(4)}`
-                      : "-"}
-                  </div>
-                </div>
-
-                <div className="rounded-lg border border-border bg-background/70 p-2.5">
-                  <div className="text-2xs text-muted-foreground">
-                    <T>Kept</T>
-                  </div>
-                  <div className="mt-1 font-mono text-base font-semibold text-foreground tabular-nums">
-                    <T>
-                      <Var>{keptCount}</Var> of <Var>{completedRuns.length}</Var>
-                    </T>
-                  </div>
-                </div>
-              </div>
-
-              {spec && chart ? (
-                <BestSoFarChart
+              {!stale ? (
+                <LiveRunMonitor
+                  environmentId={environmentId}
+                  snapshot={snapshot}
+                  branch={branch}
                   runs={branchRuns}
-                  metrics={snapshot.metrics}
-                  spec={spec}
-                  model={chart}
                 />
               ) : null}
 
-              <div className="rounded-lg border border-border bg-background/50 p-1.5">
-                <Table>
-                  <TableHeader>
-                    <TableRow>
-                      <TableHead>
-                        <T>Run</T>
-                      </TableHead>
-                      <TableHead>
-                        <T>Change</T>
-                      </TableHead>
-                      <TableHead className="text-right">{spec?.metric ?? gt`Score`}</TableHead>
-                      <TableHead className="text-right">
-                        <T>Verdict</T>
-                      </TableHead>
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {branchRuns.slice(0, 8).map((run) => (
-                      <TableRow key={run.id}>
-                        <TableCell>
-                          <span className="font-mono text-xs tabular-nums">{run.number}</span>
-                        </TableCell>
-                        <TableCell className="max-w-44">
-                          <span className="block truncate text-xs text-foreground">
+              <div className="flex flex-col divide-y divide-border rounded-xl border border-border bg-card">
+                {branchRuns.length === 0 ? (
+                  <p className="p-6 text-center text-xs text-muted-foreground">
+                    <T>No runs recorded on this loop yet.</T>
+                  </p>
+                ) : (
+                  visibleRuns.map((run) => {
+                    const isExpanded = expandedRunId === run.id;
+                    const val = metricValues.get(run.id);
+                    return (
+                      <div key={run.id} className="flex flex-col">
+                        <button
+                          type="button"
+                          aria-expanded={isExpanded}
+                          onClick={() =>
+                            setExpandedRunId((current) => (current === run.id ? null : run.id))
+                          }
+                          className="flex w-full cursor-pointer items-center gap-2.5 px-3.5 py-2.5 text-left text-xs transition-colors hover:bg-accent/40 @max-[30rem]:grid @max-[30rem]:grid-cols-[auto_1fr_auto_auto] @max-[30rem]:gap-y-1"
+                        >
+                          {isExpanded ? (
+                            <ChevronDownIcon
+                              aria-hidden="true"
+                              className="size-3.5 shrink-0 text-muted-foreground"
+                            />
+                          ) : (
+                            <ChevronRightIcon
+                              aria-hidden="true"
+                              className="size-3.5 shrink-0 text-muted-foreground"
+                            />
+                          )}
+                          <span className="w-12 shrink-0 font-mono text-muted-foreground tabular-nums">
+                            <T>
+                              Run <Var>{run.number}</Var>
+                            </T>
+                          </span>
+                          <span className="min-w-0 flex-1 font-medium text-foreground @max-[30rem]:col-span-3 @max-[30rem]:col-start-2 @max-[30rem]:row-start-2 @max-[30rem]:wrap-anywhere @[30rem]:truncate">
                             {run.change}
                           </span>
-                        </TableCell>
-                        <TableCell className="text-right">
-                          <span className="font-mono text-xs tabular-nums">
-                            {formatMetricCompact(metricValues.get(run.id), spec?.metric)}
+                          <span className="shrink-0 font-mono text-foreground tabular-nums">
+                            {val !== undefined ? formatMetricCompact(val, spec?.metric) : "-"}
                           </span>
-                        </TableCell>
-                        <TableCell className="text-right">
-                          <RunOutcome run={run} />
-                        </TableCell>
-                      </TableRow>
-                    ))}
-                  </TableBody>
-                </Table>
+                          <span className="flex w-20 shrink-0 justify-end">
+                            <RunOutcome run={run} />
+                          </span>
+                        </button>
+
+                        {isExpanded ? (
+                          <div className="flex flex-col gap-1.5 wrap-anywhere border-t border-border/60 bg-background/60 px-9 py-2.5 font-mono text-xs text-muted-foreground">
+                            {spec?.command ? <div>$ {spec.command}</div> : null}
+                            <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+                              <span>id: {run.id}</span>
+                              <span>
+                                <T>
+                                  <Var>{run.gpuHours.toFixed(2)}</Var> GPU-h
+                                </T>
+                              </span>
+                              <span>{formatShortRelativeAge(run.createdAt, referenceMs)}</span>
+                            </div>
+                          </div>
+                        ) : null}
+                      </div>
+                    );
+                  })
+                )}
+                {visibleRuns.length < branchRuns.length ? (
+                  <div className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2.5 text-xs text-muted-foreground tabular-nums">
+                    <span>
+                      <T>
+                        Showing <Var>{visibleRuns.length}</Var> of <Var>{branchRuns.length}</Var>{" "}
+                        runs
+                      </T>
+                    </span>
+                    <Link
+                      to="/research/env/$environmentId/projects/$projectId/experiments"
+                      params={{ environmentId, projectId: snapshot.project.projectId }}
+                      className="font-medium text-foreground underline underline-offset-4"
+                    >
+                      <T>Open experiment log</T>
+                    </Link>
+                  </div>
+                ) : null}
               </div>
             </div>
-          </aside>
-        </div>
+
+            <div className="flex min-w-0 flex-col gap-4 @[58rem]:sticky @[58rem]:top-6">
+              <aside aria-label={gt`Autoresearch metrics`}>
+                <div className="flex flex-col gap-4 rounded-xl border border-border bg-card p-4">
+                  <div>
+                    <h2 className="text-sm font-semibold text-foreground">{branch.title}</h2>
+                    {spec ? (
+                      <p className="mt-1 text-xs text-muted-foreground">
+                        {spec.editable.length > 0 ? spec.editable.join(", ") : spec.metric}
+                      </p>
+                    ) : null}
+                  </div>
+
+                  <div className="grid grid-cols-[repeat(auto-fit,minmax(7rem,1fr))] gap-2 wrap-anywhere">
+                    <div className="rounded-lg border border-border bg-background/70 p-2.5">
+                      <div className="text-2xs text-muted-foreground">
+                        {spec ? (
+                          <T>
+                            Best <Var>{spec.metric}</Var>
+                          </T>
+                        ) : (
+                          <T>Best</T>
+                        )}
+                      </div>
+                      <div className="mt-1 font-mono text-base font-semibold text-foreground tabular-nums">
+                        {formatMetricCompact(bestValue, spec?.metric)}
+                      </div>
+                    </div>
+
+                    <div className="rounded-lg border border-border bg-background/70 p-2.5">
+                      <div className="text-2xs text-muted-foreground">
+                        <T>vs. baseline</T>
+                      </div>
+                      <div
+                        className={cn(
+                          "mt-1 font-mono text-base font-semibold tabular-nums",
+                          deltaVsBaseline === null
+                            ? "text-muted-foreground"
+                            : deltaIsGood
+                              ? "text-success-foreground"
+                              : "text-destructive-foreground",
+                        )}
+                      >
+                        {deltaVsBaseline !== null
+                          ? formatMetricDelta(deltaVsBaseline, spec?.metric)
+                          : "-"}
+                      </div>
+                    </div>
+
+                    <div className="rounded-lg border border-border bg-background/70 p-2.5">
+                      <div className="text-2xs text-muted-foreground">
+                        <T>Kept</T>
+                      </div>
+                      <div className="mt-1 font-mono text-base font-semibold text-foreground tabular-nums">
+                        <T>
+                          <Var>{keptCount}</Var> of <Var>{completedRuns.length}</Var>
+                        </T>
+                      </div>
+                    </div>
+                  </div>
+
+                  {spec && chart ? (
+                    <BestSoFarChart
+                      runs={branchRuns}
+                      metrics={snapshot.metrics}
+                      spec={spec}
+                      model={chart}
+                    />
+                  ) : null}
+                </div>
+              </aside>
+
+              <BranchRecipient
+                environmentId={environmentId}
+                projectId={snapshot.project.projectId}
+                branch={branch}
+              />
+              {branch.threadId && branch.status === "running" && (
+                <form
+                  onSubmit={handleSendConstraint}
+                  className="flex flex-col gap-2 rounded-xl border border-border bg-card p-3.5 has-[input:focus-visible]:border-ring has-[input:focus-visible]:ring-2 has-[input:focus-visible]:ring-inset has-[input:focus-visible]:ring-ring/24"
+                >
+                  <Label htmlFor="autoresearch-constraint-input" className="sr-only">
+                    <T>Add a constraint or let the loop continue</T>
+                  </Label>
+                  <input
+                    id="autoresearch-constraint-input"
+                    type="text"
+                    value={constraint}
+                    onChange={(event) => setConstraint(event.target.value)}
+                    disabled={!canOperate || mutating}
+                    placeholder={gt`Add a constraint or guidance for the next run…`}
+                    className="w-full bg-transparent text-sm text-foreground outline-none placeholder:text-muted-foreground"
+                  />
+                  <div className="flex items-center justify-between gap-2 text-xs text-muted-foreground">
+                    <span>
+                      {m(BRANCH_STATUS_LABELS[branch.status])}
+                      {paused ? ` · ${gt`paused`}` : ""}
+                    </span>
+                    <Button
+                      type="submit"
+                      size="icon-sm-pill"
+                      variant="default"
+                      aria-label={gt`Send constraint`}
+                      disabled={!canOperate || mutating || constraint.trim().length === 0}
+                    >
+                      <ArrowUpIcon aria-hidden="true" />
+                    </Button>
+                  </div>
+                </form>
+              )}
+            </div>
+          </div>
+        </WorkspacePageContainer>
       </div>
 
       <AlertDialog open={stopDialogOpen} onOpenChange={setStopDialogOpen}>
@@ -581,11 +539,13 @@ function SelectedLoopLoader({
   environmentId,
   researchProjectId,
   branchId,
+  pageStale,
   onFork,
 }: {
   readonly environmentId: EnvironmentId;
   readonly researchProjectId: ResearchProjectId;
   readonly branchId: BranchId;
+  readonly pageStale: boolean;
   readonly onFork: (branch: ResearchBranch) => void;
 }) {
   const snapshotResource = useResearchSnapshot(environmentId, researchProjectId);
@@ -607,7 +567,9 @@ function SelectedLoopLoader({
 
   return (
     <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
-      {snapshotResource.stale ? <ResearchStaleBanner status={snapshotResource.status} /> : null}
+      {snapshotResource.stale && !pageStale ? (
+        <ResearchStaleBanner status={snapshotResource.status} />
+      ) : null}
       <ActiveLoopWorkspace
         key={`${environmentId}:${researchProjectId}:${branchId}:${branch.threadId ?? ""}`}
         environmentId={environmentId}
@@ -706,6 +668,7 @@ export function AutoresearchView({ environmentId }: { readonly environmentId: En
           environmentId={environmentId}
           researchProjectId={activeLoop.researchProjectId}
           branchId={activeLoop.branchId}
+          pageStale={activityResource.stale}
           onFork={(branch) => setSelectedKey(`${branch.researchProjectId}:${branch.id}`)}
         />
       )}

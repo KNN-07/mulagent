@@ -14,7 +14,7 @@ export interface ChartGeometry {
 
 export const DEFAULT_CHART_GEOMETRY: ChartGeometry = {
   width: 400,
-  height: 170,
+  height: 200,
   padLeft: 20,
   padRight: 20,
   padTop: 24,

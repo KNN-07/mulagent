@@ -1254,13 +1254,23 @@ export function ProviderInstanceCard({
             <span className="flex min-w-0 items-center gap-2">
               <span className="truncate text-sm font-medium text-foreground">{displayName}</span>
               {versionLabel ? (
-                <code className="max-w-24 shrink-0 truncate text-xs text-muted-foreground">
+                <code
+                  className={cn(
+                    "max-w-24 shrink-0 truncate text-xs",
+                    selected ? "text-foreground/75" : "text-muted-foreground",
+                  )}
+                >
                   {versionLabel}
                 </code>
               ) : null}
               {versionAdvisoryNode}
             </span>
-            <span className="mt-0.5 flex items-start gap-1.5 text-xs leading-normal text-muted-foreground/80">
+            <span
+              className={cn(
+                "mt-0.5 flex items-start gap-1.5 text-xs leading-normal",
+                selected ? "text-foreground/75" : "text-muted-foreground",
+              )}
+            >
               {statusDotNode && !updateProgress ? (
                 <span className="flex h-[1.45em] shrink-0 items-center">{statusDotNode}</span>
               ) : null}

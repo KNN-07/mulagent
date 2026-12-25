@@ -267,8 +267,8 @@
   "36f90da0385c22bf": ["Conectando con ", ["target"], "…"],
   "a225a064cdcfc41a": [["target"], " aún no ha aprobado este dispositivo."],
   "9a0dec0467a9d35e": ["No se pudo conectar con ", ["target"], "."],
-  "308d0f4d21435be5": [["target"], " no está en línea en T3 Code."],
-  "8b02d3cdb4d6ac64": "Inicia T3 Code allí y vuelve a conectar para vincular sin un código de emparejamiento.",
+  "68e3553b13d22bbc": [["target"], " no está en línea en MulAgent."],
+  "a057456da38fbfb9": "Inicia MulAgent allí y vuelve a conectar para vincular sin un código de emparejamiento.",
   "3286abe604774ebb": "Esperando una respuesta en el hilo original",
   "c2214771bde36125": "Se vinculó una máquina",
   "2cf067643b7be5e5": ["Se vinculó ", ["target"]],
@@ -2733,14 +2733,14 @@
   "1264a8595d7f54c0": "El reloj de este dispositivo no está en hora",
   "4b3c32488aeb6888": ["La sesión de este dispositivo en ", ["host"], " caducó"],
   "4f999b756625e3c9": ["El acceso de este dispositivo a ", ["host"], " fue revocado"],
-  "2c0262f6931c8c4d": [
-    "T3 Code en ",
+  "69c8b7434cec029d": [
+    "MulAgent en ",
     ["host"],
     " no recibió el inicio de sesión de este dispositivo"
   ],
   "96b19540d3b0d48b": "T3 Connect rechazó la prueba de inicio de sesión de este dispositivo",
-  "133b5b6c6db541b9": [
-    "T3 Code en ",
+  "a85175db5fb47a1a": [
+    "MulAgent en ",
     ["host"],
     " rechazó la prueba de inicio de sesión de este dispositivo"
   ],
@@ -2871,8 +2871,8 @@
     ["host"],
     " que incluya los permisos necesarios."
   ],
-  "a424fe10a4cfed9d": [
-    "T3 Code en ",
+  "ff69f6961b8d62d4": [
+    "MulAgent en ",
     ["host"],
     " no aceptó el inicio de sesión de este dispositivo. Reintenta o cierra sesión en T3 Connect y vuelve a iniciar sesión."
   ],
@@ -2942,7 +2942,7 @@
   "a00650204a67f954": "Solo se puede emparejar directamente una dirección que haya encontrado T3 Connect.",
   "3706b4712aa54731": "Conéctate a este entorno antes de emparejar directamente.",
   "4d46008614db6682": "Conéctate a este entorno mediante T3 Connect antes de emparejar directamente.",
-  "19ec7f443ee94399": "Actualiza T3 Code en este entorno para emparejar directamente.",
+  "f107723f5317a3bd": "Actualiza MulAgent en este entorno para emparejar directamente.",
   "2f27f3ecb9bf8c15": ["El entorno no pudo emitir un código de emparejamiento: ", ["cause"]],
   "fdf05ae83a79abfe": "Este entorno ya no está guardado.",
   "515cd49a93147b17": "Este dispositivo no pudo firmar la solicitud de emparejamiento.",
@@ -9317,16 +9317,45 @@
   "3c508acf751e65ff": "Contenido registrado después",
   "d3d4906c67de01ee": "Explorador de archivos",
   "3a046338454e5d36": "Archivos",
-  "b9ae2f38d9313f20": [["hour"], " UTC: ", ["count"], " runs"],
-  "7f924aaa7f57c4a4": [
-    "Experiment starts per hour: ",
-    ["total"],
-    " runs across ",
+  "53df0600313b6fc3": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " ejecución"],
+        "other": [["count"], " ejecuciones"]
+      }
+    ]
+  ],
+  "bd975f028eeaf780": [
+    ["hour"],
+    " UTC: ",
+    [
+      "count",
+      "plural",
+      {
+        "many": [["count"], " ejecuciones"],
+        "one": [["count"], " ejecución"],
+        "other": [["count"], " ejecuciones"]
+      }
+    ]
+  ],
+  "65cd81853c5869a2": [
+    "Experimentos iniciados por hora: ",
+    [
+      "total",
+      "plural",
+      {
+        "many": [["total"], " ejecuciones"],
+        "one": [["total"], " ejecución"],
+        "other": [["total"], " ejecuciones"]
+      }
+    ],
+    " en ",
     ["hours"],
-    " UTC hours."
+    " horas UTC."
   ],
   "d2581e32e9a2cc12": "Target project for new thread",
-  "48841a169b206225": [["count"], " listed"],
   "81c23efb3853931e": [
     "Review claim ",
     {
@@ -9335,25 +9364,7 @@
     }
   ],
   "8bf95d40e85c2266": "El experimento comienza por hora",
-  "1563fb232b58b4af": [
-    "UTC window ",
-    {
-      "i": 1,
-      "v": "v"
-    },
-    "–",
-    {
-      "i": 2,
-      "v": "v"
-    }
-  ],
-  "1d8e7d3dd15ce6a7": [
-    {
-      "i": 1,
-      "v": "v"
-    },
-    " in window"
-  ],
+  "48bcf9b25d9a98ee": "Últimas 24 horas, UTC",
   "aaf97e543a857a19": "Ocultar datos",
   "90013eaf8d5ef73f": "Datos",
   "3a38d8a4f875951a": "Agentes",
@@ -9367,11 +9378,10 @@
   "aed763efb0a6d555": "Nuevo hilo",
   "9fada40d47889eb1": "Funciones activas y recientes de los agentes",
   "1dc2eb828d6ae128": "Actualmente no hay agentes de investigación en este entorno.",
+  "14d82a1ab2b6defe": "Métricas de Autoresearch",
   "b31701d360d5ad8e": "Add a constraint or guidance for the next run…",
   "3f225cccb28ff1cd": "paused",
   "ed2db88925c844e4": "Send constraint",
-  "e45ca4affdf87b56": "Autoresearch metrics and ledger",
-  "cc952e959d3a5468": "Score",
   "6e1cf7870eb5af9c": "En pausa",
   "40e92fad2d43978a": [
     {
@@ -9405,14 +9415,20 @@
     },
     " GPU-h"
   ],
-  "824580517320d8c9": "Agregue una restricción o deje que el bucle continúe",
-  "c31027b7c4dd01fd": [
+  "d665febdb3fb51f6": [
+    "Mostrando ",
     {
       "i": 1,
       "v": "v"
     },
-    " locked"
+    " de ",
+    {
+      "i": 2,
+      "v": "v"
+    },
+    " ejecuciones"
   ],
+  "e951b3f44b5fc2f5": "Abrir registro de experimentos",
   "6cc03ffae6c12ef4": [
     "Best ",
     {
@@ -9434,9 +9450,7 @@
       "v": "v"
     }
   ],
-  "4e87e902dffe3485": "Ejecución",
-  "8536c096408c9e01": "Cambio",
-  "f078b124742231de": "Vered",
+  "824580517320d8c9": "Agregue una restricción o deje que el bucle continúe",
   "53cdf4aad282f706": "¿Detener y descartar este ciclo de investigación automatizada?",
   "b50374a6480c2a01": [
     "Stopping permanently prunes branch ",
@@ -9724,7 +9738,7 @@
   "0186bda8705b1304": "descartado",
   "3962ea64f09d31b9": "accidente",
   "3e998d199f3bc650": "Más alto es mejor",
-  "f92d972235b6af1a": "Más bajo es mejor",
+  "7c15f579b24a24b3": "Más bajo es mejor, así que los valores más bajos aparecen más arriba",
   "cf069330a0e55400": [
     "Run ",
     {
@@ -9807,6 +9821,16 @@
   "c126bfbec487e70b": "Loading file…",
   "232d89286d7a88af": "File preview unavailable.",
   "d7734d6b4b4e7d25": "Branch agent panel",
+  "2c0675cc4a73fd46": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " archivo modificado"],
+        "other": [["count"], " archivos modificados"]
+      }
+    ]
+  ],
   "70c52f6a69fb147f": "Add a constraint, or let the loop continue",
   "ddb4354ee7d8c632": "Ninguna rama encontrada para este proyecto de investigación.",
   "dbd3ef8b36ad1390": "Resultados",
@@ -9881,6 +9905,17 @@
     },
     "."
   ],
+  "8fbccf86dc268d92": [
+    "Criterio de detención: ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    "."
+  ],
+  "4e87e902dffe3485": "Ejecución",
+  "8536c096408c9e01": "Cambio",
+  "f078b124742231de": "Vered",
   "1eed498862a3ecfa": "Mostrar carreras recientes",
   "8cf69308563c62a6": [
     "Show all ",
@@ -9912,45 +9947,6 @@
       "v": "v"
     }
   ],
-  "856c2a83942b46cf": [
-    "step ",
-    {
-      "i": 1,
-      "v": "v"
-    },
-    "/",
-    {
-      "i": 2,
-      "v": "v"
-    }
-  ],
-  "0100daf5a9de841b": [
-    "seed ",
-    {
-      "i": 1,
-      "v": "v"
-    },
-    "/",
-    {
-      "i": 2,
-      "v": "v"
-    }
-  ],
-  "9f2355a6a7f8b9d1": [
-    {
-      "i": 1,
-      "v": "v"
-    },
-    " GPU"
-  ],
-  "cba9241a4317e448": [
-    "eta ",
-    {
-      "i": 1,
-      "v": "v"
-    },
-    "m"
-  ],
   "01b82a9e1e4b799d": [
     "Run ",
     {
@@ -9963,13 +9959,6 @@
       "i": 2,
       "v": "v"
     }
-  ],
-  "757752c82661b4e8": [
-    {
-      "i": 1,
-      "v": "v"
-    },
-    " file changed"
   ],
   "f510356291976f4f": "Deshacer",
   "f81370897dcc6703": "Conservar",
@@ -10036,8 +10025,18 @@
       }
     ]
   ],
-  "5cf8e75d324776fa": [["count"], " shown (up to 50)"],
   "dfc266f775562044": "Selected backend details",
+  "b643936279294653": [
+    [
+      "count",
+      "plural",
+      {
+        "many": [["count"], " GPU"],
+        "one": [["count"], " GPU"],
+        "other": [["count"], " GPU"]
+      }
+    ]
+  ],
   "4080d9d089cbe331": "Degradado",
   "6398b21ac3cd20d7": "GPUs ocupado",
   "09b87ee56f942643": "Capacidad libre desconocida",
@@ -10062,6 +10061,7 @@
   "840c3d026b7470d2": "No hay backends compute configurados en este entorno.",
   "d7344408dca237ba": "Elige recursos locales, un servidor GPU, un sistema de colas o una GPU en la nube para la investigación.",
   "ddd088819f44be6f": "Tareas",
+  "22573fb71940925b": "Más recientes 50",
   "0577f4003f5146e1": "No hay empleos activos o recientes reportados por este entorno.",
   "b79370761ea8968f": "Trabajo / ejecución",
   "614ddb432a8aeb97": "Servicio de cómputo",
@@ -10104,13 +10104,6 @@
   "e51b558122c93c09": "Tamaño de la cola",
   "d03804bf2a17fe46": "Trabajos en este backend",
   "d564a91c556dab88": "No hay empleos en este backend.",
-  "1f80a23cd5c2bfe1": [
-    {
-      "i": 1,
-      "v": "v"
-    },
-    " GPUs"
-  ],
   "5d4ce3c3bc67475d": "Quitar backend de cómputo",
   "af3fa1c1f729eca8": [
     "Remove ",
@@ -10128,6 +10121,14 @@
   "235f25266f14adb6": "Quitando…",
   "02dc9183b4375165": "Quitar backend",
   "7d0bc71bcb602428": "Optional note or constraint",
+  "f65a56424a4ebf48": [
+    "Selecciona hasta ",
+    {
+      "i": 1,
+      "v": "v"
+    }
+  ],
+  "b983f6d19fd370e2": "Seleccione uno o más",
   "c10e27b7eb0535ee": "Decisión registrada",
   "868cf870dcb75675": "Respuestas",
   "f4baf8deafbb227d": "Omitido",
@@ -10146,7 +10147,6 @@
     }
   ],
   "fd5d4b0133fd36b7": "El agente pregunta",
-  "b983f6d19fd370e2": "Seleccione uno o más",
   "2901e2de068612af": "recomendado",
   "e4f6bf7dedff01c9": "Nota opcional para el agente",
   "025538a612b475ea": "Omitir",
@@ -10157,30 +10157,31 @@
   "a1c39bda30dd4856": "Filter by change, run ID, or project…",
   "ad414fc76392e52b": "Filter experiment runs",
   "eb156f2118b33378": "Filter by run verdict",
+  "f18f247967b52b36": [
+    [
+      "count",
+      "plural",
+      {
+        "many": [["count"], " ejecuciones registradas"],
+        "one": [["count"], " ejecución registrada"],
+        "other": [["count"], " ejecuciones registradas"]
+      }
+    ],
+    ", incluidas las descartadas, las fallidas y las comprobaciones no superadas."
+  ],
   "a6e18af5da9eda38": "Filter project runs by verdict",
   "d147ce8d57db19b4": ["Run ", ["number"], " · ", ["change"]],
   "ca2e8d81bc2c9f73": "Registro de experimentos",
-  "22573fb71940925b": "Más recientes 50",
   "a65ad03dda72be9a": "Todas",
   "97585565390197f6": "Descartar",
   "392c4e35d793d8d6": "Fallo",
-  "374dac09151d4578": "Pendiente",
+  "7505a5dace414595": "Sin veredicto",
   "18dae4ce93f7e45c": "Todavía no se registra ningún experimento en este ambiente.",
   "46aed879f994b082": "No hay carreras que coincidan con el filtro actual.",
   "80d58a3fd4e4212a": "Proyecto",
+  "18e2d5ebda12d35b": "ID de ejecución",
   "87594c45b64b92a3": "Edad",
-  "df089c40fddd4485": "Registro completo",
-  "afa177900c9d74ac": "Logros del proyecto",
-  "115c69de3202f664": "Abrir",
-  "490d6b63b47448d4": [
-    "All ",
-    {
-      "i": 1,
-      "v": "v"
-    },
-    " ledger runs including discarded, crashed, and failed checks."
-  ],
-  "cbf991496dc9d1e9": "No se registra ningún experimento para este filtro.",
+  "c9a36b5939f142b5": "Aún no hay ejecuciones de experimentos registradas en este proyecto.",
   "8747248ce40d33be": "Rama",
   "e811fc4d5582d3c2": "Métrica",
   "3177b84b37339a25": "Integridad",
@@ -10292,9 +10293,34 @@
   "995747538291c2cd": "Iniciar un hilo de programación",
   "300b1f2194007587": "Conectar un entorno para explorar proyectos de investigación.",
   "a51ed3ab39ec200b": ["Add the critic's caveat: ", ["caveat"]],
+  "252d97874ea3a60d": [
+    [
+      "count",
+      "plural",
+      {
+        "many": [["count"], " ataques"],
+        "one": [["count"], " ataque"],
+        "other": [["count"], " ataques"]
+      }
+    ],
+    " · ",
+    ["landed"],
+    " con éxito"
+  ],
   "0f88b02022a0b6e2": "Add caveats, scope limits, or follow-up instructions for the writer",
-  "02e5e4b5cceee879": "Approve with note",
   "7c8a0fdfed1733c0": "Evidence and venue checklist",
+  "24f8d30e03ed9818": [
+    "Evidencia · ",
+    [
+      "count",
+      "plural",
+      {
+        "many": [["count"], " ejecuciones"],
+        "one": [["count"], " ejecución"],
+        "other": [["count"], " ejecuciones"]
+      }
+    ]
+  ],
   "f8e5c61f2e8fb2f1": "Code release",
   "06f03ab9561267e2": [
     "Mejora media ",
@@ -10312,13 +10338,6 @@
       "i": 3,
       "v": "v"
     }
-  ],
-  "69db00b2eadb69f5": [
-    {
-      "i": 1,
-      "v": "v"
-    },
-    " runs"
   ],
   "e5fa79a3ac99f51f": [
     "scope: ",
@@ -10343,18 +10362,7 @@
     ")"
   ],
   "932e9ba11e301f79": "Crítica · contexto fresco, familia modelo diferente",
-  "6172991dd60b1b22": [
-    {
-      "i": 1,
-      "v": "v"
-    },
-    " attacks · ",
-    {
-      "i": 2,
-      "v": "v"
-    },
-    " landed"
-  ],
+  "0905691f6d0559b2": "No hay ataques registrados.",
   "47aac1fa83812722": "Landed",
   "b70fd46bc571dd5d": "celebrada",
   "52e508ed3db63ff8": [
@@ -10364,20 +10372,11 @@
       "v": "v"
     }
   ],
-  "adb4b6b523cfe710": "Lean · verificación formal",
+  "4b63a0423be17f32": "Nota al escritor",
   "70d3b1f1e3562604": "Aprobar con nota",
   "719f44a70a233a9d": "Regresa para más carreras",
   "b8cdfff5c128f754": "Rechazar",
-  "4b63a0423be17f32": "Nota al escritor",
-  "650f3f0a61521290": "Nota al escritor",
-  "463ec6771e272fee": [
-    "Evidence · ",
-    {
-      "i": 1,
-      "v": "v"
-    },
-    " runs"
-  ],
+  "adb4b6b523cfe710": "Lean · verificación formal",
   "bf9817c6a4b41ca5": "registro",
   "ace3070cbeb32e31": "Mostrar menos",
   "cabf89766b7449bf": [
@@ -10390,10 +10389,10 @@
   ],
   "ad57f6d2c19cb1d9": "Lista de verificación para el envío",
   "5ea6a9568af55e19": "según el registro",
-  "31b7fca05a6e4862": "Barras de error incluidas",
-  "ef9e3ef4291fe92a": "Uso de cómputo declarado",
-  "9d1dab2ad836f883": "Limitaciones indicadas",
-  "ef97c7e7cd6901a4": "Sí.",
+  "fdd9c6c10e7bd309": "Barras de error",
+  "4f58b39a41595dd0": "Coste de cómputo",
+  "a1d2cb4a848d4a25": "Limitaciones",
+  "89347c6efbfc2ca1": "incluido",
   "bc9f0c11018eadf5": "desaparecido",
   "b7c2ae37972b44e9": "Publicación del código",
   "bd88c7183bd05586": "Publicar",
@@ -10420,11 +10419,12 @@
   "dc6de46021f4f9ec": "Lista",
   "2ad2b71192acf5d3": "Todavía no se han registrado nódulos de flujo de trabajo en linaje.",
   "e8aaaaf788c44f71": "Punto de revisión",
+  "74a70575448e22cd": "Respuesta",
   "23483f7a105dbfb5": "esperando",
   "3b8acdb14b33d855": "Nodo",
   "204167c06dc9fb6e": "Estado",
   "55c16b90d148827c": "Ejecuciones",
-  "9e83d893117345ac": [
+  "f70eac77d568b2b7": [
     {
       "i": 1,
       "v": "v"
@@ -10435,19 +10435,19 @@
       "i": 2,
       "v": "v"
     },
-    " kept ·",
+    " conservadas ·",
     " ",
     {
       "i": 3,
       "v": "v"
     },
-    " discard ·",
+    " descartadas ·",
     " ",
     {
       "i": 4,
       "v": "v"
     },
-    " crash"
+    " fallidas"
   ],
   "1afc8aaa7cc4022c": "Presupuesto",
   "05ed0b0856c466ce": "Criterio de detención",
@@ -10461,6 +10461,14 @@
   "da9b709981920d0a": "Active run progress",
   "25b4515111a922f3": "Inspeccionar ejecución",
   "ea6eb0518c801ae7": "Semilla",
+  "cba9241a4317e448": [
+    "eta ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    "m"
+  ],
   "84b6e626064a5110": "Pérdida de entrenamiento",
   "b67854a0154295bd": "Evaluación reservada",
   "dc1c94f11ed9cf6a": "Referencia",
@@ -10534,6 +10542,12 @@
     },
     " on the left."
   ],
+  "7889204b9869b291": "Pregunta",
+  "c39f8962118df5a9": "Rama",
+  "d5cd6860c622f849": "Paso del flujo de trabajo",
+  "236e316d1212b3b8": "Ejecución",
+  "83b17e6321e1eaf8": "afirmación",
+  "8de5cdc6b1bfab57": "Sin asignar",
   "4a7fa7be63660b60": "Enter your research question to start research…",
   "d2cadc15c6ad2729": "Add guidance for this branch",
   "6ed1f6ebea9e3f63": "Enviar mensaje",
@@ -10545,6 +10559,7 @@
   "5db6bc7795b8e12a": "Hipótesis",
   "ade7d193b1737b71": "Afirmaciones aprobadas",
   "da048c35113aca82": "Rechazados",
+  "115c69de3202f664": "Abrir",
   "2fb1fbc0628c0e4a": "Afirmaciones",
   "74696498ba5c2610": "apoyo",
   "38c413e729772e13": "en curso",
@@ -10581,7 +10596,6 @@
     ]
   ],
   "b999b49047b16a11": "Project metrics summary",
-  "aa4ba33498d8f683": [["count"], " runs"],
   "bbef5ad17a636b05": "GPU-hour budget spent",
   "937c5d699709576f": "Proyecto de investigación",
   "ac1540950312f6eb": "Uncapped compute",
@@ -10629,14 +10643,6 @@
     },
     " ago"
   ],
-  "08bb7882664c9a75": [
-    "Cap ",
-    {
-      "i": 1,
-      "v": "v"
-    },
-    " GPU-h"
-  ],
   "5d1d588012e70b8d": "Flujo de trabajo",
   "1b7c524fccf06537": "Te necesitan",
   "a61c6e3cfbba4fdb": "Nada esperando aprobación o entrada ahora mismo.",
@@ -10648,7 +10654,6 @@
     }
   ],
   "e39a57514be028e9": "Revisar",
-  "74a70575448e22cd": "Respuesta",
   "960e8f25e1d2c433": "Mejor resultado conservado",
   "eb1582ed3292c646": [
     {
@@ -10693,30 +10698,33 @@
   "907711d95e3fdbf7": "Progresos experimentales",
   "67b0e45275f232f5": "Los gráficos aparecen una vez que una rama congela una especie de evaluación y se ejecutan registros.",
   "9f90d63bcad3e2a7": "Gestionaje",
-  "2adfce366ed633e9": "GPU-h · uncapped",
   "8e76e9b592d9bd84": "No hay uso de compute registrado para las carreras todavía.",
-  "324bc701709b5bca": "Nodos de flujo de trabajo en este proyecto",
-  "d24e9fc4353737da": "No hay nodos activos de flujo de trabajo.",
+  "b134f0b607456aad": "Actividad reciente",
+  "648c6e63e1f2dd84": "Todavía no se han registrado eventos atemporales.",
   "ba7d4d8b27548fba": "Hipótesis y ramas",
   "d19570d0b256a5fb": "Linaje",
   "91eefb21bc07f118": "Aún no se han creado ramas.",
-  "b134f0b607456aad": "Actividad reciente",
-  "648c6e63e1f2dd84": "Todavía no se han registrado eventos atemporales.",
-  "ce9cbe3b751646c9": ["All non-archived conversations in ", ["project"], "."],
-  "8a56901059a34a2c": "All non-archived conversations in this project.",
+  "324bc701709b5bca": "Nodos de flujo de trabajo en este proyecto",
+  "d24e9fc4353737da": "No hay nodos activos de flujo de trabajo.",
+  "46e038f788f8b26c": ["Conversaciones en ", ["project"], ". Las archivadas están ocultas."],
+  "4f45b330daa3931e": "Conversaciones de este proyecto. Las archivadas están ocultas.",
   "7de6cc7b1fe0d9e6": "Hilos",
   "522d0f2d58dfea63": "Aún no hay hilos en este proyecto",
   "ec7ebbe6d08e2425": "Comience un hilo para ejecutar experimentos, inspeccionar código o trabajar con un agente.",
   "105682e782028eaf": "Comience un hilo",
-  "8580d520857183a7": ["Research report for ", ["title"]],
-  "da9dfc8e94cc4778": [
-    "Sandboxed HTML report generated from ",
-    {
-      "i": 1,
-      "v": "v"
-    },
-    " ledger runs"
+  "5020106ca090da01": [
+    "Informe HTML en entorno aislado basado en ",
+    [
+      "count",
+      "plural",
+      {
+        "many": [["count"], " ejecuciones registradas"],
+        "one": [["count"], " ejecución registrada"],
+        "other": [["count"], " ejecuciones registradas"]
+      }
+    ]
   ],
+  "8580d520857183a7": ["Research report for ", ["title"]],
   "76ceda83cb063680": "scripts deshabilitados",
   "b635cdf5b1dc2d5f": "Evidencia importada",
   "d95518df257be572": "Informe de referencia",
@@ -10781,20 +10789,25 @@
     }
   ],
   "918131714c96a2f7": "Sin hilo vinculado.",
+  "b35bc2d5f3d1efc5": [
+    [
+      "count",
+      "plural",
+      {
+        "many": [["count"], " ramas"],
+        "one": [["count"], " rama"],
+        "other": [["count"], " ramas"]
+      }
+    ]
+  ],
   "8a7af6a15eb19512": "Research context",
+  "51d8979d0f97d033": "Ejecutada",
   "5101650fb41a6865": [
     "Worked for ",
     {
       "i": 1,
       "v": "v"
     }
-  ],
-  "dc4d5c9d53f838ec": [
-    {
-      "i": 1,
-      "v": "v"
-    },
-    " branches"
   ],
   "96e533d1e8319bf6": [
     {
@@ -10805,11 +10818,9 @@
   ],
   "3128c600570e4cfa": "Reviselo",
   "43327e5f20dcd255": "Editado",
-  "51d8979d0f97d033": "Ejecutada",
   "0c9edb966e5ca699": "Probada",
   "d7459d0f4ffbf930": "en Lean",
   "fe259cdad2f03ccb": "Descartada",
-  "8013478c42c5e950": "Diferencia",
   "ba5d1b219cfc6e8d": [
     {
       "i": 1,
@@ -10833,10 +10844,10 @@
   ],
   "5f659f53a3820e99": "Gráfico abierto",
   "d47988dbb47e3f71": "Informe HTML abierto",
+  "8013478c42c5e950": "Diferencia",
   "d0b646f03899ecc8": "Research rail details",
   "89cf1c6a25c5a3e1": "Research experiment rail",
   "161dfbfdc01a7c51": "Close research rail",
-  "3ea3aeb64ae78c78": "Resumen del proyecto",
   "fcbce7a967704a9e": "Cambios",
   "ad137606ab2a5ccc": "Inspección de los cambios en el espacio de trabajo",
   "178e0f62e7514791": "Ver todo",
@@ -10849,6 +10860,7 @@
   "29f0824614831f53": "General",
   "3020e61b3303056d": "Mapa",
   "1f8a6c7c0b4a3567": "Registro",
+  "5a5c078dbd217d8f": "Aún no hay investigación en este proyecto.",
   "c1702ed19e20fed2": "Sin rama de experimento ligada a este hilo",
   "f5ac4e7a04e2a4b0": "Este es un hilo general en este proyecto. Las ramas experimentales iniciadas por los flujos de trabajo adjuntan sus carreras, las especificaciones bloqueadas y métricas aquí automáticamente.",
   "281015029ae96556": "Proposed YAML matches the current workflow.",
@@ -10892,7 +10904,7 @@
   "afca0fd8c3cd57e5": "Colab backends must use 1 node.",
   "35655a6ad5f1dc82": "Elige un entorno de ejecución y una imagen o permite explícitamente los trabajos sin contenedor.",
   "c23dec650636a130": "Introduce una imagen de contenedor predeterminada.",
-  "c4884b4462faf072": "Configura el aislamiento de red antes de activar esta opción.",
+  "19fd7dc6d8d4a302": "Configura el aislamiento de red y luego activa esta opción.",
   "98a0b5d0baf7ca99": "Select a configured container network.",
   "96b8d2515aae78ee": "Invalid backend capacity, id or workspace",
   "88fad8119041b647": "Invalid SSH destination",
@@ -10951,10 +10963,10 @@
   "45ff77d6c14250bd": "preliminary",
   "d27e4020a47a97cc": "rejected",
   "d7d1e9b30d40859e": "unchecked",
-  "437e9022201d0e85": "open",
-  "96d24eaecfbdc9b6": "proven",
-  "5776d7f9aed29f8c": "disproved",
-  "07ae19a8fd2246bd": "rejected",
+  "9d1f95077cbd035a": "Abierto",
+  "06dfdefcb5d960ef": "Demostrado",
+  "d4d83123e5f67825": "Refutado",
+  "c658c7fe5e3a2263": "Rechazados",
   "d146fb830fc0f519": ["Ready for review · ", ["metric"]],
   "d1def024f139f121": "Lista para revisión",
   "bdbe14fce5e7006d": "Waiting · one question for you",
@@ -11952,13 +11964,13 @@
     }
   ],
   "247271111f0b1553": ["Iniciar sesión en ", ["server"]],
-  "6a8ce5846e51d3bd": ["Desactivar ", ["server"], " para los agentes en T3 Code"],
+  "fcd0ef2abb6c2331": ["Desactivar ", ["server"], " para los agentes en MulAgent"],
   "44217ed844aab32e": ["No volver a pedir iniciar sesión en ", ["server"]],
   "f43fa890850a3e27": "Desactivado",
   "34866ffe6c166212": "Desactivar",
   "7833bb766b06f6d4": "No volver a preguntar",
   "03266c0790a8be16": ["Sesión iniciada en ", ["server"]],
-  "f52e87345a345e4a": [["server"], " necesita un inicio de sesión en T3 Code"],
+  "7bbda5b6ab685f53": [["server"], " necesita un inicio de sesión en MulAgent"],
   "40444c5493b45927": "El agente necesita este inicio de sesión para usar el servidor. Lo terminarás en tu navegador.",
   "8aecbd38f1facf71": "Aprueba el acceso en tu navegador. Después abrirá una página que puede no cargar: copia la dirección de esa página y pégala aquí.",
   "2281dc87b05d4a4c": "Iniciando sesión…",
@@ -13793,7 +13805,7 @@
   "8b883c038d6b98a6": "No se pudo rechazar el equipo",
   "d87189f4efe88d9a": "Inténtalo de nuevo en un momento.",
   "cd54512f1e4f9f95": "Equipos que esperan unirse",
-  "d0f0ffdbc8828415": [
+  "aa13de2d2888cb0d": [
     "Informado: ",
     {
       "i": 1,
@@ -13804,7 +13816,7 @@
       "i": 2,
       "v": "v"
     },
-    ", T3 Code ",
+    ", MulAgent ",
     {
       "i": 3,
       "v": "v"
@@ -14985,7 +14997,7 @@
   "02b46c0369b573ca": "Iniciar sesión con una llave de acceso",
   "271368293f28803c": "Te damos la bienvenida",
   "47707c446d5d4f6b": "Omitir por ahora",
-  "edf393ff951b533a": "Te damos la bienvenida a T3 Code",
+  "7f11c4ff0e95b9ff": "Te damos la bienvenida a MulAgent",
   "f932a5c20cca3fa7": "Inicia sesión abajo para disfrutar de la mejor experiencia",
   "4c55f95d7bf70897": "No se pudieron leer los ajustes",
   "a88b5d1676f9a308": "Aún conectando",
@@ -15458,14 +15470,14 @@
   "368639f5fb5b6e49": ["Pull request ", ["pullRequest"]],
   "b70691c3397cbb6f": ["Repositorio ", ["repository"]],
   "cd186c9e57ca07aa": ["Modelo ", ["model"]],
-  "69ece49dd9a80d0f": [
+  "d8a449752e88ec34": [
     [
       "count",
       "plural",
       {
-        "one": ["T3 Code quitó ", ["count"], " carácter oculto. Lee el prompt antes de enviarlo."],
+        "one": ["MulAgent quitó ", ["count"], " carácter oculto. Lee el prompt antes de enviarlo."],
         "other": [
-          "T3 Code quitó ",
+          "MulAgent quitó ",
           ["count"],
           " caracteres ocultos. Lee el prompt antes de enviarlo."
         ]
@@ -17572,7 +17584,7 @@
   "20f3cb39c1f669d7": "No se pudo desactivar el proveedor ACP",
   "47d6ece51d3ebbb2": "No se pudo cerrar sesión en el agente ACP",
   "d625821545e3ae43": "Sesiones nativas",
-  "d92270ccb20ba9fd": "Reanuda las conversaciones del agente como hilos de T3.",
+  "22df4b5d038f5ef8": "Reanuda las conversaciones del agente como hilos de MulAgent.",
   "e516960215bf709e": "Añade un proyecto antes de importar sesiones.",
   "8b3cdd5bc557db66": "Cerrando sesión",
   "5271f62a8c9e39ef": "Cerrar sesión",
@@ -17619,7 +17631,6 @@
   "f4a7346fa861118f": "Busca hosts o escribe devbox",
   "c1870c996d00a8f9": ["Añadir una ruta a ", ["environment"]],
   "5cfe84c84ebab779": ["Conectar con ", ["environment"]],
-  "92d06a062c5b5236": "Añadir entorno",
   "57523972fdd8efe5": "Vuelve a emparejar esta máquina con otra dirección, como su nombre de Tailscale. Se une a las rutas existentes en lugar de añadir una segunda máquina.",
   "063bcb497a48e505": [
     "Crea un código de emparejamiento en ",
@@ -18318,7 +18329,7 @@
   "a23970e21b5222ac": "Si el inicio de sesión no vuelve a MulAgent, pega la URL de la última página de localhost.",
   "2c2103f711ffceb5": "Prueba a iniciar sesión en tu navegador",
   "f2400365e53495c3": "Otras formas de conectarse",
-  "90ad13e5c4703e22": "Usa T3 para escritorio para volver automáticamente",
+  "3ead2a2af5fbba90": "Usa MulAgent para escritorio para volver automáticamente",
   "ee07cdc25d1562d0": "Actualizar Codex",
   "c4e68ca143d1cb28": "Cambiar de cuenta",
   "ad6392ce4488c5dc": "Usar la CLI existente",
@@ -18706,10 +18717,10 @@
   "e2ac02a6e1c73828": ["No se pudo enviar ", ["signal"], "."],
   "ce6972cd8f367f64": ["No se pudo enviar ", ["signal"]],
   "ffdd21efa04271ce": "El proceso ya terminó",
-  "9dc8e988e685158a": "El proceso no es hijo del servidor de T3. Puede que ya haya terminado.",
+  "16e422978c2711b1": "El proceso no es un proceso hijo del servidor de MulAgent. Puede que ya haya terminado.",
   "ed33043f6024489c": "Conecta un entorno para ver el diagnóstico.",
   "09dcfad3da6317c4": "Comprobando el acceso al diagnóstico…",
-  "3eb589386105b027": "Procesos activos",
+  "6f1a93398f671210": "Procesos activos",
   "0f76b72a688bd2b0": "Actualizar diagnóstico de procesos",
   "f12e33ac6932d443": "Procesos hijo",
   "ba2773577c0b84a6": "CPU",
@@ -18718,10 +18729,10 @@
   "63bef48529d7bdb4": "Memoria residente total de los procesos hijo activos del proceso de servidor actual. No incluye el shell de escritorio ni otros procesos padre.",
   "7497c00d5a23b600": "PID del servidor",
   "a62a2e067932d7f9": "Cargando procesos activos...",
-  "d489f6ab9a0ef0cd": "Historial de recursos",
+  "c72bd5e21f6e6b64": "Historial de recursos",
   "2f19f17367b3ab23": "Actualizar historial de recursos",
   "cb4cf9fd738f6d4d": "Tiempo de CPU",
-  "4721d7f4ca1f7953": "Tiempo de CPU activo aproximado del proceso raíz del servidor de T3 y sus descendientes en la ventana seleccionada. Solo aumenta mientras los procesos muestreados usan CPU, y las muestras antiguas salen a medida que avanza la ventana.",
+  "d833dc9ac9be88de": "Tiempo de CPU activo aproximado del proceso raíz del servidor de MulAgent y sus descendientes en la ventana seleccionada. Solo aumenta mientras los procesos muestreados usan CPU, y las muestras antiguas salen a medida que avanza la ventana.",
   "683c45c1912cd9de": "Muestras",
   "c3b9d0afcb711282": "Muestras de procesos que el servidor guarda en memoria. El servidor solo toma muestras mientras el diagnóstico está abierto, y se reinician cuando el servidor se reinicia.",
   "6fc1033f8bf7f4ed": "Intervalo",
@@ -18729,7 +18740,7 @@
   "5aaf480417b0d0a1": "Procesos",
   "402b33ad4cdd5fbf": "Recopilando muestras de recursos de procesos...",
   "5fedd626d16bd99f": "No hay muestras de recursos de procesos en esta ventana.",
-  "9906104070d69f39": "Diagnóstico de trazas",
+  "c500ddc258ee332a": "Diagnóstico de trazas",
   "5e9530b8ecf540f0": "Abrir carpeta de registros",
   "cf9087c4a38b3ab3": "Actualizar diagnóstico de trazas",
   "a8746aab35f3d034": "Spans",
@@ -18742,27 +18753,27 @@
     "No se pudieron leer algunos archivos de traza, así que el diagnóstico puede estar incompleto. ",
     ["message"]
   ],
-  "d04a21c084ed59ec": "Últimos fallos",
+  "f453b01ea3941ff8": "Últimos fallos",
   "c4cff8f4d61cd9fd": "Span",
   "b2174f1ce1985736": "Causa",
   "3b5b767e7f5cb670": "Duración",
   "1be55b1db636492b": "Finalizado",
   "f8d774cd63910456": "Cargando fallos...",
   "e16e6c3287976323": "No se encontraron spans fallidos.",
-  "134868bb47a51f28": "Fallos más comunes",
+  "13c3c819c38031a3": "Fallos más comunes",
   "08d3a0126b505350": "Recuento",
   "070db499fea900d8": "Visto por última vez",
   "cc2821f0c211601c": "Cargando grupos de fallos...",
   "0fd4ccd2f7765a83": "No se encontraron fallos repetidos.",
-  "879ba17e4841fdc9": "Spans más lentos",
+  "4964c2bb317d6daf": "Spans más lentos",
   "705c9ba0d67d6903": "Traza",
   "c66cdeed0a64f86b": "Cargando spans lentos...",
   "603c21e4a84cbca7": "No se encontraron spans.",
-  "b0736c7edcc00af4": "Registros de spans",
+  "a0dbcd3263bc8594": "Registros de spans",
   "beec6937fad7528a": "Mostrar el mensaje completo",
   "4a612bd86b737a3d": "Cargando registros recientes...",
   "de72b84d2f8f75a2": "No se encontraron advertencias ni errores.",
-  "fd4eb211c6821a97": "Nombres de span principales",
+  "f3b751221e2ad197": "Nombres de span principales",
   "80a98fbe1ba4772d": "Media",
   "a1a3b45ced645479": "Máx.",
   "1ee723c0197d6afc": "Cargando nombres de span...",
@@ -19455,7 +19466,7 @@
   "b02798098387a77e": "Ejecuciones omitidas conservadas",
   "bb45f1f3e73b1a88": "Mixto",
   "bfe8496c33b2169d": "Compactación en segundo plano",
-  "4674823505f89562": "Los agentes acceden a los servidores MCP HTTP a través de T3 Code, que inicia sesión en ellos y mantiene la sesión fuera de la configuración del agente. Los servidores con sesión iniciada en otro lugar vuelven a iniciarla aquí. Los hilos abiertos cambian cuando su agente se reinicia.",
+  "3ccf92aeee6f70c7": "Los agentes acceden a los servidores MCP HTTP a través de MulAgent, que inicia sesión en ellos y mantiene la sesión fuera de la configuración del agente. Los servidores con sesión iniciada en otro lugar vuelven a iniciarla aquí. Los hilos abiertos cambian cuando su agente se reinicia.",
   "889c35cc22f62748": "Pasarela MCP",
   "a9a30551ce8c448f": "Hosts de dispositivos Simlock",
   "852caba091be79ab": "En un Mac, clona los nuevos worktrees desde un checkout en caché en la carpeta de inicio de T3 en lugar de escribir cada archivo. Usa el checkout normal de Git cuando no puede. Al desactivarlo se elimina la caché.",
@@ -19647,12 +19658,12 @@
   "d4a54e392cc7b9aa": [["server"], " añadido"],
   "f59c4eab59b5c8dd": "Añadir un servidor MCP",
   "d3262164682ff1f5": ["Editar ", ["server"]],
-  "66436082d2f0231b": ["Añadir ", ["server"], " a T3 Code"],
-  "8c7e8e15a62e2dea": "Cómo lo alcanza T3 Code",
+  "4de697fc2a96eb9f": ["Añadir ", ["server"], " a MulAgent"],
+  "e96066ee1b19f521": "Cómo lo alcanza MulAgent",
   "b9c4c7d3dfe7987e": "Registro del cliente",
   "e97d4e7821636f8b": "Guardado. Escribe para reemplazarlo.",
   "29dd981bf838aad1": "Solo si el cliente tiene uno",
-  "a09e9567c6f08d66": ["T3 Code no conserva estos ajustes: ", ["settings"], "."],
+  "ed7f870f2b3f2e4d": ["MulAgent no conserva estos ajustes: ", ["settings"], "."],
   "be21b2f58d2e4c60": "Nombre del encabezado",
   "1894118c5ac15892": "Nombre de la variable",
   "3bcdb4aa83c99ebf": "Valor",
@@ -19660,7 +19671,7 @@
   "9d81377ebcc1ad8c": ["Valor de ", ["name"]],
   "305dbd9eab931373": "Quitar encabezado",
   "a8f1086a51ee475d": "Quitar variable",
-  "6c0859dc1af3b156": "Todos los agentes lo reciben de T3 Code. La configuración propia del agente no cambia.",
+  "39b8f30318f8f5a7": "Todos los agentes lo reciben de MulAgent. La configuración propia del agente no cambia.",
   "c6441dec648218e1": "Todos los agentes de este entorno lo reciben.",
   "dc634d8a4725cea7": "URL",
   "4b38d6d240fa28ea": "Argumentos, uno por línea",
@@ -19680,15 +19691,15 @@
   "8bc4b2121710b2ea": "Registro del cliente",
   "5f35cdb6701a255d": "Automático",
   "503855211a14e0ae": "Manual",
-  "f119b08bc6441449": "Usa un cliente que registraste con el servidor, para servidores como los de Google que no permiten que T3 Code registre uno.",
-  "86e96d05466345ab": "T3 Code registra un cliente por sí mismo cuando el servidor inicia sesión con OAuth y lo permite.",
+  "b55bc2f8dae942d2": "Usa un cliente que registraste con el servidor, para servidores como los de Google que no permiten que MulAgent registre uno.",
+  "26bec7efef798115": "MulAgent registra un cliente por sí mismo cuando el servidor inicia sesión con OAuth y lo permite.",
   "43c1f0f9ff920a00": "ID de cliente",
   "c684ff9c409fc8c0": "Secreto de cliente",
   "2645be659a9140fb": "Emisor, si no es el del servidor",
   "7cdd2d273988c65d": "Endpoint de token, si no está en la dirección del emisor",
   "ef9d2fa913e924e7": "Este servidor MCP ya no existe.",
   "27b44316eab62b46": "Añadir servidor",
-  "47ad995f980033f7": "T3 Code ya tiene un servidor con este nombre.",
+  "7ea822f36e70765a": "MulAgent ya tiene un servidor con este nombre.",
   "d5ae1220fef464ca": "Usa letras minúsculas, dígitos, - y _, empezando por una letra.",
   "b8f689eb90bde889": "Escribe el comando que inicia el servidor.",
   "5997d8db800cf069": "Escribe la URL del servidor.",
@@ -20214,7 +20225,7 @@
   "49c842ce00271970": "Ruta al binario de la CLI de Kiro.",
   "8c50f508a32ef536": "Ruta al binario de Muse Code en este entorno. Inicia sesión con muse login en ese host.",
   "55c5e772a15a272b": "Ruta al binario de OpenCode.",
-  "a52641d13d0ce376": "Déjalo en blanco para que T3 Code inicie el servidor cuando haga falta.",
+  "2780776d3023b65d": "Déjalo en blanco para que MulAgent inicie el servidor cuando haga falta.",
   "85ed7d87f9d82e97": "Se guarda por separado en el host.",
   "05100e67460b0231": "Ruta al binario del agente de programación Pi.",
   "0cd1d572e8d4d0de": "Argumentos de CLI adicionales que se pasan a pi --mode rpc al iniciar la sesión.",
@@ -20262,7 +20273,7 @@
   "e466d65f3252de93": ["No se pudo actualizar ", ["provider"]],
   "f3d22b20bb1626fd": "No se pudo iniciar el comando de actualización del proveedor.",
   "bf8dc75bfb03ff52": "No se pudo actualizar la instancia del proveedor",
-  "1e152e52e1854268": "Este entorno no admite este ajuste. Actualiza T3 Code en él.",
+  "37685555719e44b9": "This environment does not support this setting. Update MulAgent on it.",
   "169deb753849aaea": ["¿Quitar la instancia del proveedor ", ["provider"], "?"],
   "c7cbf68c5346e288": "No se pudo eliminar la instancia del proveedor",
   "e2b388715f77b641": "Proveedor eliminado, pero quedan archivos gestionados",
@@ -20460,7 +20471,7 @@
   "a7ed9f047a895afc": "Omitir bloques de código al leer",
   "c4bc14284dfb850e": "Vista previa",
   "327315889483ee44": "Reproduce una muestra breve con el proveedor de voz seleccionado.",
-  "184c28e16922152d": "Esto es T3 Code. La respuesta de tu agente está lista para leerse en voz alta.",
+  "d77398b85380d5c4": "Esto es MulAgent. La respuesta de tu agente está lista para leerse en voz alta.",
   "95be9183d2878d55": "Detener la vista previa",
   "92d17671e6a4dff8": "Reproducir vista previa",
   "41713934f94f2521": [
@@ -20504,7 +20515,7 @@
   "172bd168010e1783": "Ningún modelo de voz coincide.",
   "15cf1e5f6faf65ee": "Ninguna voz coincide.",
   "add9fe899cdbb545": "Conéctate a este entorno para cambiarle el nombre.",
-  "b628f596e7e9e45d": "Actualiza T3 Code en este entorno para cambiarle el nombre.",
+  "02471d8cc4c7f5fa": "Actualiza MulAgent en este entorno para cambiarle el nombre.",
   "d9b307729a2ddeaf": "Nombre del equipo",
   "7a5b4572ef7aeae7": "Cambiar nombre del entorno",
   "5316e9d9a5da0eb9": [["value"], " s"],
@@ -20529,7 +20540,7 @@
   "400a0f9306c4cf67": "Renderizador",
   "c087e1da0dc9378b": "Utilidad de Electron",
   "3cbac41eddac50a5": "Monitor",
-  "82d18b1120d49c38": "Proceso de T3",
+  "0814b1384f51f524": "Proceso de MulAgent",
   "addc78bb457301d6": "Bytes de almacenamiento",
   "dbcb24b060cb8669": "Bytes lógicos",
   "002cdca641ce0cb6": "Todos los bytes de E/S",
@@ -20663,7 +20674,7 @@
   "cd6fd6913adfa373": "Recuento",
   "4d05417a58dd4fc2": "Aún no se ha registrado E/S instrumentada de la aplicación.",
   "ca04162de1fbce83": "Actualizar instantánea de telemetría",
-  "2b067fba95e3312b": "Huella del sistema de T3",
+  "5b9ec2889f2a200b": "Huella del sistema de MulAgent",
   "68adbf70a881158a": "Contadores nativos en vivo del servidor, los proveedores, las terminales, los procesos de escritorio y el propio monitor.",
   "d8aa38c63052c605": "Reintentar monitor",
   "1486685f8451aff4": "Estado del host",
@@ -20680,7 +20691,7 @@
     }
   ],
   "e3f32bcf2e8f7f4e": "Bytes lógicos por operación",
-  "1f9cf5bf4b81c465": "Los contadores nativos identifican qué proceso lee o escribe. Estos contadores de nivel de aplicación identifican operaciones conocidas de T3 para poder relacionar los picos de procesos con rutas concretas de persistencia y registro.",
+  "01a01b5e7216debf": "Los contadores nativos identifican qué proceso lee o escribe. Estos contadores de nivel de aplicación identifican operaciones conocidas de MulAgent para poder relacionar los picos de procesos con rutas concretas de persistencia y registro.",
   "e3349eb2353ee27c": "La aprobación de nuevos dispositivos está desactivada, así que un dispositivo revocado con sesión iniciada en tu cuenta de T3 Connect puede volver a conectarse por sí solo.",
   "080160002915c666": "Requerir aprobación para dispositivos nuevos",
   "73dd0f86f5363431": "El dispositivo tiene que aprobarse aquí antes de poder volver a conectarse.",
@@ -21241,7 +21252,7 @@
   "1c1ab7ec5097e10c": [["modifierLabel"], " + Enter siempre"],
   "0c806b0d379af99e": "Muestra el Markdown con formato mientras escribes.",
   "38eb041dfa98da64": "Restablecer el cuadro de mensaje con texto enriquecido al valor predeterminado",
-  "eeaf7e17a6924e98": "Elige cuándo Enter envía un prompt o inserta una línea nueva",
+  "2efda427dd10dbce": "Elige cuándo Intro envía un prompt o inserta una línea nueva.",
   "9258c0e31a62c306": "Restablecer el atajo de envío al valor predeterminado",
   "0385e3e3daecde0e": "Escala las imágenes adjuntas a un máximo de 2000px en el lado más largo. Desactívalo para conservar las dimensiones originales hasta 10 MB; algunos proveedores rechazan imágenes muy grandes en hilos largos. Se guarda en este dispositivo.",
   "1665f300c7036112": "Restablecer el redimensionamiento de imágenes adjuntas al valor predeterminado",
@@ -22009,6 +22020,7 @@
   "af28cc71f5d384a9": "Aún no se ha detectado nada",
   "e66ec0ee0c0d48bf": "Instala Git en el servidor, añade las integraciones de hosting opcionales o las credenciales que necesite tu espacio de trabajo y vuelve a escanear.",
   "9f34376031ff77dd": "Volver a escanear el entorno del servidor",
+  "bce7d6e2ac5dab6e": "Control de versiones",
   "3de25d9875977472": "Proveedores de control de versiones",
   "b1341a2ae07d83d1": [
     "La compatibilidad con ",
@@ -22072,7 +22084,7 @@
     }
   ],
   "64481e76ed30c67f": "Disponible",
-  "59045f37c3c67266": "Próximamente",
+  "da8ee50967a68fe5": "Próximamente",
   "2f547b15ac52a85e": "Ofrecer al añadir o publicar un proyecto",
   "03de6915d6392cf4": "Escanear",
   "76a2280b1b70b042": "O usa tus propias credenciales",
@@ -22308,7 +22320,7 @@
   "cc60f718e80871cf": "Eliminar los worktrees fusionados",
   "a13c935d29f2427f": "Quita los worktrees cuya pull request se ha fusionado y cuyos commits están incluidos en la rama predeterminada.",
   "bea353d916b41c16": "Eliminar los worktrees inactivos",
-  "637c45d691822ab4": "Quita los worktrees cuando sus hilos llevan inactivos este número de días. Se conservan las ramas y el historial de los hilos.",
+  "5032ea9aeec58603": "Elimina los worktrees cuando sus hilos lleven inactivos un número determinado de días. Las ramas y el historial de hilos se conservan.",
   "7050cd507ede0fab": "Eliminar los worktrees resueltos",
   "9ecd713745bf4623": "Las máquinas sin conexión no recibirán este ajuste",
   "3d0e295b86d9e213": "Quita los worktrees este número de días después de que se resuelva su hilo. Pon 0 días para quitarlos en la siguiente limpieza. Se conservan las ramas y el historial de los hilos.",
@@ -22320,9 +22332,9 @@
   "574584b1cd0a6a88": "Conservar los worktrees con cambios locales",
   "4c9d23857ae8ff93": "Artefactos y registros",
   "e065d797ff57c64b": "Eliminar artefactos antiguos del navegador",
-  "bd4222786f070821": "Elimina las capturas del navegador guardadas tras este número de días. Los enlaces a capturas antiguas dejarán de abrirse.",
+  "5b9c3ebe0a106ac2": "Elimina las capturas del navegador guardadas tras un número determinado de días. Los enlaces a capturas antiguas dejarán de abrirse.",
   "2c7c50c2fa083703": "Eliminar registros rotados antiguos",
-  "9b4cb2120752a649": "Elimina los archivos de registro rotados inactivos tras este número de días. Se conservan los registros actuales.",
+  "128c8f4cd0da9b1e": "Elimina los archivos de registro rotados inactivos tras un número determinado de días. Los registros actuales se conservan.",
   "de770505be25f1ff": "Carpeta",
   "ada7b9a4d96959d2": "Hilo",
   "3c0300c97b7abfeb": [
@@ -22759,17 +22771,17 @@
   "ca1bdac0c5379462": ["Volver a comprobar ", ["server"]],
   "4f9386d0bebc066a": ["Más opciones de ", ["server"]],
   "68175de4e6df4d1d": ["¿Quitar ", ["server"], "?"],
-  "2354a8fa6832f30f": ["Volver a activar ", ["server"], " para los agentes en T3 Code"],
+  "06aac0cbbba12fbe": ["Volver a activar ", ["server"], " para los agentes en MulAgent"],
   "ed16b7112186fcee": "Encontrados en tus agentes",
   "ac0e43322ffe0fa7": "Mostrar servidores de",
-  "79a8700babd53540": "Ya está en T3 Code.",
-  "4d1ac47e59ac5c68": "Usa SSE, que T3 Code no admite.",
+  "fee0a956278c3b99": "Ya está en MulAgent.",
+  "2339a322819bab4d": "Usa SSE, que MulAgent no admite.",
   "62f675cebd956a18": "Desactivado",
-  "e2ee6e4a9f2bcaaa": "Desactivado en la configuración. T3 Code mantiene su inicio de sesión.",
+  "07d01be82471c576": "Desactivado en la configuración. MulAgent mantiene su inicio de sesión.",
   "0462bb0803bc46c8": "Local",
-  "cc1a9b02fe13c9a9": "Se ejecuta en esta máquina. T3 Code mantiene su inicio de sesión.",
+  "a9098abc40ef5a2d": "Se ejecuta en esta máquina. MulAgent mantiene su inicio de sesión.",
   "4fb23f60717d69d3": "HTTP sin cifrar",
-  "507dc2d8e54de112": "HTTP sin cifrar a otra máquina; T3 Code no le enviará un inicio de sesión. T3 Code mantiene su inicio de sesión.",
+  "60e5653efff97700": "HTTP sin cifrar a otra máquina; MulAgent no le enviará un inicio de sesión. MulAgent mantiene su inicio de sesión.",
   "eb18941d08cbd941": "Inaccesible",
   "56f2dbd498ad43c7": "No se pudo contactar con él para comprobar si requiere inicio de sesión.",
   "6e26e63dc5feafca": "Usa encabezados",
@@ -22777,7 +22789,7 @@
   "599789f783e8fee1": "Sin inicio de sesión",
   "9eac33b5dfe37339": "No necesita iniciar sesión. Todos los agentes lo reciben.",
   "df44fd2648fe2216": "Se ejecuta en esta máquina; los agentes lo inician ellos mismos.",
-  "9707bea3eb79cb1a": "HTTP sin cifrar a otra máquina; T3 Code no le enviará un inicio de sesión.",
+  "561078e98a587574": "HTTP sin cifrar a otra máquina; MulAgent no le enviará un inicio de sesión.",
   "87f474254f5564fe": "Desactivado en la configuración.",
   "d7bf7c4fdd617190": "Comprobando tus servidores MCP…",
   "0b5843cf39b250c2": "No se pudieron comprobar tus servidores MCP",
@@ -22794,10 +22806,10 @@
   "09699211838572a5": "Requiere inicio de sesión",
   "4cfc9c05b5b568d7": "Otros servidores",
   "ce3e67b64d87bb9c": "Cerrando sesión…",
-  "b8754f7527d78d38": "Los agentes dejan de recibirlo de T3 Code, y T3 Code cierra su sesión en él.",
-  "e1c877654d08f0ac": "Los agentes dejan de recibirlo de T3 Code.",
+  "d38adc8e6bed2bd7": "Los agentes dejan de recibirlo de MulAgent, y MulAgent cierra su sesión en él.",
+  "bd6dd39d81bdeca4": "Los agentes dejan de recibirlo de MulAgent.",
   "6e033e6754f40bdd": "Activar",
-  "871c4d2ef9412bb1": "Servidores de la configuración propia de tus agentes. Añadir uno lo copia a T3 Code sin cambiar sus archivos.",
+  "e8c2abfe39e04055": "Servidores de la configuración propia de tus agentes. Añadir uno lo copia a MulAgent sin cambiar sus archivos.",
   "7d15dc75ec276b91": "Leyendo las configuraciones de tus agentes…",
   "14f96c8b70800339": "No se pudieron leer las configuraciones de tus agentes",
   "afa0931235ed3081": "No se encontraron servidores MCP",
@@ -23118,7 +23130,6 @@
   "12036a935185b94f": "Conecta un entorno para guardar este ajuste.",
   "a13bf104e9658b64": "Conecta los checkouts seleccionados, o actualiza sus entornos, para restablecer esta anulación.",
   "ccbf9b85953438d9": "Conecta los entornos para restablecer estas anulaciones.",
-  "37685555719e44b9": "This environment does not support this setting. Update MulAgent on it.",
   "bb07d11abf370eed": "Detalles de la política en segundo plano",
   "0a8e9faa011e7f80": ["Restablecer ", ["title"], " al valor predeterminado"],
   "c0b6755ebd063022": "Restablecer la anulación al valor predeterminado",
@@ -23322,7 +23333,6 @@
   "6836bff6bce71512": "navegador vista previa clics botones arrastrar superposición captura",
   "ea2aa53884b638f2": "enlaces navegador predeterminado navegador integrado externo abrir",
   "40d1fbb1d4441fae": "barra de direcciones duckduckgo google bing brave kagi ecosia url personalizada",
-  "90aa1603550454ad": "Abrir pull requests en T3 Code",
   "527d82ce175782b7": "agente abre navegador dispositivo simulador mostrar ocultar",
   "c20dc0afc7217fec": "pull automático rama predeterminada checkout actual fast forward upstream",
   "28245cf117e2dba3": "Método de merge predeterminado",
@@ -23519,7 +23529,6 @@
       }
     ]
   ],
-  "0335d10ff4df493a": [["used"], "/", ["total"], " GPUs"],
   "053c46bc90a60af6": "Research navigation",
   "e63fdfb872669542": ["Compute capacity: ", ["used"], " of ", ["total"], " GPUs in use"],
   "0af43a04d6549c63": "GPU utilization",
@@ -23609,6 +23618,7 @@
   "4eee0e126aaba815": "Descartar notificación de reactivación",
   "2e39e8c8279662d7": "Reactivar hilo ahora",
   "a8f30f631e2b010e": "Esperando para sincronizar con su entorno",
+  "374dac09151d4578": "Pendiente",
   "aca5896600bf173e": "Ahora mismo tienes otra rama en el checkout.",
   "f3e8ac2b1320c301": [
     "Traspasado desde ",
@@ -24219,7 +24229,7 @@
       "v": "v"
     }
   ],
-  "2bebb2c9c65ced7b": "T3 Code no puede mostrar los límites de las conexiones de ChatGPT. Consulta tu uso en ChatGPT o usa un inicio de sesión con suscripción de Codex CLI para ver los límites aquí.",
+  "0db656df7c9a0c0e": "MulAgent no puede mostrar los límites de las conexiones de ChatGPT. Consulta tu uso en ChatGPT o usa un inicio de sesión con suscripción de Codex CLI para ver los límites aquí.",
   "8bd6f07136317c8f": "Ningún proveedor de los entornos seleccionados informa de límites de suscripción.",
   "d57eef71f53204b9": "Coste",
   "794c799ae95f95cd": "Sin precio",
@@ -24512,16 +24522,6 @@
   "9df234c85ea4dd13": "Ejecuciones",
   "cf89c8609f7d9be1": "Preguntas",
   "ddb4eff81475fcdd": "Cerrada en otro lugar",
-  "53df0600313b6fc3": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [["count"], " ejecución"],
-        "other": [["count"], " ejecuciones"]
-      }
-    ]
-  ],
   "6e273cbecdaed47a": [["count"], " esperan tu respuesta"],
   "eea200a1bede92b3": [["count"], " en espera"],
   "417e75621733422e": [["count"], " respondidas"],

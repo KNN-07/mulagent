@@ -117,9 +117,16 @@ export function researchEvidence(snapshot: ResearchSnapshot, exportedAt: string)
   };
 }
 
-export function reportFrameSource(html: string) {
+export function reportFrameSource(html: string, appearance?: "light" | "dark") {
+  // The report follows the OS theme. Inside the app it has to follow the app's theme instead.
+  const themed = appearance
+    ? html.replace(
+        "@media (prefers-color-scheme: light)",
+        appearance === "light" ? "@media all" : "@media not all",
+      )
+    : html;
   // Without a base URL, fragment links in srcdoc navigate to the parent document.
-  return html.replace(
+  return themed.replace(
     "<head>",
     `<head><base href="about:srcdoc"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'">`,
   );

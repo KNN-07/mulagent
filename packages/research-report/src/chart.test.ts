@@ -103,7 +103,7 @@ describe("best-so-far chart math", () => {
 
     expect(svg).toContain("<svg");
     expect(svg).toContain('stroke-dasharray="3 3"');
-    expect(svg).toContain("baseline 0.654");
+    expect(svg).toContain("baseline 65.4%");
     expect(svg).toContain('fill="var(--accent)"');
     expect(svg).toContain('fill="var(--bg)" stroke="var(--muted)"');
     expect(svg).toContain('stroke="var(--red)"');

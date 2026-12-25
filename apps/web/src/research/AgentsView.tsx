@@ -7,7 +7,7 @@ import type {
   ResearchProjectId,
 } from "@t3tools/contracts";
 import { Link } from "@tanstack/react-router";
-import { T, useGT, useMessages, Var } from "gt-react";
+import { part, plural, T, useGT, useMessages, Var } from "gt-react";
 import { LayersIcon, PlusIcon } from "lucide-react";
 import { useState } from "react";
 
@@ -20,6 +20,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "~/components/ui/select";
+import { WorkspacePageContainer } from "~/components/WorkspacePageContainer";
 import { WorkspacePageHeader } from "~/components/WorkspacePageHeader";
 import { isElectron } from "~/env";
 import { useNewThreadHandler } from "~/hooks/useHandleNewThread";
@@ -123,8 +124,8 @@ function HourlyRunsBarChart({
 
   const totalStarts = buckets.reduce((sum, bucket) => sum + bucket.count, 0);
   const maxCount = Math.max(1, ...buckets.map((bucket) => bucket.count));
-  const firstWindow = buckets[0]?.hourStart.slice(11, 16);
-  const lastWindow = buckets.at(-1)?.hourStart.slice(11, 16);
+  const formatRuns = (count: number) =>
+    gt`${plural({ count }, { one: part`${{ count }} run`, other: part`${{ count }} runs` })}`;
 
   return (
     <section
@@ -133,42 +134,38 @@ function HourlyRunsBarChart({
     >
       <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
         <div>
-          <h2 id="agents-hourly-heading" className="font-semibold text-foreground">
+          <h2 id="agents-hourly-heading" className="text-sm font-semibold text-foreground">
             <T>Experiment starts per hour</T>
           </h2>
           {inspected ? (
             <p className="font-mono text-info-foreground tabular-nums">
-              {gt`${{ hour: inspected.hourStart.slice(11, 16) }} UTC: ${{ count: inspected.count }} runs`}
+              {gt`${{ hour: inspected.hourStart.slice(11, 16) }} UTC: ${plural({ count: inspected.count }, { one: part`${{ count: inspected.count }} run`, other: part`${{ count: inspected.count }} runs` })}`}
             </p>
-          ) : firstWindow && lastWindow ? (
-            <p className="text-muted-foreground tabular-nums">
-              <T>
-                UTC window <Var>{firstWindow}</Var>–<Var>{lastWindow}</Var>
-              </T>
+          ) : (
+            <p className="text-muted-foreground">
+              <T>Last 24 hours, UTC</T>
             </p>
-          ) : null}
+          )}
         </div>
         <div className="flex items-center gap-2">
-          <span className="font-mono text-muted-foreground tabular-nums">
-            <T>
-              <Var>{totalStarts}</Var> in window
-            </T>
-          </span>
-          <Button
-            size="xs"
-            variant="ghost-muted"
-            aria-expanded={showTable}
-            onClick={() => setShowTable((current) => !current)}
-          >
-            {showTable ? <T>Hide data</T> : <T>Data</T>}
-          </Button>
+          <span className="text-muted-foreground tabular-nums">{formatRuns(totalStarts)}</span>
+          {totalStarts > 0 ? (
+            <Button
+              size="xs"
+              variant="ghost-muted"
+              aria-expanded={showTable}
+              onClick={() => setShowTable((current) => !current)}
+            >
+              {showTable ? <T>Hide data</T> : <T>Data</T>}
+            </Button>
+          ) : null}
         </div>
       </div>
 
       {totalStarts > 0 ? (
         <div
           role="img"
-          aria-label={gt`Experiment starts per hour: ${{ total: totalStarts }} runs across ${{ hours: buckets.length }} UTC hours.`}
+          aria-label={gt`Experiment starts per hour: ${plural({ total: totalStarts }, { one: part`${{ total: totalStarts }} run`, other: part`${{ total: totalStarts }} runs` })} across ${{ hours: buckets.length }} UTC hours.`}
           onPointerLeave={() => setInspectedHour(null)}
           className="flex h-28 items-end pt-2"
         >
@@ -198,10 +195,10 @@ function HourlyRunsBarChart({
         </div>
       ) : null}
 
-      {showTable ? (
-        <div className="grid grid-cols-[repeat(auto-fit,minmax(5rem,1fr))] gap-1.5 border-t border-border pt-2 font-mono text-2xs text-muted-foreground tabular-nums">
+      {showTable && totalStarts > 0 ? (
+        <div className="grid grid-cols-4 gap-x-4 gap-y-1.5 border-t border-border pt-2 font-mono text-2xs text-muted-foreground tabular-nums @[44rem]:grid-cols-8">
           {buckets.map((bucket) => (
-            <div key={bucket.hourStart} className="flex items-center justify-between gap-1 px-1">
+            <div key={bucket.hourStart} className="flex items-center gap-2">
               <span>{bucket.hourStart.slice(11, 16)}</span>
               <span className="text-foreground">{bucket.count}</span>
             </div>
@@ -233,6 +230,8 @@ export function AgentsView({ environmentId }: { readonly environmentId: Environm
   const activity = activityResource.data;
   const agents = activity?.agents ?? [];
   const hourlyRuns = activity?.hourlyRuns ?? [];
+  const hasOverview =
+    activity?.openGate !== undefined || activeProjects.length > 0 || hourlyRuns.length > 0;
   const nowMinute = useNowMinute();
   const referenceMs = Date.parse(`${nowMinute}:00.000Z`);
 
@@ -311,82 +310,95 @@ export function AgentsView({ environmentId }: { readonly environmentId: Environm
         />
       ) : (
         <div className="topbar-scroll-fade scrollbar-gutter-both min-h-0 flex-1 overflow-y-auto">
-          <div className="mx-auto flex w-full max-w-5xl flex-col gap-4 px-4 pt-4 pb-10 sm:px-6">
-            {activity.openGate ? (
-              <OpenGateLoaderCard
-                environmentId={environmentId}
-                researchProjectId={activity.openGate.researchProjectId}
-                gateId={activity.openGate.gateId}
-              />
-            ) : null}
-
-            {activeProjects.length ? (
-              <BranchBoard
-                key={environmentId}
-                environmentId={environmentId}
-                projects={activeProjects}
-                agents={agents}
-              />
-            ) : null}
-
-            {hourlyRuns.length > 0 ? <HourlyRunsBarChart buckets={hourlyRuns} /> : null}
-
-            <section
-              aria-labelledby="agents-list-heading"
-              className="flex flex-col rounded-xl border border-border bg-card"
-            >
-              <div className="flex items-center justify-between gap-2 border-b border-border px-4 py-3 text-xs">
-                <h2 id="agents-list-heading" className="font-semibold text-foreground">
-                  <T>Active and recent agent roles</T>
-                </h2>
-                <span className="text-muted-foreground tabular-nums">
-                  {gt`${{ count: agents.length }} listed`}
-                </span>
-              </div>
-
-              {agents.length === 0 ? (
-                <p className="p-6 text-center text-xs text-muted-foreground">
-                  <T>No research agents are currently running on this environment.</T>
-                </p>
-              ) : (
-                <div className="flex flex-col divide-y divide-border">
-                  {agents.map((agent) => (
-                    <Link
-                      key={`${agent.researchProjectId}:${agent.threadId}:${agent.nodeId ?? agent.role}`}
-                      to="/$environmentId/$threadId"
-                      params={{ environmentId, threadId: agent.threadId }}
-                      className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 text-sm transition-colors hover:bg-accent/40"
-                    >
-                      <div className="min-w-36 flex-1">
-                        <div className="flex items-center gap-2">
-                          <span className="truncate font-medium text-foreground">{agent.role}</span>
-                          <Badge size="sm" variant={nodeStatusBadgeVariant(agent.status)}>
-                            {m(NODE_STATUS_LABELS[agent.status])}
-                          </Badge>
-                        </div>
-                        <div className="mt-0.5 truncate text-xs text-muted-foreground">
-                          {projects.byResearchId.get(agent.researchProjectId)?.title ??
-                            agent.researchProjectId}{" "}
-                          · {agent.task}
-                        </div>
-                      </div>
-
-                      <div className="flex shrink-0 items-center gap-3 text-xs">
-                        {agent.model ? (
-                          <Badge size="sm" variant="outline">
-                            <span className="max-w-44 truncate">{agent.model}</span>
-                          </Badge>
-                        ) : null}
-                        <span className="w-12 text-right font-mono text-muted-foreground tabular-nums">
-                          {formatShortRelativeAge(agent.startedAt, referenceMs) || "-"}
-                        </span>
-                      </div>
-                    </Link>
-                  ))}
-                </div>
+          <WorkspacePageContainer width="workspace">
+            <div
+              className={cn(
+                "grid grid-cols-1 items-start gap-4",
+                hasOverview && "@[72rem]:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]",
               )}
-            </section>
-          </div>
+            >
+              {hasOverview ? (
+                <div className="flex min-w-0 flex-col gap-4">
+                  {activity.openGate ? (
+                    <OpenGateLoaderCard
+                      environmentId={environmentId}
+                      researchProjectId={activity.openGate.researchProjectId}
+                      gateId={activity.openGate.gateId}
+                    />
+                  ) : null}
+
+                  {activeProjects.length ? (
+                    <BranchBoard
+                      key={environmentId}
+                      environmentId={environmentId}
+                      projects={activeProjects}
+                      agents={agents}
+                    />
+                  ) : null}
+
+                  {hourlyRuns.length > 0 ? <HourlyRunsBarChart buckets={hourlyRuns} /> : null}
+                </div>
+              ) : null}
+
+              <section
+                aria-labelledby="agents-list-heading"
+                className="flex min-w-0 flex-col rounded-xl border border-border bg-card"
+              >
+                <div className="flex items-center justify-between gap-2 border-b border-border px-4 py-3 text-xs">
+                  <h2 id="agents-list-heading" className="text-sm font-semibold text-foreground">
+                    <T>Active and recent agent roles</T>
+                  </h2>
+                  <span className="text-muted-foreground tabular-nums">
+                    {gt`${plural({ count: agents.length }, { one: part`${{ count: agents.length }} agent`, other: part`${{ count: agents.length }} agents` })}`}
+                  </span>
+                </div>
+
+                {agents.length === 0 ? (
+                  <p className="p-6 text-center text-xs text-muted-foreground">
+                    <T>No research agents are currently running on this environment.</T>
+                  </p>
+                ) : (
+                  <div className="flex flex-col divide-y divide-border">
+                    {agents.map((agent) => (
+                      <Link
+                        key={`${agent.researchProjectId}:${agent.threadId}:${agent.nodeId ?? agent.role}`}
+                        to="/$environmentId/$threadId"
+                        params={{ environmentId, threadId: agent.threadId }}
+                        className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 text-sm transition-colors hover:bg-accent/40"
+                      >
+                        <div className="min-w-52 flex-1">
+                          <div className="flex items-center gap-2">
+                            <span className="truncate font-medium text-foreground">
+                              {agent.role}
+                            </span>
+                            <Badge size="sm" variant={nodeStatusBadgeVariant(agent.status)}>
+                              {m(NODE_STATUS_LABELS[agent.status])}
+                            </Badge>
+                          </div>
+                          <div className="mt-0.5 truncate text-xs text-muted-foreground">
+                            {projects.byResearchId.get(agent.researchProjectId)?.title ??
+                              agent.researchProjectId}{" "}
+                            · {agent.task}
+                          </div>
+                        </div>
+
+                        <div className="flex shrink-0 items-center gap-3 text-xs">
+                          {agent.model ? (
+                            <Badge size="sm" variant="outline">
+                              <span className="max-w-44 truncate">{agent.model}</span>
+                            </Badge>
+                          ) : null}
+                          <span className="w-12 text-right font-mono text-muted-foreground tabular-nums">
+                            {formatShortRelativeAge(agent.startedAt, referenceMs) || "-"}
+                          </span>
+                        </div>
+                      </Link>
+                    ))}
+                  </div>
+                )}
+              </section>
+            </div>
+          </WorkspacePageContainer>
         </div>
       )}
     </div>

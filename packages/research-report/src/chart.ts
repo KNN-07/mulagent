@@ -1,5 +1,5 @@
 import type { Run, RunMetric } from "@t3tools/contracts";
-import { escapeAttr, escapeHtml, formatMetricNumber, runAnchorId } from "./html.ts";
+import { escapeAttr, escapeHtml, formatMetric, runAnchorId } from "./html.ts";
 import { groupMetricsByRun, selectMetricForRun } from "./placeholders.ts";
 
 export type ChartPointKind = "keep" | "discard" | "crash" | "pending";
@@ -181,7 +181,7 @@ export function renderBestSoFarSvg(series: BestSoFarSeries, opts?: RenderChartOp
     const by = yAt(series.baseline);
     elements.push(
       `<line x1="${padLeft}" y1="${fmt(by)}" x2="${width - padRight}" y2="${fmt(by)}" stroke="var(--muted)" stroke-width="1" stroke-dasharray="3 3" />`,
-      `<text x="${width - padRight}" y="${fmt(by - 5)}" text-anchor="end" font-size="10" fill="var(--muted)" font-family="var(--font-sans)">baseline ${escapeHtml(formatMetricNumber(series.baseline, precision))}</text>`,
+      `<text x="${width - padRight}" y="${fmt(by - 5)}" text-anchor="end" font-size="10" fill="var(--muted)" font-family="var(--font-sans)">baseline ${escapeHtml(formatMetric(series.baseline, series.metric, precision))}</text>`,
     );
   }
 
@@ -244,7 +244,7 @@ export function renderBestSoFarSvg(series: BestSoFarSeries, opts?: RenderChartOp
       continue;
     }
     const py = yAt(point.value);
-    const valStr = formatMetricNumber(point.value, precision);
+    const valStr = formatMetric(point.value, series.metric, precision);
 
     if (point.kind === "keep") {
       elements.push(
@@ -273,7 +273,7 @@ export function renderBestSoFarSvg(series: BestSoFarSeries, opts?: RenderChartOp
     if (bestIdx >= 0) {
       const bx = xAt(bestIdx);
       const by = yAt(series.bestValue);
-      const bestText = formatMetricNumber(series.bestValue, precision);
+      const bestText = formatMetric(series.bestValue, series.metric, precision);
       elements.push(
         `<a href="#${escapeAttr(runAnchorId(series.bestRunId))}" data-run-id="${escapeAttr(series.bestRunId)}">` +
           `<text x="${fmt(bx)}" y="${fmt(Math.max(12, by - 8))}" text-anchor="${bestIdx === 0 ? "start" : bestIdx === count - 1 ? "end" : "middle"}" font-size="10" font-weight="500" fill="var(--fg-strong)" font-family="var(--font-mono)">${escapeHtml(bestText)}</text>` +
@@ -295,7 +295,7 @@ export function renderBestSoFarSvg(series: BestSoFarSeries, opts?: RenderChartOp
   const ariaLabel = buildChartAriaLabel(series);
   const captionParts = [
     `Best ${series.metric} after each run`,
-    series.higherIsBetter ? "higher is better" : "lower is better",
+    series.higherIsBetter ? "higher is better" : "lower is better, plotted higher",
     `${series.points.length} runs, ${series.keptCount} kept, ${series.crashCount} crashed`,
   ];
   if (opts?.scopeLabel) {
@@ -329,9 +329,11 @@ function selectTickIndices(count: number): number[] {
 function buildChartAriaLabel(series: BestSoFarSeries): string {
   const bestPart =
     series.bestValue !== undefined
-      ? `best ${series.metric} is ${formatMetricNumber(series.bestValue)}`
+      ? `best ${series.metric} is ${formatMetric(series.bestValue, series.metric)}`
       : `no kept runs yet for ${series.metric}`;
   const baselinePart =
-    series.baseline !== undefined ? `, baseline ${formatMetricNumber(series.baseline)}` : "";
+    series.baseline !== undefined
+      ? `, baseline ${formatMetric(series.baseline, series.metric)}`
+      : "";
   return `Best so far chart for ${series.metric}: ${bestPart} across ${series.points.length} runs${baselinePart}`;
 }

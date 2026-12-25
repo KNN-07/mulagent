@@ -33,6 +33,11 @@ describe("map.logic", () => {
     const firstRun = snapshot.runs.find((run) => run.id === claim.evidenceRunIds[0]);
     expect(sources).toContain(`wf:${firstRun?.nodeId}`);
 
+    const position = (id: string) => model.nodes.find((node) => node.id === id)!;
+    const backward = model.edges.filter((edge) => position(edge.toId).x < position(edge.fromId).x);
+    expect(backward).toEqual([]);
+    expect(new Set(model.nodes.map((node) => `${node.x},${node.y}`)).size).toBe(model.nodes.length);
+
     const claimsOnly = buildResearchMap(snapshot, "claims");
     expect(
       claimsOnly.nodes.every(

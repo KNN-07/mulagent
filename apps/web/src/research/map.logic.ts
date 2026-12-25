@@ -56,7 +56,22 @@ export interface ResearchMapEdge {
   readonly toId: string;
   readonly tone: MapVisualTone;
   readonly dashed: boolean;
+  readonly path: string;
 }
+
+type DraftMapNode = Omit<ResearchMapNode, "x" | "y"> & {
+  readonly column: number;
+  readonly row: number;
+  readonly parentIds: ReadonlyArray<string>;
+};
+
+export const MAP_NODE_SIZE = { width: 200, height: 68 } as const;
+const GUTTER = 44;
+const COLUMN_WIDTH = MAP_NODE_SIZE.width + GUTTER;
+const ROW_HEIGHT = 84;
+
+/** Question, shared stages, branches, branch stages, then claims and the stages that merge branches. */
+const COLUMN = { question: 0, stage: 1, branch: 2, branchStage: 3, outcome: 4 } as const;
 
 export interface ResearchMapModel {
   readonly width: number;
@@ -112,7 +127,10 @@ function toneForFinding(finding: Finding): MapVisualTone {
   return "waiting";
 }
 
-function matchesFilter(node: ResearchMapNode, filter: MapFilterMode): boolean {
+function matchesFilter(
+  node: Pick<ResearchMapNode, "kind" | "tone" | "gateId">,
+  filter: MapFilterMode,
+): boolean {
   if (filter === "all" || node.kind === "question") return true;
   if (filter === "claims") {
     return node.kind === "claim" || node.tone === "claim" || node.tone === "supported";
@@ -130,8 +148,7 @@ export function buildResearchMap(
   filter: MapFilterMode = "all",
   resolve: MessageResolver = m,
 ): ResearchMapModel {
-  const nodes: ResearchMapNode[] = [];
-  const edges: ResearchMapEdge[] = [];
+  const drafts: DraftMapNode[] = [];
 
   const openGateByNodeId = new Map<WorkflowNodeId, Gate>();
   for (const gate of snapshot.gates) {
@@ -180,30 +197,44 @@ export function buildResearchMap(
   }
 
   const rootId = "question:root";
-  const rowHeight = 72;
-  const columnWidth = 220;
-  let row = 0;
-  const addNode = (node: ResearchMapNode, parents: ReadonlyArray<string>) => {
-    if (!matchesFilter(node, filter)) return;
-    nodes.push(node);
-    for (const source of parents) {
-      edges.push({
-        id: `edge:${source}->${node.id}`,
-        fromId: source,
-        toId: node.id,
-        tone: node.tone,
-        dashed: node.tone === "planned" || node.tone === "rejected",
-      });
-    }
+  const visibleIds = new Set([rootId]);
+  const addNode = (
+    node: Omit<DraftMapNode, "parentIds">,
+    parents: Iterable<string>,
+    fallback: string,
+  ) => {
+    if (!matchesFilter(node, filter)) return false;
+    const visibleParents = [...new Set(parents)].filter((id) => visibleIds.has(id));
+    drafts.push({
+      ...node,
+      parentIds: visibleParents.length
+        ? visibleParents
+        : [visibleIds.has(fallback) ? fallback : rootId],
+    });
+    visibleIds.add(node.id);
+    return true;
   };
-  const nodeIds = new Set(snapshot.nodes.map((node) => node.id));
-  const addStage = (stage: WorkflowNode, fallback: string, branchId?: BranchId) => {
+
+  const nodeById = new Map(snapshot.nodes.map((node) => [node.id, node] as const));
+  const inBranch = (node: WorkflowNode) => !!node.branchId && branchById.has(node.branchId);
+  const followsBranch = (node: WorkflowNode, seen = new Set<WorkflowNodeId>()): boolean =>
+    node.parentIds.some((id) => {
+      const parent = nodeById.get(id);
+      if (!parent || seen.has(id)) return false;
+      seen.add(id);
+      return inBranch(parent) || followsBranch(parent, seen);
+    });
+
+  const addStage = (stage: WorkflowNode, column: number, row: number, branchId?: BranchId) => {
     const id = `wf:${stage.id}`;
     const gate = openGateByNodeId.get(stage.id);
     const linkedRunIds = runsByNode.get(stage.id) ?? [];
-    const parents = stage.parentIds.filter((pid) => nodeIds.has(pid)).map((pid) => `wf:${pid}`);
-    const before = nodes.length;
-    addNode(
+    // The branch node already links back to the shared stages.
+    const parents = stage.parentIds.filter((parentId) => {
+      const parent = nodeById.get(parentId);
+      return parent && (!branchId || inBranch(parent));
+    });
+    const added = addNode(
       {
         id,
         kind: "workflow-node",
@@ -211,32 +242,45 @@ export function buildResearchMap(
         subtitle: stage.verdict ?? stage.summary ?? stage.kind,
         statusText: resolve(NODE_STATUS_LABELS[stage.status]),
         tone: gate ? "waiting" : toneForWorkflowNode(stage.status),
-        x: columnWidth * (branchId ? 2.5 : 1.5),
-        y: (row + 0.5) * rowHeight,
+        column,
+        row,
         ...(branchId ? { branchId } : {}),
         workflowNodeId: stage.id,
         ...(gate ? { gateId: gate.id } : {}),
         linkedRunIds,
       },
-      parents.length ? parents : [fallback],
+      parents.map((parentId) => `wf:${parentId}`),
+      branchId ? `branch:${branchId}` : rootId,
     );
-    if (nodes.length !== before) {
-      row++;
-      for (const runId of linkedRunIds) sourceByRunId.set(runId, id);
-    }
+    if (added) for (const runId of linkedRunIds) sourceByRunId.set(runId, id);
+    return added;
   };
 
-  for (const stage of unassignedNodes) addStage(stage, rootId);
+  const mergeStages = unassignedNodes.filter((stage) => followsBranch(stage));
+  let stageRow = 0;
+  for (const stage of unassignedNodes) {
+    if (!mergeStages.includes(stage) && addStage(stage, COLUMN.stage, stageRow)) stageRow++;
+  }
 
+  let branchRow = 0;
   for (const branch of snapshot.branches) {
     const branchId = branch.id;
     const id = `branch:${branchId}`;
     const stages = nodesByBranchId.get(branchId) ?? [];
     const runs = runsByBranchId.get(branchId) ?? [];
     const gate = stages.map((stage) => openGateByNodeId.get(stage.id)).find(Boolean);
-    const start = row;
-    const before = nodes.length;
-    addNode(
+    const parents =
+      branch.parentBranchId && branchById.has(branch.parentBranchId)
+        ? [`branch:${branch.parentBranchId}`]
+        : stages.flatMap((stage) =>
+            stage.parentIds
+              .filter((parentId) => {
+                const parent = nodeById.get(parentId);
+                return parent && !inBranch(parent);
+              })
+              .map((parentId) => `wf:${parentId}`),
+          );
+    const added = addNode(
       {
         id,
         kind: "branch",
@@ -246,22 +290,20 @@ export function buildResearchMap(
           ? resolve(NODE_STATUS_LABELS["waiting-gate"])
           : resolve(BRANCH_STATUS_LABELS[branch.status]),
         tone: toneForBranch(branch, !!gate),
-        x: columnWidth * 1.5,
-        y: (start + 0.5) * rowHeight,
+        column: COLUMN.branch,
+        row: branchRow,
         branchId,
         ...(gate ? { gateId: gate.id } : {}),
         linkedRunIds: runs.map((run) => run.id),
       },
-      [
-        branch.parentBranchId && branchById.has(branch.parentBranchId)
-          ? `branch:${branch.parentBranchId}`
-          : rootId,
-      ],
+      parents,
+      rootId,
     );
-    if (nodes.length !== before) {
-      for (const run of runs) sourceByRunId.set(run.id, id);
+    if (added) for (const run of runs) sourceByRunId.set(run.id, id);
+    let row = branchRow;
+    for (const stage of stages) {
+      if (addStage(stage, COLUMN.branchStage, row, branchId)) row++;
     }
-    for (const stage of stages) addStage(stage, id, branchId);
     if (!stages.length && runs.length) {
       const values = branch.spec
         ? latestMetricValueByRun(snapshot.metrics, branch.spec.metric)
@@ -276,8 +318,7 @@ export function buildResearchMap(
               ? "running"
               : "rejected";
         const runId = `run:${run.id}`;
-        const previous = nodes.length;
-        addNode(
+        const runAdded = addNode(
           {
             id: runId,
             kind: "run",
@@ -288,21 +329,22 @@ export function buildResearchMap(
                 : runVerdictLabel(run, resolve),
             statusText: runVerdictLabel(run, resolve),
             tone,
-            x: columnWidth * 2.5,
-            y: (row + 0.5) * rowHeight,
+            column: COLUMN.branchStage,
+            row,
             branchId,
             runId: run.id,
             linkedRunIds: [run.id],
           },
           [id],
+          rootId,
         );
-        if (nodes.length !== previous) {
+        if (runAdded) {
           sourceByRunId.set(run.id, runId);
           row++;
         }
       }
     }
-    if (row === start && nodes.length !== before) row++;
+    branchRow = Math.max(row, branchRow + (added ? 1 : 0));
   }
 
   const unassignedFindings = snapshot.findings.filter(
@@ -324,20 +366,16 @@ export function buildResearchMap(
         ),
         statusText: resolve(msg("Unassigned records")),
         tone: "planned",
-        x: columnWidth * 1.5,
-        y: (row + 0.5) * rowHeight,
+        column: COLUMN.branch,
+        row: branchRow,
         linkedRunIds: unassignedRuns.map((run) => run.id),
       },
-      [rootId],
+      [],
+      rootId,
     );
-    row++;
   }
 
-  const visibleById = new Map(nodes.map((node) => [node.id, node]));
-  const claimX = nodes.some((node) => node.x > columnWidth * 2)
-    ? columnWidth * 3.5
-    : columnWidth * 2.5;
-  let nextClaimY = rowHeight / 2;
+  let outcomeRow = 0;
   for (const finding of snapshot.findings) {
     const sources = new Set<string>();
     const branchIds = new Set<BranchId>();
@@ -347,12 +385,10 @@ export function buildResearchMap(
       const source = sourceByRunId.get(runId);
       if (source) sources.add(source);
     }
-    if (sources.size === 0)
-      sources.add(branchIds.size === 0 && visibleById.has(groupId) ? groupId : rootId);
     const branchId = branchIds.size === 1 ? [...branchIds][0] : undefined;
-    const y = Math.max(nextClaimY, visibleById.get([...sources][0]!)?.y ?? 0);
-    const before = nodes.length;
-    addNode(
+    const sourceRow = drafts.find((node) => sources.has(node.id))?.row ?? 0;
+    const row = Math.max(outcomeRow, sourceRow);
+    const added = addNode(
       {
         id: `finding:${finding.id}`,
         kind: "claim",
@@ -360,36 +396,37 @@ export function buildResearchMap(
         subtitle: finding.claim,
         statusText: resolve(FINDING_STATUS_LABELS[finding.status]),
         tone: toneForFinding(finding),
-        x: claimX,
-        y,
+        column: COLUMN.outcome,
+        row,
         ...(branchId ? { branchId } : {}),
         findingId: finding.id,
         linkedRunIds: finding.evidenceRunIds,
       },
-      [...sources],
+      sources,
+      branchIds.size === 0 ? groupId : rootId,
     );
-    if (nodes.length !== before) nextClaimY = y + rowHeight;
+    if (added) outcomeRow = row + 1;
+  }
+  for (const stage of mergeStages) {
+    if (addStage(stage, COLUMN.outcome, outcomeRow)) outcomeRow++;
   }
 
-  const height = Math.max(2 * rowHeight, row * rowHeight, nextClaimY - rowHeight / 2);
   const status = resolveProjectStatus(snapshot);
   const rootStatus =
     status === "review-gate" ? "waiting-gate" : status === "dormant" ? "pending" : status;
-  nodes.unshift({
+  drafts.unshift({
     id: rootId,
     kind: "question",
     label: snapshot.project.goal.trim() || snapshot.project.title,
     subtitle: snapshot.project.workflow,
     statusText: resolve(NODE_STATUS_LABELS[rootStatus]),
     tone: toneForWorkflowNode(rootStatus),
-    x: columnWidth / 2,
-    y: Math.min(height / 2, rowHeight * 2.5),
+    column: COLUMN.question,
+    row: 0,
+    parentIds: [],
     linkedRunIds: [],
   });
-  const width = nodes.reduce((right, node) => Math.max(right, node.x + columnWidth / 2), 0);
-  const visibleEdges = edges.filter(
-    (edge) => edge.fromId === rootId || visibleById.has(edge.fromId),
-  );
+  const { nodes, edges, width, height } = layoutMap(drafts);
 
   // A critic-passed claim still waits at the review gate; only approval makes it hold.
   const claimsHold = snapshot.findings.filter((finding) => finding.status === "approved").length;
@@ -405,7 +442,7 @@ export function buildResearchMap(
     width,
     height,
     nodes,
-    edges: visibleEdges,
+    edges,
     counts: {
       hypotheses: snapshot.branches.length,
       claimsHold,
@@ -432,8 +469,144 @@ export function resolveSelectedMapNodeId(
   return nodes[1]?.id ?? nodes[0]?.id ?? null;
 }
 
-export function mapEdgeBezierPath(from: ResearchMapNode, to: ResearchMapNode): string {
-  if (to.x === from.x) return `M ${from.x} ${from.y} V ${to.y}`;
-  const dx = Math.round((to.x - from.x) * 0.5);
-  return `M ${from.x} ${from.y} C ${from.x + dx} ${from.y}, ${to.x - dx} ${to.y}, ${to.x} ${to.y}`;
+interface Point {
+  readonly x: number;
+  readonly y: number;
+}
+
+function roundedPath(points: ReadonlyArray<Point>): string {
+  const [first, ...rest] = points;
+  if (!first) return "";
+  let path = `M ${first.x} ${first.y}`;
+  rest.forEach((corner, index) => {
+    const previous = points[index]!;
+    const next = rest[index + 1];
+    const reach = (other: Point) => Math.abs(other.x - corner.x) + Math.abs(other.y - corner.y);
+    const radius = next ? Math.min(8, reach(previous) / 2, reach(next) / 2) : 0;
+    if (!next || radius === 0) {
+      path += ` L ${corner.x} ${corner.y}`;
+      return;
+    }
+    const toward = (other: Point) =>
+      `${corner.x + Math.sign(other.x - corner.x) * radius} ${corner.y + Math.sign(other.y - corner.y) * radius}`;
+    path += ` L ${toward(previous)} Q ${corner.x} ${corner.y} ${toward(next)}`;
+  });
+  return path;
+}
+
+/**
+ * Links leave a node on the right and enter the next one on the left. Every vertical run has its
+ * own lane in the gutter between two columns, so a link never passes behind a node.
+ */
+function layoutMap(drafts: ReadonlyArray<DraftMapNode>) {
+  const usedColumns = [...new Set(drafts.map((node) => node.column))].sort((a, b) => a - b);
+  const placed = drafts.map(({ column, row, parentIds, ...node }) => {
+    const gridColumn = usedColumns.indexOf(column);
+    const position = {
+      x: gridColumn * COLUMN_WIDTH + MAP_NODE_SIZE.width / 2,
+      y: (row + 0.5) * ROW_HEIGHT,
+    };
+    return { node: { ...node, ...position }, column: gridColumn, row, parentIds };
+  });
+  const placedById = new Map(placed.map((entry) => [entry.node.id, entry] as const));
+
+  const links = placed.flatMap((to) =>
+    to.parentIds.flatMap((parentId) => {
+      const from = placedById.get(parentId);
+      return from ? [{ id: `edge:${parentId}->${to.node.id}`, from, to }] : [];
+    }),
+  );
+  type Lane = { linkId: string; fromY: number; toY: number };
+  const lanesByGutter = new Map<number, Lane[]>();
+  const addLane = (gutter: number, linkId: string, fromY: number, toY: number) => {
+    if (fromY === toY) return;
+    lanesByGutter.set(gutter, [...(lanesByGutter.get(gutter) ?? []), { linkId, fromY, toY }]);
+  };
+
+  const routes = links.map(({ id, from, to }) => {
+    const sameColumn = from.column === to.column;
+    if (sameColumn && to.row === from.row + 1) return { id, from, to, kind: "down" as const };
+    if (sameColumn || to.column === from.column + 1) {
+      addLane(to.column, id, from.node.y, to.node.y);
+      return { id, from, to, kind: sameColumn ? ("loop" as const) : ("step" as const) };
+    }
+    const rowIsClear = !placed.some(
+      (other) => other.row === from.row && other.column > from.column && other.column < to.column,
+    );
+    const crossY = rowIsClear && to.column > from.column ? from.node.y : to.node.y - ROW_HEIGHT / 2;
+    addLane(from.column + 1, id, from.node.y, crossY);
+    addLane(to.column, id, crossY, to.node.y);
+    return { id, from, to, kind: "cross" as const, crossY };
+  });
+
+  // Ordered so links that fan out from, or into, one node nest instead of crossing.
+  for (const lanes of lanesByGutter.values()) {
+    lanes.sort((a, b) => {
+      const aUp = a.toY < a.fromY;
+      const bUp = b.toY < b.fromY;
+      if (aUp !== bUp) return aUp ? -1 : 1;
+      const order = a.fromY - b.fromY || a.toY - b.toY;
+      return aUp ? order : -order;
+    });
+  }
+  const laneX = (gutter: number, linkId: string) => {
+    const lanes = lanesByGutter.get(gutter) ?? [];
+    const lane = lanes.findIndex((entry) => entry.linkId === linkId);
+    const share = lane < 0 ? 0.5 : (lane + 1) / (lanes.length + 1);
+    return Math.round(gutter * COLUMN_WIDTH - GUTTER + GUTTER * share);
+  };
+
+  const edges = routes.map((route): ResearchMapEdge => {
+    const { id, from, to } = route;
+    const start = from.node;
+    const end = to.node;
+    const right = start.x + MAP_NODE_SIZE.width / 2;
+    const left = end.x - MAP_NODE_SIZE.width / 2;
+    let points: Point[];
+    if (route.kind === "down") {
+      points = [
+        { x: start.x, y: start.y + MAP_NODE_SIZE.height / 2 },
+        { x: end.x, y: end.y - MAP_NODE_SIZE.height / 2 },
+      ];
+    } else if (route.kind === "cross") {
+      const exitX = laneX(from.column + 1, id);
+      const entryX = laneX(to.column, id);
+      points = [
+        { x: right, y: start.y },
+        { x: exitX, y: start.y },
+        { x: exitX, y: route.crossY },
+        { x: entryX, y: route.crossY },
+        { x: entryX, y: end.y },
+        { x: left, y: end.y },
+      ];
+    } else {
+      const x = laneX(to.column, id);
+      points = [
+        { x: route.kind === "loop" ? left : right, y: start.y },
+        { x, y: start.y },
+        { x, y: end.y },
+        { x: left, y: end.y },
+      ];
+    }
+    return {
+      id,
+      fromId: start.id,
+      toId: end.id,
+      tone: end.tone,
+      dashed: end.tone === "planned" || end.tone === "rejected",
+      path: roundedPath(
+        points.filter(
+          (point, index) =>
+            index === 0 || point.x !== points[index - 1]!.x || point.y !== points[index - 1]!.y,
+        ),
+      ),
+    };
+  });
+
+  return {
+    nodes: placed.map((entry): ResearchMapNode => entry.node),
+    edges,
+    width: usedColumns.length * COLUMN_WIDTH - GUTTER,
+    height: Math.max(...placed.map((entry) => entry.row + 1)) * ROW_HEIGHT,
+  };
 }

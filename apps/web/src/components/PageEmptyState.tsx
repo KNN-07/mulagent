@@ -47,7 +47,14 @@ export function PageEmptyTiles({
   return (
     <div className={cn("flex w-full flex-col gap-2 text-left", !wide && "max-w-105")}>
       {title ? (
-        <h3 className="flex min-h-7 items-center text-sm text-muted-foreground">{title}</h3>
+        <h3
+          className={cn(
+            "flex min-h-7 items-center text-sm text-muted-foreground",
+            wide && "px-3 sm:px-4",
+          )}
+        >
+          {title}
+        </h3>
       ) : null}
       <div className="grid gap-3 sm:auto-cols-fr sm:grid-flow-col">{children}</div>
     </div>
