@@ -1537,6 +1537,38 @@ it.effect(
     }).pipe(Effect.provide(dependencies)),
 );
 
+it.effect("allows a corrected Colab code on the same flow until the exchange succeeds", () =>
+  Effect.gen(function* () {
+    const { loadCompute } = yield* setupFixture;
+    const compute = yield* loadCompute.pipe(
+      Effect.provideService(
+        Compute.ResearchBackendExecute,
+        async (_program, args, _stdin, _signal, env) => {
+          switch (args.at(-2)) {
+            case "colab-start":
+              return "https://accounts.google.com/o/oauth2/auth";
+            case "colab-complete":
+              if (env?.T3_COLAB_CODE !== "correct") throw Error("Cloud provider denied access");
+              return "test-credentials";
+            case "account":
+              return '{"gpuTypes":[]}';
+            default:
+              throw Error("Unexpected command");
+          }
+        },
+      ),
+    );
+    const { flowId } = yield* compute.startColabSignIn();
+    const submit = (code: string) =>
+      compute.connectCloudProvider({ provider: "colab", credentials: { flowId, code } });
+    expect((yield* submit("mistyped").pipe(Effect.flip)).operation).toBe(
+      "Cloud provider denied access",
+    );
+    expect((yield* submit("correct")).connected).toBe(true);
+    expect((yield* submit("correct").pipe(Effect.flip)).operation).toBe("Colab sign-in expired");
+  }).pipe(Effect.provide(dependencies)),
+);
+
 it.effect(
   "completes a single-use remote Colab sign-in and identifies the VM network during a probe",
   () =>

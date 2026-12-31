@@ -17,7 +17,6 @@ import type {
   RunMetric,
 } from "@t3tools/contracts/research";
 import { selectMetricForRun } from "@t3tools/research-report/placeholders";
-import { formatDuration } from "@t3tools/shared/usageLimitsCopy";
 import { formatUsd } from "@t3tools/shared/usageFormat";
 import { terminalOutputPlainText } from "@t3tools/shared/terminalOutput";
 import { isWebUrl } from "@t3tools/shared/url";
@@ -65,6 +64,7 @@ import { HashValue } from "./HashValue";
 import {
   formatMetricCompact,
   formatMetricDelta,
+  formatRunDuration,
   INTEGRITY_VERDICT_LABELS,
   runVerdictBadgeVariant,
   runVerdictLabel,
@@ -564,7 +564,7 @@ function RunInspectorBody({ environmentId, snapshot, run, stale, onClose }: RunI
         </Fact>
         <Fact label={<T>Duration</T>}>
           {Number.isFinite(elapsedMs) && run.status !== "queued"
-            ? formatDuration(elapsedMs, m)
+            ? formatRunDuration(elapsedMs, m)
             : "-"}
         </Fact>
         <Fact label={<T>GPU-h</T>}>
