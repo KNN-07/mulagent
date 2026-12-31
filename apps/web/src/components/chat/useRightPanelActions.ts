@@ -32,6 +32,7 @@ import {
   withPullRequestUrlHost,
 } from "../../rightPanelStore";
 import { closeRightPanel } from "../../lib/closeRightPanel";
+import { toggleResearchPanel } from "../../lib/toggleResearchPanel";
 import { requestWorkspaceContentFocus, requestWorkspaceFocus } from "../../lib/workspaceFocus";
 import { readThreadPreviewState, setActivePreviewTab } from "../../previewStateStore";
 import { isBrowserSettingsReadError } from "../../browser/openFileInPreview";
@@ -69,6 +70,7 @@ interface RightPanelActionsInput {
   readonly supportsPullRequests: boolean;
   readonly pullRequestsSurfaceAvailable: boolean;
   readonly subagentsSurfaceAvailable: boolean;
+  readonly researchSurfaceAvailable: boolean;
   readonly gitCwd: string | null;
   readonly activeProjectCwd: string | null;
   readonly onDiffPanelOpen: (() => void) | undefined;
@@ -109,6 +111,7 @@ export function useRightPanelActions(input: RightPanelActionsInput) {
     supportsPullRequests,
     pullRequestsSurfaceAvailable,
     subagentsSurfaceAvailable,
+    researchSurfaceAvailable,
     gitCwd,
     activeProjectCwd,
     onDiffPanelOpen,
@@ -186,6 +189,16 @@ export function useRightPanelActions(input: RightPanelActionsInput) {
     useRightPanelStore.getState().open(activeThreadRef, "subagents");
   };
   const addSubagentsSurfaceStable = useStableCallback(addSubagentsSurface);
+  const addResearchSurface = () => {
+    if (!activeThreadRef || !researchSurfaceAvailable) return;
+    useRightPanelStore.getState().open(activeThreadRef, "research");
+  };
+  const addResearchSurfaceStable = useStableCallback(addResearchSurface);
+  const toggleResearchSurface = () => {
+    if (!activeThreadRef || !researchSurfaceAvailable) return false;
+    toggleResearchPanel(activeThreadRef);
+  };
+  const toggleResearchSurfaceStable = useStableCallback(toggleResearchSurface);
   const addDeviceSurface = () => {
     if (!activeThreadRef) return;
     if (needsDeviceSetup(readLoadedDeviceState(activeThreadRef.environmentId), serverSettings)) {
@@ -364,6 +377,7 @@ export function useRightPanelActions(input: RightPanelActionsInput) {
     },
     "threadPanel.toggle": () => toggleThreadPanel(),
     "diff.toggle": () => onToggleDiff(),
+    "research.toggle": () => toggleResearchSurface(),
   } satisfies ChatShortcutCommands;
 
   return {
@@ -374,6 +388,7 @@ export function useRightPanelActions(input: RightPanelActionsInput) {
     addFilesSurfaceStable,
     addPullRequestSurfaceStable,
     addPullRequestsSurfaceStable,
+    addResearchSurfaceStable,
     addSubagentsSurfaceStable,
     closePreviewPanelStable,
     copyRightPanelFilePathStable,
@@ -386,6 +401,7 @@ export function useRightPanelActions(input: RightPanelActionsInput) {
     onToggleDiffStable,
     openChangesFromThreadPanelStable,
     openFileSurfaceStable,
+    toggleResearchSurfaceStable,
     toggleRightPanelMaximizedStable,
     toggleRightPanelStable,
     toggleThreadPanelStable,

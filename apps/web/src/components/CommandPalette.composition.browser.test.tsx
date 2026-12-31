@@ -363,6 +363,7 @@ it.each([
 vi.mock("../research/researchStore", () => ({
   getResearchClient: () => ({ startProject: scopes.startResearch }),
   reportMutationError: vi.fn(),
+  useResolvedResearchEnvironmentId: () => null,
 }));
 vi.mock("../research/rpcClient", () => ({
   useCanOperateResearch: () => scopes.denied !== AuthOrchestrationOperateScope,

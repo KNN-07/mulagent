@@ -3,6 +3,7 @@ import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import {
   BranchId,
   FindingId,
+  GateId,
   ResearchProjectId,
   type ResearchProject,
 } from "@t3tools/contracts/research";
@@ -19,11 +20,13 @@ import { LineageView } from "./LineageView";
 import { NewResearchProjectDialog } from "./NewResearchProjectDialog";
 import { ProjectMapView } from "./ProjectMapView";
 import { ProjectOverviewView } from "./ProjectOverviewView";
+import { ThreadResearchRail } from "./ThreadResearchRail";
 
 const mockState: {
   snapshot: ResearchWorkspaceSnapshot | null;
   projects: ReadonlyArray<ResearchProject>;
   canOperate: boolean;
+  stale: boolean;
   activateProject: ReturnType<typeof vi.fn>;
   answerGate: ReturnType<typeof vi.fn>;
   skipGate: ReturnType<typeof vi.fn>;
@@ -38,6 +41,7 @@ const mockState: {
   snapshot: null,
   projects: [],
   canOperate: true,
+  stale: false,
   activateProject: vi.fn(),
   answerGate: vi.fn(),
   skipGate: vi.fn(),
@@ -78,8 +82,9 @@ vi.mock("./researchStore", () => ({
     status: mockState.snapshot ? ("ready" as const) : ("missing" as const),
     data: mockState.snapshot,
     error: null,
-    stale: false,
+    stale: mockState.stale,
   }),
+  useResearchActivity: () => ({ status: "ready" as const, data: null, error: null, stale: false }),
   useResearchBackends: () => ({
     status: "ready" as const,
     data: mockState.snapshot?.backends ?? [],
@@ -130,6 +135,7 @@ function setup(snapshot: ResearchWorkspaceSnapshot) {
   mockState.snapshot = snapshot;
   mockState.projects = [snapshot.project];
   mockState.canOperate = true;
+  mockState.stale = false;
   mockState.activateProject = vi.fn().mockResolvedValue(snapshot.project);
   mockState.answerGate = vi.fn().mockResolvedValue({});
   mockState.skipGate = vi.fn().mockResolvedValue({});
@@ -239,6 +245,83 @@ describe("research workspace browser interactions", () => {
       }
     },
   );
+
+  it("answers a branch's decision and links its runs to the log from the thread's Research tab", async () => {
+    const base = createInitialSeedSnapshots().find((s) => s.project.id === WORLD_MODEL_PROJECT_ID)!;
+    const branch = base.branches[0]!;
+    const own = base.gates.find((gate) => gate.kind === "question")!;
+    const node = base.nodes.find((candidate) => candidate.branchId === branch.id)!;
+    const threadId = ThreadId.make("experiment-thread");
+    setup({
+      ...base,
+      findings: [],
+      branches: base.branches.map((entry) =>
+        entry.id === branch.id ? { ...entry, threadId } : entry,
+      ),
+      // An older project-wide question must not come before the branch's own.
+      gates: [
+        { ...own, id: GateId.make("project-gate"), nodeId: undefined, title: "Project question" },
+        { ...own, nodeId: node.id, status: "open" },
+      ],
+    });
+    const env = EnvironmentId.make("remote");
+    await using screen = await render(
+      <ThreadResearchRail
+        environmentId={env}
+        projectId={base.project.projectId}
+        threadId={threadId}
+      />,
+    );
+    await expect.element(screen.getByText("1 more decision waiting")).toBeVisible();
+    await userEvent.click(screen.getByRole("button", { name: "Continue" }));
+    expect(mockState.answerGate.mock.calls[0]?.[0]).toBe(own.id);
+
+    const run = base.runs
+      .filter((entry) => entry.branchId === branch.id)
+      .toSorted((a, b) => b.createdAt.localeCompare(a.createdAt))[0]!;
+    await userEvent.click(
+      screen.getByRole("listitem").getByRole("link", { name: new RegExp(`^#${run.number} · `) }),
+    );
+    expect(screen.router?.state.location.pathname).toBe(
+      `/research/env/remote/projects/${base.project.projectId}/experiments`,
+    );
+    expect(screen.router?.state.location.hash).toBe(`run-${run.id}`);
+  });
+
+  it("offers no decision, Keep or Undo in the Research tab while its snapshot is stale", async () => {
+    const base = createInitialSeedSnapshots().find((s) => s.project.id === WORLD_MODEL_PROJECT_ID)!;
+    const branch = base.branches[0]!;
+    const threadId = ThreadId.make("experiment-thread");
+    setup({
+      ...base,
+      branches: [{ ...branch, threadId }],
+      pendingEdits: {
+        [branch.id]: {
+          checkpointId: "checkpoint",
+          filesChanged: 1,
+          additions: 2,
+          deletions: 1,
+          summary: "Shorter horizon",
+        },
+      },
+    });
+    const panel = () => (
+      <ThreadResearchRail
+        environmentId={EnvironmentId.make("remote")}
+        projectId={base.project.projectId}
+        threadId={threadId}
+      />
+    );
+    await using screen = await render(panel());
+    await expect.element(screen.getByRole("button", { name: "Keep" })).toBeEnabled();
+    await expect.element(screen.getByRole("button", { name: "Continue" })).toBeVisible();
+
+    mockState.stale = true;
+    await screen.rerender(panel());
+    await expect.element(screen.getByRole("button", { name: "Keep" })).toBeDisabled();
+    await expect.element(screen.getByRole("button", { name: "Undo" })).toBeDisabled();
+    await expect.element(screen.getByRole("button", { name: "Continue" })).not.toBeInTheDocument();
+  });
 
   it("clears map guidance when the linked recipient changes", async () => {
     const base = createInitialSeedSnapshots().find((s) => s.project.id === WORLD_MODEL_PROJECT_ID)!;

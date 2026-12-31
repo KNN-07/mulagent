@@ -59,5 +59,7 @@ export function useResearchThreadLabels(): Record<ResearchThreadState, string> {
     question: gt`Waiting on a question`,
     "ready-review": gt`Ready for review`,
     done: gt({ context: "research thread status" })`Done`,
+    failed: gt({ context: "research thread status" })`Failed`,
+    stopped: gt({ context: "research thread status" })`Stopped`,
   };
 }

@@ -401,9 +401,13 @@ describe("rightPanelStore", () => {
   it("does not treat resource reconciliation as a manual choice", () => {
     const store = useRightPanelStore.getState();
     store.openFile(refA, "src/app.ts");
+    store.open(refA, "research");
     const revision = store.getUserActionRevision(refA);
     store.reconcileBrowserSurfaces(refA, ["agent-browser"]);
-    store.reconcileFileSurfaces(refA, false);
+    store.reconcileWorkspaceSurfaces(refA, false);
+    expect(
+      selectThreadRightPanelState(useRightPanelStore.getState().byThreadKey, refA).surfaces,
+    ).toMatchObject([{ kind: "preview" }]);
 
     expect(store.openProactive(refA, completedDiff, revision)).toBe(true);
     expect(selectActiveRightPanel(useRightPanelStore.getState().byThreadKey, refA)).toBe("diff");
@@ -512,6 +516,34 @@ describe("rightPanelStore", () => {
         { id: "diff", kind: "diff" },
       ],
     });
+  });
+
+  it("migrates a v17 panel without losing the terminals it saw, so an exited one still closes", async () => {
+    const store = useRightPanelStore.getState();
+    store.openTerminal(refA, "term-1");
+    store.open(refA, "research");
+    store.reconcileTerminalSurfaces(refA, ["term-1"], "manager-1");
+    const { storage, name } = useRightPanelStore.persist.getOptions();
+    const persisted = await storage!.getItem(name!);
+    await storage!.setItem(name!, { ...persisted!, version: 17 });
+    await reloadRightPanelStore();
+    store.reconcileTerminalSurfaces(refA, [], "manager-1");
+    expect(selectThreadRightPanelState(useRightPanelStore.getState().byThreadKey, refA)).toEqual({
+      isOpen: true,
+      activeSurfaceId: "research",
+      surfaces: [{ id: "research", kind: "research" }],
+    });
+
+    expect(
+      migratePersistedRightPanelState({
+        terminalObservationsByThreadKey: {
+          a: { ids: ["term-1"], snapshotId: "manager-1" },
+          b: { ids: [1], snapshotId: "manager-1" },
+          c: { ids: ["term-1"] },
+          d: null,
+        },
+      }).terminalObservationsByThreadKey,
+    ).toEqual({ a: { ids: ["term-1"], snapshotId: "manager-1" } });
   });
 
   it("opens a side chat or subagent once per thread, and never the panel's own thread", () => {
@@ -1023,10 +1055,10 @@ describe("rightPanelStore", () => {
     const unsubscribe = useRightPanelStore.subscribe(() => {
       writes += 1;
     });
-    store.reconcileFileSurfaces(refA, true);
-    store.reconcileFileSurfaces(refA, false);
-    store.reconcileFileSurfaces(refA, false);
-    store.reconcileFileSurfaces(refB, false);
+    store.reconcileWorkspaceSurfaces(refA, true);
+    store.reconcileWorkspaceSurfaces(refA, false);
+    store.reconcileWorkspaceSurfaces(refA, false);
+    store.reconcileWorkspaceSurfaces(refB, false);
     unsubscribe();
     expect(writes).toBe(1);
     expect(selectThreadRightPanelState(useRightPanelStore.getState().byThreadKey, refA)).toEqual({

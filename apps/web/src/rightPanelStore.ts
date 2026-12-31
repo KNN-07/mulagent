@@ -30,6 +30,7 @@ const RIGHT_PANEL_KINDS = [
   "pull-request",
   "pull-requests",
   "subagents",
+  "research",
   "issue",
   "thread",
   "linked-thread",
@@ -94,6 +95,7 @@ export type RightPanelSurface =
     }
   | { id: "pull-requests"; kind: "pull-requests" }
   | { id: "subagents"; kind: "subagents" }
+  | { id: "research"; kind: "research" }
   /**
    * An issue opened in the issues list's shared panel, or beside a thread. Like `pull-request`,
    * the reference lives in the id so several issues can stay open as peer tabs.
@@ -144,7 +146,7 @@ export function decodeThreadSurface(surface: object): ThreadSurface | null {
 }
 
 const RIGHT_PANEL_STORAGE_KEY = "t3code:right-panel-state:v2";
-const RIGHT_PANEL_STORAGE_VERSION = 17;
+const RIGHT_PANEL_STORAGE_VERSION = 18;
 
 export const PULL_REQUESTS_PANEL_REF = scopeThreadRef(
   EnvironmentId.make("pull-requests-panel"),
@@ -304,7 +306,8 @@ interface RightPanelStoreState {
     /** For tabs that closed: the tab that opened each one, to return to when it was active. */
     openerTabIds?: ReadonlyMap<string, string>,
   ) => void;
-  reconcileFileSurfaces: (ref: ScopedThreadRef, workspaceAvailable: boolean) => void;
+  /** Drops the tabs that need a project: files and research. */
+  reconcileWorkspaceSurfaces: (ref: ScopedThreadRef, workspaceAvailable: boolean) => void;
   /** Drops panel terminals the server listed before, in the same snapshot, and no longer does. */
   reconcileTerminalSurfaces: (
     ref: ScopedThreadRef,
@@ -362,6 +365,8 @@ const singletonSurface = (
       return { id: "pull-requests", kind };
     case "subagents":
       return { id: "subagents", kind };
+    case "research":
+      return { id: "research", kind };
     case "device":
       return { id: "device", kind };
   }
@@ -823,9 +828,14 @@ function normalizeRevealLine(line: number | undefined): number | null {
 export function migratePersistedRightPanelState(persistedState: unknown): {
   byThreadKey: Record<string, ThreadRightPanelState>;
   threadPanelVisibilityByThreadKey: Record<string, ThreadPanelVisibility>;
+  terminalObservationsByThreadKey: Record<string, PanelTerminalObservation>;
 } {
   if (!persistedState || typeof persistedState !== "object") {
-    return { byThreadKey: {}, threadPanelVisibilityByThreadKey: {} };
+    return {
+      byThreadKey: {},
+      threadPanelVisibilityByThreadKey: {},
+      terminalObservationsByThreadKey: {},
+    };
   }
   const byThreadKey =
     "byThreadKey" in persistedState &&
@@ -927,6 +937,7 @@ export function migratePersistedRightPanelState(persistedState: unknown): {
                         }),
                       ];
                     }
+                    if (surface.kind === "research") return [singletonSurface("research")];
                     if (surface.kind !== "terminal") return [surface];
                     if (
                       !("resourceId" in surface) ||
@@ -1048,7 +1059,25 @@ export function migratePersistedRightPanelState(persistedState: unknown): {
           }),
         )
       : {};
-  return { byThreadKey, threadPanelVisibilityByThreadKey };
+  const terminalObservationsByThreadKey =
+    "terminalObservationsByThreadKey" in persistedState &&
+    persistedState.terminalObservationsByThreadKey &&
+    typeof persistedState.terminalObservationsByThreadKey === "object"
+      ? Object.fromEntries(
+          Object.entries(
+            persistedState.terminalObservationsByThreadKey as Record<string, unknown>,
+          ).flatMap(([threadKey, value]) => {
+            if (!value || typeof value !== "object") return [];
+            const { ids, snapshotId } = value as Record<string, unknown>;
+            return Array.isArray(ids) &&
+              ids.every((id): id is string => typeof id === "string") &&
+              typeof snapshotId === "string"
+              ? [[threadKey, { ids, snapshotId }]]
+              : [];
+          }),
+        )
+      : {};
+  return { byThreadKey, threadPanelVisibilityByThreadKey, terminalObservationsByThreadKey };
 }
 
 // One counter for every file tab, so a reopened tab never reuses a request a viewer already handled.
@@ -1671,13 +1700,14 @@ export const useRightPanelStore = create<RightPanelStoreState>()(
         });
         if (next.byThreadKey !== state.byThreadKey) set(next);
       },
-      reconcileFileSurfaces: (ref, workspaceAvailable) => {
+      reconcileWorkspaceSurfaces: (ref, workspaceAvailable) => {
         if (workspaceAvailable) return;
         const state = get();
         const next = automaticUpdate(state, scopedThreadKey(ref), (current) => {
           const surfaces = current.surfaces.filter(
             (surface) =>
               surface.kind !== "files" &&
+              surface.kind !== "research" &&
               (surface.kind !== "file" || surface.attachment !== undefined),
           );
           if (surfaces.length === current.surfaces.length) return current;

@@ -7785,6 +7785,8 @@
   "dcc52fd542c65ee2": "Waiting on a question",
   "d1def024f139f121": "Ready for review",
   "04d369231baf6389": "Done",
+  "03798ece60f4da81": "Failed",
+  "0bc867fc87ba8dd0": "Stopped",
   "900adf05f0c69ae3": "Privacy and telemetry",
   "2a4bfdbcb91a5d7f": "Agents send no feedback to the T3 Connect team.",
   "7ba81ae9f2b97ecd": "Agents also report MulAgent problems they hit on their own.",

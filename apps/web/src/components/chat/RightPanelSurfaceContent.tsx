@@ -39,6 +39,7 @@ import {
   IssueDetailPanel,
   loadPullRequestDetailPanel,
   ThreadPullRequestsPanel,
+  ThreadResearchPanel,
 } from "./rightPanelSurfacePreload";
 
 const PreviewPanel = lazyPanel(async () => ({
@@ -103,6 +104,8 @@ interface RightPanelSurfaceContentProps {
   readonly pullRequest: RightPanelPullRequestProps;
   readonly issuesSupported: boolean;
   readonly files: RightPanelFileProps;
+  /** Absent where the thread has no diff to show. */
+  readonly onOpenDiff?: (() => void) | undefined;
   readonly sideChatParentPanel: SideChatParentPanel;
   readonly onBackToSubagents?: (() => void) | undefined;
   readonly onOpenInMainView?:
@@ -409,6 +412,18 @@ function SelectedSurface(props: RightPanelSurfaceContentProps) {
       );
     case "subagents":
       return <ThreadSubagentsPanel key={scopedThreadKey(threadRef)} threadRef={threadRef} />;
+    case "research":
+      if (props.serverThreadRef === null || props.files.projectId === undefined) return null;
+      return (
+        <ThreadResearchPanel
+          key={scopedThreadKey(threadRef)}
+          environmentId={threadRef.environmentId}
+          projectId={props.files.projectId}
+          threadId={threadRef.threadId}
+          onOpenFile={props.files.onOpenFile}
+          onOpenDiff={props.onOpenDiff}
+        />
+      );
     case "thread":
       // Not lazy: revealing a suspended tiptap editor tears down its view and crashes the composer.
       return (

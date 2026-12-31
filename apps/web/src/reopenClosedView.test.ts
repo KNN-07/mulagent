@@ -109,6 +109,17 @@ describe("reopenClosedView", () => {
     expect(shown).toBe(0);
   });
 
+  it("does not reopen a Research tab whose thread has no project", async () => {
+    const reopened = await reopenClosedView(
+      { kind: "panel-tab", threadRef, surface: { id: "research", kind: "research" } },
+      { openPreview: vi.fn(), workspaceAvailable: false },
+    );
+    expect(reopened).toBe(false);
+    expect(
+      selectThreadRightPanelState(useRightPanelStore.getState().byThreadKey, threadRef).surfaces,
+    ).toEqual([]);
+  });
+
   it("recreates a server browser tab with its saved URL, viewport, profile, zoom and appearance, then selects its new ID", async () => {
     using _runtime = vi.spyOn(previewRuntime, "previewRuntimeFor").mockReturnValue("server");
     const openPreview = vi.fn(async () => AsyncResult.success({ ...snapshot, tabId: "new-tab" }));

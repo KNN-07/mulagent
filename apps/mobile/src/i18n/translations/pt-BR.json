@@ -8241,6 +8241,8 @@
   "dcc52fd542c65ee2": "Waiting on a question",
   "d1def024f139f121": "Pronto para revisão",
   "04d369231baf6389": "Concluído",
+  "03798ece60f4da81": "Falhou",
+  "0bc867fc87ba8dd0": "Parada",
   "900adf05f0c69ae3": "Privacy and telemetry",
   "2a4bfdbcb91a5d7f": "Os agentes não enviam feedback para a equipe do T3.",
   "7ba81ae9f2b97ecd": "Os agentes também relatam por conta própria os problemas que encontram no MulAgent.",

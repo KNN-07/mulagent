@@ -8437,6 +8437,8 @@
   "dcc52fd542c65ee2": "Waiting on a question",
   "d1def024f139f121": "Bereit für Review",
   "04d369231baf6389": "Fertig",
+  "03798ece60f4da81": "Fehlgeschlagen",
+  "0bc867fc87ba8dd0": "Gestoppt",
   "900adf05f0c69ae3": "Privacy and telemetry",
   "2a4bfdbcb91a5d7f": "Agenten senden kein Feedback an das T3-Team.",
   "7ba81ae9f2b97ecd": "Agenten melden auch selbstständig Probleme mit MulAgent, auf die sie stoßen.",

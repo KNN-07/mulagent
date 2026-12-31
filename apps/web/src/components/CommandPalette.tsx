@@ -69,12 +69,15 @@ import {
   CheckIcon,
   ChevronRightIcon,
   CornerLeftUpIcon,
+  CpuIcon,
   FileSearchIcon,
+  FileSpreadsheetIcon,
   FlaskConicalIcon,
   FolderGit2Icon,
   FolderIcon,
   FolderPlusIcon,
   MessageSquareDashedIcon,
+  LayersIcon,
   LinkIcon,
   MessageSquareIcon,
   PaletteIcon,
@@ -84,6 +87,7 @@ import {
   PinIcon,
   PinOffIcon,
   PlugIcon,
+  RefreshCwIcon,
   SquarePenIcon,
   TextSearchIcon,
   UserPlusIcon,
@@ -140,7 +144,9 @@ import {
   useEnvironmentScope,
   useEnvironmentsWithScope,
 } from "~/state/session";
+import { toggleResearchPanel } from "../lib/toggleResearchPanel";
 import { NewResearchProjectDialog } from "../research/NewResearchProjectDialog";
+import { useActiveResearchEnvironmentId } from "./sidebar/SidebarResearchNav";
 import { sourceControlEnvironment } from "../state/sourceControl";
 import { useAtomCommand } from "../state/use-atom-command";
 import { useOrchestrationCommand } from "../state/use-orchestration-command";
@@ -1352,6 +1358,7 @@ function OpenCommandPaletteDialog(props: {
     addProjectEnvironmentOptions,
     AuthOrchestrationOperateScope,
   );
+  const researchEnvironmentId = useActiveResearchEnvironmentId();
   const buildNewResearchProjectItem = (
     environmentId: EnvironmentId,
     title: string,
@@ -2003,6 +2010,77 @@ function OpenCommandPaletteDialog(props: {
         openNewProjectFlow();
       },
     });
+  }
+
+  if (activeThread && projectByKey.has(`${activeThread.environmentId}:${activeThread.projectId}`)) {
+    const threadRef = scopeThreadRef(activeThread.environmentId, activeThread.id);
+    actionItems.push({
+      kind: "action",
+      value: "action:toggle-research-panel",
+      searchTerms: ["research", "panel", "experiment", "runs", "decision", "toggle", "show"],
+      title: gt`Toggle research panel`,
+      icon: <FlaskConicalIcon className={ITEM_ICON_CLASS} />,
+      shortcutCommand: "research.toggle",
+      run: async () => {
+        toggleResearchPanel(threadRef);
+      },
+    });
+  }
+
+  if (researchEnvironmentId !== null) {
+    const params = { environmentId: researchEnvironmentId };
+    actionItems.push(
+      {
+        kind: "action",
+        value: "action:open-research-agents",
+        searchTerms: ["research", "agents", "branch board", "open"],
+        title: gt`Open Agents`,
+        icon: <LayersIcon className={ITEM_ICON_CLASS} />,
+        run: async () => {
+          await navigate({ to: "/research/env/$environmentId/agents", params });
+        },
+      },
+      {
+        kind: "action",
+        value: "action:open-autoresearch",
+        searchTerms: ["research", "autoresearch", "loops", "hillclimb", "open"],
+        title: gt`Open Autoresearch`,
+        icon: <RefreshCwIcon className={ITEM_ICON_CLASS} />,
+        run: async () => {
+          await navigate({ to: "/research/env/$environmentId/autoresearch", params });
+        },
+      },
+      {
+        kind: "action",
+        value: "action:open-research-compute",
+        searchTerms: ["research", "compute", "gpu", "backends", "jobs", "open"],
+        title: gt`Open Compute`,
+        icon: <CpuIcon className={ITEM_ICON_CLASS} />,
+        run: async () => {
+          await navigate({ to: "/research/env/$environmentId/compute", params });
+        },
+      },
+      {
+        kind: "action",
+        value: "action:open-experiment-log",
+        searchTerms: ["research", "experiment log", "runs", "ledger", "open"],
+        title: gt`Open Experiment Log`,
+        icon: <FileSpreadsheetIcon className={ITEM_ICON_CLASS} />,
+        run: async () => {
+          await navigate({ to: "/research/env/$environmentId/experiments", params });
+        },
+      },
+      {
+        kind: "action",
+        value: "action:open-research-projects",
+        searchTerms: ["research", "projects", "fleet", "overview", "open"],
+        title: gt`Open Research Projects`,
+        icon: <FlaskConicalIcon className={ITEM_ICON_CLASS} />,
+        run: async () => {
+          await navigate({ to: "/research" });
+        },
+      },
+    );
   }
 
   const researchEnvironment = newProjectEnvironmentOptions.find((option) =>

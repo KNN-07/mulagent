@@ -7557,6 +7557,8 @@
   "dcc52fd542c65ee2": "Waiting on a question",
   "d1def024f139f121": "검토 준비 완료",
   "04d369231baf6389": "완료",
+  "03798ece60f4da81": "실패",
+  "0bc867fc87ba8dd0": "중지됨",
   "900adf05f0c69ae3": "Privacy and telemetry",
   "2a4bfdbcb91a5d7f": "에이전트가 T3 팀에 피드백을 보내지 않습니다.",
   "7ba81ae9f2b97ecd": "에이전트가 직접 겪은 MulAgent 문제도 보고합니다.",
