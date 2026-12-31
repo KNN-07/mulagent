@@ -978,7 +978,11 @@ it.effect(
                   };
                 }),
             }),
-            Layer.mock(OrchestrationEventStore)({ eventLogId: "test", holdsCursor: () => true }),
+            Layer.mock(OrchestrationEventStore)({
+              eventLogId: "test",
+              holdsCursor: () => true,
+              streamProjectedApplicationEvents: () => Stream.empty,
+            }),
             Layer.mock(ProjectStoreV2)({
               get: (id) => Effect.succeedSome(projectRow(id, root)),
             }),
@@ -1404,7 +1408,34 @@ it.effect(
               .prepare("INSERT INTO research_rungs VALUES(?,?,?,?,?,0)")
               .run(id, project.id, branchId, branch.rung, lower);
         });
-        yield* finish(thread(key, branchId));
+        if (key === "repro" && branchId === loser!.id) {
+          const completed = store.ledger.run(project.id, id)!;
+          const jobId = JobId.make("offline");
+          store.ledger.putRun({
+            ...completed,
+            jobId,
+            verdict: "checks-failed",
+            integrity: "rejected",
+          });
+          const job = {
+            id: jobId,
+            backendId: BackendId.make("cpu"),
+            runId: id,
+            state: "succeeded",
+            nodes: [],
+          } as const;
+          store.ledger.putJob(project.id, { ...job, collectionStatus: "failed" });
+          store.db.prepare("INSERT INTO research_collection_holds VALUES(?,2,NULL)").run(id);
+          yield* finish(thread(key, branchId));
+          yield* flow.follow;
+          expect(node(key, branchId).status).toBe("running");
+          expect(snapshot().branches.find((b) => b.id === branchId)?.status).toBe("running");
+          store.ledger.putJob(project.id, { ...job, collectionStatus: "collected" });
+          store.ledger.putRun({ ...completed, jobId });
+          store.db.prepare("DELETE FROM research_collection_holds WHERE run=?").run(id);
+          yield* flow.follow;
+          expect(node(key, branchId).status).toBe("done");
+        } else yield* finish(thread(key, branchId));
         return id;
       });
       for (const branch of [loser!, winner!]) {

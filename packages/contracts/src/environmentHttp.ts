@@ -11,6 +11,7 @@ import {
   SpeechSynthesisTimings,
   SpeechSynthesisTimingsRequest,
 } from "./readAloud.ts";
+import { ResearchRunInput } from "./research.ts";
 import { BrowserLinkTarget } from "./settings.ts";
 import * as Context from "effect/Context";
 import type * as DateTime from "effect/DateTime";
@@ -808,6 +809,20 @@ class EnvironmentProjectsHttpApi extends HttpApiGroup.make("projects")
     }).middleware(EnvironmentAuthenticatedAuth),
   ) {}
 
+class EnvironmentResearchHttpApi extends HttpApiGroup.make("research").add(
+  HttpApiEndpoint.get(
+    "artifact",
+    "/api/research/projects/:researchProjectId/runs/:runId/artifacts/:artifactId",
+    {
+      headers: OptionalBearerHeaders,
+      params: Schema.Struct({ ...ResearchRunInput.fields, artifactId: Schema.String }),
+      query: Schema.Struct({ preview: Schema.optionalKey(Schema.String) }),
+      success: Schema.Uint8Array.pipe(HttpApiSchema.asUint8Array()),
+      error: [EnvironmentAuthInvalidError, EnvironmentScopeRequiredError, EnvironmentInternalError],
+    },
+  ).middleware(EnvironmentAuthenticatedAuth),
+) {}
+
 class EnvironmentPullRequestsHttpApi extends HttpApiGroup.make("pullRequests").add(
   HttpApiEndpoint.post("diff", "/api/pull-requests/diff", {
     headers: OptionalBearerHeaders,
@@ -1217,6 +1232,7 @@ export class EnvironmentHttpApi extends HttpApi.make("environment")
   .add(EnvironmentMcpOAuthHttpApi)
   .add(EnvironmentOrchestrationHttpApi)
   .add(EnvironmentPullRequestsHttpApi)
+  .add(EnvironmentResearchHttpApi)
   .add(EnvironmentPreviewHttpApi)
   .add(EnvironmentProjectsHttpApi)
   .add(EnvironmentVoiceHttpApi)

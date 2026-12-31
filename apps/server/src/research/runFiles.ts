@@ -45,7 +45,9 @@ export function manifestEntry(artifact: Artifact): ResearchArtifact | undefined 
     filename,
     sizeBytes: artifact.sizeBytes,
     contentType:
-      contentTypes.get(filename.split(".").at(-1)!.toLowerCase()) ?? "application/octet-stream",
+      (filename.includes(".")
+        ? contentTypes.get(filename.split(".").at(-1)!.toLowerCase())
+        : undefined) ?? "application/octet-stream",
     sha256: artifact.sha256,
   };
 }
@@ -95,18 +97,24 @@ export const makeRunFiles = Effect.gen(function* () {
       truncated,
     };
   }, Effect.scoped);
-  const artifactBytes = Effect.fn("ResearchComputeService.artifactBytes")(function* (
+  const hashArtifact = Effect.fn("ResearchComputeService.hashArtifact")(function* (
     file: string,
-    artifact: Artifact | ResearchArtifact,
+    artifact: Artifact,
   ) {
     const { handle, size } = yield* open(file);
-    if (size > maxBytes)
-      return yield* new ResearchOperationError({ operation: "artifact exceeds 10 MiB" });
     if (artifact.sizeBytes !== undefined && artifact.sizeBytes !== size) return yield* unavailable;
-    const bytes = yield* read(handle, size);
-    const sha256 = NodeCrypto.createHash("sha256").update(bytes).digest("hex");
+    const hash = NodeCrypto.createHash("sha256");
+    const buffer = new Uint8Array(Math.min(256 * 1024, size));
+    let remaining = size;
+    while (remaining > 0) {
+      const count = yield* handle.read(buffer.subarray(0, remaining));
+      if (!count) return yield* unavailable;
+      hash.update(buffer.subarray(0, count));
+      remaining -= count;
+    }
+    const sha256 = hash.digest("hex");
     if (artifact.sha256 && artifact.sha256 !== sha256) return yield* unavailable;
-    return { bytes, sha256 };
+    return { sizeBytes: size, sha256 };
   }, Effect.scoped);
   const storeArtifact = Effect.fn("ResearchComputeService.storeArtifact")(function* (
     directory: string,
@@ -115,7 +123,7 @@ export const makeRunFiles = Effect.gen(function* () {
   ) {
     if (!safePath(artifact.path) || !/^[\w-]+$/.test(job)) return yield* unavailable;
     const source = path.join(directory, outputDir, artifact.path);
-    const { bytes, sha256 } = yield* artifactBytes(source, artifact);
+    const digest = yield* hashArtifact(source, artifact);
     let folder = yield* fs.realPath(config.stateDir);
     for (const part of [
       "research-artifacts",
@@ -128,19 +136,27 @@ export const makeRunFiles = Effect.gen(function* () {
       if ((yield* fs.realPath(folder)) !== folder) return yield* unavailable;
     }
     yield* fs.rename(source, path.join(folder, path.basename(artifact.path)));
-    return { ...artifact, sizeBytes: bytes.length, sha256 };
+    return { ...artifact, ...digest };
   });
   const readArtifact = Effect.fn("ResearchComputeService.readArtifact")(
-    function* (job: JobId, artifact: ResearchArtifact) {
+    function* (job: JobId, artifact: ResearchArtifact, preview = false) {
       if (!safePath(artifact.path) || !/^[\w-]+$/.test(job)) return yield* unavailable;
       const root = yield* fs.realPath(config.stateDir);
       const file = path.join(root, "research-artifacts", job, outputDir, artifact.path);
-      const { bytes } = yield* artifactBytes(file, artifact);
-      const preview =
+      const { handle, size } = yield* open(file);
+      if (size !== artifact.sizeBytes || size > maxBytes) return yield* unavailable;
+      const bytes = yield* read(handle, size);
+      if (
+        artifact.sha256 &&
+        NodeCrypto.createHash("sha256").update(bytes).digest("hex") !== artifact.sha256
+      )
+        return yield* unavailable;
+      const text =
         artifact.contentType.startsWith("text/") || artifact.contentType === "application/json";
-      const body = preview ? bytes.subarray(0, 256 * 1024) : bytes;
+      const body = preview && text ? bytes.subarray(0, 256 * 1024) : bytes;
       return { artifact, body, truncated: body.length < bytes.length };
     },
+    Effect.scoped,
     Effect.mapError((error) => (error._tag === "ResearchOperationError" ? error : unavailable)),
   );
   return { readReceipts, storeArtifact, readArtifact };

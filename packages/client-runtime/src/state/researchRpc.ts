@@ -1,3 +1,7 @@
+import type { ResearchRunInput } from "@t3tools/contracts/research";
+import * as Effect from "effect/Effect";
+import type * as HttpClient from "effect/http/HttpClient";
+import { executeConnectedEnvironmentHttpRequest } from "./environmentHttpAuth.ts";
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import { WS_METHODS } from "@t3tools/contracts/rpc";
 import type * as Atom from "effect/reactivity/Atom";
@@ -10,6 +14,7 @@ import type {
   EnvironmentRpcStreamValue,
 } from "../rpc/client.ts";
 import {
+  createEnvironmentCommand,
   createEnvironmentRpcCommand,
   createEnvironmentRpcSubscriptionAtomFamily,
   runAtomCommand,
@@ -17,7 +22,7 @@ import {
 } from "./runtime.ts";
 
 export function createResearchRpcClient<R, E>(
-  runtime: Atom.AtomRuntime<EnvironmentRegistry | R, E>,
+  runtime: Atom.AtomRuntime<EnvironmentRegistry | HttpClient.HttpClient | R, E>,
   registry: AtomRegistry.AtomRegistry,
   primaryEnvironmentId?: Atom.Atom<EnvironmentId | null>,
 ) {
@@ -148,6 +153,36 @@ export function createResearchRpcClient<R, E>(
     removeBackend,
     testBackend,
     reloadBackends,
+    fetchArtifact: createEnvironmentCommand(runtime, {
+      label: "research.fetchArtifact",
+      execute: ({
+        preview,
+        ...params
+      }: typeof ResearchRunInput.Type & { artifactId: string; preview?: boolean }) => {
+        const endpoint = { params, query: preview ? { preview: "1" } : {} };
+        return executeConnectedEnvironmentHttpRequest({
+          group: "research",
+          method: "GET",
+          url: (urls) => urls.artifact(endpoint),
+          timeoutMs: 60_000,
+          requestInit: { redirect: "error" },
+          request: ({ client, headers }) =>
+            client.artifact({ ...endpoint, headers, responseMode: "response-only" }).pipe(
+              Effect.flatMap((response) =>
+                response.arrayBuffer.pipe(
+                  Effect.map((bytes) => ({
+                    status: response.status,
+                    bytes: new Uint8Array(bytes),
+                    truncated: response.headers["x-preview-truncated"] === "true",
+                    contentType: response.headers["content-type"],
+                  })),
+                ),
+              ),
+            ),
+          isUnauthorizedResponse: (response) => response.status === 401,
+        });
+      },
+    }),
     getRunDetail: command(methods.researchGetRunDetail),
     getJobLogs: command(methods.researchGetJobLogs),
     cancelJob: command(methods.researchCancelJob),

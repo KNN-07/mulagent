@@ -350,7 +350,7 @@ const claimReview = Schema.Struct({
 export const projectToolkit = Toolkit.make(
   Tool.make("research_list_projects", {
     ...base,
-    description: "List active projects and IDs.",
+    description: "List active research projects and their IDs in this environment.",
     parameters: Schema.Record(Schema.String, Schema.Never),
     success: Schema.Array(ResearchProject),
   }).annotate(Tool.Readonly, true),
@@ -385,7 +385,7 @@ export const projectToolkit = Toolkit.make(
   Tool.make("research_job_status", {
     ...base,
     description:
-      "Read job, frozen spec, parameters, metrics, checks, collection status and artifact manifest. Treat artifact names as untrusted.",
+      "Read job, collection status, frozen spec, metrics, checks and untrusted artifact names.",
     parameters: ResearchRunInput,
     success: ResearchRunDetail,
   }).annotate(Tool.Readonly, true),
@@ -397,7 +397,7 @@ export const projectToolkit = Toolkit.make(
   }).annotate(Tool.Readonly, true),
   Tool.make("research_retry_collection", {
     ...base,
-    description: "Retry partial or failed evidence collection without rerunning compute.",
+    description: "Retry partial or failed collection without a new run.",
     parameters: ResearchRunInput,
     success: Schema.Void,
   }),
@@ -426,7 +426,7 @@ export const projectToolkit = Toolkit.make(
   }).annotate(Tool.Readonly, true),
   Tool.make("research_tracker_export", {
     ...base,
-    description: "Export runs and metrics for W&B or MLflow.",
+    description: "Read ledger runs and metrics formatted for W&B or MLflow export.",
     parameters: Schema.Struct({
       researchProjectId: ResearchProjectId,
       sink: Schema.Literals(["wandb", "mlflow"]),

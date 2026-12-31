@@ -500,18 +500,21 @@ const make = Effect.gen(function* () {
     const node =
       run.nodeId &&
       store.db
-        .prepare(`SELECT json_extract(n.payload, '$.key') AS step, c.node AS trial
+        .prepare(`SELECT json_extract(n.payload, '$.key') AS step, json_extract(n.payload, '$.status') AS status, c.node AS trial
         FROM workflow_nodes n LEFT JOIN research_trial_candidates c ON c.node=n.id
         WHERE n.project=? AND n.id=?`)
         .get(run.researchProjectId, run.nodeId);
-    const checkpoint = node?.trial
-      ? store.db
-          .prepare(`SELECT r.id FROM research_trial_checkpoints b
+    const settled =
+      run.endedAt && node && ["done", "failed", "pruned", "skipped"].includes(String(node.status));
+    const checkpoint =
+      node?.trial && !settled
+        ? store.db
+            .prepare(`SELECT r.id FROM research_trial_checkpoints b
               JOIN research_trial_candidates c ON c.checkpoint=b.best
               JOIN runs r ON r.node=c.node
-              WHERE b.project=? AND b.branch=?`)
-          .get(run.researchProjectId, run.branchId)
-      : undefined;
+              WHERE b.project=? AND b.branch=? AND r.id<>?`)
+            .get(run.researchProjectId, run.branchId, run.id)
+        : undefined;
     const retainedScore =
       checkpoint &&
       store.ledger
@@ -562,6 +565,8 @@ const make = Effect.gen(function* () {
       verifiedLockedEval,
       typeof node?.step === "string" ? node.step : undefined,
     );
+    // Checkpoint promotion and rollback already committed the workflow's verdict.
+    const completed = settled ? { ...checked.run, verdict: run.verdict } : checked.run;
     if (run.endedAt && run.gainInterval) {
       const refs = gainMetricRefs(run.id);
       store.db
@@ -569,7 +574,7 @@ const make = Effect.gen(function* () {
         .run(run.id, refs.lower.name, refs.upper.name);
       store.db.prepare("DELETE FROM research_rungs WHERE run=? AND applied=0").run(run.id);
     }
-    if (checked.run.status === "finished" && checked.run.integrity === "trusted" && checked.stats) {
+    if (completed.status === "finished" && completed.integrity === "trusted" && checked.stats) {
       const refs = gainMetricRefs(run.id);
       const [lower, upper] = checked.stats.ci95;
       const gainInterval = {
@@ -579,15 +584,15 @@ const make = Effect.gen(function* () {
         seeds: [...peers.map((peer) => peer.seed), run.seed!],
         runIds: [...cohort.map((peer) => peer.id), run.id],
       };
-      store.ledger.putRun({ ...checked.run, gainInterval });
+      store.ledger.putRun({ ...completed, gainInterval });
       store.ledger.addMetric({ ...refs.lower, value: lower });
       store.ledger.addMetric({ ...refs.upper, value: upper });
-    } else store.ledger.putRun(checked.run);
-    store.ledger.recordCompletedRunSpend(checked.run, run.endedAt ? run : undefined);
+    } else store.ledger.putRun(completed);
+    store.ledger.recordCompletedRunSpend(completed, run.endedAt ? run : undefined);
     store.db
       .prepare("UPDATE research_reservations SET hours=?,usd=? WHERE run=?")
       .run(usage.gpuHours, usage.usd, run.id);
-    if (checked.run.status === "cancelled") {
+    if (completed.status === "cancelled") {
       const gate = store.db
         .prepare(`SELECT g.id FROM research_reservations r
         JOIN gates g ON g.id=r.gate AND g.project=? WHERE r.run=? AND json_extract(g.payload,'$.status')='open'`)
@@ -600,25 +605,27 @@ const make = Effect.gen(function* () {
           timestamp(),
         );
     }
-    if (checked.run.status === "finished" && checked.run.integrity === "trusted" && checked.stats) {
+    if (completed.status === "finished" && completed.integrity === "trusted" && checked.stats) {
       for (const peer of cohort)
         store.ledger.putRun({
           ...peer,
           integrity: "trusted",
           checks: peer.checks.map((c) =>
-            c.name === "stats" ? checked.run.checks.find((x) => x.name === "stats")! : c,
+            c.name === "stats" ? completed.checks.find((x) => x.name === "stats")! : c,
           ),
         });
-      store.db
-        .prepare("INSERT OR IGNORE INTO research_rungs VALUES(?,?,?,?,?,0)")
-        .run(
-          run.id,
-          run.researchProjectId,
-          run.branchId,
-          run.scope ?? "toy",
-          checked.stats.ci95[0],
-        );
+      if (!settled)
+        store.db
+          .prepare("INSERT OR IGNORE INTO research_rungs VALUES(?,?,?,?,?,0)")
+          .run(
+            run.id,
+            run.researchProjectId,
+            run.branchId,
+            run.scope ?? "toy",
+            checked.stats.ci95[0],
+          );
     }
+    return completed;
   };
   const authorize = (runId: string, token: string) =>
     token.length > 0 &&
@@ -894,7 +901,12 @@ const make = Effect.gen(function* () {
       : undefined;
     return { artifacts: [...artifacts], logAvailable, collectionStatus, collectionError };
   };
-  const completeRun = (run: Run, phase: string, usage: { gpuHours: number; usd: number }) => {
+  const completeRun = (
+    run: Run,
+    phase: string,
+    job: JobStatus,
+    usage: { gpuHours: number; usd: number },
+  ) => {
     const inputs = store.db
       .prepare("SELECT finish,params FROM research_job_inputs WHERE run=?")
       .get(run.id)!;
@@ -905,13 +917,29 @@ const make = Effect.gen(function* () {
         : phase === "cancelled"
           ? "cancelled"
           : "failed";
-    finish(
+    const completed = finish(
       run,
       { ...receipt, status },
       JSON.parse(String(inputs.params)),
       usage,
       phase === "succeeded" && store.ledger.runSpec(run.id)?.lockedEval !== undefined,
     );
+    const needsEvidence =
+      phase === "succeeded" &&
+      completed.status === "finished" &&
+      (!receipt ||
+        job.collectionStatus === "failed" ||
+        job.collectionStatus === "pending" ||
+        (job.collectionStatus === "partial" && completed.integrity === "rejected"));
+    if (needsEvidence && !run.endedAt) {
+      store.db
+        .prepare(
+          "INSERT OR IGNORE INTO research_collection_holds(run,retries,next_retry) VALUES(?,0,?)",
+        )
+        .run(run.id, clock.currentTimeMillisUnsafe() + 10_000);
+    } else if (!needsEvidence) {
+      store.db.prepare("DELETE FROM research_collection_holds WHERE run=?").run(run.id);
+    }
   };
   const tick = Effect.fn("ResearchComputeService.tick")(function* () {
     const dispatchable = store.db.prepare(`
@@ -970,6 +998,8 @@ const make = Effect.gen(function* () {
         catch: () => new ResearchOperationError({ operation: "job status" }),
       }).pipe(Effect.tapError(Effect.logWarning), Effect.option);
       if (status._tag === "None" && !terminal) continue;
+      const previous =
+        run.jobId === nativeId ? Option.getOrUndefined(readPreviousJob(row.previous)) : undefined;
       // The scheduler already recorded a terminal outcome, even if the backend just went offline.
       const remote: JobStatus =
         status._tag === "Some"
@@ -978,14 +1008,13 @@ const make = Effect.gen(function* () {
               id: nativeId,
               backendId: backend.describe().id,
               nodes: [],
+              ...previous,
               state:
                 ticket.phase === "succeeded" || ticket.phase === "cancelled"
                   ? ticket.phase
                   : "failed",
               preempted: attempts.at(-1)?.outcome === "preempted",
             };
-      const previous =
-        run.jobId === remote.id ? Option.getOrUndefined(readPreviousJob(row.previous)) : undefined;
       // A busy log may have scrolled the last sample out of the bounded tail.
       // Keep the host's original observation time until this attempt reports again.
       const pushed = updates.get(run.id);
@@ -1075,7 +1104,7 @@ const make = Effect.gen(function* () {
             }),
             { gpuHours: 0, usd: 0 },
           );
-          completeRun(updated, String(ticket.phase), usage);
+          completeRun(updated, String(ticket.phase), finalJob, usage);
         } else {
           const active =
             observed?.nonFinite && store.ledger.project(run.researchProjectId)?.stopOnNonFinite
@@ -1090,6 +1119,21 @@ const make = Effect.gen(function* () {
           });
         }
       });
+    }
+    // Claim before I/O so even a missing backend or restart consumes a bounded retry.
+    const now = clock.currentTimeMillisUnsafe();
+    for (const held of store.db
+      .prepare(`SELECT h.run,r.project FROM research_collection_holds h
+      JOIN runs r ON r.id=h.run WHERE h.next_retry<=? ORDER BY h.next_retry LIMIT 8`)
+      .all(now)) {
+      store.db
+        .prepare(`UPDATE research_collection_holds SET retries=retries+1,
+        next_retry=CASE WHEN retries=0 THEN ? ELSE NULL END WHERE run=?`)
+        .run(now + 30_000, String(held.run));
+      yield* retryHeldCollection(
+        ResearchProjectId.make(String(held.project)),
+        ResearchRunId.make(String(held.run)),
+      ).pipe(Effect.tapError(Effect.logWarning), Effect.ignore);
     }
     const finishedSources = store.db
       .prepare(`SELECT s.run FROM research_trial_sources s
@@ -1714,6 +1758,7 @@ const make = Effect.gen(function* () {
     project: ResearchProjectId,
     runId: ResearchRunId,
     id: string,
+    preview = false,
   ) {
     const { job, artifacts } = yield* Effect.try({
       try: () => runEvidence(project, runId),
@@ -1722,9 +1767,9 @@ const make = Effect.gen(function* () {
     const artifact = artifacts.find((entry) => entry.id === id);
     if (!job || !artifact)
       return yield* new ResearchOperationError({ operation: "unknown research artifact" });
-    return yield* files.readArtifact(job.id, artifact);
+    return yield* files.readArtifact(job.id, artifact, preview);
   });
-  const retryCollection = Effect.fn("ResearchComputeService.retryCollection")(function* (
+  const retryHeldCollection = Effect.fn("ResearchComputeService.retryHeldCollection")(function* (
     project: ResearchProjectId,
     runId: ResearchRunId,
   ) {
@@ -1737,7 +1782,9 @@ const make = Effect.gen(function* () {
       !job ||
       !ticket ||
       ticket.native !== job.id ||
-      (job.collectionStatus !== "failed" && job.collectionStatus !== "partial")
+      (job.collectionStatus !== "failed" &&
+        job.collectionStatus !== "partial" &&
+        job.collectionStatus !== "pending")
     )
       return yield* new ResearchOperationError({
         operation: "no incomplete collection for this run",
@@ -1754,17 +1801,25 @@ const make = Effect.gen(function* () {
         ticket.phase === "succeeded",
         job,
       );
-      store.ledger.putJob(project, { ...job, ...details });
+      const collected = { ...job, ...details };
+      store.ledger.putJob(project, collected);
       if (
         job.preempted ||
-        !collection.receipts.some(({ entry }) => entry.operation !== "artifacts")
+        (collected.collectionStatus !== "collected" &&
+          !collection.receipts.some(({ entry }) => entry.operation !== "artifacts"))
       )
         return;
-      completeRun(lookup(run.id), String(ticket.phase), {
+      completeRun(lookup(run.id), String(ticket.phase), collected, {
         gpuHours: run.gpuHours,
         usd: run.computeUsd ?? 0,
       });
     });
+  });
+  const retryCollection = Effect.fn("ResearchComputeService.retryCollection")(function* (
+    project: ResearchProjectId,
+    runId: ResearchRunId,
+  ) {
+    return yield* retryHeldCollection(project, runId);
   }, tickLock.withPermits(1));
   const jobLogs = Effect.fn("ResearchComputeService.jobLogs")(function* (
     project: ResearchProjectId,
