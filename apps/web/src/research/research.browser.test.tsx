@@ -1311,7 +1311,8 @@ describe("research workspace browser interactions", () => {
     const left = timedRun(1, 8_077);
     const longer = timedRun(2, 11_549);
     const equal = timedRun(3, 8_077);
-    setup({ ...base, runs: [instant, left, longer, equal], jobs: [] });
+    const clockSkewed = timedRun(4, -1_000);
+    setup({ ...base, runs: [instant, left, longer, equal, clockSkewed], jobs: [] });
     await using _viewport = await useDesktopViewport();
     await using screen = await render(
       <ProjectExperimentLogView
@@ -1321,6 +1322,7 @@ describe("research workspace browser interactions", () => {
     );
     for (const [run, label] of [
       [instant, "0s"],
+      [clockSkewed, "0s"],
       [left, "8.1s"],
     ] as const) {
       await userEvent.click(

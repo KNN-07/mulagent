@@ -244,7 +244,9 @@ export const LINEAGE_LANE_BG: Record<LineageTone, string> = {
 };
 
 export function formatRunDuration(elapsedMs: number, resolve: MessageResolver = mSource): string {
-  return elapsedMs === 0 ? resolve(msg`${{ seconds: 0 }}s`) : formatDuration(elapsedMs, resolve);
+  return !Number.isFinite(elapsedMs) || elapsedMs <= 0
+    ? resolve(msg`${{ seconds: 0 }}s`)
+    : formatDuration(elapsedMs, resolve);
 }
 
 export function formatMetricValue(value: number | null | undefined, digits = 3): string {
