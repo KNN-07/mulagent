@@ -188,6 +188,7 @@ details[open] summary { margin-bottom: 12px; }
 
 .badge {
   display: inline-flex;
+  white-space: nowrap;
   align-items: center;
   padding: 2px 8px;
   border-radius: 999px;
@@ -615,9 +616,19 @@ function renderHeader(snapshot: ResearchSnapshot, opts?: RenderReportOptions): s
 function renderNarrativeBlock(block: string, renderText: (text: string) => string): string {
   const inline = (text: string) =>
     text
-      .split(/\*\*([^*\n]+)\*\*/)
-      .map((part, i) => (i % 2 ? `<strong>${renderText(part)}</strong>` : renderText(part)))
+      .split(/(\*\*[^*\n]+\*\*|\*[^*\n]+\*)/)
+      .map((part, i) => {
+        if (i % 2 === 0) return renderText(part);
+        return part.startsWith("**")
+          ? `<strong>${renderText(part.slice(2, -2))}</strong>`
+          : `<em>${renderText(part.slice(1, -1))}</em>`;
+      })
       .join("");
+  const heading = /^(#{1,6})[ \t]+(.+)$/.exec(block);
+  if (heading) {
+    const level = heading[1]!.length;
+    return `<h${level}>${inline(heading[2]!)}</h${level}>`;
+  }
   const lines = block.split(/\r?\n/);
   if (lines.length >= 3 && lines.every((line) => /^\s*\|.*\|\s*$/.test(line))) {
     const rows = lines.map((line) =>
@@ -669,7 +680,9 @@ function renderNarrativeSection(
   };
   const body = template
     .trim()
-    .split(/(?:\r?\n){2,}/)
+    .split(/(?:\r?\n){2,}|^(#{1,6}[ \t]+[^\r\n]+)\r?$/m)
+    .filter((block) => block?.trim())
+    .map((block) => block.trim())
     .map((block) => renderNarrativeBlock(block, renderText))
     .join("");
   const statusBadge =
@@ -1320,7 +1333,7 @@ function renderLineageSection(snapshot: ResearchSnapshot): string {
 
       return `<li class="lineage-item" id="node-${escapeAttr(node.id)}">
   <span class="mono muted">${escapeHtml(node.key)}</span>
-  <span class="badge">${escapeHtml(node.kind)}</span>
+  <span class="badge">${escapeHtml(node.kind === "custom" && node.key === "formalize" && node.agent === "prover" ? node.key : node.kind)}</span>
   <span class="badge ${badgeClassForNodeStatus(node.status)}">${escapeHtml(NODE_STATUS_LABELS[node.status])}</span>
   <strong style="color:var(--fg-strong);font-weight:500">${escapeHtml(node.title)}</strong>
   ${branchHtml}
@@ -1340,16 +1353,38 @@ function renderLineageSection(snapshot: ResearchSnapshot): string {
 </section>`;
 }
 
+function informalStatement(text: string) {
+  if (!text.trimStart().startsWith("{")) return text;
+  try {
+    const claim = JSON.parse(text);
+    if (
+      typeof claim.conclusion !== "string" ||
+      !Array.isArray(claim.assumptions) ||
+      !claim.assumptions.every((item: unknown) => typeof item === "string")
+    )
+      return text;
+    return claim.assumptions.length
+      ? `Assuming ${claim.assumptions.join(" and ")}, ${claim.conclusion}`
+      : claim.conclusion;
+  } catch {
+    return text;
+  }
+}
+
 function renderLeanSection(snapshot: ResearchSnapshot): string {
   const { leanClaims } = snapshot;
   const rows = leanClaims
     .map((claim) => {
       const axiomsText =
-        claim.axioms.length > 0 ? claim.axioms.map(escapeHtml).join(", ") : "none (kernel clean)";
+        claim.axioms.length > 0
+          ? claim.axioms.map(escapeHtml).join(", ")
+          : claim.status === "proven"
+            ? "none (kernel clean)"
+            : "unverified";
       const hasSorry = claim.axioms.some((a) => a.toLowerCase().includes("sorry"));
       return `<tr>
   <td class="mono">${escapeHtml(claim.name)}</td>
-  <td>${escapeHtml(claim.informal)}</td>
+  <td>${escapeHtml(informalStatement(claim.informal))}</td>
   <td>${claim.statementApproved ? `<span class="tone-green">approved</span>` : `<span class="muted">pending</span>`}</td>
   <td><span class="badge ${badgeClassForLeanStatus(claim.status)}">${escapeHtml(claim.status)}</span></td>
   <td class="mono ${hasSorry ? "tone-red" : "muted-2"}">${axiomsText}</td>

@@ -232,6 +232,32 @@ const metrics: RunMetric[] = [
 ];
 
 describe("renderReport", () => {
+  it("distinguishes open statements from kernel-checked proofs in the built-in proof workflow", () => {
+    const html = renderReport(
+      {
+        ...snapshot,
+        nodes: [{ ...snapshot.nodes[0]!, key: "formalize", kind: "custom", agent: "prover" }],
+        leanClaims: [
+          snapshot.leanClaims[0]!,
+          {
+            ...snapshot.leanClaims[1]!,
+            axioms: [],
+            informal: JSON.stringify({
+              assumptions: ["x < y", "y < z"],
+              conclusion: "x < z",
+            }),
+          },
+        ],
+      },
+      [],
+    );
+    expect(html).toContain('class="badge">formalize</span>');
+    expect(html).toContain("Assuming x &lt; y and y &lt; z, x &lt; z");
+    expect(html.match(/none \(kernel clean\)/g)).toHaveLength(1);
+    expect(html).toContain(">unverified</td>");
+    expect(html).toMatch(/\.badge \{[^}]*white-space: nowrap/);
+  });
+
   it("keeps retries, unrelated changes, and unverified runs out of a seed comparison", () => {
     const first = { ...snapshot.runs[0]!, dataHash: "dataset" };
     const branch = {
@@ -337,6 +363,7 @@ describe("renderReport", () => {
         higherIsBetter: true,
         baseline: 0.654,
         template: [
+          "## *Synthesis* and **<script>**",
           "**Curriculum** reached {{metric:r-003:success_32}} vs baseline {{metric:r-004:success_32}} (bad ref {{metric:r-999:success_32}}).",
           "",
           "| Method | Accuracy |",
@@ -364,6 +391,7 @@ describe("renderReport", () => {
     // Self-contained: no external scripts or external stylesheets
     expect(html).toContain("<!doctype html>");
     expect(html).not.toContain("<script");
+    expect(html).toContain("<h2><em>Synthesis</em> and <strong>&lt;script&gt;</strong></h2>");
     expect(html).not.toContain("fonts.googleapis.com");
     expect(html).toContain("@media (prefers-color-scheme: light)");
     expect(html).toContain("JetBrains Mono");
