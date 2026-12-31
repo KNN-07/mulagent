@@ -87,7 +87,7 @@ function BranchName({ branch }: { readonly branch: ResearchBranch }) {
   );
 }
 
-/** On a branch's thread, says when an item came from another branch or from none. */
+/** Says when an item came from a branch other than the thread's own, or from none. */
 function OtherBranchNote({
   branch,
   own,
@@ -95,7 +95,7 @@ function OtherBranchNote({
   readonly branch: ResearchBranch | null;
   readonly own: ResearchBranch | null;
 }) {
-  if (branch?.id === own?.id) return null;
+  if (branch !== null && branch.id === own?.id) return null;
   return (
     <p className="truncate px-1 text-xs text-muted-foreground">
       {branch ? <BranchName branch={branch} /> : <T>Project-wide</T>}

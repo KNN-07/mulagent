@@ -30,7 +30,7 @@ it("focuses Research behind the file and diff opened from it, and closes the pan
   expect(panelState().surfaces.map((surface) => surface.id)).toEqual(tabs);
 });
 
-it("closes Research shown in a pop-out and keeps the conversation tab selected for its return", () => {
+it("closes and reopens Research shown in a pop-out and keeps the conversation tab selected for its return", () => {
   const panels = useRightPanelStore.getState();
   panels.open(threadRef, "research");
   panels.openThread(threadRef, ThreadId.make("side-chat"));
@@ -40,4 +40,6 @@ it("closes Research shown in a pop-out and keeps the conversation tab selected f
   toggleResearchPanel(threadRef);
 
   expect(panelState()).toMatchObject({ isOpen: false, activeSurfaceId: "thread:side-chat" });
+  toggleResearchPanel(threadRef);
+  expect(panelState()).toMatchObject({ isOpen: true, activeSurfaceId: "thread:side-chat" });
 });
