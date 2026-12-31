@@ -15,6 +15,7 @@ import { page, userEvent } from "vite-plus/test/browser";
 import "~/index.css";
 import { useDiffPanelStore } from "~/diffPanelStore";
 import { selectActiveRightPanelSurface, useRightPanelStore } from "~/rightPanelStore";
+import { type ThreadPopout, useThreadPopoutStore } from "~/threadPopoutStore";
 import { render } from "../../test/render";
 import type { ResearchClient, ResearchWorkspaceSnapshot } from "./client";
 import { createInitialSeedSnapshots, WORLD_MODEL_PROJECT_ID } from "./fixtures/mockSeedData";
@@ -161,6 +162,8 @@ vi.mock("~/state/entities", () => ({
       : null,
   useProjects: () => [],
   useThreadShellsForProjectRefs: () => [],
+  waitForThreadCheckpointRun: (_ref: ScopedThreadRef, checkpointId: string) =>
+    Promise.resolve(checkpointId === "checkpoint" ? "run-of-checkpoint" : null),
 }));
 
 vi.mock("~/components/files/FileBrowserPanel", () => ({
@@ -446,7 +449,9 @@ describe("research workspace browser interactions", () => {
     await using screen = await render(panel(preflight));
     await userEvent.click(screen.getByRole("link", { name: "Review changes" }));
     expect(screen.router?.state.location.pathname).toBe("/remote/hillclimb");
-    expect(selection(hillclimb)).toEqual({ kind: "latest-turn" });
+    await vi.waitFor(() =>
+      expect(selection(hillclimb)).toMatchObject({ kind: "turn", turnId: "run-of-checkpoint" }),
+    );
     expect(selection(preflight)).toBeUndefined();
     expect(
       selectActiveRightPanelSurface(
@@ -455,6 +460,18 @@ describe("research workspace browser interactions", () => {
       )?.kind,
     ).toBe("diff");
     expect(onOpenDiff).not.toHaveBeenCalled();
+
+    // A thread in its own window comes forward there, and this window stays where it is.
+    const target = scopeThreadRef(env, hillclimb);
+    await screen.router!.navigate({ to: "/" });
+    useThreadPopoutStore.setState({
+      popouts: [{ key: scopedThreadKey(target), name: "popout" } as ThreadPopout],
+    });
+    using _popouts = {
+      [Symbol.dispose]: () => useThreadPopoutStore.setState({ popouts: [] }),
+    };
+    await userEvent.click(screen.getByRole("link", { name: "Review changes" }));
+    expect(screen.router?.state.location.pathname).toBe("/");
 
     mockState.snapshot = {
       ...mockState.snapshot!,
@@ -773,6 +790,9 @@ describe("research workspace browser interactions", () => {
     expect(screen.container.textContent).not.toContain("sample-539");
     await userEvent.click(size);
     await expect.element(screen.getByText(/"sample-0","sample-1"/)).toBeVisible();
+    using write = vi.spyOn(navigator.clipboard, "writeText").mockResolvedValue();
+    await userEvent.click(screen.getByRole("button", { name: "Copy contents" }).first());
+    expect(write.mock.lastCall?.[0]).toContain('"sample-539"');
   });
 
   it("shows the recorded numbers in a claim, its critic, and the note to the writer", async () => {
@@ -799,20 +819,36 @@ describe("research workspace browser interactions", () => {
         { runId: run.id, name: "accuracy", value: 0.972, split: "holdout", step: 1 },
       ],
     });
-    await using screen = await render(
+    const view = () => (
       <GateReviewView
         environmentId={EnvironmentId.make("remote")}
         projectId={base.project.projectId}
         findingId={finding.id}
-      />,
+      />
     );
+    await using screen = await render(view());
     await expect.element(screen.getByText("Curriculum reaches 97.2%.")).toBeVisible();
     await expect.element(screen.getByText("Is 97.2% noise?")).toBeVisible();
     await expect.element(screen.getByText("Compare [f1 unavailable].")).toBeVisible();
-    await expect
-      .element(screen.getByLabelText("Note to the writer"))
-      .toHaveValue("Add the critic's caveat: Only 97.2% on one split");
+    const note = screen.getByLabelText("Note to the writer");
+    await expect.element(note).toHaveValue("Add the critic's caveat: Only 97.2% on one split");
     expect(screen.container.textContent).not.toContain("{{metric");
+
+    // An untouched note follows the ledger. An edited one is the reviewer's.
+    const record = async (value: number, step: number) => {
+      const metric = { runId: run.id, name: "accuracy", value, split: "holdout" as const, step };
+      mockState.snapshot = {
+        ...mockState.snapshot!,
+        metrics: [...mockState.snapshot!.metrics, metric],
+      };
+      await screen.rerender(view());
+    };
+    await record(0.981, 2);
+    await expect.element(note).toHaveValue("Add the critic's caveat: Only 98.1% on one split");
+    await userEvent.fill(note, "");
+    await record(0.99, 3);
+    await expect.element(screen.getByText("Curriculum reaches 99.0%.")).toBeVisible();
+    await expect.element(note).toHaveValue("");
   });
 
   it("lists a pending edit and a new project's age in the overview", async () => {

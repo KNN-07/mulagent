@@ -76,7 +76,9 @@ function GateReviewBody({
     finding.caveats[0] !== undefined
       ? gt`Add the critic's caveat: ${{ caveat: withMetrics(finding.caveats[0]) }}`
       : "";
-  const [note, setNote] = useState(defaultNote);
+  // Until it is edited, the note follows the snapshot, so it never sends numbers no longer shown.
+  const [editedNote, setEditedNote] = useState<string | null>(null);
+  const note = editedNote ?? defaultNote;
   const [submitting, setSubmitting] = useState(false);
   const [showAllEvidence, setShowAllEvidence] = useState(false);
   const [savingRelease, setSavingRelease] = useState(false);
@@ -284,7 +286,7 @@ function GateReviewBody({
                     rows={3}
                     value={note}
                     disabled={!canOperate || submitting}
-                    onChange={(event) => setNote(event.target.value)}
+                    onChange={(event) => setEditedNote(event.target.value)}
                     placeholder={gt`Add caveats, scope limits, or follow-up instructions for the writer`}
                   />
                 </div>

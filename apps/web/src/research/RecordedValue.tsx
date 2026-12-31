@@ -1,5 +1,7 @@
 import { part, plural, T, useGT } from "gt-react";
 
+import { MessageCopyButton } from "~/components/chat/MessageCopyButton";
+
 const MAX_INLINE_ITEMS = 6;
 const MAX_INLINE_CHARS = 200;
 const MAX_PREVIEW_CHARS = 1_000;
@@ -30,9 +32,10 @@ export function RecordedValue({ value }: { readonly value: unknown }) {
         {text.slice(0, MAX_PREVIEW_CHARS)}
       </code>
       {text.length > MAX_PREVIEW_CHARS ? (
-        <p className="mt-1 text-2xs text-muted-foreground">
+        <div className="mt-1 flex items-center justify-between gap-2 text-start text-2xs text-muted-foreground">
           <T>Only the start of this value is shown.</T>
-        </p>
+          <MessageCopyButton text={text} label={gt`Copy contents`} size="icon-xs" variant="ghost" />
+        </div>
       ) : null}
     </details>
   );

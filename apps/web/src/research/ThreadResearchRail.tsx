@@ -345,11 +345,16 @@ function PendingEditSection({
       ) : null}
       <div className="flex flex-wrap items-center justify-end gap-1.5">
         {editThreadId !== threadId ? (
-          <ReviewChangesButton environmentId={environmentId} threadId={editThreadId} />
+          <ReviewChangesButton
+            environmentId={environmentId}
+            threadId={editThreadId}
+            checkpointId={pendingEdit.checkpointId}
+          />
         ) : onOpenDiff ? (
           <ReviewChangesButton
             environmentId={environmentId}
             threadId={editThreadId}
+            checkpointId={pendingEdit.checkpointId}
             onOpenDiff={onOpenDiff}
           />
         ) : null}

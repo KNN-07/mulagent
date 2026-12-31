@@ -5,23 +5,36 @@ import { T } from "gt-react";
 import { GitCompareArrowsIcon } from "lucide-react";
 
 import { Button } from "~/components/ui/button";
-import { useDiffPanelStore } from "~/diffPanelStore";
+import { selectThreadDiffPanelSelection, useDiffPanelStore } from "~/diffPanelStore";
 import { useRightPanelStore } from "~/rightPanelStore";
+import { waitForThreadCheckpointRun } from "~/state/entities";
+import { revealThreadPopout } from "~/threadPopoutStore";
 
 /** Opens the Diff panel of the thread a pending edit came from. */
 export function ReviewChangesButton({
   environmentId,
   threadId,
+  checkpointId,
   onOpenDiff,
 }: {
   readonly environmentId: EnvironmentId;
   readonly threadId: ThreadId;
+  /** The checkpoint that recorded the edit. */
+  readonly checkpointId: string | undefined;
   /** Opens the panel in place. Set only when `threadId` is the thread already on screen. */
   readonly onOpenDiff?: (() => void) | undefined;
 }) {
   const target = scopeThreadRef(environmentId, threadId);
-  // A pending edit is what the thread's newest checkpoint changed.
-  const selectEdit = () => useDiffPanelStore.getState().selectLatestTurn(target);
+  const selectEdit = () => {
+    const { selectLatestTurn, selectTurn } = useDiffPanelStore.getState();
+    selectLatestTurn(target);
+    if (checkpointId === undefined) return;
+    // Later turns may have changed nothing, and a thread that was not open has no turns yet.
+    void waitForThreadCheckpointRun(target, checkpointId).then((runId) => {
+      const selection = selectThreadDiffPanelSelection(useDiffPanelStore.getState(), target);
+      if (runId !== null && selection.kind === "latest-turn") selectTurn(target, runId);
+    });
+  };
   const label = (
     <>
       <GitCompareArrowsIcon aria-hidden="true" />
@@ -50,9 +63,11 @@ export function ReviewChangesButton({
         <Link
           to="/$environmentId/$threadId"
           params={{ environmentId, threadId }}
-          onClick={() => {
+          onClick={(event) => {
             selectEdit();
             useRightPanelStore.getState().open(target, "diff");
+            // This window has only a placeholder for a thread shown in its own window.
+            if (revealThreadPopout(target)) event.preventDefault();
           }}
         />
       }

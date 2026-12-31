@@ -839,7 +839,11 @@ function BranchWorkspaceBody({
               </span>
               <div className="ml-auto flex items-center gap-1.5">
                 {diffThreadId ? (
-                  <ReviewChangesButton environmentId={environmentId} threadId={diffThreadId} />
+                  <ReviewChangesButton
+                    environmentId={environmentId}
+                    threadId={diffThreadId}
+                    checkpointId={snapshot.pendingEdits?.[branchId]?.checkpointId}
+                  />
                 ) : null}
                 <Button
                   size="xs"

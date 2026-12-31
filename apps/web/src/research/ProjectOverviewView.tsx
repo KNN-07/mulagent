@@ -535,7 +535,7 @@ function ActiveProjectOverviewBody({
                   {m(statusMeta.label)}
                 </Badge>
               </div>
-              {snapshot.project.createdAt ? (
+              {startedAge ? (
                 <span className="tabular-nums">
                   {startedAge === "now" ? (
                     <T>started just now</T>
