@@ -33,9 +33,13 @@ Expand **Workflow** on the overview to read stage summaries. The counter include
 
 ### Monitor a running experiment
 
-Open a branch’s **Results** or **Autoresearch** to follow active runs. With the current Python SDK, training loss, step, and holdout scores appear as the backend delivers job logs. Choose **Inspect run** to open the experiment log. Live readings are provisional. The server checks the completed run separately before using its results in a finding.
+Open a branch’s **Results** or **Autoresearch** to follow active runs. With the current Python SDK, training loss, step, and holdout scores appear as the backend delivers job logs. Live readings are provisional. The server checks the completed run separately before using its results in a finding.
 
 The monitor flags a score worse than its baseline, a non-finite measurement, or a ten-minute gap after receiving metrics. A quiet job may still be working, especially during evaluation or when a backend buffers logs. Check the run before stopping it.
+
+Select a run in the experiment log, a branch’s **Results** or **Autoresearch** to inspect it. The inspector compares the result with its paired baseline and shows the commit, frozen plan and spend behind it. **Logs** reads the job’s latest output when you open it. **Artifacts** shows figures, previews text, tables and notebooks, and downloads files up to 10 MiB. Larger files, such as checkpoints, stay on the machine that hosts the project, and the inspector lists their size and SHA-256.
+
+To stop one bad run without pruning its branch, choose **Cancel run**. If the inspector reports missing evidence, fix the backend problem it names and choose **Retry collection**.
 
 To request cancellation when a live measurement is NaN or infinite, enable **Stop runs on NaN or infinity** on the project overview. It starts off and applies to running and future jobs. Switching it off prevents new cancellation requests. It cannot undo one already sent. A delayed or unavailable live log can also delay or prevent early stopping.
 
@@ -77,7 +81,7 @@ At Gate 3, you can approve a claim that passed the critic, send a claim back for
 
 ## Decide from your phone
 
-Open a research thread in the mobile app and choose **Research decisions** in the header. You can submit a ballot, review a claim with its evidence and critic feedback, or approve or cancel a compute hold. The thread list shows whether research is running, waiting on a question, ready for review, done, failed, or stopped.
+Open a research thread in the mobile app and choose **Research decisions** in the header. You can submit a ballot, review a claim with its evidence and critic feedback, or approve or cancel a compute hold. Under **Experiment runs**, cancel a queued or running run, or retry collecting evidence that is missing. Open the project on web or desktop to read logs and artifacts. The thread list shows whether research is running, waiting on a question, ready for review, done, failed, or stopped.
 
 Linked mobile devices receive research alerts through your existing approval, input, completion, and failure notification preferences in T3 Connect.
 

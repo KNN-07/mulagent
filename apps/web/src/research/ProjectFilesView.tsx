@@ -1,20 +1,15 @@
 import { scopeProjectRef } from "@t3tools/client-runtime/environment";
 import type { EnvironmentId, ProjectId } from "@t3tools/contracts/baseSchemas";
-import { T, useGT, useMessages, Var } from "gt-react";
+import { useNavigate, useSearch } from "@tanstack/react-router";
+import { T, useGT, Var } from "gt-react";
 import { FileCode2Icon, FolderOpenIcon, RefreshCwIcon, XIcon } from "lucide-react";
 import { lazy, Suspense, useState } from "react";
 
-import {
-  FileSurfaceAction,
-  FileSurfaceFailure,
-  FileSurfaceLoading,
-  FileSurfaceNotice,
-} from "~/components/files/fileSurfaceChrome";
-import { useProjectFileQuery } from "~/components/files/projectFilesQueryState";
+import { FileSurfaceAction, FileSurfaceLoading } from "~/components/files/fileSurfaceChrome";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "~/components/ui/tooltip";
 import { useProject } from "~/state/entities";
 
-const ReadOnlySourcePreview = lazy(() => import("~/components/files/ReadOnlySourcePreview"));
+const ResearchFileViewer = lazy(() => import("./ResearchFileViewer"));
 const FileBrowserPanel = lazy(() => import("~/components/files/FileBrowserPanel"));
 
 interface ProjectFilesViewProps {
@@ -24,19 +19,20 @@ interface ProjectFilesViewProps {
 
 export function ProjectFilesView({ environmentId, projectId }: ProjectFilesViewProps) {
   const gt = useGT();
-  const m = useMessages();
   const projectRef = scopeProjectRef(environmentId, projectId);
   const project = useProject(projectRef);
-  const [selectedPath, setSelectedPath] = useState<string | null>(null);
+  const navigate = useNavigate();
+  const selectedPath = useSearch({ strict: false, select: (search) => search.file }) ?? null;
   const [revealId, setRevealId] = useState(0);
-
-  const file = useProjectFileQuery(
-    environmentId,
-    project?.workspaceRoot ?? "",
-    selectedPath,
-    !!project && selectedPath !== null,
-    m,
-  );
+  const [refreshes, setRefreshes] = useState(0);
+  const [actionsTarget, setActionsTarget] = useState<HTMLElement | null>(null);
+  const showFile = (file: string | undefined) => {
+    void navigate({
+      to: "/research/env/$environmentId/projects/$projectId/files",
+      params: { environmentId, projectId },
+      search: { file },
+    });
+  };
 
   if (!project) {
     return (
@@ -67,7 +63,7 @@ export function ProjectFilesView({ environmentId, projectId }: ProjectFilesViewP
             selectedPathRevealId={revealId}
             workspaceMutationId={null}
             onOpenFile={(relativePath) => {
-              setSelectedPath(relativePath);
+              showFile(relativePath);
               setRevealId((current) => current + 1);
             }}
           />
@@ -94,35 +90,24 @@ export function ProjectFilesView({ environmentId, projectId }: ProjectFilesViewP
                 </TooltipTrigger>
                 <TooltipPopup variant="path">{selectedPath}</TooltipPopup>
               </Tooltip>
+              <div ref={setActionsTarget} className="flex shrink-0 items-center" />
               <FileSurfaceAction
                 label={gt`Refresh`}
-                onPress={file.refresh}
-                disabled={file.isPending}
+                onPress={() => setRefreshes((count) => count + 1)}
               >
                 <RefreshCwIcon aria-hidden="true" />
               </FileSurfaceAction>
-              <FileSurfaceAction label={gt`Close`} onPress={() => setSelectedPath(null)}>
+              <FileSurfaceAction label={gt`Close`} onPress={() => showFile(undefined)}>
                 <XIcon aria-hidden="true" />
               </FileSurfaceAction>
             </div>
-            {file.error ? (
-              <FileSurfaceFailure message={file.error} onRetry={file.refresh} />
-            ) : file.data ? (
-              <>
-                {file.data.truncated ? (
-                  <FileSurfaceNotice>
-                    <T>File preview truncated.</T>
-                  </FileSurfaceNotice>
-                ) : null}
-                <div className="flex min-h-0 flex-1 flex-col bg-code">
-                  <Suspense fallback={<FileSurfaceLoading />}>
-                    <ReadOnlySourcePreview name={selectedPath} text={file.data.contents} />
-                  </Suspense>
-                </div>
-              </>
-            ) : (
-              <FileSurfaceLoading />
-            )}
+            <Suspense fallback={<FileSurfaceLoading />}>
+              <ResearchFileViewer
+                name={selectedPath}
+                source={{ environmentId, cwd: project.workspaceRoot, revision: refreshes }}
+                actionsTarget={actionsTarget}
+              />
+            </Suspense>
           </>
         ) : (
           <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-2 p-6 text-center text-xs text-muted-foreground">

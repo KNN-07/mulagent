@@ -33,7 +33,6 @@ import { Label } from "~/components/ui/label";
 import { WorkspacePageContainer } from "~/components/WorkspacePageContainer";
 import { WorkspacePageHeader } from "~/components/WorkspacePageHeader";
 import { isElectron } from "~/env";
-import { useNowMinute } from "~/hooks/useNowMinute";
 import { cn } from "~/lib/utils";
 
 import { LiveRunMonitor } from "./LiveRunMonitor";
@@ -46,7 +45,6 @@ import {
   branchStatusBadgeVariant,
   formatMetricCompact,
   formatMetricDelta,
-  formatShortRelativeAge,
   jobStateBadgeVariant,
   runVerdictLabel,
   runVerdictBadgeVariant,
@@ -60,6 +58,7 @@ import {
   useResearchSnapshot,
 } from "./researchStore";
 import { useCanOperateResearch } from "./rpcClient";
+import { RunInspector } from "./RunInspector";
 
 function RunOutcome({ run }: { readonly run: Run }) {
   const m = useMessages();
@@ -116,9 +115,6 @@ function ActiveLoopWorkspace({
   const deltaIsGood =
     deltaVsBaseline !== null &&
     ((spec?.higherIsBetter ?? true) ? deltaVsBaseline >= 0 : deltaVsBaseline <= 0);
-  const nowMinute = useNowMinute();
-  const referenceMs = Date.parse(`${nowMinute}:00.000Z`);
-
   const handleTogglePause = () => {
     if (!canOperate || mutating || branch.status !== "running") return;
     setMutating(true);
@@ -345,17 +341,13 @@ function ActiveLoopWorkspace({
                         </button>
 
                         {isExpanded ? (
-                          <div className="flex flex-col gap-1.5 wrap-anywhere border-t border-border/60 bg-background/60 px-9 py-2.5 font-mono text-xs text-muted-foreground">
-                            {spec?.command ? <div>$ {spec.command}</div> : null}
-                            <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
-                              <span>id: {run.id}</span>
-                              <span>
-                                <T>
-                                  <Var>{run.gpuHours.toFixed(2)}</Var> GPU-h
-                                </T>
-                              </span>
-                              <span>{formatShortRelativeAge(run.createdAt, referenceMs)}</span>
-                            </div>
+                          <div className="border-t border-border/60 bg-background/60 p-4">
+                            <RunInspector
+                              environmentId={environmentId}
+                              snapshot={snapshot}
+                              run={run}
+                              stale={stale}
+                            />
                           </div>
                         ) : null}
                       </div>

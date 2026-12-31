@@ -1,5 +1,13 @@
 import type { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
-import type { Gate, ResearchActivity, Run } from "@t3tools/contracts/research";
+import type {
+  ExperimentSpec,
+  Gate,
+  JobStatus,
+  ResearchActivity,
+  ResearchArtifact,
+  Run,
+  RunMetric,
+} from "@t3tools/contracts/research";
 
 type ThreadActivity = ResearchActivity["threads"][number];
 
@@ -85,4 +93,76 @@ export function batchResearchThreads(
     }
     return batches;
   });
+}
+
+/** The server refuses to read a stored artifact above this size, for a preview or a download. */
+export const RESEARCH_ARTIFACT_MAX_BYTES = 10 * 1024 * 1024;
+
+export function isActiveResearchRun(run: Pick<Run, "status">): boolean {
+  return run.status === "queued" || run.status === "running";
+}
+
+export function isIncompleteResearchCollection(
+  job: Pick<JobStatus, "collectionStatus"> | undefined,
+): boolean {
+  return job?.collectionStatus === "failed" || job?.collectionStatus === "partial";
+}
+
+export function findResearchRunJob<Job extends Pick<JobStatus, "id" | "runId">>(
+  run: Pick<Run, "id" | "jobId">,
+  jobs: readonly Job[],
+): Job | undefined {
+  return jobs.find((job) => job.runId === run.id && (!run.jobId || job.id === run.jobId));
+}
+
+/** Runs a person can act on: ones to cancel, and ended ones whose evidence can be fetched again. */
+export function actionableResearchRuns(
+  runs: readonly Run[],
+  jobs: readonly JobStatus[],
+): readonly { readonly run: Run; readonly job: JobStatus | undefined }[] {
+  return runs
+    .map((run) => ({ run, job: findResearchRunJob(run, jobs) }))
+    .filter(
+      ({ run, job }) =>
+        isActiveResearchRun(run) ||
+        (run.endedAt !== undefined && isIncompleteResearchCollection(job)),
+    )
+    .sort((a, b) => b.run.number - a.run.number);
+}
+
+/** The baseline measured in the same run, as the integrity checker pairs it, or the plan's. */
+export function researchRunBaseline(
+  metrics: readonly RunMetric[],
+  spec: Pick<ExperimentSpec, "baseline"> | undefined,
+): number | undefined {
+  return (
+    metrics.findLast((metric) => metric.name === "baseline" && metric.split === "holdout")?.value ??
+    spec?.baseline
+  );
+}
+
+const METRIC_SPLITS = ["holdout", "test", "val", "train", undefined] as const;
+
+export function latestResearchMetricsBySplit(metrics: readonly RunMetric[]) {
+  const latest = new Map<string, RunMetric>();
+  for (const metric of metrics) {
+    const key = JSON.stringify([metric.name, metric.split]);
+    if ((latest.get(key)?.step ?? -1) <= (metric.step ?? -1)) latest.set(key, metric);
+  }
+  const rows = [...latest.values()].sort((a, b) => a.name.localeCompare(b.name));
+  return METRIC_SPLITS.map((split) => ({
+    split,
+    metrics: rows.filter((metric) => metric.split === split),
+  })).filter((group) => group.metrics.length > 0);
+}
+
+export function researchArtifactPreview(
+  artifact: Pick<ResearchArtifact, "contentType" | "filename" | "sizeBytes">,
+): "too-large" | "image" | "text" | "file" | "none" {
+  if (artifact.sizeBytes > RESEARCH_ARTIFACT_MAX_BYTES) return "too-large";
+  const { contentType } = artifact;
+  if (contentType.startsWith("image/")) return "image";
+  if (contentType.startsWith("text/") || contentType === "application/json") return "text";
+  if (/^(?:audio|video)\//.test(contentType) || /\.ipynb$/i.test(artifact.filename)) return "file";
+  return "none";
 }

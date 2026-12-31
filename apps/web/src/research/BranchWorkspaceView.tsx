@@ -2,7 +2,7 @@ import { BranchRecipient } from "./ResearchThreadLinks";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import { useCanOperateResearch } from "./rpcClient";
 import type { EnvironmentId, ProjectId } from "@t3tools/contracts/baseSchemas";
-import type { BranchId, ResearchProjectId } from "@t3tools/contracts/research";
+import type { BranchId, ResearchProjectId, Run } from "@t3tools/contracts/research";
 import { Link } from "@tanstack/react-router";
 import { part, plural, T, useGT, useMessages, Var } from "gt-react";
 import {
@@ -10,13 +10,14 @@ import {
   FileCode2Icon,
   FileTextIcon,
   FolderIcon,
+  GitCompareArrowsIcon,
   LockIcon,
   TerminalIcon,
   XIcon,
 } from "lucide-react";
 import { lazy, Suspense, useState, type FormEvent } from "react";
 
-import { useProjectFileQuery } from "~/components/files/projectFilesQueryState";
+import { FileSurfaceLoading } from "~/components/files/fileSurfaceChrome";
 import { Badge } from "~/components/ui/badge";
 import { Button } from "~/components/ui/button";
 import { Label } from "~/components/ui/label";
@@ -32,7 +33,9 @@ import {
 import { Textarea } from "~/components/ui/textarea";
 import { Toggle, ToggleGroup } from "~/components/ui/toggle-group";
 import { cn } from "~/lib/utils";
+import { useRightPanelStore } from "~/rightPanelStore";
 import { useQuietThreadShell } from "~/state/entities";
+import { textDirection } from "~/textDirection";
 
 import { LiveRunMonitor } from "./LiveRunMonitor";
 import { BestSoFarChart } from "./BestSoFarChart";
@@ -49,6 +52,7 @@ import {
   SCALE_RUNG_LABELS,
 } from "./researchPresentation";
 import { ResearchStaleBanner, ResearchStatePanel } from "./ResearchResourceState";
+import { RunInspector } from "./RunInspector";
 import {
   getResearchClient,
   reportMutationError,
@@ -67,6 +71,13 @@ interface BranchWorkspaceViewProps {
 type MobilePane = "doc" | "agent" | "files";
 const RECENT_RUNS = 10;
 const FileBrowserPanel = lazy(() => import("~/components/files/FileBrowserPanel"));
+
+const ReadOnlySourcePreview = lazy(() => import("~/components/files/ReadOnlySourcePreview"));
+const ResearchFileViewer = lazy(() => import("./ResearchFileViewer"));
+
+function revealInspector(node: HTMLElement | null) {
+  node?.scrollIntoView({ block: "nearest" });
+}
 
 function defaultWorkspaceExtras(branchTitle: string): BranchWorkspaceExtras {
   return {
@@ -111,6 +122,8 @@ function BranchWorkspaceBody({
   const [openFiles, setOpenFiles] = useState<readonly string[]>([]);
   const [selectedSessionId, setSelectedSessionId] = useState(extras.sessions[0]?.id ?? "");
   const [showAllRuns, setShowAllRuns] = useState(false);
+  const [inspectedRunId, setInspectedRunId] = useState<Run["id"] | null>(null);
+  const [fileActionsTarget, setFileActionsTarget] = useState<HTMLElement | null>(null);
   const [constraintText, setConstraintText] = useState("");
   const [sending, setSending] = useState(false);
   const [resolvingEdit, setResolvingEdit] = useState(false);
@@ -119,15 +132,10 @@ function BranchWorkspaceBody({
     extras.sessions.find((session) => session.id === selectedSessionId) ?? extras.sessions[0];
   const threadId = selectedSession?.threadId ?? branch?.threadId;
   const thread = useQuietThreadShell(threadId ? scopeThreadRef(environmentId, threadId) : null);
+  // The pending edit belongs to the branch's own experiment thread, whichever session is selected.
+  const diffThreadId = branch?.threadId ?? threadId;
   const cwd = selectedSession?.workspace ?? thread?.worktreePath ?? null;
   const isResultsDoc = activeFilePath === extras.docPath;
-  const fileQuery = useProjectFileQuery(
-    environmentId,
-    cwd ?? "",
-    isResultsDoc ? null : activeFilePath,
-    cwd !== null && !isResultsDoc,
-    m,
-  );
 
   const metricValues = latestMetricValueByRun(snapshot.metrics, spec?.metric ?? "");
   const allBranchRuns = snapshot.runs
@@ -135,6 +143,7 @@ function BranchWorkspaceBody({
     .sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt) || b.number - a.number);
   const visibleTableRuns = showAllRuns ? allBranchRuns : allBranchRuns.slice(0, RECENT_RUNS);
   const activeFile = extras.files.find((file) => file.path === activeFilePath);
+  const inspectedRun = allBranchRuns.find((run) => run.id === inspectedRunId);
   const latestFinished = allBranchRuns.find((run) => run.endedAt);
 
   const folders = new Map<string, Array<(typeof extras.files)[number]>>();
@@ -160,6 +169,12 @@ function BranchWorkspaceBody({
         setSending(false);
       },
     );
+  };
+
+  const inspectRun = (runId: Run["id"]) => {
+    setInspectedRunId(runId);
+    setActiveFilePath(extras.docPath);
+    setMobilePane("doc");
   };
 
   const resolveEdit = (action: "keep" | "undo") => {
@@ -457,8 +472,8 @@ function BranchWorkspaceBody({
             </div>
           ) : null}
 
-          <div className="@container min-h-0 flex-1 overflow-y-auto px-4 py-6 sm:px-8">
-            {isResultsDoc ? (
+          {isResultsDoc ? (
+            <div className="@container min-h-0 flex-1 overflow-y-auto px-4 py-6 sm:px-8">
               <article className="flex flex-col gap-5 wrap-anywhere">
                 <div>
                   {extras.docPath ? (
@@ -541,14 +556,26 @@ function BranchWorkspaceBody({
                         {visibleTableRuns.map((run) => {
                           const metricVal = metricValues.get(run.id);
                           return (
-                            <TableRow key={run.id}>
+                            <TableRow
+                              key={run.id}
+                              data-state={run.id === inspectedRunId ? "selected" : undefined}
+                              className="cursor-pointer"
+                              onClick={() => inspectRun(run.id)}
+                            >
                               <TableCell>
                                 <span className="font-mono text-muted-foreground tabular-nums">
                                   {run.number}
                                 </span>
                               </TableCell>
                               <TableCell className="whitespace-normal">
-                                <span className="text-foreground">{run.change}</span>
+                                <button
+                                  type="button"
+                                  aria-pressed={run.id === inspectedRunId}
+                                  dir={textDirection(run.change)}
+                                  className="w-full cursor-pointer text-start text-foreground outline-none focus-visible:underline"
+                                >
+                                  {run.change}
+                                </button>
                               </TableCell>
                               <TableCell className="text-right">
                                 <span className="font-mono tabular-nums">
@@ -594,35 +621,63 @@ function BranchWorkspaceBody({
                         metrics={snapshot.metrics}
                         spec={spec}
                         scopeLabel={branch.rung}
+                        onInspect={inspectRun}
                       />
                     ) : null}
                   </section>
                 </div>
-              </article>
-            ) : (
-              <div className="flex flex-col gap-3">
-                <div className="flex items-center justify-between gap-2">
-                  <code className="font-mono text-xs text-foreground">{activeFilePath}</code>
-                  {activeFile?.locked || activeFilePath === spec?.lockedEval?.path ? (
-                    <Badge size="sm" variant="warning">
-                      <T>Locked by frozen spec</T>
-                    </Badge>
-                  ) : null}
-                </div>
-                <pre className="overflow-x-auto rounded-xl border border-border bg-code p-4 font-mono text-xs leading-relaxed text-foreground">
-                  {fileQuery.data?.contents ??
-                    fileQuery.error ??
-                    activeFile?.preview ??
-                    (fileQuery.isPending ? gt`Loading file…` : gt`File preview unavailable.`)}
-                </pre>
-                {fileQuery.data?.truncated ? (
-                  <p className="text-xs text-muted-foreground">
-                    <T>File preview truncated.</T>
-                  </p>
+
+                {inspectedRun ? (
+                  <div
+                    key={inspectedRun.id}
+                    ref={revealInspector}
+                    className="rounded-xl border border-border bg-card p-4"
+                  >
+                    <RunInspector
+                      environmentId={environmentId}
+                      snapshot={snapshot}
+                      run={inspectedRun}
+                      stale={stale}
+                      onClose={() => setInspectedRunId(null)}
+                    />
+                  </div>
                 ) : null}
+              </article>
+            </div>
+          ) : (
+            <div className="flex min-h-0 flex-1 flex-col">
+              <div className="flex h-10 shrink-0 items-center gap-2 border-b border-border px-3">
+                <code dir="ltr" className="min-w-0 flex-1 truncate font-mono text-xs">
+                  {activeFilePath}
+                </code>
+                {activeFile?.locked || activeFilePath === spec?.lockedEval?.path ? (
+                  <Badge size="sm" variant="warning">
+                    <T>Locked by frozen spec</T>
+                  </Badge>
+                ) : null}
+                <div ref={setFileActionsTarget} className="flex shrink-0 items-center" />
               </div>
-            )}
-          </div>
+              <Suspense fallback={<FileSurfaceLoading />}>
+                {cwd ? (
+                  <ResearchFileViewer
+                    name={activeFilePath}
+                    source={{
+                      environmentId,
+                      cwd,
+                      revision: snapshot.pendingEdits?.[branchId]?.checkpointId ?? "",
+                    }}
+                    actionsTarget={fileActionsTarget}
+                  />
+                ) : activeFile?.preview !== undefined ? (
+                  <ReadOnlySourcePreview name={activeFilePath} text={activeFile.preview} />
+                ) : (
+                  <p className="p-6 text-center text-xs text-muted-foreground">
+                    <T>Branch workspace is unavailable.</T>
+                  </p>
+                )}
+              </Suspense>
+            </div>
+          )}
         </div>
 
         <aside
@@ -674,7 +729,12 @@ function BranchWorkspaceBody({
               {allBranchRuns.slice(0, 3).map((run) => {
                 const value = metricValues.get(run.id);
                 return (
-                  <div key={run.id} className="flex items-baseline justify-between gap-2">
+                  <button
+                    key={run.id}
+                    type="button"
+                    onClick={() => inspectRun(run.id)}
+                    className="flex cursor-pointer items-baseline justify-between gap-2 text-start hover:text-foreground"
+                  >
                     <span className="min-w-0 truncate">
                       <T>
                         Run <Var>{run.number}</Var> · <Var>{run.change}</Var>
@@ -693,7 +753,7 @@ function BranchWorkspaceBody({
                       {runVerdictLabel(run, m)}{" "}
                       {value !== undefined ? formatMetricCompact(value, spec?.metric) : ""}
                     </span>
-                  </div>
+                  </button>
                 );
               })}
 
@@ -725,7 +785,15 @@ function BranchWorkspaceBody({
           </div>
 
           {pendingEdit ? (
-            <div className="mx-3 mb-2 flex items-center gap-2 rounded-xl border border-border bg-card px-3 py-2 text-xs text-muted-foreground">
+            <div className="mx-3 mb-2 flex flex-wrap items-center gap-x-2 gap-y-1.5 rounded-xl border border-border bg-card px-3 py-2 text-xs text-muted-foreground">
+              {pendingEdit.summary ? (
+                <p
+                  dir={textDirection(pendingEdit.summary)}
+                  className="w-full wrap-anywhere text-foreground"
+                >
+                  {pendingEdit.summary}
+                </p>
+              ) : null}
               <span>
                 {gt`${plural({ count: pendingEdit.filesChanged }, { one: part`${{ count: pendingEdit.filesChanged }} file changed`, other: part`${{ count: pendingEdit.filesChanged }} files changed` })}`}
               </span>
@@ -736,6 +804,26 @@ function BranchWorkspaceBody({
                 -{pendingEdit.deletions}
               </span>
               <div className="ml-auto flex items-center gap-1.5">
+                {diffThreadId ? (
+                  <Button
+                    size="xs"
+                    variant="outline"
+                    render={
+                      <Link
+                        to="/$environmentId/$threadId"
+                        params={{ environmentId, threadId: diffThreadId }}
+                        onClick={() =>
+                          useRightPanelStore
+                            .getState()
+                            .open(scopeThreadRef(environmentId, diffThreadId), "diff")
+                        }
+                      />
+                    }
+                  >
+                    <GitCompareArrowsIcon aria-hidden="true" />
+                    <T>Review changes</T>
+                  </Button>
+                ) : null}
                 <Button
                   size="xs"
                   variant="ghost-muted"

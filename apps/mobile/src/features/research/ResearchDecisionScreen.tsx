@@ -1,12 +1,14 @@
 import { useAtomValue } from "@effect/atom-react";
 import { useNavigation, type StaticScreenProps } from "@react-navigation/native";
 import {
+  actionableResearchRuns,
   canApproveResearchFinding,
   computeHoldOptions,
+  isActiveResearchRun,
   toggleResearchOption,
 } from "@t3tools/client-runtime/state/research";
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
-import type { Finding, Gate, ResearchProjectId, Run } from "@t3tools/contracts/research";
+import type { Finding, Gate, JobStatus, ResearchProjectId, Run } from "@t3tools/contracts/research";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { useGT } from "gt-react-native";
 import { useRef, useState } from "react";
@@ -14,6 +16,7 @@ import { Pressable, View } from "react-native";
 
 import { AppText as Text, AppTextInput as TextInput } from "../../components/ui/AppText";
 import { Button } from "../../components/ui/Button";
+import * as Dialog from "../../components/ui/Dialog";
 import { FitSheet } from "../../components/ui/FitSheet";
 import { SheetHeader } from "../../components/ui/SheetHeader";
 import { useAtomCommand } from "../../state/use-atom-command";
@@ -43,22 +46,32 @@ export function ResearchDecisionScreen({ route }: StaticScreenProps<ResearchDeci
     snapshot?.gates.filter(
       (gate) => gate.status === "open" && (gate.kind !== "claims" || findings.length === 0),
     ) ?? [];
+  const runs = snapshot ? actionableResearchRuns(snapshot.runs, snapshot.jobs) : [];
   const answer = useAtomCommand(researchRpc.answer.command, { reportFailure: false });
   const approve = useAtomCommand(researchRpc.approve.command, { reportFailure: false });
   const sendBack = useAtomCommand(researchRpc.sendBack.command, { reportFailure: false });
   const reject = useAtomCommand(researchRpc.reject.command, { reportFailure: false });
+  const cancelJob = useAtomCommand(researchRpc.cancelJob.command, { reportFailure: false });
+  const retryCollection = useAtomCommand(researchRpc.retryCollection.command, {
+    reportFailure: false,
+  });
+  const canOperateRuns = useAtomValue(researchRpc.cancelJob.permissionAtom(environmentId));
   const [busy, setBusy] = useState(false);
-  const [failed, setFailed] = useState(false);
+  const [failed, setFailed] = useState<"decision" | "run" | null>(null);
   const inFlight = useRef(false);
   const disabled = !canOperate || !connected || busy;
 
-  async function submit(action: () => Promise<{ readonly _tag: "Success" | "Failure" }>) {
-    if (disabled || inFlight.current) return false;
+  async function submit(
+    action: () => Promise<{ readonly _tag: "Success" | "Failure" }>,
+    kind: "decision" | "run" = "decision",
+  ) {
+    if (!connected || inFlight.current) return false;
+    if (kind === "run" ? !canOperateRuns : !canOperate) return false;
     inFlight.current = true;
     setBusy(true);
-    setFailed(false);
+    setFailed(null);
     const result = await action();
-    setFailed(result._tag === "Failure");
+    setFailed(result._tag === "Failure" ? kind : null);
     setBusy(false);
     inFlight.current = false;
     return result._tag === "Success";
@@ -90,7 +103,9 @@ export function ResearchDecisionScreen({ route }: StaticScreenProps<ResearchDeci
         ) : null}
         {failed ? (
           <Text accessibilityRole="alert" className="text-danger-foreground">
-            {gt`Couldn’t submit the research decision.`}
+            {failed === "run"
+              ? gt`Couldn’t update the experiment run.`
+              : gt`Couldn’t submit the research decision.`}
           </Text>
         ) : null}
         {!connected ? (
@@ -149,8 +164,92 @@ export function ResearchDecisionScreen({ route }: StaticScreenProps<ResearchDeci
             }
           />
         ))}
+        {runs.length > 0 ? (
+          <Text accessibilityRole="header" className="text-sm font-semibold text-foreground">
+            {gt`Experiment runs`}
+          </Text>
+        ) : null}
+        {runs.map(({ run, job }) => (
+          <RunStatus
+            key={`${environmentId}:${researchProjectId}:${run.id}`}
+            run={run}
+            job={job}
+            disabled={!canOperateRuns || !connected || busy}
+            onCancel={() =>
+              void submit(
+                () => cancelJob({ environmentId, input: { researchProjectId, runId: run.id } }),
+                "run",
+              )
+            }
+            onRetryCollection={() =>
+              void submit(
+                () =>
+                  retryCollection({ environmentId, input: { researchProjectId, runId: run.id } }),
+                "run",
+              )
+            }
+          />
+        ))}
       </View>
     </FitSheet>
+  );
+}
+
+function RunStatus(props: {
+  readonly run: Run;
+  readonly job: JobStatus | undefined;
+  readonly disabled: boolean;
+  readonly onCancel: () => void;
+  readonly onRetryCollection: () => void;
+}) {
+  const { run, job, disabled } = props;
+  const gt = useGT();
+  const active = isActiveResearchRun(run);
+  const status = active
+    ? run.status === "queued"
+      ? gt({ context: "compute job state" })`Queued`
+      : gt({ context: "compute job state" })`Running`
+    : job?.collectionStatus === "failed"
+      ? gt`This run’s evidence was not collected`
+      : gt`Some of this run’s evidence is missing`;
+  return (
+    <View className="gap-3 rounded-2xl bg-grouped-card p-4">
+      <View className="gap-1">
+        <Text accessibilityRole="header" className="text-base font-semibold text-foreground">
+          {gt`Run ${{ number: run.number }}: ${{ change: run.change }}`}
+        </Text>
+        <Text className="text-sm text-foreground-muted">{status}</Text>
+        {!active && job?.collectionError ? (
+          <Text selectable className="text-sm text-foreground-muted">
+            {job.collectionError}
+          </Text>
+        ) : null}
+      </View>
+      {active ? (
+        <Button
+          label={gt`Cancel run`}
+          tone="danger"
+          disabled={disabled}
+          onPress={() =>
+            void Dialog.confirm({
+              title: gt`Cancel run ${{ number: run.number }}?`,
+              message: gt`Only this job stops. Its branch keeps going, and the run stays in the ledger as cancelled.`,
+              cancelText: gt`Let it run`,
+              confirmText: gt`Cancel run`,
+              destructive: true,
+              onConfirm: props.onCancel,
+            })
+          }
+        />
+      ) : (
+        <Button
+          label={gt`Retry collection`}
+          tone="secondary"
+          disabled={disabled}
+          onPress={props.onRetryCollection}
+        />
+      )}
+    </View>
   );
 }
 

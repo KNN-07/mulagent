@@ -7,7 +7,7 @@ import {
   ResearchProjectId,
   type ResearchProject,
 } from "@t3tools/contracts/research";
-import { describe, expect, it, vi } from "vite-plus/test";
+import { describe, expect, it, vi, type Mock } from "vite-plus/test";
 import { page, userEvent } from "vite-plus/test/browser";
 
 import "~/index.css";
@@ -15,9 +15,12 @@ import { render } from "../../test/render";
 import type { ResearchWorkspaceSnapshot } from "./client";
 import { createInitialSeedSnapshots, WORLD_MODEL_PROJECT_ID } from "./fixtures/mockSeedData";
 import { BranchWorkspaceView } from "./BranchWorkspaceView";
+import { ProjectExperimentLogView } from "./ExperimentLogView";
 import { GateReviewView } from "./GateReviewView";
 import { LineageView } from "./LineageView";
+import { MockResearchClient } from "./mockClient";
 import { NewResearchProjectDialog } from "./NewResearchProjectDialog";
+import { ProjectFilesView } from "./ProjectFilesView";
 import { ProjectMapView } from "./ProjectMapView";
 import { ProjectOverviewView } from "./ProjectOverviewView";
 import { ThreadResearchRail } from "./ThreadResearchRail";
@@ -37,6 +40,13 @@ const mockState: {
   generateWorkflow: ReturnType<typeof vi.fn>;
   updateWorkflow: ReturnType<typeof vi.fn>;
   startProject: ReturnType<typeof vi.fn>;
+  getRunDetail: ReturnType<typeof vi.fn>;
+  getJobLogs: ReturnType<typeof vi.fn>;
+  cancelJob: ReturnType<typeof vi.fn>;
+  retryCollection: ReturnType<typeof vi.fn>;
+  fetchRunArtifact: Mock<(typeof import("./artifactFiles"))["fetchRunArtifact"]>;
+  downloadRunArtifact: Mock<(typeof import("./artifactFiles"))["downloadRunArtifact"]>;
+  files: Record<string, string>;
 } = {
   snapshot: null,
   projects: [],
@@ -52,6 +62,13 @@ const mockState: {
   generateWorkflow: vi.fn(),
   updateWorkflow: vi.fn(),
   startProject: vi.fn(),
+  getRunDetail: vi.fn(),
+  getJobLogs: vi.fn(),
+  cancelJob: vi.fn(),
+  retryCollection: vi.fn(),
+  fetchRunArtifact: vi.fn(),
+  downloadRunArtifact: vi.fn(),
+  files: {},
 };
 
 vi.mock("./researchStore", () => ({
@@ -66,6 +83,10 @@ vi.mock("./researchStore", () => ({
     generateWorkflow: mockState.generateWorkflow,
     updateWorkflow: mockState.updateWorkflow,
     startProject: mockState.startProject,
+    getRunDetail: mockState.getRunDetail,
+    getJobLogs: mockState.getJobLogs,
+    cancelJob: mockState.cancelJob,
+    retryCollection: mockState.retryCollection,
   }),
   reportMutationError: vi.fn(),
   errorMessage: (error: Error) => error.message,
@@ -98,6 +119,7 @@ vi.mock("./rpcClient", () => ({
 }));
 
 vi.mock("~/state/entities", () => ({
+  useProject: () => ({ title: "World models", workspaceRoot: "/project" }),
   useQuietThreadShell: (ref: ScopedThreadRef | null) =>
     ref?.environmentId === "remote" && ref.threadId === "experiment"
       ? { title: "Experiment chat" }
@@ -114,15 +136,34 @@ vi.mock("~/components/files/FileBrowserPanel", () => ({
   ),
 }));
 
-vi.mock("~/components/files/projectFilesQueryState", () => ({
-  useProjectFileQuery: (
-    _environmentId: EnvironmentId,
-    cwd: string,
-    relativePath: string | null,
-    enabled: boolean,
-  ) => ({
-    data: enabled ? { contents: `${cwd}/${relativePath}` } : null,
-  }),
+vi.mock(import("./artifactFiles"), () => ({
+  fetchRunArtifact: (...args) => mockState.fetchRunArtifact(...args),
+  downloadRunArtifact: (...args) => mockState.downloadRunArtifact(...args),
+}));
+
+// Each read goes to the file named by its asset resource; a path with no entry has no URL.
+vi.mock(import("~/assets/assetUrls"), async (original) => {
+  const refreshers = new WeakMap<object, () => Promise<string | null>>();
+  return {
+    ...(await original()),
+    useAssetUrlRefresh: (_environmentId, resource) => {
+      const key = resource ?? mockState;
+      const existing = refreshers.get(key);
+      if (existing) return existing;
+      const refresh = async () => {
+        if (resource?._tag !== "draft-workspace-file") return null;
+        const contents = mockState.files[`${resource.cwd}/${resource.path}`];
+        return contents === undefined ? null : URL.createObjectURL(new Blob([contents]));
+      };
+      refreshers.set(key, refresh);
+      return refresh;
+    },
+  };
+});
+
+// Never load the original: its highlighter graph can outlast waitFor on a cold CI browser.
+vi.mock("~/components/files/ReadOnlySourcePreview", () => ({
+  default: ({ text }: { text: string }) => <pre>{text}</pre>,
 }));
 
 async function useDesktopViewport() {
@@ -149,6 +190,14 @@ function setup(snapshot: ResearchWorkspaceSnapshot) {
   });
   mockState.updateWorkflow = vi.fn().mockResolvedValue(snapshot.project);
   mockState.startProject = vi.fn().mockResolvedValue(snapshot.project);
+  const client = new MockResearchClient([snapshot]);
+  mockState.getRunDetail = vi.fn((project, run) => client.getRunDetail(project, run));
+  mockState.getJobLogs = vi.fn((project, run) => client.getJobLogs(project, run));
+  mockState.cancelJob = vi.fn().mockResolvedValue(undefined);
+  mockState.retryCollection = vi.fn().mockResolvedValue(undefined);
+  mockState.fetchRunArtifact = vi.fn();
+  mockState.downloadRunArtifact = vi.fn().mockResolvedValue(undefined);
+  mockState.files = {};
 }
 
 describe("research workspace browser interactions", () => {
@@ -405,6 +454,7 @@ describe("research workspace browser interactions", () => {
         },
       },
     });
+    mockState.files = { "/branch-worktree/src/experiment.py": "horizon = 32" };
     const environmentId = EnvironmentId.make("remote");
     await using _viewport = await useDesktopViewport();
     await using screen = await render(
@@ -415,11 +465,155 @@ describe("research workspace browser interactions", () => {
       />,
     );
     await userEvent.click(screen.getByRole("button", { name: "/branch-worktree" }));
-    await expect.element(screen.getByText("/branch-worktree/src/experiment.py")).toBeVisible();
+    await expect.element(screen.getByText("horizon = 32")).toBeVisible();
     await userEvent.click(screen.getByRole("button", { name: "Close src/experiment.py" }));
-    await expect
-      .element(screen.getByText("/branch-worktree/src/experiment.py"))
-      .not.toBeInTheDocument();
+    await expect.element(screen.getByText("horizon = 32")).not.toBeInTheDocument();
+  });
+
+  it("renders the notebook named in the URL and keeps the URL on the open file", async () => {
+    const base = createInitialSeedSnapshots()[0]!;
+    setup(base);
+    mockState.files = {
+      "/project/analysis.ipynb": JSON.stringify({
+        nbformat: 4,
+        metadata: { language_info: { name: "python" } },
+        cells: [
+          { cell_type: "markdown", source: "# Horizon sweep" },
+          {
+            cell_type: "code",
+            source: "print(best)",
+            execution_count: 1,
+            outputs: [{ output_type: "stream", name: "stdout", text: "success 0.771" }],
+          },
+        ],
+      }),
+      "/project/src/experiment.py": "horizon = 32",
+    };
+    const files = `/research/env/remote/projects/${base.project.projectId}/files`;
+    await using _viewport = await useDesktopViewport();
+    await using screen = await render(
+      <ProjectFilesView
+        environmentId={EnvironmentId.make("remote")}
+        projectId={base.project.projectId}
+      />,
+      { router: `${files}?file=analysis.ipynb` },
+    );
+    await expect.element(screen.getByRole("heading", { name: "Horizon sweep" })).toBeVisible();
+    await expect.element(screen.getByText("print(best)")).toBeVisible();
+    await expect.element(screen.getByText("success 0.771")).toBeVisible();
+
+    await userEvent.click(screen.getByRole("button", { name: "/project" }));
+    await expect.element(screen.getByText("horizon = 32")).toBeVisible();
+    expect(screen.router?.state.location.search).toEqual({ file: "src/experiment.py" });
+    await userEvent.click(screen.getByRole("button", { name: "Close" }));
+    await expect.element(screen.getByText("horizon = 32")).not.toBeInTheDocument();
+    expect(screen.router?.state.location.search).toEqual({});
+  });
+
+  it("cancels one run from its inspector and reads its log only when asked", async () => {
+    const base = createInitialSeedSnapshots().find((s) => s.project.id === WORLD_MODEL_PROJECT_ID)!;
+    const run = base.runs.find((entry) => entry.status === "running")!;
+    setup(base);
+    const environmentId = EnvironmentId.make("remote");
+    const view = () => (
+      <BranchWorkspaceView
+        environmentId={environmentId}
+        projectId={base.project.projectId}
+        branchId={run.branchId}
+      />
+    );
+    await using _viewport = await useDesktopViewport();
+    await using screen = await render(view());
+    await userEvent.click(screen.getByRole("row").getByRole("button", { name: run.change }));
+    const inspector = screen.getByRole("region", { name: `Run ${run.number} inspector` });
+    await expect.element(inspector).toBeVisible();
+    expect(mockState.getJobLogs).not.toHaveBeenCalled();
+    await userEvent.click(inspector.getByRole("button", { name: "Logs" }));
+    await expect.element(inspector.getByText(new RegExp(`#${run.number} · running`))).toBeVisible();
+    await expect.element(inspector.getByText("Live")).toBeVisible();
+
+    await userEvent.click(inspector.getByRole("button", { name: "Cancel run" }));
+    expect(mockState.cancelJob).not.toHaveBeenCalled();
+    await userEvent.click(
+      page.getByRole("alertdialog").getByRole("button", { name: "Cancel run" }),
+    );
+    expect(mockState.cancelJob).toHaveBeenCalledExactlyOnceWith(
+      base.project.id,
+      run.id,
+      environmentId,
+    );
+
+    mockState.stale = true;
+    await screen.rerender(view());
+    await expect.element(inspector.getByRole("button", { name: "Cancel run" })).toBeDisabled();
+  });
+
+  it("retries missing evidence and shows artifacts without fetching ones over the limit", async () => {
+    const base = createInitialSeedSnapshots().find((s) => s.project.id === WORLD_MODEL_PROJECT_ID)!;
+    const job = base.jobs.find((entry) => entry.collectionStatus === "partial")!;
+    const run = base.runs.find((entry) => entry.id === job.runId)!;
+    setup(base);
+    const detail = await new MockResearchClient([base]).getRunDetail(base.project.id, run.id);
+    const table = detail.artifacts[0]!;
+    const figure = { ...table, id: "f", filename: "loss.png", contentType: "image/png" };
+    const checkpoint = {
+      ...table,
+      id: "c",
+      filename: "model.pt",
+      sizeBytes: 3 * 1024 ** 3,
+      contentType: "application/octet-stream",
+      sha256: "deadbeef",
+    };
+    mockState.getRunDetail.mockResolvedValue({
+      ...detail,
+      artifacts: [table, figure, checkpoint],
+    });
+    const png = await new Promise<Blob>((resolve, reject) =>
+      Object.assign(document.createElement("canvas"), { width: 4, height: 4 }).toBlob((blob) =>
+        blob ? resolve(blob) : reject(Error("Canvas has no pixels")),
+      ),
+    );
+    mockState.fetchRunArtifact.mockImplementation(
+      async ({ artifact }: { artifact: typeof table }) =>
+        artifact.id === "f"
+          ? { blob: png, truncated: false }
+          : { blob: new Blob(["seed,score\n0,0.77"]), truncated: true },
+    );
+    using created = vi.spyOn(URL, "createObjectURL");
+    using revoked = vi.spyOn(URL, "revokeObjectURL");
+    const environmentId = EnvironmentId.make("remote");
+    await using _viewport = await useDesktopViewport();
+    await using screen = await render(
+      <ProjectExperimentLogView environmentId={environmentId} projectId={base.project.projectId} />,
+      { router: `/log#run-${run.id}` },
+    );
+    const inspector = screen.getByRole("region", { name: `Run ${run.number} inspector` });
+    await expect.element(inspector.getByText("Log fetch failed")).toBeVisible();
+    await userEvent.click(inspector.getByRole("button", { name: "Retry collection" }));
+    expect(mockState.retryCollection).toHaveBeenCalledExactlyOnceWith(
+      base.project.id,
+      run.id,
+      environmentId,
+    );
+
+    await userEvent.click(inspector.getByRole("button", { name: /^Artifacts/ }));
+    const image = inspector.getByRole("img", { name: "loss.png" });
+    await vi.waitFor(() =>
+      expect((image.element() as HTMLImageElement).naturalWidth).toBeGreaterThan(0),
+    );
+    await expect.element(inspector.getByText(/^Too large for browser preview/)).toBeVisible();
+    await expect.element(inspector.getByText("deadbeef")).toBeVisible();
+    await userEvent.click(inspector.getByRole("button", { name: "Preview scores.csv" }));
+    await expect.element(inspector.getByText("0.77")).toBeVisible();
+    await expect.element(inspector.getByText(/^Showing the first 256 KB/)).toBeVisible();
+    expect(
+      mockState.fetchRunArtifact.mock.calls.map(([request]) => request.artifact.filename),
+    ).toEqual(["loss.png", "scores.csv"]);
+
+    await userEvent.click(inspector.getByRole("button", { name: "Metrics and checks" }));
+    expect(revoked.mock.calls.map(([url]) => url)).toEqual(
+      expect.arrayContaining(created.mock.results.map((result) => result.value)),
+    );
   });
 
   it("shows the saved code-release choice and submits a change", async () => {
