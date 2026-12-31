@@ -23,41 +23,20 @@ def _run_git(cwd: Path, args: list[str]) -> subprocess.CompletedProcess[bytes] |
 
 
 def hash_code_tree(cwd: str | os.PathLike[str] | None = None) -> str:
-    """Compute a deterministic hash from git HEAD + dirty diff + untracked files.
+    """Use HEAD only for a clean repository root, otherwise hash the files under cwd."""
+    root = (Path(cwd) if cwd is not None else Path.cwd()).resolve()
+    top = _run_git(root, ["rev-parse", "--show-toplevel"])
+    if (
+        top is not None
+        and top.returncode == 0
+        and Path(os.fsdecode(top.stdout.rstrip(b"\r\n"))).resolve() == root
+    ):
+        status = _run_git(root, ["status", "--porcelain"])
+        if status is not None and status.returncode == 0 and not status.stdout:
+            head = _run_git(root, ["rev-parse", "HEAD"])
+            if head is not None and head.returncode == 0:
+                return head.stdout.decode("ascii").strip()
 
-    Falls back to hashing regular files under ``cwd`` when not inside a git worktree.
-    """
-    root = Path(cwd) if cwd is not None else Path.cwd()
-    head_res = _run_git(root, ["rev-parse", "HEAD"])
-    if head_res is not None and head_res.returncode == 0:
-        commit = head_res.stdout.decode("utf-8", errors="replace").strip()
-        diff_res = _run_git(root, ["diff", "HEAD", "--binary"])
-        untracked_res = _run_git(root, ["ls-files", "--others", "--exclude-standard", "-z"])
-
-        diff_bytes = diff_res.stdout if diff_res is not None and diff_res.returncode == 0 else b""
-        untracked_paths: list[str] = []
-        if untracked_res is not None and untracked_res.returncode == 0:
-            untracked_paths = sorted(
-                p for p in untracked_res.stdout.decode("utf-8", errors="replace").split("\0") if p
-            )
-
-        if not diff_bytes and not untracked_paths:
-            return commit
-
-        hasher = hashlib.sha256()
-        hasher.update(commit.encode("utf-8"))
-        hasher.update(b"\0diff\0")
-        hasher.update(diff_bytes)
-        for rel in untracked_paths:
-            hasher.update(b"\0file\0")
-            hasher.update(rel.encode("utf-8"))
-            hasher.update(b"\0")
-            candidate = root / rel
-            if candidate.is_file():
-                hasher.update(candidate.read_bytes())
-        return f"{commit[:12]}+dirty-{hasher.hexdigest()[:12]}"
-
-    # Non-git directory fallback: hash sorted relative paths and file contents.
     hasher = hashlib.sha256()
     if root.exists():
         files = sorted(

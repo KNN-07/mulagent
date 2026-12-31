@@ -28,13 +28,30 @@ def test_hash_code_tree_detects_clean_and_dirty_git_states(tmp_path: Path) -> No
 
     src.write_text("print('v2')\n", encoding="utf-8")
     dirty_hash = hash_code_tree(tmp_path)
-    assert dirty_hash.startswith(clean_hash[:12] + "+dirty-")
+    assert dirty_hash.startswith("tree-")
     assert dirty_hash != clean_hash
 
     untracked = tmp_path / "extra.py"
     untracked.write_text("x = 1\n", encoding="utf-8")
     untracked_hash = hash_code_tree(tmp_path)
     assert untracked_hash != dirty_hash
+
+
+def test_staged_job_hash_is_independent_of_enclosing_repo(tmp_path: Path) -> None:
+    _git(tmp_path, "init")
+    (tmp_path / ".gitignore").write_text(".t3/\n")
+    _git(tmp_path, "add", ".gitignore")
+    _git(tmp_path, "-c", "user.name=Test", "-c", "user.email=test@example.com", "commit", "-m", "init")
+    job = tmp_path / ".t3" / "work-root" / "job"
+    job.mkdir(parents=True)
+    model = job / "model.py"
+    model.write_text("x = 1\n")
+    first = hash_code_tree(job)
+    assert first != hash_code_tree(tmp_path)
+    (tmp_path / "unrelated").write_text("outside job")
+    assert hash_code_tree(job) == first
+    model.write_text("x = 2\n")
+    assert hash_code_tree(job) != first
 
 
 def test_hash_data_paths_is_deterministic_over_files_and_dirs(tmp_path: Path) -> None:
