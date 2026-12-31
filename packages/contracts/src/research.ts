@@ -564,6 +564,8 @@ export const ResearchHostDiscovery = Schema.Struct({
   ).check(Schema.isMaxLength(256)),
   localProbe: Schema.Struct({
     gpusDetected: NonNegativeInt,
+    cpusDetected: Schema.optional(NonNegativeInt),
+    memGbDetected: Schema.optional(NonNegativeInt),
     accelerator: Schema.optional(Schema.String),
     dockerAvailable: Schema.Boolean,
     podmanAvailable: Schema.Boolean,

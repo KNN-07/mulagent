@@ -181,8 +181,15 @@ const make = Effect.gen(function* () {
         throw new ResearchOperationError({
           operation: "Cite at least one finished, checked run from this project",
         });
-      const candidates = ctx.snapshot.runs.filter((run) =>
-        run.gainInterval?.runIds.every((runId) => draft.evidenceRunIds.includes(runId)),
+      // Every peer displays the interval, but only the completing run owns its metric rows.
+      const candidates = ctx.snapshot.runs.filter(
+        (run) =>
+          run.gainInterval?.runIds.every((runId) => draft.evidenceRunIds.includes(runId)) &&
+          Object.values(gainMetricRefs(run.id)).every((ref) =>
+            ctx.snapshot.metrics.some(
+              (metric) => metric.runId === run.id && metric.name === ref.name,
+            ),
+          ),
       );
       const ciMetricRefs =
         draft.ciMetricRefs ??

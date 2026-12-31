@@ -48,6 +48,7 @@ import { verifyLeanTerm } from "@t3tools/research-agents/lean";
 import {
   BackendConfigError,
   ClusterMonitor,
+  localCapacity,
   ComputeBackend,
   Scheduler,
   parseConfig,
@@ -325,6 +326,7 @@ const make = Effect.gen(function* () {
     return {
       sshHosts,
       localProbe: {
+        ...localCapacity,
         gpusDetected: gpus.length,
         ...(gpus[0] ? { accelerator: gpus[0].slice(0, 128) } : {}),
         dockerAvailable: docker !== undefined,
@@ -341,6 +343,7 @@ const make = Effect.gen(function* () {
   });
   const prepareBackends = Effect.fn("ResearchComputeService.prepareBackends")(function* (
     configs: readonly BackendConfig[],
+    refreshId?: BackendId,
   ) {
     const current = new Map(backends.map((backend) => [backend.config.description.id, backend]));
     const next = new Map(configs.map((config) => [config.description.id, config]));
@@ -364,7 +367,9 @@ const make = Effect.gen(function* () {
     }
     return configs.map((config) => {
       const backend = current.get(config.description.id);
-      return backend && canonicalJson(backend.config) === canonicalJson(config)
+      return backend &&
+        config.description.id !== refreshId &&
+        canonicalJson(backend.config) === canonicalJson(config)
         ? backend
         : createBackend(config);
     });
@@ -404,12 +409,13 @@ const make = Effect.gen(function* () {
 
   const persistBackends = Effect.fn("ResearchComputeService.persistBackends")(function* (
     configs: readonly BackendConfig[],
+    refreshId?: BackendId,
   ) {
     if (setup.configError)
       return yield* new ResearchOperationError({
         operation: "Fix and reload research-backends.yaml before changing backends",
       });
-    const next = yield* prepareBackends(configs);
+    const next = yield* prepareBackends(configs, refreshId);
     yield* Effect.scoped(
       Effect.gen(function* () {
         const temp = yield* fs.makeTempFileScoped({ directory, prefix: ".research-backends-" });
@@ -443,10 +449,12 @@ const make = Effect.gen(function* () {
       )
     )
       return yield* new ResearchOperationError({ operation: "duplicate backend id" });
+    if (replaceId === undefined) return yield* persistBackends([...configs, config]);
+    const { gpusFree: _free, queueDepth: _queue, ...description } = config.description;
+    const edited = { ...config, description: { ...description, healthy: false } };
     return yield* persistBackends(
-      replaceId === undefined
-        ? [...configs, config]
-        : configs.map((c) => (c.description.id === replaceId ? config : c)),
+      configs.map((c) => (c.description.id === replaceId ? edited : c)),
+      edited.description.id,
     );
   }, tickLock.withPermits(1));
 
@@ -540,6 +548,13 @@ const make = Effect.gen(function* () {
     if (!row) throw Error("Unknown run");
     return decodeRun(JSON.parse(String(row.payload)));
   };
+  const clearGainMetrics = (id: ResearchRunId) => {
+    const refs = gainMetricRefs(id);
+    store.db
+      .prepare("DELETE FROM run_metrics WHERE run=? AND name IN (?,?)")
+      .run(id, refs.lower.name, refs.upper.name);
+    store.db.prepare("DELETE FROM research_rungs WHERE run=? AND applied=0").run(id);
+  };
   const finish = (
     run: Run,
     body: typeof ResearchFinishBody.Type,
@@ -620,13 +635,7 @@ const make = Effect.gen(function* () {
     );
     // Checkpoint promotion and rollback already committed the workflow's verdict.
     const completed = settled ? { ...checked.run, verdict: run.verdict } : checked.run;
-    if (run.endedAt && run.gainInterval) {
-      const refs = gainMetricRefs(run.id);
-      store.db
-        .prepare("DELETE FROM run_metrics WHERE run=? AND name IN (?,?)")
-        .run(run.id, refs.lower.name, refs.upper.name);
-      store.db.prepare("DELETE FROM research_rungs WHERE run=? AND applied=0").run(run.id);
-    }
+    if (run.endedAt && run.gainInterval) clearGainMetrics(run.id);
     if (completed.status === "finished" && completed.integrity === "trusted" && checked.stats) {
       const refs = gainMetricRefs(run.id);
       const [lower, upper] = checked.stats.ci95;
@@ -638,6 +647,17 @@ const make = Effect.gen(function* () {
         runIds: [...cohort.map((peer) => peer.id), run.id],
       };
       store.ledger.putRun({ ...completed, gainInterval });
+      for (const peer of cohort) {
+        clearGainMetrics(peer.id);
+        store.ledger.putRun({
+          ...peer,
+          integrity: "trusted",
+          gainInterval,
+          checks: peer.checks.map((c) =>
+            c.name === "stats" ? completed.checks.find((x) => x.name === "stats")! : c,
+          ),
+        });
+      }
       store.ledger.addMetric({ ...refs.lower, value: lower });
       store.ledger.addMetric({ ...refs.upper, value: upper });
     } else store.ledger.putRun(completed);
@@ -659,14 +679,6 @@ const make = Effect.gen(function* () {
         );
     }
     if (completed.status === "finished" && completed.integrity === "trusted" && checked.stats) {
-      for (const peer of cohort)
-        store.ledger.putRun({
-          ...peer,
-          integrity: "trusted",
-          checks: peer.checks.map((c) =>
-            c.name === "stats" ? completed.checks.find((x) => x.name === "stats")! : c,
-          ),
-        });
       if (!settled)
         store.db
           .prepare("INSERT OR IGNORE INTO research_rungs VALUES(?,?,?,?,?,0)")
@@ -827,6 +839,7 @@ const make = Effect.gen(function* () {
     backend: Backend,
     id: JobId,
     runId: ResearchRunId,
+    cancelled: boolean,
   ) {
     const receipts: Array<{ line: number; entry: typeof Receipt.Type }> = [];
     const errors: string[] = [];
@@ -843,11 +856,14 @@ const make = Effect.gen(function* () {
     if (fetched._tag === "Failure") errors.push("Artifact fetch failed");
     const result = yield* files.readReceipts(root).pipe(Effect.result);
     if (result._tag === "Failure") {
-      if (fetched._tag === "Success") errors.push("Missing or unreadable receipt.jsonl");
-      const missingAfterRetries =
+      const missing =
         fetched._tag === "Success" &&
         result.failure._tag === "PlatformError" &&
-        result.failure.reason._tag === "NotFound" &&
+        result.failure.reason._tag === "NotFound";
+      if (missing && cancelled) return { receipts, errors, fetchIncomplete: false };
+      if (fetched._tag === "Success") errors.push("Missing or unreadable receipt.jsonl");
+      const missingAfterRetries =
+        missing &&
         !!store.db
           .prepare("SELECT 1 FROM research_collection_holds WHERE run=? AND next_retry IS NULL")
           .get(runId);
@@ -904,9 +920,10 @@ const make = Effect.gen(function* () {
     backend: Backend,
     native: JobId,
     runId: ResearchRunId,
+    cancelled: boolean,
   ) {
     const log = yield* readLog(backend, native).pipe(Effect.result);
-    const result = yield* collectReceipts(backend, native, runId).pipe(Effect.result);
+    const result = yield* collectReceipts(backend, native, runId, cancelled).pipe(Effect.result);
     const { receipts, errors, fetchIncomplete } =
       result._tag === "Success"
         ? result.success
@@ -979,7 +996,9 @@ const make = Effect.gen(function* () {
     usage: { gpuHours: number; usd: number },
   ) => {
     const inputs = store.db
-      .prepare("SELECT finish,params FROM research_job_inputs WHERE run=?")
+      // Both the bare shell and pinned-evaluation wrapper take the executed command last.
+      .prepare(`SELECT finish,params,json_extract(q.job,'$.command[#-1]') AS command
+        FROM research_job_inputs i JOIN backend_queue q ON q.id=i.ticket WHERE i.run=?`)
       .get(run.id)!;
     const receipt = inputs.finish ? decodeFinishBody(JSON.parse(String(inputs.finish))) : undefined;
     const status =
@@ -988,10 +1007,13 @@ const make = Effect.gen(function* () {
         : phase === "cancelled"
           ? "cancelled"
           : "failed";
+    const params: Record<string, unknown> = JSON.parse(String(inputs.params));
+    const command =
+      "command" in params && params.command !== inputs.command ? undefined : inputs.command;
     const completed = finish(
       run,
       { ...receipt, status },
-      JSON.parse(String(inputs.params)),
+      { ...params, command },
       usage,
       phase === "succeeded" && store.ledger.runSpec(run.id)?.lockedEval !== undefined,
     );
@@ -1123,7 +1145,15 @@ const make = Effect.gen(function* () {
           )
           .get(run.researchProjectId, native, run.id);
         if (existing) continue;
-        collected.push({ attempt, collection: yield* collectAttempt(backend, native, run.id) });
+        collected.push({
+          attempt,
+          collection: yield* collectAttempt(
+            backend,
+            native,
+            run.id,
+            ticket.phase === "cancelled" && native === nativeId,
+          ),
+        });
       }
       if (
         canonicalJson(job) === row.previous &&
@@ -1859,7 +1889,7 @@ const make = Effect.gen(function* () {
     const backend = scheduler.backendForTicket(String(row?.ticket));
     if (!backend)
       return yield* new ResearchOperationError({ operation: "research job backend unavailable" });
-    const collection = yield* collectAttempt(backend, job.id, run.id);
+    const collection = yield* collectAttempt(backend, job.id, run.id, ticket.phase === "cancelled");
     return yield* store.write("retry research collection", project, () => {
       const details = saveAttempt(
         run,

@@ -212,12 +212,13 @@ it.effect("binds a confirmed finding to the computed interval and renders it fro
         integrity: "trusted",
         codeHash: "same-code",
         dataHash: "same-data",
-        gainInterval: id === cited ? gainInterval : undefined,
+        gainInterval,
       });
     }
     const refs = gainMetricRefs(cited);
     ledger.addMetric({ ...refs.lower, value: gainInterval.lower });
     ledger.addMetric({ ...refs.upper, value: gainInterval.upper });
+    ledger.addMetric({ ...gainMetricRefs(uncited).lower, value: gainInterval.lower });
     const proposal = {
       label: "Accuracy",
       claim: "The treatment improves accuracy.",

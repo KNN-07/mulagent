@@ -310,6 +310,8 @@ export function makeStageDeliverables(
         searches.flatMap(({ papers }) => papers.map((paper) => [paper.id, paper] as const)),
       ),
     );
+    // Share the abstract budget across papers so the idea IDs and comparison pairs survive.
+    const abstractLimit = Math.min(600, Math.floor(50_000 / papers.size));
     return [
       "Compare each requested pair, weighing falsifiability, expected cost and impact. Assess novelty separately for every idea ID. Report overlap from zero (distinct) to one (already done), and cite only papers in that idea's search results.",
       structuredPrompt({
@@ -324,7 +326,7 @@ export function makeStageDeliverables(
           id,
           title,
           year,
-          abstract: abstract?.slice(0, 600),
+          abstract: abstract?.slice(0, abstractLimit),
         })),
         pairs: tournamentPairs(evidence.map(({ idea }) => idea)).map(({ left, right }) => ({
           leftId: left.id,
