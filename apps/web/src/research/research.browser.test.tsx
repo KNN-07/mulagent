@@ -15,6 +15,7 @@ import { render } from "../../test/render";
 import type { ResearchClient, ResearchWorkspaceSnapshot } from "./client";
 import { createInitialSeedSnapshots, WORLD_MODEL_PROJECT_ID } from "./fixtures/mockSeedData";
 import { BranchWorkspaceView } from "./BranchWorkspaceView";
+import { DecisionQuestionCard } from "./DecisionQuestionCard";
 import { ProjectExperimentLogView } from "./ExperimentLogView";
 import { GateReviewView } from "./GateReviewView";
 import { LineageView } from "./LineageView";
@@ -23,6 +24,7 @@ import { NewResearchProjectDialog } from "./NewResearchProjectDialog";
 import { ProjectFilesView } from "./ProjectFilesView";
 import { ProjectMapView } from "./ProjectMapView";
 import { ProjectOverviewView } from "./ProjectOverviewView";
+import { ReportView } from "./ReportView";
 import { ThreadResearchRail } from "./ThreadResearchRail";
 
 const mockState: {
@@ -45,6 +47,10 @@ const mockState: {
   cancelJob: ReturnType<typeof vi.fn>;
   retryCollection: ReturnType<typeof vi.fn>;
   fetchArtifact: Mock<ResearchClient["fetchArtifact"]>;
+  revisePlan: Mock<ResearchClient["revisePlan"]>;
+  compareRuns: Mock<ResearchClient["compareRuns"]>;
+  refreshReport: Mock<(environmentId: EnvironmentId, projectId: ResearchProjectId) => void>;
+  reportRevision: number | undefined;
   files: Record<string, string>;
 } = {
   snapshot: null,
@@ -66,6 +72,10 @@ const mockState: {
   cancelJob: vi.fn(),
   retryCollection: vi.fn(),
   fetchArtifact: vi.fn(),
+  revisePlan: vi.fn(),
+  compareRuns: vi.fn(),
+  refreshReport: vi.fn(),
+  reportRevision: undefined,
   files: {},
 };
 
@@ -86,6 +96,17 @@ vi.mock("./researchStore", () => ({
     cancelJob: mockState.cancelJob,
     retryCollection: mockState.retryCollection,
     fetchArtifact: mockState.fetchArtifact,
+    revisePlan: mockState.revisePlan,
+    compareRuns: mockState.compareRuns,
+  }),
+  refreshResearchReport: (environmentId: EnvironmentId, projectId: ResearchProjectId) =>
+    mockState.refreshReport(environmentId, projectId),
+  useResearchReportHtml: () => ({
+    status: "ready" as const,
+    data: "<p>Report</p>",
+    error: null,
+    stale: false,
+    snapshotRevision: mockState.reportRevision,
   }),
   reportMutationError: vi.fn(),
   errorMessage: (error: Error) => error.message,
@@ -116,6 +137,10 @@ vi.mock("./researchStore", () => ({
 vi.mock("./rpcClient", () => ({
   useCanOperateResearch: () => mockState.canOperate,
 }));
+
+// Both read their own RPC atoms, which this file does not provide.
+vi.mock("./OverleafSync", () => ({ OverleafSync: () => null }));
+vi.mock("./ResearchBundleAction", () => ({ ResearchBundleAction: () => null }));
 
 vi.mock("~/state/entities", () => ({
   useProject: () => ({ title: "World models", workspaceRoot: "/project" }),
@@ -190,6 +215,10 @@ function setup(snapshot: ResearchWorkspaceSnapshot) {
   mockState.cancelJob = vi.fn().mockResolvedValue(undefined);
   mockState.retryCollection = vi.fn().mockResolvedValue(undefined);
   mockState.fetchArtifact = vi.fn(client.fetchArtifact);
+  mockState.revisePlan = vi.fn(client.revisePlan);
+  mockState.compareRuns = vi.fn(client.compareRuns);
+  mockState.refreshReport = vi.fn();
+  mockState.reportRevision = undefined;
   mockState.files = {};
 }
 
@@ -934,5 +963,236 @@ describe("research workspace browser interactions", () => {
       revisedSource,
       envId,
     );
+  });
+
+  it("shows the frozen plan and revises it into a new branch without losing rejected edits", async () => {
+    const base = createInitialSeedSnapshots().find((s) => s.project.id === WORLD_MODEL_PROJECT_ID)!;
+    const branch = {
+      ...base.branches[0]!,
+      killRule: undefined,
+      spec: {
+        ...base.branches[0]!.spec!,
+        baselineProtocol: "Greedy decoding on the same maps",
+        splitId: "ood-mazes",
+        splitHash: "split-hash",
+        stopRule: "minGain=0, maxGpuHours=4",
+        priorWork: [{ paperId: "2401.00001", difference: "Plans only one step ahead" }],
+      },
+    };
+    setup({
+      ...base,
+      branches: [branch, ...base.branches.slice(1)],
+      literature: [
+        { id: "2401.00001", title: "One-step planning", authors: [], url: "https://arxiv.org/x" },
+      ],
+    });
+    mockState.revisePlan.mockRejectedValueOnce(
+      new Error("Revised experiment exceeds the available GPU budget"),
+    );
+    const environmentId = EnvironmentId.make("remote");
+    const view = () => (
+      <BranchWorkspaceView
+        environmentId={environmentId}
+        projectId={base.project.projectId}
+        branchId={branch.id}
+      />
+    );
+    await using _viewport = await useDesktopViewport();
+    await using screen = await render(view());
+    await userEvent.click(screen.getByRole("button", { name: "Plan", exact: true }));
+    const plan = screen.getByRole("article", { name: "Research plan" });
+    for (const text of [
+      "Frozen",
+      branch.spec.specHash!,
+      branch.spec.hypothesis,
+      "higher is better",
+      "Greedy decoding on the same maps",
+      "ood-mazes",
+      "0, 1, 2, 3, 4",
+      "models/latent.py",
+      "Plans only one step ahead",
+    ])
+      await expect.element(plan.getByText(text, { exact: true })).toBeVisible();
+    await expect
+      .element(plan.getByRole("link", { name: "One-step planning" }))
+      .toHaveAttribute("href", "https://arxiv.org/x");
+
+    await userEvent.click(plan.getByRole("button", { name: "Revise as new experiment" }));
+    const dialog = page.getByRole("dialog");
+    const create = dialog.getByRole("button", { name: "Create experiment" });
+    await expect.element(create).toBeDisabled();
+    await userEvent.fill(dialog.getByLabelText("Hypothesis"), "Longer rollouts help");
+    await userEvent.fill(dialog.getByLabelText("Evaluation split"), "ood-forests");
+    await userEvent.fill(dialog.getByLabelText("Planned seeds"), "7, 7");
+    await userEvent.click(create);
+    await expect
+      .element(dialog.getByText("Enter different whole numbers, separated by commas."))
+      .toBeVisible();
+    expect(mockState.revisePlan).not.toHaveBeenCalled();
+
+    await userEvent.fill(dialog.getByLabelText("Planned seeds"), "7, 8, 9");
+    await userEvent.click(create);
+    await expect.element(dialog.getByRole("alert")).toMatchTextContent(/available GPU budget/);
+    await expect.element(dialog.getByLabelText("Hypothesis")).toHaveValue("Longer rollouts help");
+
+    await userEvent.click(create);
+    await expect.element(dialog).not.toBeInTheDocument();
+    const [input, target] = mockState.revisePlan.mock.lastCall!;
+    expect(target).toBe(environmentId);
+    expect(input).toMatchObject({
+      branchId: branch.id,
+      spec: { hypothesis: "Longer rollouts help", splitId: "ood-forests", seeds: [7, 8, 9] },
+    });
+    // The hash pinned the old split, so carrying it over would fail every run of the new plan.
+    for (const field of ["splitHash", "specHash", "frozenAt"])
+      expect(input.spec).not.toHaveProperty(field);
+    expect(input).not.toHaveProperty("budgetGpuHours");
+    const child = await mockState.revisePlan.mock.results.at(-1)!.value;
+    expect(screen.router?.state.location.pathname).toBe(
+      `/research/env/remote/projects/${base.project.projectId}/branches/${child.id}`,
+    );
+
+    mockState.stale = true;
+    await screen.rerender(view());
+    await expect
+      .element(plan.getByRole("button", { name: "Revise as new experiment" }))
+      .toBeDisabled();
+  });
+
+  it("summarizes a budget request, including one that only has its JSON body", async () => {
+    const base = createInitialSeedSnapshots().find((s) => s.project.id === WORLD_MODEL_PROJECT_ID)!;
+    const branch = base.branches[1]!;
+    const run = base.runs.find((entry) => entry.branchId === branch.id)!;
+    const { nodeId: _node, ...question } = base.gates.find((gate) => gate.kind === "question")!;
+    const legacy = {
+      ...question,
+      kind: "budget" as const,
+      title: "Approve experiment",
+      body: JSON.stringify({ seed: 5, change: "Deeper search", maximumUsd: 9, gpuHours: 3 }),
+    };
+    setup(base);
+    const card = (gate: typeof question) => (
+      <DecisionQuestionCard
+        key={gate.id}
+        gate={gate}
+        snapshot={base}
+        onAnswer={mockState.answerGate as never}
+        onSkip={mockState.skipGate as never}
+      />
+    );
+    await using screen = await render(
+      <>
+        {card({
+          ...legacy,
+          id: GateId.make("structured"),
+          branchId: branch.id,
+          runId: run.id,
+          budgetRequest: { seed: 7, gpuHours: 7 / 3, maximumUsd: 12.5 },
+        })}
+        {card({ ...legacy, id: GateId.make("legacy") })}
+        {card({ ...legacy, id: GateId.make("prose"), body: "Approve four GPU-hours?" })}
+      </>,
+    );
+    const [structured, json, prose] = screen
+      .getByRole("region", { name: "Approve experiment" })
+      .all();
+    for (const text of [run.change, "7", "2.33", "$12.50"])
+      await expect.element(structured!.getByText(text, { exact: true })).toBeVisible();
+    await expect.element(structured!).toMatchTextContent(/B · value search/);
+    for (const text of ["Deeper search", "5", "3", "$9.00"])
+      await expect.element(json!.getByText(text, { exact: true })).toBeVisible();
+    await expect.element(json!).not.toMatchTextContent(/maximumUsd/);
+    await expect.element(prose!.getByText("Approve four GPU-hours?")).toBeVisible();
+  });
+
+  it("compares two selected runs and warns that an unfinished one proves nothing", async () => {
+    const base = createInitialSeedSnapshots().find((s) => s.project.id === WORLD_MODEL_PROJECT_ID)!;
+    const [first, second] = base.branches;
+    const left = base.runs.find((run) => run.branchId === first!.id)!;
+    const right = {
+      ...base.runs.find((run) => run.branchId === second!.id)!,
+      status: "failed" as const,
+      integrity: "rejected" as const,
+    };
+    setup({
+      ...base,
+      branches: base.branches.map((branch) =>
+        branch.id === first!.id || branch.id === second!.id
+          ? { ...branch, spec: { ...branch.spec!, metric: "loss", higherIsBetter: false } }
+          : branch,
+      ),
+      runs: [left, right],
+    });
+    mockState.compareRuns.mockResolvedValue({
+      researchProjectId: base.project.id,
+      baseRunId: left.id,
+      targetRunId: right.id,
+      compatibility: { status: "incompatible", reasons: ["different-eval-lock"] },
+      metricDeltas: [
+        { name: "tokens", split: "holdout", base: 100, target: 400, delta: 300 },
+        { name: "loss", split: "holdout", base: 2, target: 1.5, delta: -0.5 },
+      ],
+      parameterDiffs: [
+        { name: "horizon", kind: "changed", base: 16, target: 32 },
+        { name: "curriculum", kind: "added", target: { warmup: 2 } },
+      ],
+      resourceDeltas: { gpuHours: 1.5, computeUsd: null, durationMs: null },
+      diff: "diff --git a/a.py b/a.py\n--- a/a.py\n+++ b/a.py\n@@ -1 +1 @@\n---x\n+horizon = 32\n",
+      diffTruncated: true,
+    });
+    const environmentId = EnvironmentId.make("remote");
+    await using _viewport = await useDesktopViewport();
+    await using screen = await render(
+      <ProjectExperimentLogView environmentId={environmentId} projectId={base.project.projectId} />,
+    );
+    await userEvent.click(screen.getByRole("button", { name: "Compare runs" }));
+    for (const run of [left, right])
+      await userEvent.click(
+        screen.getByRole("button", { name: `Compare run ${run.number} · ${run.change}` }),
+      );
+    const panel = screen.getByRole("region", { name: "Run comparison" });
+    await expect.element(panel.getByText("Incompatible")).toBeVisible();
+    expect(mockState.compareRuns).toHaveBeenCalledExactlyOnceWith(
+      { researchProjectId: base.project.id, baseRunId: left.id, targetRunId: right.id },
+      environmentId,
+    );
+    await expect
+      .element(panel.getByRole("status"))
+      .toMatchTextContent(/The locked evaluation file or its commit differs/);
+    await expect.element(panel.getByRole("status")).toMatchTextContent(/do not support/);
+    await expect.element(panel.getByText("Failed", { exact: true })).toBeVisible();
+    await expect.element(panel.getByText("rejected", { exact: true })).toBeVisible();
+    // A lower loss is an improvement; a metric no plan ranks is neither better nor worse.
+    await expect.element(panel.getByText("-0.5000")).toHaveClass(/text-success-foreground/);
+    await expect.element(panel.getByText("+300.0")).toHaveClass(/text-muted-foreground/);
+    await expect.element(panel.getByText('{"warmup":2}')).toBeVisible();
+    await expect.element(panel.getByText("Truncated")).toBeVisible();
+    await expect.element(panel.getByText("---x")).toHaveClass(/text-diff-deletion-foreground/);
+
+    await userEvent.click(panel.getByRole("button", { name: "Swap base and target runs" }));
+    expect(mockState.compareRuns.mock.lastCall?.[0]).toMatchObject({
+      baseRunId: right.id,
+      targetRunId: left.id,
+    });
+  });
+
+  it("offers a refresh only when the project is known to be newer than its report", async () => {
+    const base = createInitialSeedSnapshots()[0]!;
+    setup({ ...base, revision: 8 });
+    mockState.reportRevision = 7;
+    const environmentId = EnvironmentId.make("remote");
+    const view = () => (
+      <ReportView environmentId={environmentId} projectId={base.project.projectId} />
+    );
+    await using screen = await render(view());
+    const notice = screen.getByRole("status");
+    await expect.element(notice).toMatchTextContent(/Newer project activity has landed/);
+    await userEvent.click(notice.getByRole("button", { name: "Refresh report" }));
+    expect(mockState.refreshReport).toHaveBeenCalledExactlyOnceWith(environmentId, base.project.id);
+    for (const revision of [8, undefined]) {
+      mockState.reportRevision = revision;
+      await screen.rerender(view());
+      await expect.element(notice).not.toBeInTheDocument();
+    }
   });
 });

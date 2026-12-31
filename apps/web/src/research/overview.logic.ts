@@ -13,9 +13,8 @@ import type {
   WorkflowNode,
 } from "@t3tools/contracts/research";
 
+import { researchGateBranchId } from "@t3tools/client-runtime/state/research";
 import { isKeptRun } from "@t3tools/research-report/chart";
-import * as Option from "effect/Option";
-import * as Schema from "effect/Schema";
 import { mSource, msg } from "gt-react";
 
 import type { MessageResolver } from "~/i18n/messages";
@@ -100,39 +99,6 @@ export function deriveNeedsYouItems(
   return items;
 }
 
-const BudgetGateBody = Schema.fromJsonString(
-  Schema.Struct({
-    seed: Schema.optional(Schema.Number),
-    change: Schema.String,
-    sourceCommit: Schema.String,
-    spec: Schema.Struct({ specHash: Schema.String }),
-  }),
-);
-const decodeBudgetGateBody = Schema.decodeUnknownOption(BudgetGateBody);
-
-function gateBranchId(snapshot: ResearchWorkspaceSnapshot, gate: Gate): BranchId | undefined {
-  const nodeBranch =
-    gate.nodeId && snapshot.nodes.find((node) => node.id === gate.nodeId)?.branchId;
-  if (nodeBranch) return nodeBranch;
-  if (gate.branchId) return gate.branchId;
-  // Older budget gates only identify a held run through the inputs in their body.
-  if (gate.kind !== "budget") return undefined;
-  const held = Option.getOrUndefined(decodeBudgetGateBody(gate.body));
-  if (!held) return undefined;
-  const branchIds = new Set(
-    snapshot.runs.flatMap((run) =>
-      run.status === "queued" &&
-      run.sourceCommit === held.sourceCommit &&
-      run.specHash === held.spec.specHash &&
-      run.change === held.change &&
-      run.seed === held.seed
-        ? [run.branchId]
-        : [],
-    ),
-  );
-  return branchIds.size === 1 ? [...branchIds][0] : undefined;
-}
-
 /** What waits on the user, with the thread's own gate first, then its branch's, then the project's. */
 export function deriveThreadNeedsYou(
   snapshot: ResearchWorkspaceSnapshot,
@@ -151,7 +117,7 @@ export function deriveThreadNeedsYou(
     .map((item) => {
       const branchId =
         item.kind === "gate-question"
-          ? gateBranchId(snapshot, item.gate)
+          ? researchGateBranchId(snapshot, item.gate)
           : findingBranchId(item.finding);
       return { ...item, branch: (branchId && branches.get(branchId)) || null };
     })

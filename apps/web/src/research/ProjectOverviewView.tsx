@@ -1,4 +1,5 @@
 import { DirectorControls } from "./DirectorControls";
+import { researchBudgetRequest } from "@t3tools/client-runtime/state/research";
 import type { EnvironmentId, ProjectId } from "@t3tools/contracts/baseSchemas";
 import type { BranchId, Gate, ResearchProjectId } from "@t3tools/contracts/research";
 import { Link } from "@tanstack/react-router";
@@ -17,6 +18,7 @@ import { useNowMinute } from "~/hooks/useNowMinute";
 import { cn } from "~/lib/utils";
 
 import { BestSoFarChart } from "./BestSoFarChart";
+import { BudgetRequestSummary } from "./BudgetRequestSummary";
 import type { ResearchWorkspaceSnapshot } from "./client";
 import { DecisionQuestionCard } from "./DecisionQuestionCard";
 import {
@@ -44,6 +46,7 @@ import {
   nodeStatusBadgeVariant,
   type ResearchBadgeVariant,
 } from "./researchPresentation";
+import { PlanView } from "./PlanView";
 import { ResearchStaleBanner, ResearchStatePanel } from "./ResearchResourceState";
 import {
   errorMessage as describeError,
@@ -425,10 +428,12 @@ function ActiveProjectOverviewBody({
   environmentId,
   projectId,
   snapshot,
+  stale,
 }: {
   readonly environmentId: EnvironmentId;
   readonly projectId: ProjectId;
   readonly snapshot: ResearchWorkspaceSnapshot;
+  readonly stale: boolean;
 }) {
   const gt = useGT();
   const m = useMessages();
@@ -600,8 +605,12 @@ function ActiveProjectOverviewBody({
             </p>
           ) : (
             <div className="flex flex-col gap-2">
-              {needsYouItems.map((item) =>
-                item.kind === "finding-review" ? (
+              {needsYouItems.map((item) => {
+                const budgetRequest =
+                  item.kind === "gate-question"
+                    ? researchBudgetRequest(item.gate, snapshot)
+                    : undefined;
+                return item.kind === "finding-review" ? (
                   <div
                     key={item.id}
                     className="flex items-center justify-between gap-3 rounded-lg border border-warning/30 bg-warning-surface/40 px-3 py-2.5"
@@ -639,7 +648,9 @@ function ActiveProjectOverviewBody({
                         <div className="wrap-anywhere text-xs font-medium text-foreground">
                           {item.gate.title}
                         </div>
-                        {item.gate.body ? (
+                        {budgetRequest ? (
+                          <BudgetRequestSummary request={budgetRequest} />
+                        ) : item.gate.body ? (
                           <div
                             className={cn(
                               "mt-0.5 wrap-anywhere text-xs text-muted-foreground",
@@ -668,6 +679,7 @@ function ActiveProjectOverviewBody({
                     {activeGate?.id === item.gate.id ? (
                       <DecisionQuestionCard
                         gate={activeGate}
+                        snapshot={snapshot}
                         environmentId={environmentId}
                         compact
                         embedded
@@ -682,8 +694,8 @@ function ActiveProjectOverviewBody({
                       />
                     ) : null}
                   </div>
-                ),
-              )}
+                );
+              })}
             </div>
           )}
         </section>
@@ -1099,6 +1111,35 @@ function ActiveProjectOverviewBody({
             </div>
           )}
         </section>
+
+        {bestSummary ? (
+          <div className="min-w-0 rounded-xl border border-border bg-card p-4 @[48rem]:col-span-2 @[80rem]:col-span-4">
+            <PlanView
+              key={JSON.stringify([environmentId, bestSummary.branch.id])}
+              environmentId={environmentId}
+              snapshot={snapshot}
+              branch={bestSummary.branch}
+              stale={stale}
+              heading={
+                <h2 className="text-sm font-semibold wrap-anywhere text-foreground">
+                  <T>
+                    Plan for{" "}
+                    <Var>
+                      <Link
+                        to="/research/env/$environmentId/projects/$projectId/branches/$branchId"
+                        params={{ environmentId, projectId, branchId: bestSummary.branch.id }}
+                        className="hover:underline"
+                      >
+                        <bdi>{bestSummary.branch.label}</bdi> ·{" "}
+                        <bdi>{bestSummary.branch.title}</bdi>
+                      </Link>
+                    </Var>
+                  </T>
+                </h2>
+              }
+            />
+          </div>
+        ) : null}
       </div>
     </div>
   );
@@ -1144,16 +1185,17 @@ export function ProjectOverviewView({
         <WorkspacePageContainer width="workspace" className="gap-4">
           {dormant ? (
             <DormantActivationCard
-              key={snapshot.project.id}
+              key={JSON.stringify([environmentId, snapshot.project.id])}
               environmentId={environmentId}
               snapshot={snapshot}
             />
           ) : (
             <ActiveProjectOverviewBody
-              key={snapshot.project.id}
+              key={JSON.stringify([environmentId, snapshot.project.id])}
               environmentId={environmentId}
               projectId={projectId}
               snapshot={snapshot}
+              stale={snapshotResource.stale}
             />
           )}
         </WorkspacePageContainer>

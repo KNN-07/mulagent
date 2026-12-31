@@ -5,7 +5,10 @@ import {
   GateId,
   ResearchProjectId,
   ResearchRunId,
+  type Gate,
   type ResearchActivity,
+  type ResearchBranch,
+  type Run,
 } from "@t3tools/contracts/research";
 import {
   RESEARCH_ARTIFACT_MAX_BYTES,
@@ -15,6 +18,7 @@ import {
   researchThreadState,
   latestResearchMetricsBySplit,
   researchArtifactPreview,
+  researchBudgetRequest,
   researchMetricDelta,
   researchRunBaseline,
   toggleResearchOption,
@@ -53,6 +57,82 @@ describe("mobile research decisions", () => {
       { id: "stop", label: "Cancel", recommended: false },
     ];
     expect(computeHoldOptions({ options })).toEqual({ approve: options[0], cancel: options[1] });
+  });
+
+  it("reads what it can of a budget request and never returns its JSON as a note", () => {
+    const researchProjectId = ResearchProjectId.make("project");
+    const branch: ResearchBranch = {
+      id: BranchId.make("branch"),
+      researchProjectId,
+      label: "B",
+      title: "Search",
+      kind: "experiment",
+      status: "running",
+      rung: "toy",
+      budgetGpuHours: 4,
+      spentGpuHours: 0,
+    };
+    const run: Run = {
+      id: ResearchRunId.make("run"),
+      researchProjectId,
+      branchId: branch.id,
+      number: 1,
+      change: "Deeper search",
+      status: "queued",
+      verdict: "pending",
+      integrity: "unchecked",
+      checks: [],
+      trackerUrls: [],
+      gpuHours: 0,
+      llmUsd: 0,
+      createdAt: "2026-01-01T00:00:00.000Z",
+    };
+    const snapshot = { nodes: [], branches: [branch], runs: [run] };
+    const request = (body: string, gate: Partial<Gate> = {}) =>
+      researchBudgetRequest(
+        {
+          id: GateId.make("gate"),
+          researchProjectId,
+          kind: "budget",
+          title: "Approve experiment",
+          body,
+          options: [],
+          multiSelect: false,
+          status: "open",
+          createdAt: "2026-01-01T00:00:00.000Z",
+          ...gate,
+        },
+        snapshot,
+      );
+    const budgetRequest = { seed: 7, gpuHours: 2, maximumUsd: 4 };
+
+    // Only the run says which branch this is.
+    expect(request('{"seed":null,"change":5,"spec":[]}', { budgetRequest, runId: run.id })).toEqual(
+      { ...budgetRequest, branch, change: run.change, note: undefined },
+    );
+    expect(request('{"seed":"7","change":"Wider","maximumUsd":null,"gpuHours":3}')).toEqual({
+      branch: undefined,
+      seed: undefined,
+      change: "Wider",
+      gpuHours: 3,
+      maximumUsd: undefined,
+      note: undefined,
+    });
+    const unreadable = { gpuHours: undefined, maximumUsd: undefined, note: undefined };
+    expect(request('{"seed":7,"gpuHours":null,"maximumUsd":"unknown"}')).toEqual({
+      ...unreadable,
+      branch: undefined,
+      seed: 7,
+      change: undefined,
+    });
+    expect(request('{"gpuHours":null}', { runId: run.id })).toEqual({
+      ...unreadable,
+      branch,
+      seed: undefined,
+      change: run.change,
+    });
+    expect(request("Two more seeds", { budgetRequest })?.note).toBe("Two more seeds");
+    expect(request("Approve four GPU-hours?")).toBeUndefined();
   });
 
   it("requires terminal checked evidence before a claim can be approved", () => {

@@ -272,6 +272,7 @@ function ThreadBody({
                 <DecisionQuestionCard
                   key={gate.id}
                   gate={gate}
+                  snapshot={snapshot}
                   environmentId={environmentId}
                   onAnswer={async (optionIds, note) => {
                     await client.answerGate(gate.id, optionIds, note, environmentId);

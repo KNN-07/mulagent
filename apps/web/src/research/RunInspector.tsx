@@ -68,6 +68,7 @@ import {
   INTEGRITY_VERDICT_LABELS,
   runVerdictBadgeVariant,
   runVerdictLabel,
+  SPLIT_LABELS,
 } from "./researchPresentation";
 import { getResearchClient, reportMutationError } from "./researchStore";
 import { useCanOperateResearch } from "./rpcClient";
@@ -81,13 +82,6 @@ const CHECK_LABELS: Record<IntegrityCheck["name"], string | Msg> = {
   leakage: msg({ context: "experiment integrity check" })`Leakage`,
   sanity: msg({ context: "experiment integrity check" })`Sanity`,
   stats: msg({ context: "experiment integrity check" })`Statistics`,
-};
-
-const SPLIT_LABELS: Record<NonNullable<RunMetric["split"]>, string | Msg> = {
-  holdout: msg({ context: "dataset split" })`Holdout`,
-  test: msg({ context: "dataset split" })`Test`,
-  val: msg({ context: "dataset split" })`Validation`,
-  train: msg({ context: "dataset split" })`Train`,
 };
 
 /** The server records the statistics check as JSON; every other check's detail is a sentence. */

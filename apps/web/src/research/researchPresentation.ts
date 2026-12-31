@@ -9,6 +9,7 @@ import type {
   NodeStatus,
   ResearchActivity,
   Run,
+  RunMetric,
   RunVerdict,
   ScaleRung,
 } from "@t3tools/contracts/research";
@@ -92,6 +93,21 @@ export const INTEGRITY_VERDICT_LABELS: Record<IntegrityVerdict, string | Msg> = 
   unchecked: msg({ context: "experiment integrity verdict" })`unchecked`,
 };
 
+export const RUN_STATUS_LABELS: Record<Run["status"], string | Msg> = {
+  queued: JOB_STATE_LABELS.queued,
+  running: JOB_STATE_LABELS.running,
+  finished: msg({ context: "experiment run status" })`Finished`,
+  failed: JOB_STATE_LABELS.failed,
+  cancelled: JOB_STATE_LABELS.cancelled,
+};
+
+export const SPLIT_LABELS: Record<NonNullable<RunMetric["split"]>, string | Msg> = {
+  holdout: msg({ context: "dataset split" })`Holdout`,
+  test: msg({ context: "dataset split" })`Test`,
+  val: msg({ context: "dataset split" })`Validation`,
+  train: msg({ context: "dataset split" })`Train`,
+};
+
 export const LEAN_STATUS_LABELS: Record<LeanClaim["status"], string | Msg> = {
   open: msg({ context: "Lean theorem proof status" })`Open`,
   proven: msg({ context: "Lean theorem proof status" })`Proven`,
@@ -162,6 +178,33 @@ export function findingStatusBadgeVariant(status: Finding["status"]): ResearchBa
       return "warning";
     case "draft":
       return "secondary";
+  }
+}
+
+export function runStatusBadgeVariant(status: Run["status"]): ResearchBadgeVariant {
+  switch (status) {
+    case "queued":
+    case "running":
+      return "info";
+    case "finished":
+      return "secondary";
+    case "failed":
+      return "error";
+    case "cancelled":
+      return "outline";
+  }
+}
+
+export function integrityBadgeVariant(integrity: IntegrityVerdict): ResearchBadgeVariant {
+  switch (integrity) {
+    case "trusted":
+      return "success";
+    case "preliminary":
+      return "warning";
+    case "rejected":
+      return "error";
+    case "unchecked":
+      return "outline";
   }
 }
 

@@ -1,13 +1,18 @@
 import type { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import type {
+  BranchId,
   ExperimentSpec,
   Gate,
   JobStatus,
   ResearchActivity,
   ResearchArtifact,
+  ResearchBranch,
+  ResearchSnapshot,
   Run,
   RunMetric,
 } from "@t3tools/contracts/research";
+import * as Option from "effect/Option";
+import * as Schema from "effect/Schema";
 
 type ThreadActivity = ResearchActivity["threads"][number];
 
@@ -74,6 +79,100 @@ export function computeHoldOptions(gate: Pick<Gate, "options">) {
     approve: gate.options.find((option) => option.id === "proceed"),
     cancel: gate.options.find((option) => option.id === "stop"),
   };
+}
+
+const JsonObject = Schema.Record(Schema.String, Schema.Unknown);
+const isJsonObject = Schema.is(JsonObject);
+const decodeJsonObject = Schema.decodeUnknownOption(Schema.fromJsonString(JsonObject));
+
+/**
+ * The server writes a budget gate's body as JSON: the run's inputs and the cost it reserved. Each
+ * field is read on its own, so one of an unexpected type does not hide the others.
+ */
+function budgetGateBody(gate: Pick<Gate, "body">) {
+  const body = Option.getOrUndefined(decodeJsonObject(gate.body));
+  if (!body) return undefined;
+  const text = (value: unknown) => (typeof value === "string" ? value : undefined);
+  const number = (value: unknown) =>
+    typeof value === "number" && Number.isFinite(value) ? value : undefined;
+  return {
+    seed: number(body.seed),
+    change: text(body.change),
+    sourceCommit: text(body.sourceCommit),
+    specHash: isJsonObject(body.spec) ? text(body.spec.specHash) : undefined,
+    maximumUsd: number(body.maximumUsd),
+    gpuHours: number(body.gpuHours),
+  };
+}
+
+type GateContext = Pick<ResearchSnapshot, "nodes" | "branches" | "runs">;
+
+export function researchGateBranchId(snapshot: GateContext, gate: Gate): BranchId | undefined {
+  const nodeBranch =
+    gate.nodeId && snapshot.nodes.find((node) => node.id === gate.nodeId)?.branchId;
+  if (nodeBranch) return nodeBranch;
+  if (gate.branchId) return gate.branchId;
+  const runBranch = gate.runId && snapshot.runs.find((run) => run.id === gate.runId)?.branchId;
+  if (runBranch) return runBranch;
+  // Older budget gates only identify a held run through the inputs in their body.
+  if (gate.kind !== "budget") return undefined;
+  const held = budgetGateBody(gate);
+  if (!held?.change || !held.sourceCommit || !held.specHash) return undefined;
+  const { change, seed, sourceCommit, specHash } = held;
+  const branchIds = new Set(
+    snapshot.runs.flatMap((run) =>
+      run.status === "queued" &&
+      run.sourceCommit === sourceCommit &&
+      run.specHash === specHash &&
+      run.change === change &&
+      run.seed === seed
+        ? [run.branchId]
+        : [],
+    ),
+  );
+  return branchIds.size === 1 ? [...branchIds][0] : undefined;
+}
+
+export interface ResearchBudgetRequest {
+  readonly branch: ResearchBranch | undefined;
+  readonly change: string | undefined;
+  readonly seed: number | undefined;
+  readonly gpuHours: number | undefined;
+  readonly maximumUsd: number | undefined;
+  /** The gate's body when it is written for people rather than as JSON. */
+  readonly note: string | undefined;
+}
+
+/** What a budget gate asks to spend, or nothing when its body is all there is to show. */
+export function researchBudgetRequest(
+  gate: Gate,
+  snapshot?: GateContext,
+): ResearchBudgetRequest | undefined {
+  if (gate.kind !== "budget") return undefined;
+  const body = budgetGateBody(gate);
+  const seed = gate.budgetRequest?.seed ?? body?.seed;
+  const gpuHours = gate.budgetRequest?.gpuHours ?? body?.gpuHours;
+  const maximumUsd = gate.budgetRequest?.maximumUsd ?? body?.maximumUsd;
+  const branchId = snapshot && researchGateBranchId(snapshot, gate);
+  const branch = snapshot?.branches.find((candidate) => candidate.id === branchId);
+  const run = gate.runId && snapshot?.runs.find((candidate) => candidate.id === gate.runId);
+  const recognized =
+    body &&
+    (run || branch || body.change || [seed, gpuHours, maximumUsd].some((n) => n !== undefined));
+  if (!gate.budgetRequest && !recognized) return undefined;
+  return {
+    branch,
+    change: (run ? run.change : body?.change)?.trim() || undefined,
+    seed,
+    gpuHours,
+    maximumUsd,
+    note: body ? undefined : gate.body.trim() || undefined,
+  };
+}
+
+/** GPU-hours without the noise of a division, such as 2.33 for a third of seven. */
+export function formatGpuHours(value: number | undefined): string {
+  return value === undefined || !Number.isFinite(value) ? "-" : String(Number(value.toFixed(2)));
 }
 
 export function batchResearchThreads(

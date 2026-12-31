@@ -4,11 +4,22 @@ import {
   actionableResearchRuns,
   canApproveResearchFinding,
   computeHoldOptions,
+  formatGpuHours,
   isActiveResearchRun,
+  researchBudgetRequest,
   toggleResearchOption,
+  type ResearchBudgetRequest,
 } from "@t3tools/client-runtime/state/research";
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
-import type { Finding, Gate, JobStatus, ResearchProjectId, Run } from "@t3tools/contracts/research";
+import type {
+  Finding,
+  Gate,
+  JobStatus,
+  ResearchProjectId,
+  ResearchSnapshot,
+  Run,
+} from "@t3tools/contracts/research";
+import { formatUsd } from "@t3tools/shared/usageFormat";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { useGT } from "gt-react-native";
 import { useRef, useState } from "react";
@@ -19,6 +30,7 @@ import { Button } from "../../components/ui/Button";
 import * as Dialog from "../../components/ui/Dialog";
 import { FitSheet } from "../../components/ui/FitSheet";
 import { SheetHeader } from "../../components/ui/SheetHeader";
+import { useFormattingLocale } from "../../i18n/formattingLocale";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { useRemoteEnvironmentRuntime } from "../../state/use-remote-environment-registry";
 import { researchRpc } from "./researchState";
@@ -153,6 +165,7 @@ export function ResearchDecisionScreen({ route }: StaticScreenProps<ResearchDeci
           <GateDecision
             key={`${environmentId}:${researchProjectId}:${gate.id}`}
             gate={gate}
+            snapshot={snapshot}
             disabled={disabled}
             onAnswer={(optionIds, note) =>
               submit(() =>
@@ -272,8 +285,51 @@ function DecisionNote(props: {
   );
 }
 
+function BudgetRow(props: { readonly label: string; readonly value: string }) {
+  return (
+    <View className="flex-row items-baseline justify-between gap-4 border-t border-border py-2">
+      <Text className="text-sm text-foreground-muted">{props.label}</Text>
+      <Text selectable className="min-w-0 shrink text-right text-sm text-foreground">
+        {props.value}
+      </Text>
+    </View>
+  );
+}
+
+function BudgetRequest({ request }: { readonly request: ResearchBudgetRequest }) {
+  const gt = useGT();
+  const locale = useFormattingLocale();
+  const { branch, change, seed, gpuHours, maximumUsd, note } = request;
+  return (
+    <View className="gap-2">
+      {change ? (
+        <Text selectable className="text-foreground">
+          {change}
+        </Text>
+      ) : null}
+      {note ? (
+        <Text selectable className="text-sm text-foreground-muted">
+          {note}
+        </Text>
+      ) : null}
+      <View>
+        {branch ? (
+          <BudgetRow label={gt`Branch`} value={`${branch.label} · ${branch.title}`} />
+        ) : null}
+        {seed !== undefined ? <BudgetRow label={gt`Seed`} value={String(seed)} /> : null}
+        <BudgetRow label={gt`GPU-hours`} value={formatGpuHours(gpuHours)} />
+        <BudgetRow
+          label={gt`Maximum cost`}
+          value={maximumUsd === undefined ? "-" : formatUsd(maximumUsd, locale)}
+        />
+      </View>
+    </View>
+  );
+}
+
 function GateDecision(props: {
   readonly gate: Gate;
+  readonly snapshot: ResearchSnapshot | undefined;
   readonly disabled: boolean;
   readonly onAnswer: (optionIds: readonly string[], note?: string) => Promise<boolean>;
 }) {
@@ -292,15 +348,20 @@ function GateDecision(props: {
   const submitAnswer = async (optionIds: readonly string[]) => {
     if (!disabled && (await props.onAnswer(optionIds, reply || undefined))) setAnswered(true);
   };
+  const budgetRequest = researchBudgetRequest(gate, props.snapshot);
   const hold = gate.kind === "budget" ? computeHoldOptions(gate) : undefined;
   return (
     <View className="gap-3 rounded-2xl bg-grouped-card p-4">
       <Text accessibilityRole="header" className="text-base font-semibold text-foreground">
         {gate.title}
       </Text>
-      <Text selectable className="text-sm text-foreground-muted">
-        {gate.body}
-      </Text>
+      {budgetRequest ? (
+        <BudgetRequest request={budgetRequest} />
+      ) : (
+        <Text selectable className="text-sm text-foreground-muted">
+          {gate.body}
+        </Text>
+      )}
       {hold?.approve && hold.cancel ? (
         <>
           <Button
