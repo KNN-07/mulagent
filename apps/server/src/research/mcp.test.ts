@@ -96,6 +96,7 @@ it.effect(
             descriptions: () => [],
             canDirect: () => false,
             canServe: () => false,
+            requiredGpuHours: () => 0,
             authorize: () => false,
             resolveGate: () => {},
             cancelBranch: () => {},

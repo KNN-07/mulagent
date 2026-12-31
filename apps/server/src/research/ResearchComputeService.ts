@@ -256,6 +256,17 @@ const make = Effect.gen(function* () {
         researchExecution(b.config, spec.resources) &&
         maximumCost(b.config, spec.resources) <= b.config.spendCapUsd,
     );
+  const reservationFor = (spec: ExperimentSpec) => {
+    const eligible = fitBackends(spec);
+    const retries = (backend: ComputeBackend) => preemptionLimit(backend.config, spec.resources);
+    const retryCount = Math.max(...eligible.map(retries));
+    const usd = Math.max(
+        ...eligible.map((b) => maximumCost(b.config, spec.resources) * (1 + retries(b))),
+      ),
+      jobHours = spec.resources.gpus * spec.resources.hours,
+      hours = jobHours * (1 + retryCount);
+    return { retryCount, usd, jobHours, hours };
+  };
   const fitFailure = (spec: ExperimentSpec) => {
     if (!backends.length)
       return new ResearchOperationError({
@@ -1470,15 +1481,7 @@ const make = Effect.gen(function* () {
             throw Error("Frozen protocol changed");
           store.ledger.putBranch({ ...branch, spec: frozen });
           const token = NodeCrypto.randomBytes(32).toString("hex");
-          const eligible = fitBackends(frozen);
-          const retries = (backend: ComputeBackend) =>
-            preemptionLimit(backend.config, frozen.resources);
-          const retryCount = Math.max(...eligible.map(retries));
-          const usd = Math.max(
-              ...eligible.map((b) => maximumCost(b.config, frozen.resources) * (1 + retries(b))),
-            ),
-            jobHours = frozen.resources.gpus * frozen.resources.hours,
-            hours = jobHours * (1 + retryCount);
+          const { retryCount, usd, jobHours, hours } = reservationFor(frozen);
           if (!snapshot.project.uncappedCompute) {
             const branchReserved = store.db
               .prepare(
@@ -1996,6 +1999,7 @@ const make = Effect.gen(function* () {
     resolveGate,
     cancelBranch,
     canServe: (spec: ExperimentSpec) => fitBackends(spec).length > 0,
+    requiredGpuHours: (spec: ExperimentSpec) => reservationFor(spec).hours,
     checkFit,
     canDirect: (id: ResearchProjectId) =>
       !stopped() && weeklyLlmUsd(id) < (store.ledger.project(id)?.budget.llmUsdPerWeek ?? 0),

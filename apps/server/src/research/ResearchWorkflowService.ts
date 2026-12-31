@@ -1145,7 +1145,7 @@ const make = Effect.gen(function* () {
         0,
         project.budget.gpuHours - project.spent.gpuHours - Number(reserved?.hours ?? 0),
       );
-      const required = frozen.resources.hours * frozen.resources.gpus;
+      const required = compute.requiredGpuHours(frozen);
       const limit =
         budgetGpuHours ??
         (project.uncappedCompute

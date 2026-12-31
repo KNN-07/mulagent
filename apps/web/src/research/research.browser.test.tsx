@@ -12,7 +12,7 @@ import { page, userEvent } from "vite-plus/test/browser";
 
 import "~/index.css";
 import { render } from "../../test/render";
-import type { ResearchWorkspaceSnapshot } from "./client";
+import type { ResearchClient, ResearchWorkspaceSnapshot } from "./client";
 import { createInitialSeedSnapshots, WORLD_MODEL_PROJECT_ID } from "./fixtures/mockSeedData";
 import { BranchWorkspaceView } from "./BranchWorkspaceView";
 import { ProjectExperimentLogView } from "./ExperimentLogView";
@@ -44,8 +44,7 @@ const mockState: {
   getJobLogs: ReturnType<typeof vi.fn>;
   cancelJob: ReturnType<typeof vi.fn>;
   retryCollection: ReturnType<typeof vi.fn>;
-  fetchRunArtifact: Mock<(typeof import("./artifactFiles"))["fetchRunArtifact"]>;
-  downloadRunArtifact: Mock<(typeof import("./artifactFiles"))["downloadRunArtifact"]>;
+  fetchArtifact: Mock<ResearchClient["fetchArtifact"]>;
   files: Record<string, string>;
 } = {
   snapshot: null,
@@ -66,8 +65,7 @@ const mockState: {
   getJobLogs: vi.fn(),
   cancelJob: vi.fn(),
   retryCollection: vi.fn(),
-  fetchRunArtifact: vi.fn(),
-  downloadRunArtifact: vi.fn(),
+  fetchArtifact: vi.fn(),
   files: {},
 };
 
@@ -87,6 +85,7 @@ vi.mock("./researchStore", () => ({
     getJobLogs: mockState.getJobLogs,
     cancelJob: mockState.cancelJob,
     retryCollection: mockState.retryCollection,
+    fetchArtifact: mockState.fetchArtifact,
   }),
   reportMutationError: vi.fn(),
   errorMessage: (error: Error) => error.message,
@@ -134,11 +133,6 @@ vi.mock("~/components/files/FileBrowserPanel", () => ({
       {cwd}
     </button>
   ),
-}));
-
-vi.mock(import("./artifactFiles"), () => ({
-  fetchRunArtifact: (...args) => mockState.fetchRunArtifact(...args),
-  downloadRunArtifact: (...args) => mockState.downloadRunArtifact(...args),
 }));
 
 // Each read goes to the file named by its asset resource; a path with no entry has no URL.
@@ -195,8 +189,7 @@ function setup(snapshot: ResearchWorkspaceSnapshot) {
   mockState.getJobLogs = vi.fn((project, run) => client.getJobLogs(project, run));
   mockState.cancelJob = vi.fn().mockResolvedValue(undefined);
   mockState.retryCollection = vi.fn().mockResolvedValue(undefined);
-  mockState.fetchRunArtifact = vi.fn();
-  mockState.downloadRunArtifact = vi.fn().mockResolvedValue(undefined);
+  mockState.fetchArtifact = vi.fn(client.fetchArtifact);
   mockState.files = {};
 }
 
@@ -580,14 +573,17 @@ describe("research workspace browser interactions", () => {
         blob ? resolve(blob) : reject(Error("Canvas has no pixels")),
       ),
     );
-    mockState.fetchRunArtifact.mockImplementation(
-      async ({ artifact }: { artifact: typeof table }) =>
-        artifact.id === "f"
-          ? { blob: png, truncated: false }
-          : artifact.id === "n"
-            ? { blob: new Blob(["![x](https://evil.example/x.png)"]), truncated: false }
-            : { blob: new Blob(["seed,score\n0,0.77"]), truncated: true },
-    );
+    mockState.fetchArtifact.mockImplementation(async ({ artifactId }) => ({
+      status: 200,
+      contentType: undefined,
+      bytes:
+        artifactId === figure.id
+          ? new Uint8Array(await png.arrayBuffer())
+          : new TextEncoder().encode(
+              artifactId === notes.id ? "![x](https://evil.example/x.png)" : "seed,score\n0,0.77",
+            ),
+      truncated: artifactId === table.id,
+    }));
     using created = vi.spyOn(URL, "createObjectURL");
     using revoked = vi.spyOn(URL, "revokeObjectURL");
     const environmentId = EnvironmentId.make("remote");
@@ -627,9 +623,12 @@ describe("research workspace browser interactions", () => {
     await userEvent.click(inspector.getByRole("button", { name: "Preview scores.csv" }));
     await expect.element(inspector.getByText("0.77")).toBeVisible();
     await expect.element(inspector.getByText(/^Showing the first 256 KB/)).toBeVisible();
-    expect(
-      mockState.fetchRunArtifact.mock.calls.map(([request]) => request.artifact.filename),
-    ).toEqual(["loss.png", "scores.csv"]);
+    expect(mockState.fetchArtifact.mock.calls).toEqual(
+      [figure, table].map(({ id }) => [
+        { researchProjectId: base.project.id, runId: run.id, artifactId: id, preview: true },
+        environmentId,
+      ]),
+    );
     // An experiment's Markdown must not reach the network, so it shows as source.
     await userEvent.click(inspector.getByRole("button", { name: "Preview notes.md" }));
     await expect.element(inspector.getByText("![x](https://evil.example/x.png)")).toBeVisible();

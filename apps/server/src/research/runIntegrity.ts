@@ -7,6 +7,7 @@ const decodeSpec = Schema.decodeUnknownOption(ExperimentSpec);
 export function validEvaluationPin(pin: NonNullable<ExperimentSpec["lockedEval"]>) {
   return (
     /^[0-9a-f]{4,64}$/i.test(pin.commit) &&
+    !pin.path.includes("\\") &&
     pin.path.split("/").every((part) => part && part !== "." && part !== "..")
   );
 }
