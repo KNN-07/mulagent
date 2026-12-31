@@ -14,6 +14,7 @@ import { primaryEnvironmentIdAtom } from "../state/primaryEnvironment";
 import type { BranchLiveTelemetry, ResearchClient, ResearchWorkspaceSnapshot } from "./client";
 import { colabNetworkDetail, localizeCloudAccount } from "./backendSetup.logic";
 import { getMessages } from "gt-react";
+import { formatRunDuration } from "./researchPresentation";
 import { comparisonTables, workedDuration } from "./snapshot.logic";
 
 const localizeAccount = async (account: CloudAccount) =>
@@ -99,7 +100,7 @@ export function normalizeResearchSnapshot(s: ResearchSnapshot): ResearchWorkspac
       gpus: job.gpus ?? spec.resources.gpus,
       runIndex: run.number,
       ...(totalBudgetRuns !== undefined ? { totalBudgetRuns } : {}),
-      elapsedLabel: job.startedAt ? formatDuration(now - Date.parse(job.startedAt)) : "",
+      elapsedLabel: job.startedAt ? formatRunDuration(now - Date.parse(job.startedAt)) : "",
     };
   }
   const threadEvents: ResearchWorkspaceSnapshot["threadEvents"][number][] = (s.messages ?? []).map(
@@ -121,7 +122,7 @@ export function normalizeResearchSnapshot(s: ResearchSnapshot): ResearchWorkspac
         createdAt: run.createdAt,
         runId: run.id,
         durationLabel: run.endedAt
-          ? formatDuration(Date.parse(run.endedAt) - Date.parse(run.createdAt))
+          ? formatRunDuration(Date.parse(run.endedAt) - Date.parse(run.createdAt))
           : "",
       });
     }

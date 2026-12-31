@@ -1301,6 +1301,51 @@ describe("research workspace browser interactions", () => {
     await expect.element(prose!.getByText("Approve four GPU-hours?")).toBeVisible();
   });
 
+  it("shows sub-minute run times and distinguishes equal durations from a positive delta", async () => {
+    const base = createInitialSeedSnapshots().find((s) => s.project.id === WORLD_MODEL_PROJECT_ID)!;
+    const timedRun = (index: number, elapsedMs: number) => {
+      const run = base.runs[index]!;
+      return { ...run, endedAt: new Date(Date.parse(run.createdAt) + elapsedMs).toISOString() };
+    };
+    const instant = timedRun(0, 0);
+    const left = timedRun(1, 8_077);
+    const longer = timedRun(2, 11_549);
+    const equal = timedRun(3, 8_077);
+    setup({ ...base, runs: [instant, left, longer, equal], jobs: [] });
+    await using _viewport = await useDesktopViewport();
+    await using screen = await render(
+      <ProjectExperimentLogView
+        environmentId={EnvironmentId.make("remote")}
+        projectId={base.project.projectId}
+      />,
+    );
+    for (const [run, label] of [
+      [instant, "0s"],
+      [left, "8.1s"],
+    ] as const) {
+      await userEvent.click(
+        screen.getByRole("button", { name: `Run ${run.number} · ${run.change}` }),
+      );
+      const inspector = screen.getByRole("region", { name: `Run ${run.number} inspector` });
+      await expect.element(inspector.getByText(label, { exact: true })).toBeVisible();
+    }
+
+    await userEvent.click(screen.getByRole("button", { name: "Compare runs" }));
+    const compare = (run: typeof left) =>
+      userEvent.click(
+        screen.getByRole("button", { name: `Compare run ${run.number} · ${run.change}` }),
+      );
+    await compare(longer);
+    const panel = screen.getByRole("region", { name: "Run comparison" });
+    await expect
+      .element(panel.getByRole("row", { name: "Duration 8.1s 12s +3.5s", exact: true }))
+      .toBeVisible();
+    await compare(equal);
+    await expect
+      .element(panel.getByRole("row", { name: "Duration 8.1s 8.1s 0s", exact: true }))
+      .toBeVisible();
+  });
+
   it("compares two selected runs and warns that an unfinished one proves nothing", async () => {
     const base = createInitialSeedSnapshots().find((s) => s.project.id === WORLD_MODEL_PROJECT_ID)!;
     const [first, second] = base.branches;

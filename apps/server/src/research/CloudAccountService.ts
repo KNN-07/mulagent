@@ -138,14 +138,13 @@ const make = Effect.gen(function* () {
       case "colab": {
         if (!flow || flow.id !== input.credentials.flowId || flow.until <= now())
           return yield* failure("Colab sign-in expired");
-        const verifier = flow.verifier;
-        flow = undefined;
         env = {
           T3_COLAB_ADC: (yield* command("colab-complete", "colab", {
-            T3_COLAB_VERIFIER: verifier,
+            T3_COLAB_VERIFIER: flow.verifier,
             T3_COLAB_CODE: input.credentials.code,
           })).trim(),
         };
+        flow = undefined;
         break;
       }
     }

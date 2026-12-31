@@ -7,7 +7,6 @@ import {
 import { findResearchRunJob, formatGpuHours } from "@t3tools/client-runtime/state/research";
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import type { ResearchBranch, ResearchRunComparison, Run } from "@t3tools/contracts/research";
-import { formatDuration } from "@t3tools/shared/usageLimitsCopy";
 import { formatUsd } from "@t3tools/shared/usageFormat";
 import { msg, T, useGT, useMessages, type Msg } from "gt-react";
 import { ArrowLeftRightIcon, RefreshCwIcon, XIcon } from "lucide-react";
@@ -30,6 +29,7 @@ import type { ResearchWorkspaceSnapshot } from "./client";
 import {
   formatMetricCompact,
   formatMetricDelta,
+  formatRunDuration,
   INTEGRITY_VERDICT_LABELS,
   integrityBadgeVariant,
   RUN_STATUS_LABELS,
@@ -410,7 +410,7 @@ function ResourceDeltas({
   const m = useMessages();
   const locale = useFormattingLocale();
   const usd = (value: number) => formatUsd(value, locale);
-  const duration = (value: number) => formatDuration(value, m);
+  const duration = (value: number) => formatRunDuration(value, m);
   const rows = [
     {
       id: "gpu-hours",
