@@ -72,7 +72,10 @@ export function CloudAccountsStrip({
   const [openProvider, setOpenProvider] = useState<CloudProviderChoice | null>(null);
   const [reported, setReported] = useState<
     Partial<
-      Record<CloudProviderChoice, { readonly version: number; readonly status: CloudAccountStatus }>
+      Record<
+        CloudProviderChoice,
+        { readonly version: number; readonly status: CloudAccountStatus } | undefined
+      >
     >
   >({});
 
@@ -136,7 +139,9 @@ export function CloudAccountsStrip({
             provider={openProvider}
             version={version}
             // Closing the panel mid-request drops its answer, so the old status has to go here.
-            onAccountChange={() => setReported(({ [openProvider]: _changed, ...others }) => others)}
+            onAccountChange={() =>
+              setReported((previous) => ({ ...previous, [openProvider]: undefined }))
+            }
             onStatusChange={(status) =>
               setReported((previous) => ({ ...previous, [openProvider]: { version, status } }))
             }
