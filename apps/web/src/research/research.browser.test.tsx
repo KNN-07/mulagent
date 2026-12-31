@@ -835,6 +835,48 @@ describe("research workspace browser interactions", () => {
       .toHaveValue("Second paper");
   });
 
+  it("starts over when another paper or machine replaces an open dialog", async () => {
+    setup(createInitialSeedSnapshots()[0]!);
+    mockState.previewPaper.mockRejectedValue(new Error("offline"));
+    const starting = Promise.withResolvers<ResearchProject>();
+    mockState.startProject.mockReturnValueOnce(starting.promise);
+    const onOpenChange = vi.fn();
+    const onCreated = vi.fn();
+    const view = (environmentId: string, paperId: string) => (
+      <NewResearchProjectDialog
+        open
+        onOpenChange={onOpenChange}
+        environmentId={EnvironmentId.make(environmentId)}
+        initialPaperId={paperId}
+        onCreated={onCreated}
+      />
+    );
+    await using screen = await render(view("local", "1706.03762"));
+    const dialog = screen.getByRole("dialog");
+    const paper = dialog.getByLabelText("Paper link or arXiv ID (optional)");
+    const name = dialog.getByLabelText("Project name (optional)");
+    await userEvent.fill(name, "first");
+
+    await screen.rerender(view("local", "2401.00001"));
+    await expect.element(paper).toHaveValue("2401.00001");
+    await expect.element(name).toHaveValue("");
+
+    await userEvent.fill(name, "second");
+    (
+      dialog.getByRole("button", { name: "Start research loop" }).element() as HTMLButtonElement
+    ).focus();
+    await userEvent.keyboard("{Enter}");
+    await expect.element(name).toBeDisabled();
+    await screen.rerender(view("remote", "2401.00001"));
+    await expect.element(name).toHaveValue("");
+    await expect.element(name).toBeEnabled();
+    // The replaced dialog's start settles late and must leave the new dialog open.
+    starting.resolve(mockState.projects[0]!);
+    await starting.promise;
+    expect(onOpenChange).not.toHaveBeenCalled();
+    expect(onCreated).not.toHaveBeenCalled();
+  });
+
   it("searches the literature, reports missing sources, and starts a reproduction", async () => {
     const base = createInitialSeedSnapshots().find((s) => s.project.id === WORLD_MODEL_PROJECT_ID)!;
     setup({
@@ -870,7 +912,10 @@ describe("research workspace browser interactions", () => {
     await userEvent.fill(panel.getByRole("searchbox"), "attention");
     await userEvent.keyboard("{Enter}");
     await expect.element(panel.getByText("Literature search failed")).toBeVisible();
-    await userEvent.click(panel.getByRole("button", { name: "Try again" }));
+    await userEvent.click(panel.getByRole("button", { name: "Clear search" }));
+    await expect.element(panel.getByRole("article", { name: "Saved paper" })).toBeVisible();
+    await userEvent.fill(panel.getByRole("searchbox"), "attention");
+    await userEvent.keyboard("{Enter}");
     expect(mockState.searchLiterature).toHaveBeenLastCalledWith(
       { query: "attention", sources: ["arxiv", "semanticScholar", "pubmed"] },
       environmentId,
@@ -880,6 +925,18 @@ describe("research workspace browser interactions", () => {
         panel.getByText("Couldn't reach Semantic Scholar. Showing results from 2 other sources."),
       )
       .toBeVisible();
+    // The same query again is a new search, not the previous answer.
+    const repeated =
+      Promise.withResolvers<Awaited<ReturnType<ResearchClient["searchLiterature"]>>>();
+    const answer = await mockState.searchLiterature.mock.results.at(-1)!.value;
+    mockState.searchLiterature.mockReturnValueOnce(repeated.promise);
+    await userEvent.click(panel.getByRole("button", { name: "Clear search" }));
+    await userEvent.fill(panel.getByRole("searchbox"), "attention");
+    await userEvent.keyboard("{Enter}");
+    await expect.element(panel.getByText("Searching papers…")).toBeVisible();
+    await expect.element(panel.getByRole("article")).not.toBeInTheDocument();
+    repeated.resolve(answer);
+
     const vision = panel.getByRole("article", { name: "Vision" });
     await expect.element(vision.getByText("PubMed")).toBeVisible();
     await expect.element(vision.getByRole("link")).not.toBeInTheDocument();

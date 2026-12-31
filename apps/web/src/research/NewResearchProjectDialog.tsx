@@ -72,7 +72,10 @@ const CUSTOM_WORKFLOW_YAML_PLACEHOLDER =
 const PROJECT_NAME_LENGTH = 80;
 
 export function NewResearchProjectDialog(props: NewResearchProjectDialogProps) {
-  return props.open ? <NewResearchProjectForm {...props} /> : null;
+  if (!props.open) return null;
+  // The palette can replace an open dialog, and one paper's edits must not carry to the next.
+  const subject = [props.environmentId, props.initialPaperId, props.initialTitle];
+  return <NewResearchProjectForm key={JSON.stringify(subject)} {...props} />;
 }
 
 function NewResearchProjectForm({
@@ -108,6 +111,7 @@ function NewResearchProjectForm({
   const [submitting, setSubmitting] = useState(false);
   const generationSeqRef = useRef(0);
   const goalRef = useRef<HTMLTextAreaElement>(null);
+  const formRef = useRef<HTMLFormElement>(null);
 
   const isCustomWorkflow = workflow === "custom";
   const isReproduction = workflow === "reproduce.yaml";
@@ -191,6 +195,8 @@ function NewResearchProjectForm({
       )
       .then(
         (created) => {
+          // Another dialog took this one's place, so closing or navigating would interrupt it.
+          if (!formRef.current) return;
           onOpenChange(false);
           onCreated(created);
         },
@@ -217,7 +223,7 @@ function NewResearchProjectForm({
             : (openType) => (openType === "touch" ? true : goalRef.current)
         }
       >
-        <form className="flex min-h-0 flex-col" onSubmit={handleSubmit}>
+        <form ref={formRef} className="flex min-h-0 flex-col" onSubmit={handleSubmit}>
           <DialogHeader>
             <DialogTitle>
               <T>Start research in a new project</T>

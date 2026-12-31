@@ -15,7 +15,7 @@ import {
 import { useNavigate } from "@tanstack/react-router";
 import { part, plural, T, useGT, useLocale, Var } from "gt-react";
 import { AlertTriangleIcon, CheckIcon, CopyIcon, FileCheckIcon, SearchIcon } from "lucide-react";
-import { useState, type FormEvent, type ReactElement } from "react";
+import { useRef, useState, type FormEvent, type ReactElement } from "react";
 
 import { Badge } from "~/components/ui/badge";
 import { Button } from "~/components/ui/button";
@@ -29,6 +29,7 @@ import {
   SheetTitle,
   SheetTrigger,
 } from "~/components/ui/sheet";
+import { toastManager } from "~/components/ui/toast";
 import { Toggle } from "~/components/ui/toggle";
 import { useCopyToClipboard } from "~/hooks/useCopyToClipboard";
 
@@ -44,7 +45,10 @@ type Paper = typeof ResearchPaper.Type;
 const SAVED_PAGE = 20;
 
 function CopyButton({ value, children }: { readonly value: string; readonly children: string }) {
-  const { copyToClipboard, isCopied } = useCopyToClipboard();
+  const gt = useGT();
+  const { copyToClipboard, isCopied } = useCopyToClipboard({
+    onError: () => toastManager.add({ type: "error", title: gt`Failed to copy` }),
+  });
   return (
     <Button size="xs" variant="ghost-muted" onClick={() => copyToClipboard(value)}>
       {isCopied ? <CheckIcon aria-hidden="true" /> : <CopyIcon aria-hidden="true" />}
@@ -135,7 +139,10 @@ export function LiteraturePanel({
   const [query, setQuery] = useState("");
   // No choice searches every source, so a source added later is included too.
   const [sources, setSources] = useState<readonly LiteratureSource[]>([]);
+  const submissions = useRef(0);
   const [search, setSearch] = useState<{
+    /** Makes each submission a new request, so a repeated query never shows its earlier answer. */
+    readonly id: number;
     readonly query: string;
     readonly sources: readonly LiteratureSource[];
   } | null>(null);
@@ -162,9 +169,8 @@ export function LiteraturePanel({
   const submit = (event: FormEvent) => {
     event.preventDefault();
     if (!trimmed || results.pending) return;
-    const next = { query: trimmed, sources };
-    if (JSON.stringify(next) === JSON.stringify(search)) results.reload();
-    else setSearch(next);
+    submissions.current += 1;
+    setSearch({ id: submissions.current, query: trimmed, sources });
   };
 
   const list = (papers: readonly Paper[], label: string) => (
@@ -243,6 +249,32 @@ export function LiteraturePanel({
             className="flex flex-col gap-3 border-t border-border p-6 pt-4"
             aria-busy={results.pending}
           >
+            {search !== null ? (
+              <div className="flex min-h-6 items-center gap-2 text-xs text-muted-foreground">
+                {found ? (
+                  <p role="status" className="min-w-0 truncate">
+                    <T>
+                      Results for “
+                      <Var>
+                        <bdi>{search.query}</bdi>
+                      </Var>
+                      ”
+                    </T>
+                  </p>
+                ) : null}
+                <Button
+                  size="xs"
+                  variant="ghost-muted"
+                  className="ms-auto"
+                  onClick={() => {
+                    setSearch(null);
+                    setQuery("");
+                  }}
+                >
+                  <T>Clear search</T>
+                </Button>
+              </div>
+            ) : null}
             {search === null ? (
               savedPapers.length ? (
                 <section className="flex flex-col gap-2">
@@ -272,27 +304,6 @@ export function LiteraturePanel({
               </p>
             ) : found ? (
               <>
-                <div className="flex min-h-6 items-center justify-between gap-2 text-xs text-muted-foreground">
-                  <p role="status" className="min-w-0 truncate">
-                    <T>
-                      Results for “
-                      <Var>
-                        <bdi>{search.query}</bdi>
-                      </Var>
-                      ”
-                    </T>
-                  </p>
-                  <Button
-                    size="xs"
-                    variant="ghost-muted"
-                    onClick={() => {
-                      setSearch(null);
-                      setQuery("");
-                    }}
-                  >
-                    <T>Clear search</T>
-                  </Button>
-                </div>
                 <UnavailableSources
                   sources={found.warnings.map(({ source }) => source)}
                   searched={search.sources.length || literatureProviders.length}

@@ -22,7 +22,8 @@ export const LITERATURE_SOURCE_LABELS: Record<LiteratureSource, string> = {
  */
 export function detectResearchPaperQuery(query: string): string | undefined {
   const id = parseResearchArxivId(query);
-  return id?.includes("/") && !/^\s*arxiv:|xiv\.org\//i.test(query) ? undefined : id;
+  const bare = query.trim().toLowerCase() === id;
+  return bare && id.includes("/") ? undefined : id;
 }
 
 /** The index a search result came from, read from its record ID. A merged result keeps its first. */

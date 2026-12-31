@@ -16,6 +16,7 @@ describe("detectResearchPaperQuery", () => {
     ["https://arxiv.org/abs/hep-th/9901001v2", "hep-th/9901001v2"],
     // A branch name must keep its place at the top of the palette.
     ["fix/1234567", undefined],
+    ["evil-arxiv.org/1234567", undefined],
     ["1706.03762 attention", undefined],
     ["https://example.org/abs/1706.03762", undefined],
   ])("reads %j as %j", (query, id) => {
