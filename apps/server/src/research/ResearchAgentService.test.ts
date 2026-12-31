@@ -218,6 +218,7 @@ it.effect("binds a confirmed finding to the computed interval and renders it fro
     const refs = gainMetricRefs(cited);
     ledger.addMetric({ ...refs.lower, value: gainInterval.lower });
     ledger.addMetric({ ...refs.upper, value: gainInterval.upper });
+    ledger.addMetric({ ...gainMetricRefs(uncited).lower, value: gainInterval.lower });
     const proposal = {
       label: "Accuracy",
       claim: "The treatment improves accuracy.",

@@ -743,6 +743,14 @@ it.live("undoes only the pending edit in a worktree shared by two research threa
     store.db
       .prepare("INSERT INTO research_edits VALUES(?,?,?,?,?,?)")
       .run(branch, project, threadId, "edit", "base", "{}");
+    const edit = checkpoints[1]!;
+    checkpoints[1] = { ...edit, ref: CheckpointRef.make("--stat") };
+    expect(yield* flow.resolvePendingEdit(project, branch, "undo").pipe(Effect.flip)).toMatchObject(
+      {
+        operation: "workspace checkpoint changed",
+      },
+    );
+    checkpoints[1] = edit;
     yield* fs.writeFileString(root + "/other.py", "preflight");
     yield* fs.writeFileString(root + "/model.py", "conflict\n");
     yield* flow.resolvePendingEdit(project, branch, "undo").pipe(Effect.flip);
@@ -2451,10 +2459,15 @@ it.effect(
       const custom = yield* flow.startProject({
         workflow: "custom",
         workflowSource: source,
-        goal: "custom search",
+        title: "custom search",
+        goal: "🧪".repeat(65_000) + "!",
         approvalMode: "autonomous",
         budget: project.budget,
       });
+      const bounded = initialMessages.get(custom.threadId!)!;
+      expect(bounded.length).toBeLessThanOrEqual(100_000);
+      expect(bounded).toContain("Research context truncated");
+      expect(bounded.isWellFormed()).toBe(true);
       expect(custom.workflow).toBe("custom");
       expect(store.snapshot(custom.id)).toMatchObject({
         workflowYaml: source,

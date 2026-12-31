@@ -25,6 +25,7 @@ import { runHandlers } from "./wsHandlers.ts";
 import { it, expect } from "@effect/vitest";
 // oxlint-disable-next-line effecttsgo/node-builtin-import -- The Promise-based backend fixture writes returned artifacts.
 import * as NodeFSP from "node:fs/promises";
+import * as NodeOS from "node:os";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import { ProjectId } from "@t3tools/contracts/baseSchemas";
@@ -1263,17 +1264,21 @@ it.effect(
       expect(
         store.db.prepare("SELECT 1 FROM research_collection_holds WHERE run=?").get(cancelled),
       ).toBeUndefined();
-      for (const [index, seed] of [7, ...cpu.seeds].entries()) {
+      const hashes = { codeHash: "same-code", dataHash: "same-data" };
+      let lateReceipt = "";
+      for (const { seed, change, logged } of [
+        { seed: 7, change: "spoof", logged: "python other.py" },
+        { seed: 7, change: "different-launch", logged: cpu.command },
+        ...cpu.seeds.map((seed) => ({ seed, change: "matched", logged: undefined })),
+      ]) {
         state = "running";
-        const spoof = index === 0;
-        const id = yield* compute.submit(
-          project,
-          branch,
-          workspace,
-          cpu,
-          seed,
-          spoof ? "spoof" : "matched",
-        );
+        const id = yield* compute.submit(project, branch, workspace, cpu, seed, change);
+        if (change === "different-launch") {
+          store.db
+            .prepare(`UPDATE backend_queue SET job=json_set(job,'$.command[#-1]',?)
+            WHERE id=(SELECT ticket FROM research_job_inputs WHERE run=?)`)
+            .run("python other.py", id);
+        }
         const job = submit.mock.calls.at(-1)![0];
         const token = job.env!.MULAGENT_TOKEN!;
         yield* compute.ingest(id, token, "params", {
@@ -1282,7 +1287,7 @@ it.effect(
             seed,
             trainIds: ["train"],
             testIds: ["test"],
-            ...(spoof ? { command: "python other.py" } : {}),
+            ...(logged ? { command: logged } : {}),
           },
         });
         yield* compute.ingest(id, token, "metrics", {
@@ -1293,16 +1298,17 @@ it.effect(
             { name: "baseline", value: 2, split: "holdout" },
           ],
         });
-        yield* compute.ingest(id, token, "finish", {
-          status: "finished",
-          codeHash: "same-code",
-          dataHash: "same-data",
-        });
+        const body = { status: "finished", ...hashes };
+        if (change === "matched" && seed === 7) {
+          yield* compute.ingest(id, token, "status", { status: "running", ...hashes });
+          lateReceipt = JSON.stringify({ runId: id, token, operation: "finish", body });
+          _fetch.mockResolvedValueOnce(undefined);
+        } else yield* compute.ingest(id, token, "finish", body);
         state = "succeeded";
         yield* compute.tick();
         const run = store.ledger.run(project, id)!;
-        expect(run.checks.find((c) => c.name === "spec-diff")?.passed).toBe(!spoof);
-        if (spoof) expect(run.integrity).toBe("rejected");
+        expect(run.checks.find((c) => c.name === "spec-diff")?.passed).toBe(change === "matched");
+        if (change !== "matched") expect(run.integrity).toBe("rejected");
       }
       const cohort = store.snapshot(project).runs.filter((r) => r.change === "matched");
       expect(cohort).toHaveLength(3);
@@ -1311,6 +1317,37 @@ it.effect(
         expect(run.gainInterval?.seeds).toEqual(cpu.seeds);
         expect(run.gainInterval).toEqual(cohort[0]!.gainInterval);
       }
+      const first = cohort[0]!.id;
+      const hold = store.db.prepare("SELECT 1 FROM research_collection_holds WHERE run=?");
+      expect(hold.get(first)).toBeDefined();
+      expect(
+        store.ledger.metricSeries(cohort[2]!.id, gainMetricRefs(first).lower.name),
+      ).toHaveLength(1);
+      _fetch.mockImplementationOnce(async (_, dest) => {
+        await NodeFSP.mkdir(dest + "/.mulagent-output");
+        await NodeFSP.writeFile(dest + "/.mulagent-output/receipt.jsonl", lateReceipt);
+      });
+      yield* compute.retryCollection(project, first);
+      expect(hold.get(first)).toBeUndefined();
+      const updated = store.snapshot(project);
+      const refs = gainMetricRefs(first);
+      const bounds = updated.metrics.filter(
+        (m) => m.name === refs.lower.name || m.name === refs.upper.name,
+      );
+      expect(bounds).toMatchObject([refs.lower, refs.upper]);
+      validateFindingEvidence(
+        {
+          label: "Improvement",
+          claim: "The treatment improved holdout performance.",
+          scope: "toy",
+          caveats: [],
+          preliminary: false,
+          evidenceRunIds: cohort.map((run) => run.id),
+          confidenceInterval: refs,
+        },
+        updated.runs,
+        updated.metrics,
+      );
     }).pipe(Effect.scoped, Effect.provide(config)),
 );
 
@@ -1393,7 +1430,7 @@ it.effect("discovers only configured aliases and safe hints even if one probe fa
         },
       ],
       localProbe: {
-        cpusDetected: expect.any(Number),
+        cpusDetected: NodeOS.availableParallelism(),
         memGbDetected: expect.any(Number),
         gpusDetected: 2,
         accelerator: "NVIDIA A100",
@@ -1490,8 +1527,16 @@ it.effect("blocks removal and renames of assigned backends while allowing same-I
     db.prepare(
       "INSERT INTO backend_queue(id,job,priority,retries,phase,backend) VALUES('ticket','{}',0,1,'waiting',?)",
     ).run(id);
-    const edited = { ...setupConfig, workRoot: "/var/tmp/other-jobs" };
-    expect(yield* compute.save(edited, id)).toEqual({ configs: [edited] });
+    const edited = {
+      ...setupConfig,
+      workRoot: "/var/tmp/other-jobs",
+      description: { ...setupConfig.description, healthy: false },
+    };
+    const stale = { ...edited, description: compute.descriptions()[0]! };
+    expect(yield* compute.save(stale, id)).toEqual({ configs: [edited] });
+    expect((yield* compute.sample())[0]?.healthy).toBe(true);
+    yield* compute.save(stale, id);
+    expect(compute.descriptions()).toEqual([edited.description]);
     const renamed = {
       ...edited,
       description: { ...edited.description, id: BackendId.make("new-id") },
@@ -1506,7 +1551,7 @@ it.effect("blocks removal and renames of assigned backends while allowing same-I
     expect((yield* compute.reload().pipe(Effect.flip)).operation).toBe(
       "backend has active jobs or tickets",
     );
-    expect(compute.descriptions()).toEqual([{ ...edited.description, healthy: false }]);
+    expect(compute.descriptions()).toEqual([edited.description]);
     db.exec("UPDATE backend_queue SET phase='cancelled'");
     expect(yield* compute.reload()).toEqual({ configs: [renamed] });
   }).pipe(Effect.provide(dependencies)),

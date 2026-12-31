@@ -5,6 +5,8 @@ import sys
 from pathlib import Path
 from typing import Any
 
+import pytest
+
 from mulagent.hashing import hash_code_tree, hash_data_paths
 from mulagent.job import main as job_main, run_job
 
@@ -19,7 +21,8 @@ def test_hash_code_tree_detects_clean_and_dirty_git_states(tmp_path: Path) -> No
     _git(tmp_path, "config", "user.name", "Test")
     src = tmp_path / "train.py"
     src.write_text("print('v1')\n", encoding="utf-8")
-    _git(tmp_path, "add", "train.py")
+    (tmp_path / ".gitignore").write_text("dataset/\n")
+    _git(tmp_path, "add", "train.py", ".gitignore")
     _git(tmp_path, "commit", "-m", "init")
 
     clean_hash = hash_code_tree(tmp_path)
@@ -28,8 +31,11 @@ def test_hash_code_tree_detects_clean_and_dirty_git_states(tmp_path: Path) -> No
 
     src.write_text("print('v2')\n", encoding="utf-8")
     dirty_hash = hash_code_tree(tmp_path)
-    assert dirty_hash.startswith("tree-")
+    assert dirty_hash.startswith(clean_hash[:12] + "+dirty-")
     assert dirty_hash != clean_hash
+    (tmp_path / "dataset").mkdir()
+    (tmp_path / "dataset" / "ignored.csv").write_text("training data")
+    assert hash_code_tree(tmp_path) == dirty_hash
 
     untracked = tmp_path / "extra.py"
     untracked.write_text("x = 1\n", encoding="utf-8")
@@ -52,6 +58,38 @@ def test_staged_job_hash_is_independent_of_enclosing_repo(tmp_path: Path) -> Non
     assert hash_code_tree(job) == first
     model.write_text("x = 2\n")
     assert hash_code_tree(job) != first
+
+
+@pytest.mark.parametrize("git_root", [False, True])
+def test_hash_skips_receipts_and_hashes_links_without_following_them(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, git_root: bool
+) -> None:
+    root = tmp_path / "__pycache__" / "job"
+    root.mkdir(parents=True)
+    if git_root:
+        _git(root, "init")
+        _git(root, "config", "user.email", "test@example.com")
+        _git(root, "config", "user.name", "Test")
+        _git(root, "commit", "--allow-empty", "-m", "init")
+    custom = root / "out" / "receipts"
+    monkeypatch.setenv("MULAGENT_RECEIPT_DIR", str(custom))
+    initial = hash_code_tree(root)
+    for directory in (custom, root / ".mulagent-output"):
+        directory.mkdir(parents=True)
+        (directory / "receipt.jsonl").write_text("run-specific output")
+    assert hash_code_tree(root) == initial
+
+    target = tmp_path / "external"
+    target.write_text("before")
+    link = root / "model"
+    link.symlink_to(target)
+    linked = hash_code_tree(root)
+    assert linked != initial
+    target.write_text("after")
+    assert hash_code_tree(root) == linked
+    link.unlink()
+    link.symlink_to(tmp_path / "missing")
+    assert hash_code_tree(root) not in (initial, linked)
 
 
 def test_hash_data_paths_is_deterministic_over_files_and_dirs(tmp_path: Path) -> None:

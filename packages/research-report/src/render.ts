@@ -616,7 +616,7 @@ function renderHeader(snapshot: ResearchSnapshot, opts?: RenderReportOptions): s
 function renderNarrativeBlock(block: string, renderText: (text: string) => string): string {
   const inline = (text: string) =>
     text
-      .split(/(\*\*[^*\n]+\*\*|\*[^*\n]+\*)/)
+      .split(/(\*\*[^\s*](?:[^*\n]*[^\s*])?\*\*|\*[^\s*](?:[^*\n]*[^\s*])?\*)/)
       .map((part, i) => {
         if (i % 2 === 0) return renderText(part);
         return part.startsWith("**")

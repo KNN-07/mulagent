@@ -173,7 +173,7 @@ export interface Backend {
   fetch(id: JobId, dest: string): Promise<void>;
 }
 export const localCapacity = {
-  cpusDetected: NodeOS.cpus().length,
+  cpusDetected: NodeOS.availableParallelism(),
   memGbDetected: Math.floor(NodeOS.totalmem() / 1024 ** 3),
 };
 

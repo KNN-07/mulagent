@@ -1,5 +1,6 @@
 import { assignWorkers, directorBrief, directorQueue, makeDirector } from "./swarmDirector.ts";
 import { bundledWorkflows, validatedWorkflow, makeWorkflowGenerator } from "./workflowAuthoring.ts";
+import { splitsSurrogatePair } from "@t3tools/shared/assistantCitations";
 import { compareResearchRuns } from "@t3tools/client-runtime/state/research-compare";
 import * as VcsProcess from "../vcs/VcsProcess.ts";
 import * as Compute from "./ResearchComputeService.ts";
@@ -77,10 +78,17 @@ function stepPrompt(text: string) {
   const limit = 100_000;
   if (text.length <= limit) return text;
   const marker = "\n\n[Research context truncated to fit the turn limit.]\n\n";
-  return text.slice(0, limit - marker.length - 20_000) + marker + text.slice(-20_000);
+  const head = limit - marker.length - 20_000;
+  const tail = text.length - 20_000;
+  return (
+    text.slice(0, splitsSurrogatePair(text, head) ? head - 1 : head) +
+    marker +
+    text.slice(splitsSurrogatePair(text, tail) ? tail + 1 : tail)
+  );
 }
 
-function rejectedStep(error: unknown): boolean {
+function rejectedStep(error: unknown, depth = 0): boolean {
+  if (depth >= 16) return false;
   if (Schema.isSchemaError(error)) return true;
   if (!error || typeof error !== "object" || !("_tag" in error)) return false;
   switch (error._tag) {
@@ -89,7 +97,7 @@ function rejectedStep(error: unknown): boolean {
       return true;
     case "ThreadLaunchError":
     case "OrchestratorDispatchError":
-      return "cause" in error && rejectedStep(error.cause);
+      return "cause" in error && rejectedStep(error.cause, depth + 1);
     default:
       return false;
   }
@@ -1394,6 +1402,8 @@ const make = Effect.gen(function* () {
           scope.repositoryPath ||
           parent?.status !== "ready" ||
           edit?.status !== "ready" ||
+          edit.ref.startsWith("-") ||
+          parent.ref.startsWith("-") ||
           edit.parentCheckpointId !== parent.id ||
           edit.scopeId !== parent.scopeId ||
           ctx.checkpoints.some(
@@ -1422,6 +1432,8 @@ const make = Effect.gen(function* () {
               "--no-color",
               "--src-prefix=a/",
               "--dst-prefix=b/",
+              "--no-relative",
+              "--end-of-options",
               edit.ref,
               parent.ref,
               "--",

@@ -364,6 +364,7 @@ describe("renderReport", () => {
         baseline: 0.654,
         template: [
           "## *Synthesis* and **<script>**",
+          "2 * 3 * 4 and a * b + c * d with *emphasis*",
           "**Curriculum** reached {{metric:r-003:success_32}} vs baseline {{metric:r-004:success_32}} (bad ref {{metric:r-999:success_32}}).",
           "",
           "| Method | Accuracy |",
@@ -411,6 +412,10 @@ describe("renderReport", () => {
 
     // Template resolution + error visibility
     expect(html).toContain("<strong>Curriculum</strong>");
+    expect(html).toContain("a * b + c * d with <em>emphasis</em>");
+    expect(html).toMatch(
+      /2 \[untraced\]<\/span> \* <span[^>]+>3 \[untraced\]<\/span> \* <span[^>]+>4 /,
+    );
     expect(html).toContain(
       '<td>&lt;script&gt;</td><td class="num"><a class="metric-ref" href="#run-r-003"',
     );

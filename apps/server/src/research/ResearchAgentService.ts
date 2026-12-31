@@ -185,9 +185,10 @@ const make = Effect.gen(function* () {
       const candidates = ctx.snapshot.runs.filter(
         (run) =>
           run.gainInterval?.runIds.every((runId) => draft.evidenceRunIds.includes(runId)) &&
-          ctx.snapshot.metrics.some(
-            (metric) =>
-              metric.runId === run.id && metric.name === gainMetricRefs(run.id).lower.name,
+          Object.values(gainMetricRefs(run.id)).every((ref) =>
+            ctx.snapshot.metrics.some(
+              (metric) => metric.runId === run.id && metric.name === ref.name,
+            ),
           ),
       );
       const ciMetricRefs =

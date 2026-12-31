@@ -343,6 +343,7 @@ const make = Effect.gen(function* () {
   });
   const prepareBackends = Effect.fn("ResearchComputeService.prepareBackends")(function* (
     configs: readonly BackendConfig[],
+    refreshId?: BackendId,
   ) {
     const current = new Map(backends.map((backend) => [backend.config.description.id, backend]));
     const next = new Map(configs.map((config) => [config.description.id, config]));
@@ -366,7 +367,9 @@ const make = Effect.gen(function* () {
     }
     return configs.map((config) => {
       const backend = current.get(config.description.id);
-      return backend && canonicalJson(backend.config) === canonicalJson(config)
+      return backend &&
+        config.description.id !== refreshId &&
+        canonicalJson(backend.config) === canonicalJson(config)
         ? backend
         : createBackend(config);
     });
@@ -406,12 +409,13 @@ const make = Effect.gen(function* () {
 
   const persistBackends = Effect.fn("ResearchComputeService.persistBackends")(function* (
     configs: readonly BackendConfig[],
+    refreshId?: BackendId,
   ) {
     if (setup.configError)
       return yield* new ResearchOperationError({
         operation: "Fix and reload research-backends.yaml before changing backends",
       });
-    const next = yield* prepareBackends(configs);
+    const next = yield* prepareBackends(configs, refreshId);
     yield* Effect.scoped(
       Effect.gen(function* () {
         const temp = yield* fs.makeTempFileScoped({ directory, prefix: ".research-backends-" });
@@ -445,18 +449,13 @@ const make = Effect.gen(function* () {
       )
     )
       return yield* new ResearchOperationError({ operation: "duplicate backend id" });
-    const saved = yield* persistBackends(
-      replaceId === undefined
-        ? [...configs, config]
-        : configs.map((c) => (c.description.id === replaceId ? config : c)),
+    if (replaceId === undefined) return yield* persistBackends([...configs, config]);
+    const { gpusFree: _free, queueDepth: _queue, ...description } = config.description;
+    const edited = { ...config, description: { ...description, healthy: false } };
+    return yield* persistBackends(
+      configs.map((c) => (c.description.id === replaceId ? edited : c)),
+      edited.description.id,
     );
-    if (replaceId !== undefined) {
-      const edited = backends.find(
-        (backend) => backend.config.description.id === config.description.id,
-      )!;
-      edited.updateHealth({ healthy: false, gpusFree: undefined, queueDepth: undefined });
-    }
-    return saved;
   }, tickLock.withPermits(1));
 
   const remove = Effect.fn("ResearchComputeService.remove")(function* (id: BackendId) {
@@ -549,6 +548,13 @@ const make = Effect.gen(function* () {
     if (!row) throw Error("Unknown run");
     return decodeRun(JSON.parse(String(row.payload)));
   };
+  const clearGainMetrics = (id: ResearchRunId) => {
+    const refs = gainMetricRefs(id);
+    store.db
+      .prepare("DELETE FROM run_metrics WHERE run=? AND name IN (?,?)")
+      .run(id, refs.lower.name, refs.upper.name);
+    store.db.prepare("DELETE FROM research_rungs WHERE run=? AND applied=0").run(id);
+  };
   const finish = (
     run: Run,
     body: typeof ResearchFinishBody.Type,
@@ -629,13 +635,7 @@ const make = Effect.gen(function* () {
     );
     // Checkpoint promotion and rollback already committed the workflow's verdict.
     const completed = settled ? { ...checked.run, verdict: run.verdict } : checked.run;
-    if (run.endedAt && run.gainInterval) {
-      const refs = gainMetricRefs(run.id);
-      store.db
-        .prepare("DELETE FROM run_metrics WHERE run=? AND name IN (?,?)")
-        .run(run.id, refs.lower.name, refs.upper.name);
-      store.db.prepare("DELETE FROM research_rungs WHERE run=? AND applied=0").run(run.id);
-    }
+    if (run.endedAt && run.gainInterval) clearGainMetrics(run.id);
     if (completed.status === "finished" && completed.integrity === "trusted" && checked.stats) {
       const refs = gainMetricRefs(run.id);
       const [lower, upper] = checked.stats.ci95;
@@ -647,7 +647,8 @@ const make = Effect.gen(function* () {
         runIds: [...cohort.map((peer) => peer.id), run.id],
       };
       store.ledger.putRun({ ...completed, gainInterval });
-      for (const peer of cohort)
+      for (const peer of cohort) {
+        clearGainMetrics(peer.id);
         store.ledger.putRun({
           ...peer,
           integrity: "trusted",
@@ -656,7 +657,7 @@ const make = Effect.gen(function* () {
             c.name === "stats" ? completed.checks.find((x) => x.name === "stats")! : c,
           ),
         });
-
+      }
       store.ledger.addMetric({ ...refs.lower, value: lower });
       store.ledger.addMetric({ ...refs.upper, value: upper });
     } else store.ledger.putRun(completed);
@@ -1006,10 +1007,13 @@ const make = Effect.gen(function* () {
         : phase === "cancelled"
           ? "cancelled"
           : "failed";
+    const params: Record<string, unknown> = JSON.parse(String(inputs.params));
+    const command =
+      "command" in params && params.command !== inputs.command ? undefined : inputs.command;
     const completed = finish(
       run,
       { ...receipt, status },
-      { command: inputs.command, ...JSON.parse(String(inputs.params)) },
+      { ...params, command },
       usage,
       phase === "succeeded" && store.ledger.runSpec(run.id)?.lockedEval !== undefined,
     );
