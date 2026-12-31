@@ -110,12 +110,12 @@ const BudgetGateBody = Schema.fromJsonString(
 );
 const decodeBudgetGateBody = Schema.decodeUnknownOption(BudgetGateBody);
 
-/**
- * The branch a gate asks about. A budget gate names no node, but its body repeats the held run's
- * own inputs, so the run finds it. Undefined when those match no run, or runs of several branches.
- */
 function gateBranchId(snapshot: ResearchWorkspaceSnapshot, gate: Gate): BranchId | undefined {
-  if (gate.nodeId) return snapshot.nodes.find((node) => node.id === gate.nodeId)?.branchId;
+  const nodeBranch =
+    gate.nodeId && snapshot.nodes.find((node) => node.id === gate.nodeId)?.branchId;
+  if (nodeBranch) return nodeBranch;
+  if (gate.branchId) return gate.branchId;
+  // Older budget gates only identify a held run through the inputs in their body.
   if (gate.kind !== "budget") return undefined;
   const held = Option.getOrUndefined(decodeBudgetGateBody(gate.body));
   if (!held) return undefined;

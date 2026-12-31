@@ -695,19 +695,16 @@ export function validateAndBuildBackendConfig(
   const remote =
     draft.kind === "ssh" || draft.kind === "slurm" || draft.kind === "pbs" || draft.kind === "ray";
   const host = remote ? draft.host.trim() : "";
-  const sshPort = draft.sshPort ? Number(draft.sshPort) : undefined;
+  const portText = draft.sshPort.trim();
+  const sshPort = portText ? Number(portText) : undefined;
+  const sshHostKeyAlias = draft.sshHostKeyAlias.trim();
+  const sshJumpHost = draft.sshJumpHost.trim();
   if (remote) {
-    if (
-      draft.sshPort &&
-      (!host || !/^\d{1,5}$/.test(draft.sshPort) || !isBackendSshOptions({ sshPort }))
-    )
+    if (portText && (!host || !/^\d{1,5}$/.test(portText) || !isBackendSshOptions({ sshPort })))
       errors.sshPort = resolve(msg("Invalid SSH destination"));
-    if (
-      draft.sshHostKeyAlias &&
-      (!host || !isBackendSshOptions({ sshHostKeyAlias: draft.sshHostKeyAlias }))
-    )
+    if (sshHostKeyAlias && (!host || !isBackendSshOptions({ sshHostKeyAlias })))
       errors.sshHostKeyAlias = resolve(msg("Invalid SSH destination"));
-    if (draft.sshJumpHost && (!host || !isBackendSshOptions({ sshJumpHost: draft.sshJumpHost })))
+    if (sshJumpHost && (!host || !isBackendSshOptions({ sshJumpHost })))
       errors.sshJumpHost = resolve(msg("Invalid SSH destination"));
   }
   if (draft.kind === "ssh") {
@@ -941,8 +938,8 @@ export function validateAndBuildBackendConfig(
     ...(baseUsdPerHour !== undefined ? { baseUsdPerHour } : {}),
     ...(host ? { host } : {}),
     ...(host && sshPort !== undefined ? { sshPort } : {}),
-    ...(host && draft.sshHostKeyAlias ? { sshHostKeyAlias: draft.sshHostKeyAlias } : {}),
-    ...(host && draft.sshJumpHost ? { sshJumpHost: draft.sshJumpHost } : {}),
+    ...(host && sshHostKeyAlias ? { sshHostKeyAlias } : {}),
+    ...(host && sshJumpHost ? { sshJumpHost } : {}),
     ...(partition ? { partition } : {}),
     ...(account ? { account } : {}),
     ...(qos ? { qos } : {}),

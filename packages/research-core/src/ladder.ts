@@ -97,7 +97,8 @@ export function releasedBranchHours(snapshot: ResearchSnapshot) {
   if (!snapshot.project.directorWorkers || snapshot.project.uncappedCompute) return [];
   const busy = new Set(snapshot.runs.filter((run) => !run.endedAt).map((run) => run.branchId));
   return snapshot.branches.flatMap((branch) => {
-    if (busy.has(branch.id) || !["done", "failed", "pruned"].includes(branch.status)) return [];
+    if (busy.has(branch.id) || !["done", "failed", "pruned", "skipped"].includes(branch.status))
+      return [];
     const hours = branch.budgetGpuHours - branch.spentGpuHours;
     return hours > 0 ? [{ branch, hours }] : [];
   });

@@ -167,7 +167,15 @@ describe("backendSetup.logic", () => {
     expect(
       validateAndBuildBackendConfig(switchDraftKind(loaded, "local")).config?.sshJumpHost,
     ).toBeUndefined();
-    for (const sshPort of ["65536", "0", "2.2", "2e2", " 22"]) {
+    expect(
+      validateAndBuildBackendConfig({
+        ...loaded,
+        sshPort: " 2201 ",
+        sshHostKeyAlias: " 192.0.2.20\n",
+        sshJumpHost: " alice@ntu-gateway:22,internal ",
+      }).config,
+    ).toEqual(config);
+    for (const sshPort of ["65536", "0", "2.2", "2e2", "2 2"]) {
       expect(validateAndBuildBackendConfig({ ...draft, sshPort }).errors.sshPort).toBeTruthy();
     }
     expect(

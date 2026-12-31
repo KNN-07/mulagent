@@ -1,5 +1,11 @@
 import { it, expect } from "vite-plus/test";
-import { evaluateLadder, hillclimbHistory, type RungResult } from "./ladder.ts";
+import { branch, run, snapshot } from "./fixtures.test-support.ts";
+import {
+  evaluateLadder,
+  hillclimbHistory,
+  releasedBranchHours,
+  type RungResult,
+} from "./ladder.ts";
 import { ResearchRunId } from "@t3tools/contracts/research";
 it("requires two distinct supported rungs to reach target and evaluates kill rules first", () => {
   const toy: RungResult = { rung: "toy", integrity: "trusted", lowerGain95: 0.5 };
@@ -13,6 +19,17 @@ it("requires two distinct supported rungs to reach target and evaluates kill rul
   expect(evaluateLadder("small", [toy, small], 5, { maxGpuHours: 5 }).type).toBe("prune");
   expect(evaluateLadder("small", [toy, small], 0, { minGain: 1 }).type).toBe("prune");
 });
+it("releases a skipped branch's unspent hours only after its jobs end", () => {
+  const skipped = { ...branch, status: "skipped" as const, spentGpuHours: 3 };
+  const study = {
+    ...snapshot,
+    project: { ...snapshot.project, directorWorkers: 2 },
+    branches: [skipped],
+  };
+  expect(releasedBranchHours({ ...study, runs: [{ ...run, status: "running" }] })).toEqual([]);
+  expect(releasedBranchHours(study)).toEqual([{ branch: skipped, hours: 7 }]);
+});
+
 it("tracks every trial against the previous valid best on the holdout", () => {
   const series = hillclimbHistory(
     [4, 1, 2, 4.5, 3.9].map((holdout, i) => ({

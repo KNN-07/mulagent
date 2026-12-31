@@ -80,11 +80,15 @@ export function makeActivityQuery(db: NodeSqlite.DatabaseSync) {
         (SELECT CASE
           WHEN max(state IN ('pending','running','waiting-gate','waiting-question')) THEN 'running'
           WHEN max(state='failed') THEN 'failed'
+          WHEN max(state IN ('done','promoted')) THEN 'done'
           WHEN max(state='pruned') THEN 'pruned'
           WHEN max(state='skipped') THEN 'skipped'
           ELSE 'done' END
          FROM (
-           SELECT ${status("n")} AS state FROM workflow_nodes n WHERE n.project=root.project
+           SELECT ${status("n")} AS state FROM workflow_nodes n WHERE n.rowid IN (
+             SELECT max(rowid) FROM workflow_nodes WHERE project=root.project
+             GROUP BY json_extract(payload,'$.key'),branch
+           )
            UNION ALL
            SELECT ${status("b")} FROM branches b WHERE b.project=root.project
              AND (${status("b")}!='running' OR ${runningLoop("b")})
