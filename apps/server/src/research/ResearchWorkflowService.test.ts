@@ -24,6 +24,10 @@ import { createArxiv, createLiteratureSearch } from "@t3tools/research-agents/li
 import { it, expect } from "@effect/vitest";
 import type { ApplicationProjectEvent } from "@t3tools/contracts/applicationEvent";
 import {
+  CheckpointId,
+  CheckpointRef,
+  CheckpointScopeId,
+  NodeId,
   EventId,
   MessageId,
   ProjectId,
@@ -31,7 +35,10 @@ import {
   RunId,
   ThreadId,
 } from "@t3tools/contracts/baseSchemas";
-import type { OrchestrationV2Run } from "@t3tools/contracts/orchestrationV2";
+import type {
+  OrchestrationV2Checkpoint,
+  OrchestrationV2Run,
+} from "@t3tools/contracts/orchestrationV2";
 import { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import {
   BranchId,
@@ -64,6 +71,8 @@ import type * as Schema from "effect/Schema";
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { ServerConfig } from "../config.ts";
+import { makeThread } from "../../testkit/PersistenceFixtures.ts";
+import { OrchestratorCommandRejectedError } from "../orchestration-v2/Orchestrator.ts";
 import { emptyProjection, type ProjectionRecords } from "../orchestration-v2/ProjectionStore.ts";
 import { checkOutput } from "../orchestration-v2/runOutput.ts";
 import { ThreadLaunchError, ThreadLaunchService } from "../orchestration-v2/ThreadLaunchService.ts";
@@ -506,7 +515,7 @@ it.effect("backfills and follows T3 projects, then activates each draft once", (
   }).pipe(Effect.scoped, Effect.provide(testConfig)),
 );
 
-const rpcServices = (root: string) =>
+const rpcServices = (root: string, threads: Partial<ThreadManagementService["Service"]> = {}) =>
   Layer.mergeAll(Workflow.layer, Agent.layer, Report.layer).pipe(
     Layer.provideMerge(Compute.layer),
     Layer.provideMerge(Ledger.layer),
@@ -515,7 +524,7 @@ const rpcServices = (root: string) =>
         ProviderRegistry.layerEmpty,
         Layer.mock(TextGeneration)({}),
         ServerSettings.layerTest(),
-        Layer.mock(ThreadManagementService)({}),
+        Layer.mock(ThreadManagementService)(threads),
         Layer.mock(ThreadLaunchService)({}),
         Layer.mock(ProjectStoreV2)({ get: (id) => Effect.succeedSome(projectRow(id, root)) }),
         Layer.mock(ManagedProjectFolders)({ namedProjectsRoot: "/unused" }),
@@ -644,6 +653,108 @@ const experimentFixture = Effect.fnUntraced(function* ({
   const operator = yield* connect([AuthOrchestrationOperateScope]);
   return { root, fs, store, record, reader, operator, researchProjectId, branchId, parent, spec };
 });
+
+it.live("undoes only the pending edit in a worktree shared by two research threads", () =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+    const root = yield* fs.makeTempDirectoryScoped({ prefix: "research-edit-" });
+    const git = (...args: string[]) => Effect.promise(() => execute("git", ["-C", root, ...args]));
+    yield* git("init", "--quiet");
+    const row = projectRow("edit", root);
+    const threadId = ThreadId.make("repro");
+    const scopeId = CheckpointScopeId.make("scope");
+    const nodeId = NodeId.make("root");
+    const at = yield* DateTime.now;
+    const thread = makeThread(threadId, at, { projectId: row.projectId, worktreePath: root });
+    const base = emptyProjection({
+      id: EventId.make("created"),
+      threadId,
+      type: "thread.created",
+      occurredAt: at,
+      payload: thread,
+    });
+    const checkpoints: OrchestrationV2Checkpoint[] = [];
+    for (const [index, text] of ["base", "edit"].entries()) {
+      yield* fs.writeFileString(root + "/model.py", text + "\n");
+      yield* git("add", "model.py");
+      yield* git(
+        "-c",
+        "user.name=Test",
+        "-c",
+        "user.email=test@example.com",
+        "commit",
+        "--no-gpg-sign",
+        "-qm",
+        text,
+      );
+      const ref = CheckpointRef.make("refs/t3/test/" + text);
+      yield* git("update-ref", ref, "HEAD");
+      checkpoints.push({
+        id: CheckpointId.make(text),
+        threadId,
+        scopeId,
+        nodeId,
+        runId: null,
+        ref,
+        parentCheckpointId: index ? CheckpointId.make("base") : null,
+        ordinalWithinScope: index,
+        appRunOrdinal: null,
+        status: "ready" as const,
+        files: [],
+        capturedAt: at,
+      });
+    }
+    const ctx = yield* Layer.build(
+      rpcServices(root, {
+        getThreadRecords: () =>
+          Effect.succeed({
+            ...base,
+            checkpoints,
+            checkpointScopes: [
+              {
+                id: scopeId,
+                threadId,
+                nodeId,
+                kind: "root_run" as const,
+                cwd: root,
+                runId: null,
+                parentScopeId: null,
+                providerThreadId: null,
+                ordinalWithinParent: 0,
+                advancesAppRunCount: true,
+                createdAt: at,
+              },
+            ],
+          }),
+      }),
+    );
+    const store = Context.get(ctx, Ledger.ResearchLedgerService);
+    const flow = Context.get(ctx, Workflow.ResearchWorkflowService);
+    yield* store.reconcileProjects([row]);
+    const project = store.ledger.projectByT3Id(row.projectId)!.id;
+    const branch = BranchId.make("shared");
+    for (const step of [threadId, "preflight"]) {
+      store.db
+        .prepare(
+          "INSERT INTO research_sessions(node,project,thread,workspace,launched) VALUES(?,?,?,?,1)",
+        )
+        .run(step, project, step, root);
+    }
+    store.db
+      .prepare("INSERT INTO research_edits VALUES(?,?,?,?,?,?)")
+      .run(branch, project, threadId, "edit", "base", "{}");
+    yield* fs.writeFileString(root + "/other.py", "preflight");
+    yield* fs.writeFileString(root + "/model.py", "conflict\n");
+    yield* flow.resolvePendingEdit(project, branch, "undo").pipe(Effect.flip);
+    expect(store.snapshot(project).pendingEdits?.[branch]).toBeDefined();
+    expect(yield* fs.readFileString(root + "/model.py")).toBe("conflict\n");
+    yield* fs.writeFileString(root + "/model.py", "edit\n");
+    yield* flow.resolvePendingEdit(project, branch, "undo");
+    expect(yield* fs.readFileString(root + "/model.py")).toBe("base\n");
+    expect(yield* fs.readFileString(root + "/other.py")).toBe("preflight");
+    expect(store.snapshot(project).pendingEdits?.[branch]).toBeUndefined();
+  }).pipe(Effect.scoped, Effect.provide(testConfig)),
+);
 
 it.live("compares scoped run checkpoints over RPC and bounds or explains unavailable diffs", () =>
   Effect.gen(function* () {
@@ -1436,6 +1547,8 @@ it.effect(
       const initialMessages = new Map<ThreadId, string>();
       const settled: boolean[] = [];
       const requests: string[] = [];
+      const followups: string[] = [];
+      let rejectFollowup = false;
       const search = createLiteratureSearch({
         sources: ["semanticScholar"],
         intervalMs: 0,
@@ -1460,6 +1573,13 @@ it.effect(
                 authors: [],
                 externalIds: { DOI: "10.1000/example" },
               },
+              ...(query?.includes(" topic ")
+                ? Array.from({ length: 5 }, (_, index) => ({
+                    paperId: query + index,
+                    title: query + " result " + index,
+                    abstract: "A".repeat(600),
+                  }))
+                : []),
             ],
           });
         },
@@ -1558,8 +1678,17 @@ it.effect(
                   stops.set(threadId, reason ?? "");
                   return { type: "no_active_run" as const };
                 }),
-              sendToThread: (input) =>
-                Effect.sync(() => {
+              sendToThread: (input) => {
+                followups.push(input.text);
+                if (rejectFollowup)
+                  return Effect.fail(
+                    new OrchestratorCommandRejectedError({
+                      commandId: input.commandId,
+                      commandType: "message.dispatch",
+                      cause: "Message exceeds the turn limit",
+                    }),
+                  );
+                return Effect.sync(() => {
                   const projection = projections.get(input.threadId)!;
                   schemas.set(input.threadId, input.outputSchema!);
                   const run = providerRun(projection.thread, 2);
@@ -1584,7 +1713,8 @@ it.effect(
                     turnItem: null,
                     delivery: "queued",
                   };
-                }),
+                });
+              },
             }),
             Layer.mock(OrchestrationEventStore)({
               eventLogId: "test",
@@ -1776,6 +1906,18 @@ it.effect(
         ),
       });
       expect(requests).toHaveLength(56);
+      const ideaEvidence = store.db
+        .prepare(
+          "SELECT length(payload) AS size FROM research_stage_artifacts WHERE node=? AND kind='idea-evidence'",
+        )
+        .get(node("ideas").id);
+      expect(ideaEvidence?.size).toBeGreaterThan(130_000);
+      expect(followups).toHaveLength(1);
+      expect(followups[0]!.length).toBeLessThanOrEqual(100_000);
+      expect(followups[0]).toContain("Compare each requested pair");
+      expect(followups[0]).toContain('"pairs":');
+      yield* flow.retryPending();
+      expect(followups).toHaveLength(1);
       expect(snapshot().gates).toEqual([]);
       expect(node("ideas").status).toBe("running");
       yield* finish(
@@ -2248,6 +2390,17 @@ it.effect(
       expect(store.snapshot(invalidPlan.id).stageArtifacts).toEqual([]);
       yield* finish(invalidPlan.threadId!, badRule, 2);
       expect(badPlan()?.status).toBe("failed");
+      const rejected = yield* start("reproduce");
+      rejectFollowup = true;
+      yield* finish(rejected.threadId!, badRule);
+      expect(store.snapshot(rejected.id).nodes.find((n) => n.key === "plan")).toMatchObject({
+        status: "failed",
+        summary: expect.stringContaining("shorten"),
+      });
+      const sentCount = followups.length;
+      yield* flow.retryPending();
+      expect(followups).toHaveLength(sentCount);
+      rejectFollowup = false;
       const paperRequest = {
         goal: "Reproduce the main result",
         workflow: "reproduce",

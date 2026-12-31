@@ -73,6 +73,28 @@ import {
 import * as Report from "./ResearchReportService.ts";
 import { makeBundleActions } from "./researchBundle.ts";
 
+function stepPrompt(text: string) {
+  const limit = 100_000;
+  if (text.length <= limit) return text;
+  const marker = "\n\n[Research context truncated to fit the turn limit.]\n\n";
+  return text.slice(0, limit - marker.length - 20_000) + marker + text.slice(-20_000);
+}
+
+function rejectedStep(error: unknown): boolean {
+  if (Schema.isSchemaError(error)) return true;
+  if (!error || typeof error !== "object" || !("_tag" in error)) return false;
+  switch (error._tag) {
+    case "OrchestratorCommandRejectedError":
+    case "OrchestratorCommandPreviouslyRejectedError":
+      return true;
+    case "ThreadLaunchError":
+    case "OrchestratorDispatchError":
+      return "cause" in error && rejectedStep(error.cause);
+    default:
+      return false;
+  }
+}
+
 const hasHillclimb = (flow: ReturnType<typeof parseWorkflow>) =>
   Object.values(flow.nodes).some((node) => node.controller === "hillclimb");
 const allocatesExperimentBranches = (flow: ReturnType<typeof parseWorkflow>) =>
@@ -479,6 +501,24 @@ const make = Effect.gen(function* () {
       Effect.forkIn(serviceScope),
     );
   });
+  const failRejectedStep = (id: ResearchProjectId, nodeId: WorkflowNodeId, threadId: ThreadId) =>
+    store.write("fail rejected research step", id, () => {
+      if (
+        !db
+          .prepare("SELECT 1 FROM research_sessions WHERE node=? AND thread=?")
+          .get(nodeId, threadId)
+      )
+        return;
+      db.prepare("DELETE FROM research_controls WHERE node=?").run(nodeId);
+      const node = ledger.snapshot(id).nodes.find((n) => n.id === nodeId);
+      if (node?.status !== "running") return;
+      ledger.putNode({
+        ...node,
+        summary:
+          "The orchestrator rejected this research turn. Check the workspace and shorten the step input before retrying.",
+      });
+      advance(id, [{ type: "node-finished", nodeId, failed: true }]);
+    });
   const launchPending = Effect.fn("ResearchWorkflowService.launchPending")(function* (
     id: ResearchProjectId,
   ) {
@@ -534,18 +574,25 @@ const make = Effect.gen(function* () {
         ]
           .filter(Boolean)
           .join("\n\n");
-        const sent = yield* threads.sendToThread({
-          projectId,
-          threadId,
-          commandId,
-          messageId: MessageId.make(String(row.id)),
-          text,
-          attachments: [],
-          mode: outputSchema ? "queue" : "auto",
-          ...(outputSchema ? { outputSchema } : {}),
-          createdBy: "agent",
-          creationSource: "mcp",
-        });
+        const sent = yield* threads
+          .sendToThread({
+            projectId,
+            threadId,
+            commandId,
+            messageId: MessageId.make(String(row.id)),
+            text: stepPrompt(text),
+            attachments: [],
+            mode: outputSchema ? "queue" : "auto",
+            ...(outputSchema ? { outputSchema } : {}),
+            createdBy: "agent",
+            creationSource: "mcp",
+          })
+          .pipe(
+            Effect.catchIf(rejectedStep, () =>
+              failRejectedStep(id, WorkflowNodeId.make(String(row.node)), threadId),
+            ),
+          );
+        if (!sent) continue;
         db.prepare("INSERT OR REPLACE INTO research_resumed_runs VALUES(?,?)").run(
           threadId,
           sent.run.id,
@@ -647,17 +694,19 @@ const make = Effect.gen(function* () {
         createdBy: "agent",
         creationSource: "mcp",
         initialMessage: {
-          text:
+          text: stepPrompt(
             role === "critic"
               ? `${instructions}\n\n${stage?.prompt({ snapshot, node, criticFamily: route.family }) ?? ""}`
               : stage
                 ? `${instructions}\n\n${stage.prompt({ snapshot, node })}`
                 : `${instructions}\n\nResearch role: ${node.agent}. Goal: ${snapshot.project.goal}. Complete workflow step ${node.key}. Use research_snapshot to read the ledger. Submit experiments via research_submit_job and cite run IDs for every result.${branch?.kind === "hillclimb" ? " Submit one trial and make edits only to the frozen editable paths." : ""}${node.summary ? "\nRevision request: " + node.summary : ""}`,
+          ),
           attachments: [],
           outputSchema: stage?.schema,
         },
       });
       const result = yield* launch.pipe(
+        Effect.catchIf(rejectedStep, () => failRejectedStep(id, node.id, threadId)),
         Effect.catchTags({
           ThreadManagementProviderInstanceDisabledError: (error) => Effect.logWarning(error),
         }),
@@ -1324,36 +1373,90 @@ const make = Effect.gen(function* () {
         );
     }).pipe(Effect.uninterruptible);
   });
-  const resolvePendingEdit = Effect.fn("ResearchWorkflowService.resolvePendingEdit")(function* (
-    id: ResearchProjectId,
-    branchId: BranchId,
-    action: "keep" | "undo",
-  ) {
-    const row = db
-      .prepare("SELECT * FROM research_edits WHERE project=? AND branch=?")
-      .get(id, branchId);
-    if (!row) return yield* new ResearchOperationError({ operation: "no pending workspace edit" });
-    if (action === "undo") {
-      const threadId = ThreadId.make(String(row.thread));
-      const ctx = yield* threads.getThreadProjection(threadId);
-      const parent = ctx.checkpoints.find((c) => c.id === row.parent && c.status === "ready");
-      if (!parent || ctx.checkpoints.at(-1)?.id !== row.checkpoint)
-        return yield* new ResearchOperationError({ operation: "workspace checkpoint changed" });
-      yield* threads.dispatch({
-        type: "checkpoint.rollback",
-        threadId,
-        scopeId: parent.scopeId,
-        checkpointId: parent.id,
-        commandId: CommandId.make("research-undo-" + row.checkpoint),
-        restoreFiles: true,
-      });
-    }
-    yield* store.write("resolve edit", id, () =>
-      db
-        .prepare("DELETE FROM research_edits WHERE branch=? AND checkpoint=?")
-        .run(branchId, String(row.checkpoint)),
-    );
-  });
+  const resolvePendingEdit = Effect.fn("ResearchWorkflowService.resolvePendingEdit")(
+    function* (id: ResearchProjectId, branchId: BranchId, action: "keep" | "undo") {
+      const row = db
+        .prepare("SELECT * FROM research_edits WHERE project=? AND branch=?")
+        .get(id, branchId);
+      if (!row)
+        return yield* new ResearchOperationError({ operation: "no pending workspace edit" });
+      if (action === "undo") {
+        const threadId = ThreadId.make(String(row.thread));
+        const ctx = yield* threads.getThreadRecords(threadId, ["checkpoints", "checkpointScopes"]);
+        const edit = ctx.checkpoints.find((c) => c.id === row.checkpoint);
+        const parent = ctx.checkpoints.find((c) => c.id === row.parent);
+        const scope = ctx.checkpointScopes.find((c) => c.id === edit?.scopeId);
+        const cwd = ctx.thread.worktreePath;
+        if (
+          !cwd ||
+          !scope ||
+          scope.cwd !== cwd ||
+          scope.repositoryPath ||
+          parent?.status !== "ready" ||
+          edit?.status !== "ready" ||
+          edit.parentCheckpointId !== parent.id ||
+          edit.scopeId !== parent.scopeId ||
+          ctx.checkpoints.some(
+            (c) => c.scopeId === scope.id && c.ordinalWithinScope > edit.ordinalWithinScope,
+          ) ||
+          ctx.thread.projectId !== ledger.project(id)?.projectId
+        )
+          return yield* new ResearchOperationError({ operation: "workspace checkpoint changed" });
+
+        // Research threads share this worktree. Reverse only this turn, leaving the index,
+        // other threads' changes and provider conversations alone. Git rejects conflicting hunks.
+        const failure = new ResearchOperationError({
+          operation: "Cannot undo this edit. Check for conflicting changes in the branch worktree.",
+        });
+        const patch = yield* vcs
+          .run({
+            operation: "research.editDiff",
+            cwd,
+            command: "git",
+            args: [
+              "diff",
+              "--binary",
+              "--no-renames",
+              "--no-ext-diff",
+              "--no-textconv",
+              "--no-color",
+              "--src-prefix=a/",
+              "--dst-prefix=b/",
+              edit.ref,
+              parent.ref,
+              "--",
+            ],
+            maxOutputBytes: 16 * 1024 * 1024,
+          })
+          .pipe(Effect.mapError(() => failure));
+        if (
+          !patch.stdout ||
+          patch.stdoutTruncated ||
+          patch.stdoutInvalidUtf8 ||
+          !db
+            .prepare("SELECT 1 FROM research_edits WHERE project=? AND branch=? AND checkpoint=?")
+            .get(id, branchId, edit.id)
+        )
+          return yield* failure;
+        yield* vcs
+          .run({
+            operation: "research.undoEdit",
+            cwd,
+            command: "git",
+            args: ["apply", "--whitespace=nowarn", "-"],
+            stdin: patch.stdout,
+          })
+          .pipe(Effect.mapError(() => failure));
+      }
+      yield* store.write("resolve edit", id, () =>
+        db
+          .prepare("DELETE FROM research_edits WHERE branch=? AND checkpoint=?")
+          .run(branchId, String(row.checkpoint)),
+      );
+    },
+    dispatchLock.withPermits(1),
+    Effect.uninterruptible,
+  );
   const completeExperiment = (
     snapshot: ReturnType<typeof ledger.snapshot>,
     node: WorkflowNode,
