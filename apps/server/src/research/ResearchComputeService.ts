@@ -791,7 +791,14 @@ const make = Effect.gen(function* () {
     const result = yield* files.readReceipts(root).pipe(Effect.result);
     if (result._tag === "Failure") {
       if (fetched._tag === "Success") errors.push("Missing or unreadable receipt.jsonl");
-      return { receipts, errors, fetchIncomplete: true };
+      const missingAfterRetries =
+        fetched._tag === "Success" &&
+        result.failure._tag === "PlatformError" &&
+        result.failure.reason._tag === "NotFound" &&
+        !!store.db
+          .prepare("SELECT 1 FROM research_collection_holds WHERE run=? AND next_retry IS NULL")
+          .get(runId);
+      return { receipts, errors, fetchIncomplete: !missingAfterRetries };
     }
     if (result.success.truncated) errors.push("Receipt exceeds 4 MB");
     const lines = result.success.source.split("\n", 32_769);

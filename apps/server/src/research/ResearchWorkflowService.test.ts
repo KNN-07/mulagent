@@ -494,6 +494,8 @@ it.effect("backfills and follows T3 projects, then activates each draft once", (
 );
 
 it.effect.each([
+  { name: "waits for seed 3 to recover after two passing seeds", scenario: "multi" },
+  { name: "prunes after two clean retries without a receipt file", scenario: "absent" },
   { name: "advances past an exhausted hold when a replacement passes", scenario: "replacement" },
   { name: "prunes after an intact receipt omits finish", scenario: "missing" },
   { name: "releases a hold when a retry returns an intact empty receipt", scenario: "retry" },
@@ -580,7 +582,7 @@ it.effect.each([
     );
     const { lockedEval: _pin, ...spec } = cpuSpec;
     let submitted: Job;
-    let offline = scenario !== "missing";
+    let offline = scenario === "replacement" || scenario === "retry";
     using _submit = vi
       .spyOn(ComputeBackend.prototype, "submit")
       .mockImplementation(async (job, id) => {
@@ -601,6 +603,7 @@ it.effect.each([
       .spyOn(ComputeBackend.prototype, "fetch")
       .mockImplementation(async (_, dest) => {
         if (offline) throw Error("offline");
+        if (scenario === "absent") return;
         const receipt = (operation: string, body: unknown) =>
           JSON.stringify({
             operation,
@@ -611,7 +614,7 @@ it.effect.each([
         const entries = [
           receipt("params", {
             params: {
-              seed: 1,
+              seed: Number(submitted.env!.MULAGENT_SEED),
               command: spec.command,
               specHash: submitted.env!.MULAGENT_SPEC_HASH,
               trainIds: ["a"],
@@ -627,7 +630,8 @@ it.effect.each([
             ],
           }),
         ];
-        if (scenario === "replacement") entries.push(receipt("finish", { status: "finished" }));
+        if (scenario === "replacement" || scenario === "multi")
+          entries.push(receipt("finish", { status: "finished" }));
         const folder = path.join(dest, ".mulagent-output");
         await NodeFSP.mkdir(folder);
         await NodeFSP.writeFile(
@@ -635,11 +639,48 @@ it.effect.each([
           scenario === "retry" ? "" : entries.join("\n"),
         );
       });
-    const submit = compute.submit(project, branch, root, spec, 1, "baseline", node);
+    if (scenario === "multi") {
+      spec.seeds = [1, 2, 3];
+      for (const seed of [1, 2]) {
+        const passed = yield* compute.submit(project, branch, root, spec, seed, "baseline", node);
+        yield* compute.tick();
+        expect(ledger.run(project, passed)?.verdict).toBe("keep");
+      }
+      offline = true;
+    }
+    const submit = compute.submit(
+      project,
+      branch,
+      root,
+      spec,
+      scenario === "multi" ? 3 : 1,
+      "baseline",
+      node,
+    );
     const id = yield* submit;
     yield* flow.finishTurn(thread, false);
     yield* compute.tick();
     const status = () => store.snapshot(project).nodes[0]?.status;
+    if (scenario === "multi" || scenario === "absent") {
+      yield* flow.follow;
+      expect(status()).toBe("running");
+      offline = false;
+      yield* TestClock.adjust("10 seconds");
+      yield* compute.tick();
+      if (scenario === "absent") {
+        yield* flow.follow;
+        expect(status()).toBe("running");
+        yield* TestClock.adjust("30 seconds");
+        yield* compute.tick();
+        expect(ledger.run(project, id)?.status).toBe("failed");
+      } else expect(ledger.run(project, id)?.verdict).toBe("keep");
+      expect(
+        db.prepare("SELECT run FROM research_collection_holds WHERE run=?").get(id),
+      ).toBeUndefined();
+      yield* flow.follow;
+      expect(status()).toBe(scenario === "multi" ? "done" : "pruned");
+      return;
+    }
     if (offline) {
       yield* TestClock.adjust("10 seconds");
       yield* compute.tick();
