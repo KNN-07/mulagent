@@ -1,6 +1,12 @@
 import * as ProviderRegistry from "../provider/ProviderRegistry.ts";
 import { TextGeneration } from "../textGeneration/TextGeneration.ts";
-import { execute } from "@t3tools/research-backends";
+import { ComputeBackend, execute, type Job } from "@t3tools/research-backends";
+import { vi } from "vite-plus/test";
+// oxlint-disable-next-line effecttsgo/node-builtin-import -- The backend fixture returns receipt files through its Promise API.
+import * as NodeFSP from "node:fs/promises";
+import * as VcsProjectConfig from "../vcs/VcsProjectConfig.ts";
+import * as VcsDriverRegistry from "../vcs/VcsDriverRegistry.ts";
+import * as VcsProcess from "../vcs/VcsProcess.ts";
 import { makeBundleActions } from "./researchBundle.ts";
 import * as ServerSettings from "../serverSettings.ts";
 import { ModelRouter } from "@t3tools/research-agents/modelRouter";
@@ -137,34 +143,40 @@ const cpuSpec = {
   stopRule: "Stop if the score falls below baseline.",
 };
 
+const configureCpu = Effect.gen(function* () {
+  const fs = yield* FileSystem.FileSystem;
+  const path = yield* Path.Path;
+  const config = yield* ServerConfig;
+  yield* fs.writeFileString(
+    path.join(path.dirname(config.settingsPath), "research-backends.yaml"),
+    JSON.stringify({
+      backends: [
+        {
+          description: {
+            id: "cpu",
+            label: "CPU",
+            kind: "local",
+            healthy: true,
+            preemptible: false,
+            gpusTotal: 0,
+            usdPerGpuHour: 0,
+          },
+          workRoot: "/research-test/jobs",
+          maxConcurrent: 1,
+          spendCapUsd: 0,
+          allowBare: true,
+        },
+      ],
+    }),
+  );
+});
+
 it.effect("backfills and follows T3 projects, then activates each draft once", () =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
     const path = yield* Path.Path;
     const root = yield* fs.makeTempDirectoryScoped({ prefix: "research-lifecycle-" });
-    const config = yield* ServerConfig;
-    yield* fs.writeFileString(
-      path.join(path.dirname(config.settingsPath), "research-backends.yaml"),
-      JSON.stringify({
-        backends: [
-          {
-            description: {
-              id: "cpu",
-              label: "CPU",
-              kind: "local",
-              healthy: true,
-              preemptible: false,
-              gpusTotal: 0,
-              usdPerGpuHour: 0,
-            },
-            workRoot: "/research-test/jobs",
-            maxConcurrent: 1,
-            spendCapUsd: 0,
-            allowBare: true,
-          },
-        ],
-      }),
-    );
+    yield* configureCpu;
     const original = projectRow("existing", root);
     const archived = { ...projectRow("archived", root), archivedAt: original.createdAt };
     const added = projectRow("new", root);
@@ -478,6 +490,184 @@ it.effect("backfills and follows T3 projects, then activates each draft once", (
     expect(
       store.db.prepare("SELECT node FROM research_blocked_turns WHERE node=?").get(preflight.id),
     ).toBeUndefined();
+  }).pipe(Effect.scoped, Effect.provide(testConfig)),
+);
+
+it.effect.each([
+  { name: "advances past an exhausted hold when a replacement passes", scenario: "replacement" },
+  { name: "prunes after an intact receipt omits finish", scenario: "missing" },
+  { name: "releases a hold when a retry returns an intact empty receipt", scenario: "retry" },
+] as const)("$name", ({ scenario }) =>
+  Effect.gen(function* () {
+    yield* configureCpu;
+    const fs = yield* FileSystem.FileSystem;
+    const path = yield* Path.Path;
+    const root = yield* fs.makeTempDirectoryScoped({ prefix: "research-holds-" });
+    yield* Effect.promise(() => execute("git", ["-C", root, "init", "--quiet"]));
+    yield* fs.writeFileString(path.join(root, "trial.py"), "print(1)\n");
+    const ctx = yield* Layer.build(
+      Workflow.layer.pipe(
+        Layer.provideMerge(
+          Compute.layer.pipe(
+            Layer.provide(
+              VcsDriverRegistry.layer.pipe(
+                Layer.provide(VcsProjectConfig.layer),
+                Layer.provide(VcsProcess.layer),
+              ),
+            ),
+          ),
+        ),
+        Layer.provideMerge(Ledger.layer),
+        Layer.provide(
+          Layer.mergeAll(
+            ProviderRegistry.layerEmpty,
+            Layer.mock(TextGeneration)({}),
+            ServerSettings.layerTest(),
+            Layer.mock(ThreadManagementService)({
+              interruptThread: () => Effect.succeed({ type: "no_active_run" }),
+            }),
+            Layer.mock(ThreadLaunchService)({}),
+            Layer.mock(ProjectStoreV2)({}),
+            Layer.mock(ManagedProjectFolders)({ namedProjectsRoot: root }),
+            Layer.mock(OrchestrationEventStore)({
+              eventLogId: "test",
+              holdsCursor: () => true,
+              streamProjectedApplicationEvents: () => Stream.empty,
+            }),
+          ),
+        ),
+      ),
+    );
+    const flow = Context.get(ctx, Workflow.ResearchWorkflowService);
+    const compute = Context.get(ctx, Compute.ResearchComputeService);
+    const store = Context.get(ctx, Ledger.ResearchLedgerService);
+    const { db, ledger } = store;
+    const row = projectRow("test", root);
+    yield* store.reconcileProjects([row]);
+    const project = ledger.projectByT3Id(row.projectId)!.id;
+    const branch = BranchId.make("branch");
+    const node = WorkflowNodeId.make("repro");
+    const thread = ThreadId.make("worker");
+    db.prepare("INSERT INTO research_workflows VALUES(?,?)").run(
+      project,
+      "name: test\nnodes:\n  repro: { agent: experimenter }\n",
+    );
+    ledger.putBranch({
+      id: branch,
+      researchProjectId: project,
+      label: "A",
+      title: "Test",
+      kind: "experiment",
+      status: "running",
+      rung: "toy",
+      budgetGpuHours: 1,
+      spentGpuHours: 0,
+    });
+    ledger.putNode({
+      id: node,
+      researchProjectId: project,
+      key: "repro",
+      kind: "repro",
+      agent: "experimenter",
+      status: "running",
+      title: "Reproduce",
+      parentIds: [],
+    });
+    db.prepare("INSERT INTO research_sessions(node,project,thread,launched) VALUES(?,?,?,1)").run(
+      node,
+      project,
+      thread,
+    );
+    const { lockedEval: _pin, ...spec } = cpuSpec;
+    let submitted: Job;
+    let offline = scenario !== "missing";
+    using _submit = vi
+      .spyOn(ComputeBackend.prototype, "submit")
+      .mockImplementation(async (job, id) => {
+        submitted = job;
+        return id!;
+      });
+    using _status = vi.spyOn(ComputeBackend.prototype, "status").mockImplementation(async (id) => ({
+      id,
+      backendId: BackendId.make("cpu"),
+      state: "succeeded",
+      nodes: [],
+      exitCode: 0,
+    }));
+    using _logs = vi.spyOn(ComputeBackend.prototype, "logs").mockImplementation(async function* () {
+      yield "exited successfully";
+    });
+    using _fetch = vi
+      .spyOn(ComputeBackend.prototype, "fetch")
+      .mockImplementation(async (_, dest) => {
+        if (offline) throw Error("offline");
+        const receipt = (operation: string, body: unknown) =>
+          JSON.stringify({
+            operation,
+            body,
+            runId: submitted.runId,
+            token: submitted.env!.MULAGENT_TOKEN,
+          });
+        const entries = [
+          receipt("params", {
+            params: {
+              seed: 1,
+              command: spec.command,
+              specHash: submitted.env!.MULAGENT_SPEC_HASH,
+              trainIds: ["a"],
+              testIds: ["b"],
+            },
+          }),
+          receipt("metrics", {
+            metrics: [
+              { name: "score", value: 1, split: "holdout" },
+              { name: "baseline", value: 1, split: "holdout" },
+              { name: "loss", value: 2, split: "train", step: 0 },
+              { name: "loss", value: 1, split: "train", step: 1 },
+            ],
+          }),
+        ];
+        if (scenario === "replacement") entries.push(receipt("finish", { status: "finished" }));
+        const folder = path.join(dest, ".mulagent-output");
+        await NodeFSP.mkdir(folder);
+        await NodeFSP.writeFile(
+          path.join(folder, "receipt.jsonl"),
+          scenario === "retry" ? "" : entries.join("\n"),
+        );
+      });
+    const submit = compute.submit(project, branch, root, spec, 1, "baseline", node);
+    const id = yield* submit;
+    yield* flow.finishTurn(thread, false);
+    yield* compute.tick();
+    const status = () => store.snapshot(project).nodes[0]?.status;
+    if (offline) {
+      yield* TestClock.adjust("10 seconds");
+      yield* compute.tick();
+      yield* TestClock.adjust("30 seconds");
+      yield* compute.tick();
+      yield* flow.follow;
+      expect(status()).toBe("running");
+      expect(
+        db.prepare("SELECT retries,next_retry FROM research_collection_holds WHERE run=?").get(id),
+      ).toMatchObject({ retries: 2, next_retry: null });
+      offline = false;
+      if (scenario === "replacement") {
+        const replacement = yield* submit;
+        yield* compute.tick();
+        expect(ledger.run(project, replacement)?.integrity).toBe("preliminary");
+      } else yield* compute.retryCollection(project, id);
+    }
+    if (scenario !== "replacement")
+      expect(yield* compute.getRunDetail(project, id)).toMatchObject({
+        run: { status: "failed" },
+        job: {
+          state: "succeeded",
+          collectionStatus: "partial",
+          collectionError: "Missing finish receipt",
+        },
+      });
+    yield* flow.follow;
+    expect(status()).toBe(scenario === "replacement" ? "done" : "pruned");
   }).pipe(Effect.scoped, Effect.provide(testConfig)),
 );
 

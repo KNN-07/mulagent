@@ -340,8 +340,15 @@ export class MockResearchClient implements ResearchClient {
 
   async retryCollection(project: ResearchProjectId, runId: ResearchRunId) {
     const snapshot = await this.getSnapshot(project);
-    const job = snapshot.jobs.find((j) => j.runId === runId);
-    if (!job || (job.collectionStatus !== "partial" && job.collectionStatus !== "failed"))
+    const run = snapshot.runs.find((r) => r.id === runId);
+    const job = snapshot.jobs.find((j) => j.id === run?.jobId && j.runId === runId);
+    if (
+      !run?.endedAt ||
+      !job ||
+      (job.collectionStatus !== "partial" &&
+        job.collectionStatus !== "failed" &&
+        job.collectionStatus !== "pending")
+    )
       throw Error("No incomplete research collection");
     this.emitSnapshot({
       ...snapshot,

@@ -885,7 +885,6 @@ function buildWorldModelSnapshot(
       runId: ResearchRunId.make("run-a-16"),
       state: "running",
       nativeId: "slurm-88412",
-      step: 42,
       totalSteps: 100,
       etaMinutes: 20,
       collectionStatus: "pending",

@@ -791,11 +791,12 @@ const make = Effect.gen(function* () {
     const result = yield* files.readReceipts(root).pipe(Effect.result);
     if (result._tag === "Failure") {
       if (fetched._tag === "Success") errors.push("Missing or unreadable receipt.jsonl");
-      return { receipts, errors };
+      return { receipts, errors, fetchIncomplete: true };
     }
     if (result.success.truncated) errors.push("Receipt exceeds 4 MB");
     const lines = result.success.source.split("\n", 32_769);
-    if (lines.length > 32_768) {
+    const tooManyLines = lines.length > 32_768;
+    if (tooManyLines) {
       lines.pop();
       errors.push("Receipt exceeds 32768 lines");
     }
@@ -833,7 +834,11 @@ const make = Effect.gen(function* () {
       }
       receipts.push({ line, entry });
     }
-    return { receipts, errors };
+    return {
+      receipts,
+      errors,
+      fetchIncomplete: fetched._tag === "Failure" || result.success.truncated || tooManyLines,
+    };
   }, Effect.scoped);
   const collectAttempt = Effect.fn("ResearchComputeService.collectAttempt")(function* (
     backend: Backend,
@@ -842,12 +847,18 @@ const make = Effect.gen(function* () {
   ) {
     const log = yield* readLog(backend, native).pipe(Effect.result);
     const result = yield* collectReceipts(backend, native, runId).pipe(Effect.result);
-    const { receipts, errors } =
+    const { receipts, errors, fetchIncomplete } =
       result._tag === "Success"
         ? result.success
-        : { receipts: [], errors: ["Could not stage research receipts"] };
+        : { receipts: [], errors: ["Could not stage research receipts"], fetchIncomplete: true };
     if (log._tag === "Failure") errors.push("Log fetch failed");
-    return { native, log, receipts, errors };
+    return {
+      native,
+      log,
+      receipts,
+      errors,
+      fetchIncomplete: fetchIncomplete || log._tag === "Failure",
+    };
   });
   const saveAttempt = (
     run: Run,
@@ -904,7 +915,7 @@ const make = Effect.gen(function* () {
   const completeRun = (
     run: Run,
     phase: string,
-    job: JobStatus,
+    fetchIncomplete: boolean,
     usage: { gpuHours: number; usd: number },
   ) => {
     const inputs = store.db
@@ -913,7 +924,7 @@ const make = Effect.gen(function* () {
     const receipt = inputs.finish ? decodeFinishBody(JSON.parse(String(inputs.finish))) : undefined;
     const status =
       phase === "succeeded"
-        ? (receipt?.status ?? "finished")
+        ? (receipt?.status ?? (fetchIncomplete ? "finished" : "failed"))
         : phase === "cancelled"
           ? "cancelled"
           : "failed";
@@ -927,10 +938,8 @@ const make = Effect.gen(function* () {
     const needsEvidence =
       phase === "succeeded" &&
       completed.status === "finished" &&
-      (!receipt ||
-        job.collectionStatus === "failed" ||
-        job.collectionStatus === "pending" ||
-        (job.collectionStatus === "partial" && completed.integrity === "rejected"));
+      fetchIncomplete &&
+      (!receipt || completed.integrity === "rejected");
     if (needsEvidence && !run.endedAt) {
       store.db
         .prepare(
@@ -1072,6 +1081,7 @@ const make = Effect.gen(function* () {
         const current = lookup(run.id);
         if (current.endedAt) return;
         let finalJob = job;
+        let fetchIncomplete = false;
         for (const { attempt, collection } of collected) {
           const { native } = collection;
           const isFinal = terminal && native === remote.id && attempt.outcome !== "preempted";
@@ -1080,8 +1090,10 @@ const make = Effect.gen(function* () {
             gpuHours: Number(attempt.gpuHours ?? 0),
             usd: Number(attempt.usd ?? 0),
           };
-          if (native === remote.id) finalJob = { ...job, ...details };
-          else
+          if (native === remote.id) {
+            finalJob = { ...job, ...details };
+            fetchIncomplete = collection.fetchIncomplete;
+          } else
             store.ledger.putJob(run.researchProjectId, {
               ...details,
               id: native,
@@ -1104,7 +1116,7 @@ const make = Effect.gen(function* () {
             }),
             { gpuHours: 0, usd: 0 },
           );
-          completeRun(updated, String(ticket.phase), finalJob, usage);
+          completeRun(updated, String(ticket.phase), fetchIncomplete, usage);
         } else {
           const active =
             observed?.nonFinite && store.ledger.project(run.researchProjectId)?.stopOnNonFinite
@@ -1805,13 +1817,14 @@ const make = Effect.gen(function* () {
       store.ledger.putJob(project, collected);
       if (
         job.preempted ||
-        (collected.collectionStatus !== "collected" &&
+        (collection.fetchIncomplete &&
           !collection.receipts.some(({ entry }) => entry.operation !== "artifacts"))
       )
         return;
-      completeRun(lookup(run.id), String(ticket.phase), collected, {
-        gpuHours: run.gpuHours,
-        usd: run.computeUsd ?? 0,
+      const current = lookup(run.id);
+      completeRun(current, String(ticket.phase), collection.fetchIncomplete, {
+        gpuHours: current.gpuHours,
+        usd: current.computeUsd ?? 0,
       });
     });
   });

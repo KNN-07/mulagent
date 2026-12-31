@@ -1306,7 +1306,15 @@ const make = Effect.gen(function* () {
     );
   };
   const waitingForEvidence = db.prepare(`SELECT 1 FROM research_collection_holds h
-    JOIN runs r ON r.id=h.run WHERE r.node=? LIMIT 1`);
+    JOIN runs r ON r.id=h.run
+    JOIN workflow_nodes n ON n.project=r.project AND n.id=r.node
+    WHERE r.node=? AND NOT EXISTS (
+      SELECT 1 FROM runs p WHERE p.project=r.project AND p.node=r.node
+        AND json_extract(p.payload,'$.status')='finished'
+        AND json_extract(p.payload,'$.integrity') IN ('trusted','preliminary')
+        AND (json_extract(n.payload,'$.key') NOT IN ('repro','preflight')
+          OR json_extract(p.payload,'$.verdict')='keep')
+    ) LIMIT 1`);
   const completionLock = yield* Semaphore.make(1);
   const finishTurn = Effect.fn("ResearchWorkflowService.finishTurn")(function* (
     threadId: ThreadId,

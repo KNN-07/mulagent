@@ -11,10 +11,12 @@ describe("mockClient & researchStore logic", () => {
   it("maps a running trial to its frozen trial limit and keeps unbounded experiments unnumbered", () => {
     const snapshot = createInitialSeedSnapshots()[0]!;
     const run = snapshot.runs.find((r) => r.jobId === "job-a-16")!;
+    const job = snapshot.jobs.find((j) => j.id === run.jobId)!;
     const branch = snapshot.branches.find((b) => b.id === run.branchId)!;
     const telemetry = (trialLimit?: number, kind = branch.kind) =>
       normalizeResearchSnapshot({
         ...snapshot,
+        jobs: [{ ...job, step: 42 }],
         branches: [{ ...branch, kind, spec: { ...branch.spec!, trialLimit } }],
       }).branchLiveTelemetry[run.branchId];
     expect(telemetry(24)).toMatchObject({ runIndex: 16, totalBudgetRuns: 24 });
