@@ -212,7 +212,7 @@ it.effect("binds a confirmed finding to the computed interval and renders it fro
         integrity: "trusted",
         codeHash: "same-code",
         dataHash: "same-data",
-        gainInterval: id === cited ? gainInterval : undefined,
+        gainInterval,
       });
     }
     const refs = gainMetricRefs(cited);

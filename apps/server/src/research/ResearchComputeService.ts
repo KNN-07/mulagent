@@ -48,6 +48,7 @@ import { verifyLeanTerm } from "@t3tools/research-agents/lean";
 import {
   BackendConfigError,
   ClusterMonitor,
+  localCapacity,
   ComputeBackend,
   Scheduler,
   parseConfig,
@@ -325,6 +326,7 @@ const make = Effect.gen(function* () {
     return {
       sshHosts,
       localProbe: {
+        ...localCapacity,
         gpusDetected: gpus.length,
         ...(gpus[0] ? { accelerator: gpus[0].slice(0, 128) } : {}),
         dockerAvailable: docker !== undefined,
@@ -443,11 +445,18 @@ const make = Effect.gen(function* () {
       )
     )
       return yield* new ResearchOperationError({ operation: "duplicate backend id" });
-    return yield* persistBackends(
+    const saved = yield* persistBackends(
       replaceId === undefined
         ? [...configs, config]
         : configs.map((c) => (c.description.id === replaceId ? config : c)),
     );
+    if (replaceId !== undefined) {
+      const edited = backends.find(
+        (backend) => backend.config.description.id === config.description.id,
+      )!;
+      edited.updateHealth({ healthy: false, gpusFree: undefined, queueDepth: undefined });
+    }
+    return saved;
   }, tickLock.withPermits(1));
 
   const remove = Effect.fn("ResearchComputeService.remove")(function* (id: BackendId) {
@@ -638,6 +647,16 @@ const make = Effect.gen(function* () {
         runIds: [...cohort.map((peer) => peer.id), run.id],
       };
       store.ledger.putRun({ ...completed, gainInterval });
+      for (const peer of cohort)
+        store.ledger.putRun({
+          ...peer,
+          integrity: "trusted",
+          gainInterval,
+          checks: peer.checks.map((c) =>
+            c.name === "stats" ? completed.checks.find((x) => x.name === "stats")! : c,
+          ),
+        });
+
       store.ledger.addMetric({ ...refs.lower, value: lower });
       store.ledger.addMetric({ ...refs.upper, value: upper });
     } else store.ledger.putRun(completed);
@@ -659,14 +678,6 @@ const make = Effect.gen(function* () {
         );
     }
     if (completed.status === "finished" && completed.integrity === "trusted" && checked.stats) {
-      for (const peer of cohort)
-        store.ledger.putRun({
-          ...peer,
-          integrity: "trusted",
-          checks: peer.checks.map((c) =>
-            c.name === "stats" ? completed.checks.find((x) => x.name === "stats")! : c,
-          ),
-        });
       if (!settled)
         store.db
           .prepare("INSERT OR IGNORE INTO research_rungs VALUES(?,?,?,?,?,0)")
@@ -827,6 +838,7 @@ const make = Effect.gen(function* () {
     backend: Backend,
     id: JobId,
     runId: ResearchRunId,
+    cancelled: boolean,
   ) {
     const receipts: Array<{ line: number; entry: typeof Receipt.Type }> = [];
     const errors: string[] = [];
@@ -843,11 +855,14 @@ const make = Effect.gen(function* () {
     if (fetched._tag === "Failure") errors.push("Artifact fetch failed");
     const result = yield* files.readReceipts(root).pipe(Effect.result);
     if (result._tag === "Failure") {
-      if (fetched._tag === "Success") errors.push("Missing or unreadable receipt.jsonl");
-      const missingAfterRetries =
+      const missing =
         fetched._tag === "Success" &&
         result.failure._tag === "PlatformError" &&
-        result.failure.reason._tag === "NotFound" &&
+        result.failure.reason._tag === "NotFound";
+      if (missing && cancelled) return { receipts, errors, fetchIncomplete: false };
+      if (fetched._tag === "Success") errors.push("Missing or unreadable receipt.jsonl");
+      const missingAfterRetries =
+        missing &&
         !!store.db
           .prepare("SELECT 1 FROM research_collection_holds WHERE run=? AND next_retry IS NULL")
           .get(runId);
@@ -904,9 +919,10 @@ const make = Effect.gen(function* () {
     backend: Backend,
     native: JobId,
     runId: ResearchRunId,
+    cancelled: boolean,
   ) {
     const log = yield* readLog(backend, native).pipe(Effect.result);
-    const result = yield* collectReceipts(backend, native, runId).pipe(Effect.result);
+    const result = yield* collectReceipts(backend, native, runId, cancelled).pipe(Effect.result);
     const { receipts, errors, fetchIncomplete } =
       result._tag === "Success"
         ? result.success
@@ -979,7 +995,9 @@ const make = Effect.gen(function* () {
     usage: { gpuHours: number; usd: number },
   ) => {
     const inputs = store.db
-      .prepare("SELECT finish,params FROM research_job_inputs WHERE run=?")
+      // Both the bare shell and pinned-evaluation wrapper take the executed command last.
+      .prepare(`SELECT finish,params,json_extract(q.job,'$.command[#-1]') AS command
+        FROM research_job_inputs i JOIN backend_queue q ON q.id=i.ticket WHERE i.run=?`)
       .get(run.id)!;
     const receipt = inputs.finish ? decodeFinishBody(JSON.parse(String(inputs.finish))) : undefined;
     const status =
@@ -991,7 +1009,7 @@ const make = Effect.gen(function* () {
     const completed = finish(
       run,
       { ...receipt, status },
-      JSON.parse(String(inputs.params)),
+      { command: inputs.command, ...JSON.parse(String(inputs.params)) },
       usage,
       phase === "succeeded" && store.ledger.runSpec(run.id)?.lockedEval !== undefined,
     );
@@ -1123,7 +1141,15 @@ const make = Effect.gen(function* () {
           )
           .get(run.researchProjectId, native, run.id);
         if (existing) continue;
-        collected.push({ attempt, collection: yield* collectAttempt(backend, native, run.id) });
+        collected.push({
+          attempt,
+          collection: yield* collectAttempt(
+            backend,
+            native,
+            run.id,
+            ticket.phase === "cancelled" && native === nativeId,
+          ),
+        });
       }
       if (
         canonicalJson(job) === row.previous &&
@@ -1859,7 +1885,7 @@ const make = Effect.gen(function* () {
     const backend = scheduler.backendForTicket(String(row?.ticket));
     if (!backend)
       return yield* new ResearchOperationError({ operation: "research job backend unavailable" });
-    const collection = yield* collectAttempt(backend, job.id, run.id);
+    const collection = yield* collectAttempt(backend, job.id, run.id, ticket.phase === "cancelled");
     return yield* store.write("retry research collection", project, () => {
       const details = saveAttempt(
         run,

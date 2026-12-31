@@ -13,6 +13,7 @@ import {
 } from "@t3tools/contracts/research";
 import * as S from "effect/Schema";
 import { parse } from "yaml";
+import * as NodeOS from "node:os";
 // oxlint-disable-next-line effecttsgo/node-builtin-import -- The backend boundary runs directly on Node and exposes a Promise API.
 import * as NodePath from "node:path";
 
@@ -171,9 +172,15 @@ export interface Backend {
   cancel(id: JobId): Promise<void>;
   fetch(id: JobId, dest: string): Promise<void>;
 }
+export const localCapacity = {
+  cpusDetected: NodeOS.cpus().length,
+  memGbDetected: Math.floor(NodeOS.totalmem() / 1024 ** 3),
+};
+
 export function canServe(c: BackendConfig, r: ResourceRequest) {
   const d = c.description,
     n = r.nodes ?? 1;
+  const local = d.kind === "local" && !c.host;
   return (
     isResourceRequest(r) &&
     Number.isFinite(r.hours) &&
@@ -191,8 +198,8 @@ export function canServe(c: BackendConfig, r: ResourceRequest) {
     (r.gpuMemGb ?? 0) >= 0 &&
     (r.gpuMemGb ?? 0) <= (c.gpuMemGb ?? 0) &&
     (r.memGb ?? 0) >= 0 &&
-    (r.memGb ?? 0) <= (c.memGbPerNode ?? 0) &&
-    (r.cpus ?? 0) <= (c.cpusPerNode ?? 0) &&
+    (r.memGb ?? 0) <= (c.memGbPerNode ?? (local ? localCapacity.memGbDetected : 0)) &&
+    (r.cpus ?? 0) <= (c.cpusPerNode ?? (local ? localCapacity.cpusDetected : 0)) &&
     (!r.image || !!c.containerRuntime || ["cloud", "kubernetes"].includes(d.kind)) &&
     (!["cloud", "kubernetes"].includes(d.kind) ||
       c.cloudProvider === "colab" ||

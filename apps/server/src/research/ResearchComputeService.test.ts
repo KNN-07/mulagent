@@ -1214,6 +1214,107 @@ const setupConfig: BackendConfig = {
 };
 
 it.effect(
+  "runs local CPU jobs with detected capacity and validates the launch command for each seed",
+  () =>
+    Effect.gen(function* () {
+      const { compute, store, project, branch, workspace } = yield* fixture(true);
+      yield* compute.remove(BackendId.make("compute"));
+      yield* compute.save({ ...setupConfig, network: undefined });
+      const cpu = {
+        ...spec,
+        seeds: [7, 8, 9],
+        baseline: 2,
+        resources: { gpus: 0, cpus: 1, memGb: 2, hours: 1 },
+      };
+      yield* compute.checkFit(cpu);
+      using submit = vi
+        .spyOn(ComputeBackend.prototype, "submit")
+        .mockImplementation(async (_, id) => id!);
+      let state: Status["state"] = "running";
+      using _status = vi
+        .spyOn(ComputeBackend.prototype, "status")
+        .mockImplementation(async (id) => ({
+          id,
+          state,
+          backendId: setupConfig.description.id,
+          nodes: [],
+        }));
+      using _cancel = vi.spyOn(ComputeBackend.prototype, "cancel").mockImplementation(async () => {
+        state = "cancelled";
+      });
+      using _logs = vi
+        .spyOn(ComputeBackend.prototype, "logs")
+        .mockImplementation(async function* () {
+          yield "started";
+        });
+      using _fetch = vi
+        .spyOn(ComputeBackend.prototype, "fetch")
+        .mockImplementation(async (_, dest) => {
+          if (state !== "cancelled") {
+            await NodeFSP.mkdir(dest + "/.mulagent-output");
+            await NodeFSP.writeFile(dest + "/.mulagent-output/receipt.jsonl", "");
+          }
+        });
+      const cancelled = yield* compute.submit(project, branch, workspace, cpu, 7, "cancel");
+      yield* compute.cancelJob(project, cancelled);
+      const job = store.snapshot(project).jobs.find((j) => j.runId === cancelled)!;
+      expect(job).toMatchObject({ state: "cancelled", collectionStatus: "collected" });
+      expect(job.collectionError).toBeUndefined();
+      expect(
+        store.db.prepare("SELECT 1 FROM research_collection_holds WHERE run=?").get(cancelled),
+      ).toBeUndefined();
+      for (const [index, seed] of [7, ...cpu.seeds].entries()) {
+        state = "running";
+        const spoof = index === 0;
+        const id = yield* compute.submit(
+          project,
+          branch,
+          workspace,
+          cpu,
+          seed,
+          spoof ? "spoof" : "matched",
+        );
+        const job = submit.mock.calls.at(-1)![0];
+        const token = job.env!.MULAGENT_TOKEN!;
+        yield* compute.ingest(id, token, "params", {
+          params: {
+            specHash: job.env!.MULAGENT_SPEC_HASH,
+            seed,
+            trainIds: ["train"],
+            testIds: ["test"],
+            ...(spoof ? { command: "python other.py" } : {}),
+          },
+        });
+        yield* compute.ingest(id, token, "metrics", {
+          metrics: [
+            { name: "loss", value: 2, split: "train" },
+            { name: "loss", value: 1, split: "train" },
+            { name: "score", value: 3, split: "holdout" },
+            { name: "baseline", value: 2, split: "holdout" },
+          ],
+        });
+        yield* compute.ingest(id, token, "finish", {
+          status: "finished",
+          codeHash: "same-code",
+          dataHash: "same-data",
+        });
+        state = "succeeded";
+        yield* compute.tick();
+        const run = store.ledger.run(project, id)!;
+        expect(run.checks.find((c) => c.name === "spec-diff")?.passed).toBe(!spoof);
+        if (spoof) expect(run.integrity).toBe("rejected");
+      }
+      const cohort = store.snapshot(project).runs.filter((r) => r.change === "matched");
+      expect(cohort).toHaveLength(3);
+      for (const run of cohort) {
+        expect(run.integrity).toBe("trusted");
+        expect(run.gainInterval?.seeds).toEqual(cpu.seeds);
+        expect(run.gainInterval).toEqual(cohort[0]!.gainInterval);
+      }
+    }).pipe(Effect.scoped, Effect.provide(config)),
+);
+
+it.effect(
   "starts with invalid YAML and keeps the last good backends on subsequent load errors",
   () =>
     Effect.gen(function* () {
@@ -1292,6 +1393,8 @@ it.effect("discovers only configured aliases and safe hints even if one probe fa
         },
       ],
       localProbe: {
+        cpusDetected: expect.any(Number),
+        memGbDetected: expect.any(Number),
         gpusDetected: 2,
         accelerator: "NVIDIA A100",
         dockerAvailable: true,
@@ -1383,6 +1486,7 @@ it.effect("blocks removal and renames of assigned backends while allowing same-I
     const compute = yield* loadCompute;
     const id = setupConfig.description.id;
     yield* compute.save(setupConfig);
+    expect((yield* compute.sample())[0]).toMatchObject({ healthy: true, gpusFree: 0 });
     db.prepare(
       "INSERT INTO backend_queue(id,job,priority,retries,phase,backend) VALUES('ticket','{}',0,1,'waiting',?)",
     ).run(id);
@@ -1402,7 +1506,7 @@ it.effect("blocks removal and renames of assigned backends while allowing same-I
     expect((yield* compute.reload().pipe(Effect.flip)).operation).toBe(
       "backend has active jobs or tickets",
     );
-    expect(compute.descriptions()).toEqual([edited.description]);
+    expect(compute.descriptions()).toEqual([{ ...edited.description, healthy: false }]);
     db.exec("UPDATE backend_queue SET phase='cancelled'");
     expect(yield* compute.reload()).toEqual({ configs: [renamed] });
   }).pipe(Effect.provide(dependencies)),
