@@ -4,12 +4,13 @@ import { ResearchOperationError } from "@t3tools/contracts/researchRpc";
 import * as Schema from "effect/Schema";
 import { T, useGT, Var } from "gt-react";
 import { AlertTriangleIcon, ExternalLinkIcon, LogOutIcon, RefreshCwIcon } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 
 import { Alert, AlertDescription } from "~/components/ui/alert";
 import { Badge } from "~/components/ui/badge";
 import { Button } from "~/components/ui/button";
 import { Input } from "~/components/ui/input";
+import { useStableCallback } from "~/hooks/useStableCallback";
 import { cn } from "~/lib/utils";
 
 import { Field } from "./BackendFormControls";
@@ -35,6 +36,11 @@ function formatCompactNumber(value: number): string {
   return String(Number(value.toFixed(2)));
 }
 
+export type CloudAccountStatus =
+  | { readonly state: "checking" }
+  | { readonly state: "ready"; readonly account: CloudAccount }
+  | { readonly state: "error" };
+
 interface ColabFlowState {
   readonly flowId: string;
   readonly verificationUrl: string;
@@ -45,22 +51,30 @@ export function CloudAccountPanel({
   environmentId,
   provider,
   selectedAccelerator,
+  version = 0,
   onAccountChange,
+  onStatusChange,
   onSelectGpu,
 }: {
   readonly environmentId: EnvironmentId;
   readonly provider: CloudProviderChoice;
   readonly selectedAccelerator?: string;
-  readonly onAccountChange: () => void;
+  /** Changing it checks the account again and keeps anything typed. */
+  readonly version?: number;
+  /** The account was connected or disconnected here, even if this panel has closed since. */
+  readonly onAccountChange?: () => void;
+  readonly onStatusChange?: (status: CloudAccountStatus) => void;
   /** Omit to manage the account alone, without a GPU to pick. */
   readonly onSelectGpu?: (gpu: CloudGpuOption) => void;
 }) {
   const gt = useGT();
   const providerName = CLOUD_PROVIDER_LABELS[provider];
+  // The setup dialog can show the same provider over the page's own panel.
+  const fieldId = useId();
 
   const [refreshTick, setRefreshTick] = useState(0);
   const [loadState, setLoadState] = useState<{
-    readonly tick: number;
+    readonly request: string;
     readonly account: CloudAccount | null;
     readonly error: string | null;
   } | null>(null);
@@ -75,20 +89,36 @@ export function CloudAccountPanel({
   const [colabCode, setColabCode] = useState("");
   const [colabExpired, setColabExpired] = useState(false);
 
+  const request = `${version}:${refreshTick}`;
+  // Stable, so a sign-in answered after a recheck reports under the version now on screen.
+  const reportStatus = useStableCallback((status: CloudAccountStatus) => onStatusChange?.(status));
+
+  const mountedRef = useRef(false);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- lets sign-in answers that arrive after this panel closed be dropped
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
+
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- fetch selected cloud provider account status only when Cloud GPU card is active
   useEffect(() => {
     let cancelled = false;
+    reportStatus({ state: "checking" });
     void getResearchCloudAccounts(environmentId)
       .getCloudAccount(provider)
       .then(
         (account) => {
           if (cancelled) return;
-          setLoadState({ tick: refreshTick, account, error: null });
+          setLoadState({ request, account, error: null });
+          reportStatus({ state: "ready", account });
         },
         (error) => {
           if (cancelled) return;
+          reportStatus({ state: "error" });
           setLoadState((prev) => ({
-            tick: refreshTick,
+            request,
             account: prev?.account ?? null,
             error: cloudErrorMessage(error),
           }));
@@ -97,7 +127,7 @@ export function CloudAccountPanel({
     return () => {
       cancelled = true;
     };
-  }, [environmentId, provider, refreshTick]);
+  }, [environmentId, provider, request, reportStatus]);
 
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- expire active Google Colab sign-in flow after its 10-minute TTL
   useEffect(() => {
@@ -111,11 +141,23 @@ export function CloudAccountPanel({
     };
   }, [colabFlow, colabExpired]);
 
-  const loading = loadState === null || loadState.tick !== refreshTick;
+  const loading = loadState === null || loadState.request !== request;
   const account = loadState?.account ?? null;
   const replacing = replaceLogin && account?.serverLogin;
-  const visibleError =
-    actionError ?? (loadState !== null && loadState.tick === refreshTick ? loadState.error : null);
+  const loadError = loading ? null : loadState.error;
+  const visibleError = actionError ?? loadError;
+
+  const showConnected = (nextAccount: CloudAccount) => {
+    setReplaceLogin(false);
+    // A check may be running, so keep its request pending instead of marking it answered.
+    setLoadState((prev) => ({
+      request: prev?.request ?? request,
+      account: nextAccount,
+      error: null,
+    }));
+    reportStatus({ state: "ready", account: nextAccount });
+    setSubmitting(false);
+  };
 
   const handleRefresh = () => {
     if (loading || submitting) return;
@@ -138,13 +180,13 @@ export function CloudAccountPanel({
       .connectCloudProvider({ provider, credentials: { apiKey: trimmedKey } })
       .then(
         (nextAccount) => {
+          onAccountChange?.();
+          if (!mountedRef.current) return;
           setApiKey("");
-          onAccountChange();
-          setReplaceLogin(false);
-          setLoadState({ tick: refreshTick, account: nextAccount, error: null });
-          setSubmitting(false);
+          showConnected(nextAccount);
         },
         (error) => {
+          if (!mountedRef.current) return;
           setActionError(cloudErrorMessage(error));
           setSubmitting(false);
         },
@@ -168,14 +210,14 @@ export function CloudAccountPanel({
       })
       .then(
         (nextAccount) => {
+          onAccountChange?.();
+          if (!mountedRef.current) return;
           setTokenId("");
           setTokenSecret("");
-          onAccountChange();
-          setReplaceLogin(false);
-          setLoadState({ tick: refreshTick, account: nextAccount, error: null });
-          setSubmitting(false);
+          showConnected(nextAccount);
         },
         (error) => {
+          if (!mountedRef.current) return;
           setActionError(cloudErrorMessage(error));
           setSubmitting(false);
         },
@@ -190,6 +232,7 @@ export function CloudAccountPanel({
       .startColabSignIn()
       .then(
         (started) => {
+          if (!mountedRef.current) return;
           setColabFlow({
             flowId: started.flowId,
             verificationUrl: started.verificationUrl,
@@ -201,6 +244,7 @@ export function CloudAccountPanel({
           window.open(started.verificationUrl, "_blank", "noopener,noreferrer");
         },
         (error) => {
+          if (!mountedRef.current) return;
           setActionError(cloudErrorMessage(error));
           setSubmitting(false);
         },
@@ -228,15 +272,15 @@ export function CloudAccountPanel({
       })
       .then(
         (nextAccount) => {
+          onAccountChange?.();
+          if (!mountedRef.current) return;
           setColabFlow(null);
           setColabCode("");
           setColabExpired(false);
-          onAccountChange();
-          setReplaceLogin(false);
-          setLoadState({ tick: refreshTick, account: nextAccount, error: null });
-          setSubmitting(false);
+          showConnected(nextAccount);
         },
         (error) => {
+          if (!mountedRef.current) return;
           const message = cloudErrorMessage(error);
           if (/expired/i.test(message)) {
             setColabExpired(true);
@@ -255,18 +299,20 @@ export function CloudAccountPanel({
       .disconnectCloudProvider(provider)
       .then(
         () => {
+          onAccountChange?.();
+          if (!mountedRef.current) return;
           setApiKey("");
           setTokenId("");
           setTokenSecret("");
           setColabFlow(null);
           setColabCode("");
           setColabExpired(false);
-          onAccountChange();
           setLoadState(null);
           setRefreshTick((prev) => prev + 1);
           setSubmitting(false);
         },
         (error) => {
+          if (!mountedRef.current) return;
           setActionError(cloudErrorMessage(error));
           setSubmitting(false);
         },
@@ -285,7 +331,11 @@ export function CloudAccountPanel({
               <Var>{providerName}</Var> account
             </T>
           </span>
-          {account?.connected ? (
+          {loadError ? (
+            <Badge size="sm" variant="warning">
+              <T>Could not check</T>
+            </Badge>
+          ) : account?.connected ? (
             <>
               <Badge size="sm" variant="success">
                 <T>Connected</T>
@@ -532,13 +582,13 @@ export function CloudAccountPanel({
             </a>
           </div>
           <Field
-            id={`cloud-${provider}-api-key`}
+            id={`${fieldId}-api-key`}
             label={provider === "hf" ? <T>Hugging Face token</T> : <T>RunPod API key</T>}
           >
             <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
               <div className="min-w-0 flex-1">
                 <Input
-                  id={`cloud-${provider}-api-key`}
+                  id={`${fieldId}-api-key`}
                   type="password"
                   autoComplete="off"
                   font="mono"
@@ -585,9 +635,9 @@ export function CloudAccountPanel({
             </a>
           </div>
           <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
-            <Field id="cloud-modal-token-id" label={<T>Modal token ID</T>}>
+            <Field id={`${fieldId}-modal-token-id`} label={<T>Modal token ID</T>}>
               <Input
-                id="cloud-modal-token-id"
+                id={`${fieldId}-modal-token-id`}
                 type="text"
                 autoComplete="off"
                 spellCheck={false}
@@ -606,9 +656,9 @@ export function CloudAccountPanel({
                 placeholder="ak-..."
               />
             </Field>
-            <Field id="cloud-modal-token-secret" label={<T>Modal token secret</T>}>
+            <Field id={`${fieldId}-modal-token-secret`} label={<T>Modal token secret</T>}>
               <Input
-                id="cloud-modal-token-secret"
+                id={`${fieldId}-modal-token-secret`}
                 type="password"
                 autoComplete="off"
                 font="mono"
@@ -692,11 +742,11 @@ export function CloudAccountPanel({
                   <ExternalLinkIcon aria-hidden="true" className="size-3 shrink-0" />
                 </a>
               </div>
-              <Field id="cloud-colab-code" label={<T>Google verification code</T>}>
+              <Field id={`${fieldId}-colab-code`} label={<T>Google verification code</T>}>
                 <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
                   <div className="min-w-0 flex-1">
                     <Input
-                      id="cloud-colab-code"
+                      id={`${fieldId}-colab-code`}
                       type="password"
                       autoComplete="off"
                       font="mono"

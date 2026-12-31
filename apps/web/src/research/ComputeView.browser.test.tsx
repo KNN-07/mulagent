@@ -17,7 +17,7 @@ import { useSyncExternalStore } from "react";
 import { describe, expect, it, vi } from "vite-plus/test";
 import { page, userEvent } from "vite-plus/test/browser";
 
-import { render, type Screen } from "../../test/render";
+import { act, render, type Screen } from "../../test/render";
 import { ComputeView } from "./ComputeView";
 import { createSeedBackendConfigs } from "./fixtures/mockSeedData";
 import { MockResearchClient } from "./mockClient";
@@ -378,7 +378,7 @@ describe("ComputeView setup workflows", () => {
     expect(mockState.testBackend).toHaveBeenCalledTimes(1);
   });
 
-  it("shows which cloud accounts are connected and connects one without adding a backend", async () => {
+  it("checks a cloud account only once it is opened, and never keeps a stale connected badge", async () => {
     setupCompute();
     const envId = EnvironmentId.make("env-accounts");
     await using screen = await render(<ComputeView environmentId={envId} />);
@@ -387,19 +387,139 @@ describe("ComputeView setup workflows", () => {
       .element(screen.getByRole("link", { name: "Connect another host" }))
       .toHaveAttribute("href", "/settings/connections");
     const runpod = screen.getByRole("button", { name: /^RunPod/ });
-    await expect.element(runpod.getByText("Not connected")).toBeInTheDocument();
-    expect(mockState.getCloudAccount.mock.calls.map(([provider]) => provider).toSorted()).toEqual([
-      "colab",
-      "hf",
-      "modal",
-      "runpod",
-    ]);
+    await expect.element(runpod.getByText("Check status")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Refresh" }));
+    await expect.element(screen.getByRole("button", { name: "Refresh" })).toBeEnabled();
+    expect(mockState.getCloudAccount).not.toHaveBeenCalled();
 
     await userEvent.click(runpod);
+    await expect.element(runpod.getByText("Not connected")).toBeInTheDocument();
+    expect(mockState.getCloudAccount.mock.calls).toEqual([["runpod", envId]]);
     await userEvent.type(screen.getByLabelText("RunPod API key"), "rpa_page");
     await userEvent.click(screen.getByRole("button", { name: "Connect", exact: true }));
     await expect.element(runpod.getByText("$25.00")).toBeInTheDocument();
     await expect.element(screen.getByText("Available GPUs")).not.toBeInTheDocument();
+    expect(mockState.getCloudAccount).toHaveBeenCalledTimes(1);
+
+    mockState.getCloudAccount.mockRejectedValueOnce(new Error("Cloud provider denied access"));
+    await userEvent.click(screen.getByRole("button", { name: "Refresh" }).first());
+    await expect.element(runpod.getByText("Could not check")).toBeInTheDocument();
+    await expect.element(screen.getByText("Cloud provider denied access")).toBeInTheDocument();
+    await expect.element(screen.getByText("Connected", { exact: true })).not.toBeInTheDocument();
+    expect(mockState.getCloudAccount).toHaveBeenCalledTimes(2);
+
+    // An account connected from the setup dialog reaches the panel that is still open behind it.
+    await configureNew(screen, /^Ephemeral cloud sandbox/);
+    const dialog = setupDialog();
+    await userEvent.click(dialog.getByRole("button", { name: "Disconnect" }));
+    await expect.element(dialog.getByLabelText("RunPod API key")).toBeInTheDocument();
+    await userEvent.click(dialog.getByRole("button", { name: "Cancel" }));
+    await expect.element(runpod.getByText("Not connected")).toBeInTheDocument();
+    await expect.element(screen.getByLabelText("RunPod API key")).toBeInTheDocument();
+  });
+
+  it("hides cloud accounts from people who can read the setup but not manage the environment", async () => {
+    setupCompute({ backendConfigs: createSeedBackendConfigs(), canManage: false });
+    await using screen = await render(
+      <ComputeView environmentId={EnvironmentId.make("env-read-setup")} />,
+    );
+    await expect.element(screen.getByText("slurm · taisp").first()).toBeInTheDocument();
+    await expect
+      .element(screen.getByRole("heading", { name: "Cloud accounts" }))
+      .not.toBeInTheDocument();
+    expect(mockState.getCloudAccount).not.toHaveBeenCalled();
+  });
+
+  it("keeps an existing backend's hardware when its type changes back and forth", async () => {
+    const laptop = createSeedBackendConfigs().find((c) => c.description.kind === "local")!;
+    const existing: BackendConfig = {
+      ...laptop,
+      defaultImage: "train:v1",
+      description: { ...laptop.description, gpusTotal: 2, accelerator: "NVIDIA RTX 4090" },
+    };
+    setupCompute({ backendConfigs: [existing], discovery: GPU_WORKSTATION });
+    await using screen = await render(
+      <ComputeView environmentId={EnvironmentId.make("env-retype")} />,
+    );
+    await userEvent.click(screen.getByRole("button", { name: "Edit local · laptop" }));
+    const dialog = setupDialog();
+    await expect.element(dialog.getByText("Filled in below")).toBeInTheDocument();
+    for (const type of ["Remote GPU server", "This machine"]) {
+      await userEvent.click(dialog.getByLabelText("Backend type"));
+      await userEvent.click(page.getByRole("option", { name: type }));
+      await expect.element(dialog.getByLabelText("Total GPUs")).toHaveValue(2);
+    }
+    await userEvent.click(dialog.getByRole("button", { name: "Save changes" }));
+    await expect.element(dialog).not.toBeInTheDocument();
+    expect(mockState.saveBackend.mock.calls[0]![0]).toEqual(existing);
+  });
+
+  it("does not let a late hardware check replace an explicit zero, and leaves review when the ID is taken", async () => {
+    setupCompute();
+    const discovery = Promise.withResolvers<ResearchHostDiscovery>();
+    mockState.listSshHosts = vi.fn(() => discovery.promise);
+    await using screen = await render(
+      <ComputeView environmentId={EnvironmentId.make("env-late")} />,
+    );
+    await configureNew(screen, /^This machine/);
+    const dialog = setupDialog();
+    const gpus = dialog.getByLabelText("Total GPUs");
+    await userEvent.fill(gpus, "4");
+    await userEvent.fill(gpus, "0");
+    discovery.resolve(GPU_WORKSTATION);
+    await expect
+      .element(dialog.getByRole("button", { name: "Use detected values" }))
+      .toBeInTheDocument();
+    await userEvent.click(dialog.getByRole("button", { name: "Back" }));
+    await next();
+    await expect.element(gpus).toHaveValue(0);
+
+    await userEvent.type(dialog.getByLabelText("Display label"), "Shared box");
+    await userEvent.click(dialog.getByRole("switch", { name: "Allow jobs without a container" }));
+    await userEvent.click(dialog.getByRole("button", { name: "Advanced" }));
+    await userEvent.type(dialog.getByLabelText("Backend ID"), "shared");
+    await next();
+    await expect.element(dialog.getByRole("button", { name: "Verify & save" })).toBeInTheDocument();
+
+    const [laptop] = createSeedBackendConfigs();
+    mockState.backends = [{ ...laptop!.description, id: BackendId.make("shared") }];
+    await act(() => notifyMockStore());
+    await expect.element(dialog.getByLabelText("Backend ID")).toBeInTheDocument();
+    await expect.element(dialog.getByRole("button", { name: "Next" })).toBeInTheDocument();
+    await expect
+      .element(dialog.getByRole("alert"))
+      .toHaveTextContent("Another backend already uses this ID.");
+  });
+
+  it("drops an open setup and its late answers when the environment changes", async () => {
+    setupCompute();
+    using openSpy = vi.spyOn(window, "open").mockReturnValue(null);
+    await using screen = await render(<ComputeView environmentId={EnvironmentId.make("env-a")} />);
+
+    const signIn = Promise.withResolvers<ColabSignIn>();
+    mockState.startColabSignIn = vi.fn(() => signIn.promise);
+    await userEvent.click(screen.getByRole("button", { name: /^Colab/ }));
+    await userEvent.click(screen.getByRole("button", { name: "Sign in with Google" }));
+
+    await configureNew(screen, /^This machine/);
+    const dialog = setupDialog();
+    await userEvent.type(dialog.getByLabelText("Display label"), "Box A");
+    await userEvent.click(dialog.getByRole("switch", { name: "Allow jobs without a container" }));
+    await next();
+    const test = Promise.withResolvers<BackendTestResult>();
+    mockState.testBackend = vi.fn(() => test.promise);
+    await userEvent.click(dialog.getByRole("button", { name: "Verify & save" }));
+    await expect.element(dialog.getByRole("button", { name: "Testing…" }).first()).toBeDisabled();
+
+    await screen.rerender(<ComputeView environmentId={EnvironmentId.make("env-b")} />);
+    await expect.element(dialog).not.toBeInTheDocument();
+    await act(async () => {
+      signIn.resolve({ flowId: "late", verificationUrl: "https://example.invalid/late" });
+      test.resolve({ healthy: true, checks: [] });
+      await Promise.all([signIn.promise, test.promise]);
+    });
+    expect(openSpy).not.toHaveBeenCalled();
+    expect(mockState.saveBackend).not.toHaveBeenCalled();
   });
 
   it("switches cluster schedulers (Slurm, PBS, Kubernetes) with scheduler-specific fields and edits existing backends without the wizard", async () => {

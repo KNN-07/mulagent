@@ -262,7 +262,12 @@ function BackendCard({
   );
 }
 
+/** Remounts per environment: an open editor or removal must not carry over to another machine. */
 export function ComputeView({ environmentId }: { readonly environmentId: EnvironmentId }) {
+  return <EnvironmentCompute key={environmentId} environmentId={environmentId} />;
+}
+
+function EnvironmentCompute({ environmentId }: { readonly environmentId: EnvironmentId }) {
   const gt = useGT();
   const m = useMessages();
   const navigate = useNavigate();
@@ -661,11 +666,9 @@ export function ComputeView({ environmentId }: { readonly environmentId: Environ
                   )}
                 </section>
 
-                {canReadSetup ? (
+                {canManageBackends ? (
                   <CloudAccountsStrip
-                    key={environmentId}
                     environmentId={environmentId}
-                    canManage={canManageBackends}
                     version={cloudAccountsVersion}
                   />
                 ) : null}

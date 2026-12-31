@@ -40,6 +40,7 @@ import {
   BACKEND_CARD_LABELS,
   BACKEND_CARD_TYPES,
   backendCardForKind,
+  claimProbedField,
   clearLocalProbe,
   createDefaultBackendDraft,
   draftFromBackendConfig,
@@ -59,6 +60,7 @@ import {
   type BackendCardType,
   type BackendFormDraft,
   type BackendFormField,
+  type ProbeOwnership,
   type QueueScheduler,
 } from "./backendSetup.logic";
 import { errorMessage, getResearchClient, reportMutationError } from "./researchStore";
@@ -89,7 +91,7 @@ interface BackendSetupDialogProps {
 }
 
 export function BackendSetupDialog(props: BackendSetupDialogProps) {
-  return props.open ? <BackendSetupForm {...props} /> : null;
+  return props.open ? <BackendSetupForm key={props.environmentId} {...props} /> : null;
 }
 
 function hasGatewayValues(draft: BackendFormDraft): boolean {
@@ -125,7 +127,9 @@ function BackendSetupForm({
     initialConfig ? hasAdvancedConfigValues(initialConfig) : false,
   );
   const [gatewayOpen, setGatewayOpen] = useState(() => hasGatewayValues(draft));
-  const [probeFilled, setProbeFilled] = useState(false);
+  const [probeOwnership, setProbeOwnership] = useState<ProbeOwnership>({});
+  const [autofillDone, setAutofillDone] = useState(false);
+  const [reviewedConfig, setReviewedConfig] = useState<BackendConfig | null>(null);
   const [showValidation, setShowValidation] = useState(false);
   const [saving, setSaving] = useState(false);
   const [testing, setTesting] = useState(false);
@@ -154,6 +158,14 @@ function BackendSetupForm({
   const testStale = testState !== null && testState.fingerprint !== currentFingerprint;
   const verified = testResult?.healthy === true && !testStale;
 
+  // A backend saved elsewhere can take this ID while the summary is open. Return to the fields.
+  if (step === VERIFY_STEP && !validation.config && !busy) {
+    setStep(CONFIGURE_STEP);
+    setShowValidation(true);
+    setAdvancedOpen(true);
+    setSubmitError(Object.values(validation.errors)[0] ?? null);
+  }
+
   const changeDraft = (change: (previous: BackendFormDraft) => BackendFormDraft) => {
     setDraft(change);
     setSubmitError(null);
@@ -162,8 +174,10 @@ function BackendSetupForm({
   const form: BackendForm = {
     draft,
     errors: showValidation ? placeBackendErrors(draft, validation.errors) : {},
-    update: (field, value) =>
-      changeDraft((prev) => updateDraftField(prev, field, value, localProbe)),
+    update: (field, value) => {
+      changeDraft((prev) => updateDraftField(prev, field, value, localProbe));
+      setProbeOwnership((prev) => claimProbedField(prev, field, value));
+    },
   };
 
   const focusInForm = (selector: string) => {
@@ -175,19 +189,22 @@ function BackendSetupForm({
   const openStep = (nextStep: number) => {
     // The clicked button may leave with its step. Park focus first, or the dialog reclaims it late.
     formRef.current?.focus({ preventScroll: true });
+    // What the user has seen and moved on from is not filled in behind their back.
+    if (step === CONFIGURE_STEP) setAutofillDone(true);
     setStep(nextStep);
     setSubmitError(null);
     focusInForm(STEP_FOCUS[nextStep]!);
   };
 
   const handleCardChange = (nextCard: BackendCardType) => {
-    changeDraft((prev) =>
-      switchDraftKind(
-        prev.kind === "local" && localProbe ? clearLocalProbe(prev, localProbe) : prev,
-        kindForBackendCard(nextCard, lastQueueScheduler),
-      ),
-    );
-    setProbeFilled(false);
+    // An existing backend's values are its own, whatever this machine looks like.
+    const current = isEditing
+      ? { draft, ownership: probeOwnership }
+      : clearLocalProbe({ draft, ownership: probeOwnership });
+    setDraft(switchDraftKind(current.draft, kindForBackendCard(nextCard, lastQueueScheduler)));
+    setProbeOwnership(current.ownership);
+    setAutofillDone(false);
+    setSubmitError(null);
     setShowValidation(false);
   };
 
@@ -221,6 +238,7 @@ function BackendSetupForm({
         setTestState(null);
         setTesting(true);
         const result = await getResearchClient().testBackend(config, environmentId);
+        if (!formRef.current) return;
         setTesting(false);
         setTestState({ fingerprint: currentFingerprint, result });
         if (result.checks.some((check) => check.name === "workRoot" && !check.ok && check.detail)) {
@@ -234,17 +252,18 @@ function BackendSetupForm({
           });
           return;
         }
-        if (!formRef.current) return;
       }
       setSaving(true);
       const setup = await getResearchClient().saveBackend(config, replaceId, environmentId);
-      onOpenChange(false);
+      if (formRef.current) onOpenChange(false);
+      // The backend exists either way, so its environment's list still has to refresh.
       onSaved(setup, config.description.id);
     } catch (error) {
+      reportMutationError(error);
+      if (!formRef.current) return;
       setTesting(false);
       setSaving(false);
       setSubmitError(errorMessage(error));
-      reportMutationError(error);
     }
   };
 
@@ -254,15 +273,22 @@ function BackendSetupForm({
     if (isEditing || step === VERIFY_STEP) {
       void submit("save");
     } else if (step === TYPE_STEP) {
-      if (draft.kind === "local" && localProbe && !probeFilled) {
-        changeDraft((prev) => fillFromLocalProbe(prev, localProbe));
-        setProbeFilled(true);
+      if (draft.kind === "local" && localProbe && !autofillDone) {
+        const filled = fillFromLocalProbe({ draft, ownership: probeOwnership }, localProbe);
+        setDraft(filled.draft);
+        setProbeOwnership(filled.ownership);
       }
       openStep(CONFIGURE_STEP);
-    } else if (ensureValidConfig()) {
+    } else {
+      const config = ensureValidConfig();
+      if (!config) return;
+      setReviewedConfig(config);
       openStep(VERIFY_STEP);
     }
   };
+
+  // While a save runs, the new backend can already hold this ID, which must not blank the summary.
+  const reviewConfig = validation.config ?? reviewedConfig;
 
   const steps = [
     gt({ context: "wizard step" })`Type`,
@@ -336,9 +362,9 @@ function BackendSetupForm({
                   localProbe={localProbe}
                   onChange={handleCardChange}
                 />
-              ) : step === VERIFY_STEP && validation.config ? (
+              ) : step === VERIFY_STEP && reviewConfig ? (
                 <>
-                  <BackendReviewSummary config={validation.config} machineLabel={machineLabel} />
+                  <BackendReviewSummary config={reviewConfig} machineLabel={machineLabel} />
                   {testPanel}
                 </>
               ) : (
@@ -374,7 +400,15 @@ function BackendSetupForm({
                     gatewayOpen={gatewayOpen}
                     onGatewayOpenChange={setGatewayOpen}
                     onUseDetected={() => {
-                      if (localProbe) changeDraft((prev) => applyLocalProbe(prev, localProbe));
+                      if (!localProbe) return;
+                      const applied = applyLocalProbe(
+                        { draft, ownership: probeOwnership },
+                        localProbe,
+                      );
+                      setDraft(applied.draft);
+                      setProbeOwnership(applied.ownership);
+                      setAutofillDone(true);
+                      setSubmitError(null);
                     }}
                     onSelectSavedHost={(host) =>
                       changeDraft((prev) => selectSavedSshHost(prev, host))

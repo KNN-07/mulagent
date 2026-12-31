@@ -442,12 +442,18 @@ export function updateDraftField<K extends keyof BackendFormDraft>(
   return next;
 }
 
-type ProbedDraftFields = Pick<
-  BackendFormDraft,
-  "gpusTotal" | "accelerator" | "containerRuntime" | "workRoot"
->;
+const PROBED_FIELDS = ["gpusTotal", "accelerator", "containerRuntime", "workRoot"] as const;
+export type ProbedField = (typeof PROBED_FIELDS)[number];
 
-function probedDraftFields(probe: LocalComputeProbe): ProbedDraftFields {
+/** Who last set each field the local probe can fill: the probe, the user, or (absent) nobody. */
+export type ProbeOwnership = Partial<Record<ProbedField, "probe" | "user">>;
+
+export interface ProbedDraft {
+  readonly draft: BackendFormDraft;
+  readonly ownership: ProbeOwnership;
+}
+
+function probedDraftFields(probe: LocalComputeProbe): Pick<BackendFormDraft, ProbedField> {
   return {
     gpusTotal: String(probe.gpusDetected),
     accelerator: probe.accelerator ?? "",
@@ -456,30 +462,63 @@ function probedDraftFields(probe: LocalComputeProbe): ProbedDraftFields {
   };
 }
 
-function replaceProbedFields(
-  draft: BackendFormDraft,
-  from: ProbedDraftFields,
-  to: ProbedDraftFields,
-): BackendFormDraft {
+function fillProbedFields(
+  { draft, ownership }: ProbedDraft,
+  probe: LocalComputeProbe,
+  fields: ReadonlyArray<ProbedField>,
+): ProbedDraft {
+  const probed = probedDraftFields(probe);
   return {
-    ...draft,
-    gpusTotal: draft.gpusTotal === from.gpusTotal ? to.gpusTotal : draft.gpusTotal,
-    accelerator: draft.accelerator === from.accelerator ? to.accelerator : draft.accelerator,
-    containerRuntime:
-      draft.containerRuntime === from.containerRuntime
-        ? to.containerRuntime
-        : draft.containerRuntime,
-    workRoot: draft.workRoot === from.workRoot ? to.workRoot : draft.workRoot,
+    draft: { ...draft, ...Object.fromEntries(fields.map((field) => [field, probed[field]])) },
+    ownership: { ...ownership, ...Object.fromEntries(fields.map((field) => [field, "probe"])) },
   };
 }
 
+/** A field the user set stays theirs, even when its value matches a default or the probe. */
+function untouchedProbedFields({ draft, ownership }: ProbedDraft): ReadonlyArray<ProbedField> {
+  const defaults = createDefaultBackendDraft("local");
+  return PROBED_FIELDS.filter(
+    (field) => ownership[field] !== "user" && draft[field] === defaults[field],
+  );
+}
+
+/** Fills only what nobody has set yet. */
+export function fillFromLocalProbe(current: ProbedDraft, probe: LocalComputeProbe): ProbedDraft {
+  return fillProbedFields(current, probe, untouchedProbedFields(current));
+}
+
 /** Overwrites the hardware fields with what the server detected, but keeps a custom workspace. */
-export function applyLocalProbe(
-  draft: BackendFormDraft,
-  probe: LocalComputeProbe,
-): BackendFormDraft {
-  const { workRoot } = fillFromLocalProbe(draft, probe);
-  return { ...draft, ...probedDraftFields(probe), workRoot };
+export function applyLocalProbe(current: ProbedDraft, probe: LocalComputeProbe): ProbedDraft {
+  const untouched = untouchedProbedFields(current);
+  return fillProbedFields(
+    current,
+    probe,
+    PROBED_FIELDS.filter((field) => field !== "workRoot" || untouched.includes(field)),
+  );
+}
+
+/** Takes back what the probe filled, so this machine's hardware does not follow to a remote one. */
+export function clearLocalProbe({ draft, ownership }: ProbedDraft): ProbedDraft {
+  const defaults = createDefaultBackendDraft("local");
+  const filled = PROBED_FIELDS.filter((field) => ownership[field] === "probe");
+  return {
+    draft: { ...draft, ...Object.fromEntries(filled.map((field) => [field, defaults[field]])) },
+    ownership: Object.fromEntries(
+      Object.entries(ownership).filter(([, owner]) => owner === "user"),
+    ),
+  };
+}
+
+export function claimProbedField(
+  ownership: ProbeOwnership,
+  field: keyof BackendFormDraft,
+  value: BackendFormDraft[keyof BackendFormDraft],
+): ProbeOwnership {
+  const claimed = PROBED_FIELDS.find((candidate) => candidate === field);
+  if (claimed) return { ...ownership, [claimed]: "user" };
+  // The image the user entered runs in the current runtime, so the two now belong together.
+  if (field === "defaultImage" && value) return { ...ownership, containerRuntime: "user" };
+  return ownership;
 }
 
 export function matchesLocalProbe(draft: BackendFormDraft, probe: LocalComputeProbe): boolean {
@@ -489,22 +528,6 @@ export function matchesLocalProbe(draft: BackendFormDraft, probe: LocalComputePr
     draft.accelerator.trim() === probed.accelerator &&
     draft.containerRuntime === probed.containerRuntime
   );
-}
-
-/** Fills only the fields still at their defaults, so typed values survive. */
-export function fillFromLocalProbe(
-  draft: BackendFormDraft,
-  probe: LocalComputeProbe,
-): BackendFormDraft {
-  return replaceProbedFields(draft, createDefaultBackendDraft("local"), probedDraftFields(probe));
-}
-
-/** Undoes `fillFromLocalProbe`, so this machine's hardware is not carried over to a remote one. */
-export function clearLocalProbe(
-  draft: BackendFormDraft,
-  probe: LocalComputeProbe,
-): BackendFormDraft {
-  return replaceProbedFields(draft, probedDraftFields(probe), createDefaultBackendDraft("local"));
 }
 
 /**

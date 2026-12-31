@@ -4,6 +4,7 @@ import { describe, expect, it } from "vite-plus/test";
 import {
   applyCloudGpuSelection,
   backendCardForKind,
+  claimProbedField,
   clearLocalProbe,
   createDefaultBackendDraft,
   draftFromBackendConfig,
@@ -371,7 +372,7 @@ describe("backendSetup.logic", () => {
     expect(hasAdvancedConfigValues(built.config!)).toBe(false);
   });
 
-  it("fills this machine's detected hardware without replacing typed values, and takes it back", () => {
+  it("fills detected hardware only where the user has not, and takes back only what it filled", () => {
     const probe = {
       gpusDetected: 2,
       accelerator: "NVIDIA RTX 4090",
@@ -379,15 +380,29 @@ describe("backendSetup.logic", () => {
       podmanAvailable: true,
       defaultWorkRoot: "/data/jobs",
     };
-    const typed = { ...createDefaultBackendDraft("local"), label: "Box", gpusTotal: "1" };
+    // Zero is also the default, so only ownership can tell that the user chose it.
+    const draft = { ...createDefaultBackendDraft("local"), label: "Box", gpusTotal: "0" };
+    const typed = { draft, ownership: claimProbedField({}, "gpusTotal", "0") };
     const filled = fillFromLocalProbe(typed, probe);
-    expect(filled).toMatchObject({
-      gpusTotal: "1",
+    expect(filled.draft).toMatchObject({
+      gpusTotal: "0",
       accelerator: "NVIDIA RTX 4090",
       containerRuntime: "podman",
       workRoot: "/data/jobs",
     });
-    expect(clearLocalProbe(filled, probe)).toEqual(typed);
+    expect(clearLocalProbe(filled)).toEqual(typed);
+
+    // A value the user confirmed stays, even when it equals what the probe found.
+    const confirmed = {
+      ...filled,
+      ownership: claimProbedField(filled.ownership, "accelerator", "NVIDIA RTX 4090"),
+    };
+    expect(clearLocalProbe(confirmed).draft.accelerator).toBe("NVIDIA RTX 4090");
+    const withImage = {
+      ...filled,
+      ownership: claimProbedField(filled.ownership, "defaultImage", "train:v1"),
+    };
+    expect(clearLocalProbe(withImage).draft.containerRuntime).toBe("podman");
   });
 
   it("supports save, edit, remove, active-job protection, test, and reload in MockResearchClient", async () => {

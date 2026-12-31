@@ -192,7 +192,7 @@ MulAgent uses the submission machine’s [Ray token](https://docs.ray.io/en/late
 
 ### Cloud GPUs
 
-**Cloud accounts** on the Compute page shows which providers are connected. Select one to connect, check or disconnect its account.
+Under **Cloud accounts** on the Compute page, select a provider to check its account, then connect or disconnect it. Accounts are only checked when you open them.
 
 If the server has a Modal token profile, a RunPod API key, or a Hugging Face login, Compute checks that account and shows **Server login**. Choose **Use another account** to supply separate credentials. Disconnecting the saved account restores the server login. Jobs on that machine share the provider account.
 
