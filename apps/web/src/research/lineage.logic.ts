@@ -72,7 +72,7 @@ const SCALE_RUNGS: ReadonlyArray<ScaleRung> = ["toy", "small", "target"];
 
 function toneForBranch(branch: ResearchBranch, index: number): LineageTone {
   if (branch.kind === "lean") return "success";
-  if (branch.status === "pruned") return "muted";
+  if (branch.status === "pruned" || branch.status === "skipped") return "muted";
   const palette: ReadonlyArray<LineageTone> = ["info", "guest", "warning", "info"];
   return palette[index % palette.length] ?? "info";
 }
@@ -91,7 +91,7 @@ function buildLineageLanes(branches: ReadonlyArray<ResearchBranch>): ReadonlyArr
   let experimentIdx = 0;
   for (const branch of branches) {
     const tone = toneForBranch(branch, branch.kind === "lean" ? 0 : experimentIdx);
-    if (branch.kind !== "lean" && branch.status !== "pruned") {
+    if (branch.kind !== "lean" && branch.status !== "pruned" && branch.status !== "skipped") {
       experimentIdx += 1;
     }
     lanes.push({
@@ -185,7 +185,12 @@ export function buildLineageGraph(
         existingMax === undefined ? fanoutRowIndex : Math.max(existingMax, fanoutRowIndex),
       );
     }
-    if (mergeRowIndex !== -1 && branch && branch.status !== "pruned") {
+    if (
+      mergeRowIndex !== -1 &&
+      branch &&
+      branch.status !== "pruned" &&
+      branch.status !== "skipped"
+    ) {
       const existingMin = laneMinRow.get(lane.laneIndex);
       laneMinRow.set(
         lane.laneIndex,
@@ -297,7 +302,7 @@ export function computeBranchStats(
   const rungs: BranchScaleRungItem[] = SCALE_RUNGS.map((rung, index) => {
     if (index < currentRungIdx) return { rung, state: "passed" };
     if (index === currentRungIdx) {
-      if (branch.status === "pruned" || branch.status === "failed") {
+      if (branch.status === "pruned" || branch.status === "skipped" || branch.status === "failed") {
         return { rung, state: "pruned" };
       }
       if (branch.status === "done" || branch.status === "promoted") {

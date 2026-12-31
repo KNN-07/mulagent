@@ -44,6 +44,18 @@ it("links a live result to its exact run and switches to the latest terminal ver
     score: 0.65,
     nonFinite: true,
   });
+  const budget = {
+    ...snapshot.gates[0]!,
+    kind: "budget" as const,
+    status: "open" as const,
+    nodeId: undefined,
+    branchId: branch.id,
+    runId: run.id,
+  };
+  expect(branchBoardRows({ ...board, gates: [budget] }, [])[0]).toMatchObject({
+    group: "waiting",
+    gate: { runId: run.id },
+  });
   const last = snapshot.runs
     .filter((r) => r.branchId === branch.id && r.status === "finished")
     .sort((a, b) => b.number - a.number)[0]!;

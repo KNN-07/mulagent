@@ -22,6 +22,9 @@ export const RESEARCH_METHODS = {
   researchListProjects: "research.listProjects",
   researchExportBundle: "research.exportBundle",
   researchImportBundle: "research.importBundle",
+  researchListSshHosts: "research.listSshHosts",
+  researchSearchLiterature: "research.searchLiterature",
+  researchPreviewPaper: "research.previewPaper",
   researchListBackends: "research.listBackends",
   researchGetCloudAccount: "research.getCloudAccount",
   researchConnectCloudProvider: "research.connectCloudProvider",
@@ -91,6 +94,21 @@ export const researchRpcs = [
   Rpc.make(RESEARCH_METHODS.researchListProjects, {
     payload: S.Struct({}),
     success: S.Array(R.ResearchProject),
+    error,
+  }),
+  Rpc.make(RESEARCH_METHODS.researchListSshHosts, {
+    payload: S.Struct({}),
+    success: R.ResearchHostDiscovery,
+    error,
+  }),
+  Rpc.make(RESEARCH_METHODS.researchSearchLiterature, {
+    payload: R.LiteratureSearchInput,
+    success: R.LiteratureSearchResult,
+    error,
+  }),
+  Rpc.make(RESEARCH_METHODS.researchPreviewPaper, {
+    payload: R.PaperPreviewInput,
+    success: R.PaperPreview,
     error,
   }),
   Rpc.make(RESEARCH_METHODS.researchListBackends, {

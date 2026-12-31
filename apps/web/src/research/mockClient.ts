@@ -1,5 +1,6 @@
 import { type EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import {
+  parseResearchArxivId,
   researchExecution,
   type CloudProvider,
   type CloudAccount,
@@ -167,6 +168,42 @@ export class MockResearchClient implements ResearchClient {
   async startColabSignIn() {
     return { flowId: "mock", verificationUrl: "https://example.invalid/mock-colab" };
   }
+  listSshHosts: ResearchClient["listSshHosts"] = async () => ({
+    sshHosts: [],
+    localProbe: {
+      gpusDetected: 0,
+      dockerAvailable: false,
+      podmanAvailable: false,
+      defaultWorkRoot: "/var/tmp/mulagent-jobs",
+    },
+  });
+  searchLiterature: ResearchClient["searchLiterature"] = async ({ query, limit }) => {
+    const papers = [...this.snapshots.values()].flatMap((snapshot) => snapshot.literature ?? []);
+    const matches = papers.filter((paper) =>
+      paper.title.toLowerCase().includes(query.trim().toLowerCase()),
+    );
+    return {
+      papers: [...new Map(matches.map((paper) => [paper.id, paper])).values()].slice(
+        0,
+        limit ?? 20,
+      ),
+      warnings: [],
+    };
+  };
+  previewPaper: ResearchClient["previewPaper"] = async ({ paperId }) => {
+    const arxivId = parseResearchArxivId(paperId);
+    const paper = [...this.snapshots.values()]
+      .flatMap((snapshot) => snapshot.literature ?? [])
+      .find((paper) => paper.arxivId === arxivId);
+    if (!arxivId || !paper) throw Error("Paper not found");
+    return {
+      ...paper,
+      arxivId,
+      url: `https://arxiv.org/abs/${arxivId}`,
+      pdfUrl: `https://arxiv.org/pdf/${arxivId}`,
+    };
+  };
+
   async getBackendSetup(_environmentId?: EnvironmentId): Promise<BackendSetup> {
     return this.buildBackendSetup();
   }
@@ -431,7 +468,7 @@ export class MockResearchClient implements ResearchClient {
             threadId: branchThreadId,
             ...(branchNode ? { nodeId: branchNode.id } : {}),
             branchId: branch.id,
-            status: branchNode?.status ?? (branch.status === "running" ? "running" : "done"),
+            status: branchNode?.status ?? (branch.status === "promoted" ? "done" : branch.status),
             ...(gate ? { gateId: gate.id, gateKind: gate.kind } : {}),
             ...(latestRun ? { runNumber: latestRun.number } : {}),
             ...(latestRun && branch.spec && metricVal !== undefined

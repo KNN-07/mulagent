@@ -13,6 +13,7 @@ import { listApprovedClaims } from "@t3tools/research-report";
 import type { ThreadId } from "@t3tools/contracts/baseSchemas";
 import {
   type BranchId,
+  type LiteratureSearchInput,
   ExperimentSpec,
   Finding,
   FindingId,
@@ -393,6 +394,35 @@ const make = Effect.gen(function* () {
       catch: () => new ResearchOperationError({ operation: "search literature" }),
     });
   });
+  const searchLiterature = Effect.fn("ResearchAgentService.searchLiterature")(function* (
+    input: typeof LiteratureSearchInput.Type,
+  ) {
+    const sources = [...new Set(input.sources ?? literatureProviders)];
+    const results = yield* Effect.forEach(
+      sources,
+      (source) =>
+        literatureSearch({ query: input.query, source }).pipe(
+          Effect.timeout("10 seconds"),
+          Effect.orElseSucceed(() => undefined),
+        ),
+      { concurrency: "unbounded" },
+    );
+    const warnings = sources.flatMap((source, index) =>
+      results[index] === undefined ? [{ source, reason: "unavailable" as const }] : [],
+    );
+    if (warnings.length === sources.length)
+      return yield* new ResearchOperationError({ operation: "search literature" });
+    // Interleave ranks so one full index cannot crowd every other source off the page.
+    const ranked: Paper[] = [];
+    const ranks = Math.max(...results.map((papers) => papers?.length ?? 0));
+    for (let rank = 0; rank < ranks; rank++) {
+      for (const papers of results) {
+        const paper = papers?.[rank];
+        if (paper) ranked.push(paper);
+      }
+    }
+    return { papers: mergePapers(ranked).slice(0, input.limit ?? 20), warnings };
+  });
   const branchReview = Effect.fn("ResearchAgentService.branchReview")(function* (
     project: ResearchProjectId,
     branchId?: BranchId,
@@ -433,6 +463,7 @@ const make = Effect.gen(function* () {
     listFindingsToCritique,
     findingEvidence,
     literatureSearch,
+    searchLiterature,
     branchReview,
     gateReview,
     jobStatus: compute.getRunDetail,

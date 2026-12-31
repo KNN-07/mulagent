@@ -151,6 +151,9 @@ const {
   connectCloudProvider,
   disconnectCloudProvider,
   startColabSignIn,
+  listSshHosts,
+  searchLiterature,
+  previewPaper,
   getBackendSetup,
   saveBackend,
   removeBackend,
@@ -235,6 +238,9 @@ export class RpcResearchClient implements ResearchClient {
     disconnectCloudProvider({ provider }, environmentId);
   startColabSignIn: ResearchClient["startColabSignIn"] = (environmentId) =>
     startColabSignIn({}, environmentId);
+  listSshHosts: ResearchClient["listSshHosts"] = (environmentId) => listSshHosts({}, environmentId);
+  searchLiterature: ResearchClient["searchLiterature"] = searchLiterature;
+  previewPaper: ResearchClient["previewPaper"] = previewPaper;
   getBackendSetup: ResearchClient["getBackendSetup"] = (environmentId) =>
     getBackendSetup({}, environmentId);
   saveBackend: ResearchClient["saveBackend"] = (config, replaceId, environmentId) =>

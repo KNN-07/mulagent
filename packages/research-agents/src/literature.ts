@@ -1,4 +1,4 @@
-import { parseResearchArxivId } from "@t3tools/contracts/research";
+import { literatureProviders, parseResearchArxivId } from "@t3tools/contracts/research";
 import * as DateTime from "effect/DateTime";
 import * as Schema from "effect/Schema";
 import { XMLParser, XMLValidator } from "fast-xml-parser";
@@ -409,14 +409,7 @@ function createAlphaXiv(options: LiteratureHttpOptions, limit: number): Literatu
   };
 }
 
-export const literatureProviders = [
-  "arxiv",
-  "semanticScholar",
-  "openAlex",
-  "alphaxiv",
-  "biorxiv",
-  "pubmed",
-] as const;
+export { literatureProviders };
 export type LiteratureProvider = (typeof literatureProviders)[number];
 
 export function createLiteratureSearch(

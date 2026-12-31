@@ -33,6 +33,7 @@ export class ComputeBackend implements Backend {
   readonly config: BackendConfig;
   readonly run: Execute;
   readonly hostRun: Execute;
+  private readonly rsyncArgs: readonly string[];
   private description: BackendDescription;
   private readonly cloudEnvironment: (() => Promise<Record<string, string>>) | undefined;
   constructor(
@@ -44,7 +45,9 @@ export class ComputeBackend implements Backend {
     this.cloudEnvironment = cloudEnvironment;
     this.config = config;
     this.run = run;
-    this.hostRun = transport(run, config.host);
+    const remote = transport(run, config.host, config);
+    this.hostRun = remote.hostRun;
+    this.rsyncArgs = remote.rsyncArgs;
     this.description = config.description;
   }
   describe() {
@@ -134,6 +137,7 @@ export class ComputeBackend implements Backend {
     await this.hostRun("mkdir", ["-m", "700", dir]);
     await this.hostRun("mkdir", [work]);
     await this.run("rsync", [
+      ...this.rsyncArgs,
       "-rlt",
       "--safe-links",
       "--protect-args",
@@ -428,6 +432,7 @@ fi`,
       await this.run(
         "rsync",
         [
+          ...this.rsyncArgs,
           "-rt",
           "--recursive",
           "--protect-args",

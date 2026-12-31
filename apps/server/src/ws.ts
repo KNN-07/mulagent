@@ -381,6 +381,7 @@ import * as AgentSessionScanner from "./project/AgentSessionScanner.ts";
 import * as AgentSessionImporter from "./project/AgentSessionImporter.ts";
 import * as UsageLimitSources from "./usage/UsageLimitSources.ts";
 import { requestUrl } from "./requestUrl.ts";
+import type * as ResearchAgentService from "./research/ResearchAgentService.ts";
 import type * as ResearchComputeService from "./research/ResearchComputeService.ts";
 import type * as ResearchLedgerService from "./research/ResearchLedgerService.ts";
 import type * as ResearchReportService from "./research/ResearchReportService.ts";
@@ -5319,6 +5320,7 @@ export const makeWsRoute = <E, R>(
 export const layer = Layer.unwrap(
   Effect.gen(function* () {
     const researchContext = yield* Effect.context<
+      | ResearchAgentService.ResearchAgentService
       | ResearchLedgerService.ResearchLedgerService
       | ResearchComputeService.ResearchComputeService
       | ResearchWorkflowService.ResearchWorkflowService

@@ -1,5 +1,10 @@
 // oxlint-disable-next-line effecttsgo/node-builtin-import -- The backend boundary runs directly on Node and exposes a Promise API.
 import * as NodeChildProcess from "node:child_process";
+import {
+  hasBackendSshOptions,
+  isBackendSshOptions,
+  type BackendSshOptions,
+} from "@t3tools/contracts/research";
 import { baseSshArgs, shellSingleQuote } from "@t3tools/ssh/command";
 export const quote = shellSingleQuote;
 export const shell = (argv: readonly string[]) => argv.map(quote).join(" ");
@@ -21,12 +26,21 @@ export const execute: Execute = (program, args, stdin, signal, env) =>
     );
     child.stdin?.on("error", () => {}).end(stdin);
   });
-export function transport(run: Execute, host?: string): Execute {
-  if (!host) return run;
+export function transport(
+  run: Execute,
+  host?: string,
+  options: typeof BackendSshOptions.Type = {},
+) {
+  if (!isBackendSshOptions(options) || (!host && hasBackendSshOptions(options)))
+    throw Error("Invalid SSH options");
+  if (!host) return { hostRun: run, rsyncArgs: [] };
   const args = baseSshArgs(
-    { alias: host, hostname: host, username: null, port: null },
+    { alias: host, hostname: host, username: null, port: options.sshPort ?? null },
     { batchMode: "yes" },
   );
-  return (program, argv, stdin) =>
-    run("ssh", [...args, "--", host, shell([program, ...argv])], stdin);
+  if (options.sshHostKeyAlias) args.push("-o", "HostKeyAlias=" + options.sshHostKeyAlias);
+  if (options.sshJumpHost) args.push("-J", options.sshJumpHost);
+  const hostRun: Execute = (program, argv, stdin, signal) =>
+    run("ssh", [...args, "--", host, shell([program, ...argv])], stdin, signal);
+  return { hostRun, rsyncArgs: ["-e", shell(["ssh", ...args])] };
 }

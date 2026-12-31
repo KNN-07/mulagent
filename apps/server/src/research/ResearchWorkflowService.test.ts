@@ -1,3 +1,12 @@
+import {
+  AuthOrchestrationReadScope,
+  AuthEnvironmentMaintainScope,
+  type AuthEnvironmentScope,
+} from "@t3tools/contracts/auth";
+import { WS_METHODS, WsRpcGroup } from "@t3tools/contracts/rpc";
+import * as RpcTest from "effect/rpc/RpcTest";
+import * as RpcAuthorization from "../auth/RpcAuthorization.ts";
+import { makeResearchWsHandlers } from "./wsHandlers.ts";
 import * as ProviderRegistry from "../provider/ProviderRegistry.ts";
 import { TextGeneration } from "../textGeneration/TextGeneration.ts";
 import { ComputeBackend, execute, type Job } from "@t3tools/research-backends";
@@ -10,7 +19,7 @@ import * as VcsProcess from "../vcs/VcsProcess.ts";
 import { makeBundleActions } from "./researchBundle.ts";
 import * as ServerSettings from "../serverSettings.ts";
 import { ModelRouter } from "@t3tools/research-agents/modelRouter";
-import { createLiteratureSearch } from "@t3tools/research-agents/literature";
+import { createArxiv, createLiteratureSearch } from "@t3tools/research-agents/literature";
 import { it, expect } from "@effect/vitest";
 import type { ApplicationProjectEvent } from "@t3tools/contracts/applicationEvent";
 import {
@@ -491,6 +500,115 @@ it.effect("backfills and follows T3 projects, then activates each draft once", (
       store.db.prepare("SELECT node FROM research_blocked_turns WHERE node=?").get(preflight.id),
     ).toBeUndefined();
   }).pipe(Effect.scoped, Effect.provide(testConfig)),
+);
+
+it.effect(
+  "authorizes read-only paper RPCs, merges partial results and resolves only arXiv IDs",
+  () =>
+    Effect.gen(function* () {
+      using fetch = vi.spyOn(globalThis, "fetch").mockImplementation(async (url) => {
+        switch (new URL(String(url)).hostname) {
+          case "api.semanticscholar.org":
+            return Response.json({
+              total: 1,
+              data: [{ paperId: "s2", title: "Attention", externalIds: { ArXiv: "1706.03762" } }],
+            });
+          case "api.alphaxiv.org":
+            return Response.json([
+              { paperId: "1706.03762v7", title: "Attention", abstract: "Merged abstract" },
+            ]);
+          case "export.arxiv.org":
+            return new Response(
+              "<feed><entry><id>http://arxiv.org/abs/1706.03762v7</id><title>Attention</title><author><name>A. Author</name></author><summary>Code at https://github.com/example/attention.</summary><published>2017-06-12T00:00:00Z</published></entry></feed>",
+            );
+          default:
+            return new Response("private error", { status: 403 });
+        }
+      });
+      const methods = [
+        WS_METHODS.researchSearchLiterature,
+        WS_METHODS.researchPreviewPaper,
+        WS_METHODS.researchListSshHosts,
+      ] as const;
+      const group = WsRpcGroup.omit(
+        ...[...WsRpcGroup.requests.keys()].filter(
+          (
+            tag,
+          ): tag is Exclude<
+            keyof typeof RpcAuthorization.RPC_REQUIRED_SCOPES,
+            (typeof methods)[number]
+          > => !(methods as readonly string[]).includes(tag),
+        ),
+      );
+      const handlers = group.toLayer(makeResearchWsHandlers);
+      const client = (scopes: readonly AuthEnvironmentScope[]) =>
+        RpcTest.makeClient(group).pipe(
+          Effect.provide(Layer.merge(handlers, RpcAuthorization.layer(scopes))),
+        );
+      const denied = yield* client([]);
+      const reader = yield* client([AuthOrchestrationReadScope]);
+      const input = {
+        query: "attention",
+        sources: ["semanticScholar", "alphaxiv", "openAlex"],
+        limit: 2,
+      } as const;
+      const paperId = "https://www.alphaxiv.org/overview/1706.03762";
+      expect(
+        yield* denied[WS_METHODS.researchSearchLiterature](input).pipe(Effect.flip),
+      ).toMatchObject({ requiredPermission: AuthOrchestrationReadScope });
+      expect(
+        yield* denied[WS_METHODS.researchPreviewPaper]({ paperId }).pipe(Effect.flip),
+      ).toMatchObject({ requiredPermission: AuthOrchestrationReadScope });
+      expect(yield* reader[WS_METHODS.researchListSshHosts]({}).pipe(Effect.flip)).toMatchObject({
+        requiredPermission: AuthEnvironmentMaintainScope,
+      });
+      yield* reader[WS_METHODS.researchPreviewPaper]({
+        paperId: "https://example.com/abs/1706.03762",
+      }).pipe(Effect.flip);
+      expect(fetch).not.toHaveBeenCalled();
+      expect(yield* reader[WS_METHODS.researchSearchLiterature](input)).toMatchObject({
+        papers: [{ id: "s2:s2", title: "Attention", abstract: "Merged abstract" }],
+        warnings: [{ source: "openAlex", reason: "unavailable" }],
+      });
+      expect(yield* reader[WS_METHODS.researchPreviewPaper]({ paperId })).toEqual({
+        arxivId: "1706.03762v7",
+        title: "Attention",
+        authors: ["A. Author"],
+        year: 2017,
+        abstract: "Code at https://github.com/example/attention.",
+        codeUrl: "https://github.com/example/attention",
+        url: "https://arxiv.org/abs/1706.03762v7",
+        pdfUrl: "https://arxiv.org/pdf/1706.03762v7",
+      });
+    }).pipe(
+      Effect.provide(
+        Layer.mergeAll(Workflow.layer, Agent.layer, Report.layer).pipe(
+          Layer.provideMerge(Compute.layer),
+          Layer.provideMerge(Ledger.layer),
+          Layer.provideMerge(
+            Layer.mergeAll(
+              ProviderRegistry.layerEmpty,
+              Layer.mock(TextGeneration)({}),
+              ServerSettings.layerTest(),
+              Layer.mock(ThreadManagementService)({}),
+              Layer.mock(ThreadLaunchService)({}),
+              Layer.mock(ProjectStoreV2)({}),
+              Layer.mock(ManagedProjectFolders)({ namedProjectsRoot: "/unused" }),
+              Layer.mock(OrchestrationEventStore)({
+                eventLogId: "test",
+                holdsCursor: () => true,
+                streamProjectedApplicationEvents: () => Stream.empty,
+              }),
+              Layer.succeed(Workflow.ResearchPaperLookup, (id, signal) =>
+                createArxiv({ retries: 0 }).lookup(id, signal),
+              ),
+            ),
+          ),
+        ),
+      ),
+      Effect.scoped,
+      Effect.provide(testConfig),
+    ),
 );
 
 it.effect.each([

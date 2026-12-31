@@ -20,6 +20,54 @@ const layer = Ledger.layer.pipe(
   Layer.provide(NodeServices.layer),
 );
 
+it.effect("preserves terminal branch and workflow outcomes on threads without sessions", () =>
+  Effect.gen(function* () {
+    const { ledger, db } = yield* Ledger.ResearchLedgerService;
+    const project = ledger.ensureProject(
+      ProjectId.make("experiment"),
+      "Experiment",
+      "2026-01-01T00:00:00.000Z",
+    ).project;
+    const root = ThreadId.make("root");
+    const thread = ThreadId.make("branch");
+    ledger.putProject({ ...project, threadId: root });
+    db.prepare("INSERT INTO research_project_visibility VALUES(?,0)").run(project.id);
+    const query = makeActivityQuery(db);
+    const statuses = () => query({ threadIds: [root, thread] }, 0).threads.map((row) => row.status);
+    const branch = {
+      id: BranchId.make("branch"),
+      researchProjectId: project.id,
+      threadId: thread,
+      label: "A",
+      title: "Experiment",
+      kind: "experiment",
+      rung: "toy",
+      budgetGpuHours: 1,
+      spentGpuHours: 0,
+    } as const;
+    for (const status of ["failed", "pruned", "skipped"] as const) {
+      ledger.putBranch({ ...branch, status });
+      expect(statuses()).toEqual([status, status]);
+    }
+    ledger.putBranch({ ...branch, status: "promoted" });
+    const node = {
+      id: WorkflowNodeId.make("search"),
+      researchProjectId: project.id,
+      key: "search",
+      kind: "search",
+      title: "Search",
+      parentIds: [],
+    } as const;
+    for (const status of ["failed", "pruned", "skipped", "done"] as const) {
+      ledger.putNode({ ...node, status });
+      expect(statuses()).toEqual(["done", status]);
+    }
+    ledger.putBranch({ ...branch, status: "failed" });
+    ledger.putNode({ ...node, status: "running" });
+    expect(statuses()).toEqual(["failed", "running"]);
+  }).pipe(Effect.provide(layer)),
+);
+
 it.effect("projects session time and fleet spend and persists review choices", () =>
   Effect.gen(function* () {
     const store = yield* Ledger.ResearchLedgerService;

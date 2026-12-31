@@ -137,6 +137,48 @@ describe("backendSetup.logic", () => {
     expect(editSameId.config?.description.id).toBe("taken-id");
   });
 
+  it("round trips gateway settings and rejects unsafe destinations before save", () => {
+    const draft = {
+      ...createDefaultBackendDraft("ssh"),
+      id: "ntu",
+      label: "GPU",
+      allowBare: true,
+      host: "alice@127.0.0.1",
+      sshPort: "2201",
+      sshHostKeyAlias: "192.0.2.20",
+      sshJumpHost: "alice@ntu-gateway:22,internal",
+    };
+    const { config } = validateAndBuildBackendConfig(draft);
+    expect(config).toMatchObject({
+      sshPort: 2201,
+      sshHostKeyAlias: draft.sshHostKeyAlias,
+      sshJumpHost: draft.sshJumpHost,
+    });
+    const loaded = draftFromBackendConfig(config!);
+    expect(validateAndBuildBackendConfig(loaded).config).toEqual(config);
+    expect(
+      validateAndBuildBackendConfig({
+        ...loaded,
+        sshPort: "",
+        sshHostKeyAlias: "",
+        sshJumpHost: "",
+      }).config?.sshPort,
+    ).toBeUndefined();
+    expect(
+      validateAndBuildBackendConfig(switchDraftKind(loaded, "local")).config?.sshJumpHost,
+    ).toBeUndefined();
+    for (const sshPort of ["65536", "0", "2.2", "2e2", " 22"]) {
+      expect(validateAndBuildBackendConfig({ ...draft, sshPort }).errors.sshPort).toBeTruthy();
+    }
+    expect(
+      validateAndBuildBackendConfig({
+        ...draft,
+        sshJumpHost: "gateway,-V",
+        sshHostKeyAlias: "alias value",
+      }).errors,
+    ).toMatchObject({ sshJumpHost: expect.any(String), sshHostKeyAlias: expect.any(String) });
+  });
+
   it("validates SSH host, Kubernetes workspaceClaim, and Cloud / RunPod rules", () => {
     const badSsh = validateAndBuildBackendConfig({
       ...createDefaultBackendDraft("ssh"),

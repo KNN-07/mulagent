@@ -752,6 +752,47 @@ const make = Effect.gen(function* () {
       return research;
     },
   );
+  const loadPaper = Effect.fn("ResearchWorkflowService.loadPaper")(function* (id: string) {
+    const paper = yield* Effect.tryPromise({
+      try: (signal) => lookupPaper(id, signal),
+      catch: (cause) =>
+        new ResearchOperationError({
+          operation: "Could not load the arXiv paper. Check the ID or try again",
+          cause,
+        }),
+    });
+    if (!paper)
+      return yield* new ResearchOperationError({
+        operation: "Paper or requested version not found. Check the arXiv ID",
+      });
+    return paper;
+  });
+  const previewPaper = Effect.fn("ResearchWorkflowService.previewPaper")(function* (
+    paperId: string,
+  ) {
+    const id = parseResearchArxivId(paperId);
+    if (!id) return yield* new ResearchOperationError({ operation: "Invalid arXiv paper ID" });
+    const paper = yield* loadPaper(id).pipe(
+      Effect.timeoutOrElse({
+        duration: "10 seconds",
+        orElse: () => Effect.fail(new ResearchOperationError({ operation: "preview arXiv paper" })),
+      }),
+    );
+    const codeUrl = paper.abstract?.match(
+      /\bhttps:\/\/(?:github|gitlab)\.com\/[\w-]+\/[\w.-]*[\w-]/i,
+    )?.[0];
+    const arxivId = paper.arxivId ?? id;
+    return {
+      arxivId,
+      ...(codeUrl ? { codeUrl } : {}),
+      title: paper.title,
+      authors: paper.authors,
+      year: paper.year,
+      abstract: paper.abstract,
+      url: `https://arxiv.org/abs/${arxivId}`,
+      pdfUrl: `https://arxiv.org/pdf/${arxivId}`,
+    };
+  });
   const startProject = Effect.fn("ResearchWorkflowService.startProject")(function* (
     input: ActivationSettings & {
       goal: string;
@@ -779,18 +820,7 @@ const make = Effect.gen(function* () {
         return yield* new ResearchOperationError({
           operation: "Invalid arXiv reproduction request",
         });
-      reproductionPaper = yield* Effect.tryPromise({
-        try: (signal) => lookupPaper(id, signal),
-        catch: (cause) =>
-          new ResearchOperationError({
-            operation: "Could not load the arXiv paper. Check the ID or try again",
-            cause,
-          }),
-      });
-      if (!reproductionPaper)
-        return yield* new ResearchOperationError({
-          operation: "Paper or requested version not found. Check the arXiv ID",
-        });
+      reproductionPaper = yield* loadPaper(id);
     }
     const title =
       input.title?.trim() || (reproductionPaper?.title ?? input.goal.trim()).slice(0, 80).trimEnd();
@@ -1818,6 +1848,7 @@ const make = Effect.gen(function* () {
     }),
     generateWorkflow,
     updateWorkflow,
+    previewPaper,
     startProject,
     activateProject,
     activateCallerProject,

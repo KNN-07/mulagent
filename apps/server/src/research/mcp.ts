@@ -52,8 +52,7 @@ const base = {
 export const toolkit = Toolkit.make(
   Tool.make("research_list_backends", {
     ...base,
-    description:
-      "List this environment's research compute backends, their health, and any configuration error.",
+    description: "List this environment's research backends, health and config errors.",
     parameters: Schema.Record(Schema.String, Schema.Never),
     success: Schema.Struct({
       backends: Schema.Array(BackendDescription),
@@ -64,8 +63,7 @@ export const toolkit = Toolkit.make(
     .annotate(McpSchema.EnabledWhen, Invocation.hiddenFromOutsideClients),
   Tool.make("research_test_backend", {
     ...base,
-    description:
-      "Check a proposed research compute backend's connection, workspace, and capacity without saving its configuration.",
+    description: "Test backend connectivity, workspace and capacity without saving.",
     parameters: Schema.Struct({ config: BackendConfig }),
     success: BackendTestResult,
   }).annotate(McpSchema.EnabledWhen, Invocation.hiddenFromOutsideClients),
@@ -357,7 +355,7 @@ export const projectToolkit = Toolkit.make(
   Tool.make("research_search_literature", {
     ...base,
     description:
-      "Search one index for papers. Use alphaxiv for recent full-text matches and page snippets, biorxiv for preprints via OpenAlex, pubmed for biomedical articles, or arxiv (default), semanticScholar or openAlex. Save relevant results with research_record_papers.",
+      "Search arxiv (default), semanticScholar, openAlex, alphaxiv (recent full text and page snippets), biorxiv (OpenAlex preprints) or pubmed (biomedical). Save hits via research_record_papers.",
     parameters: Agent.LiteratureQuery,
     success: Schema.Array(Paper),
   }).annotate(Tool.Readonly, true),

@@ -206,6 +206,8 @@ backends:
     defaultImage: my-research-image:1
 ```
 
+For an SSH backend, set `host` to an alias from the submission machine’s `~/.ssh/config` or to a destination such as `alice@gpu01`. You can override the port with `sshPort: 2201` and route through a gateway with `sshJumpHost: alice@ntu-gateway`. Separate multiple jumps with commas. If several servers share a forwarded address, set `sshHostKeyAlias` to the name used to verify that server’s key. The same settings apply to job commands and file transfers.
+
 Choose an absolute, writable `workRoot` outside the project checkout. MulAgent uses `rsync` to stage the workspace. For SSH destinations, install it on both machines. Install Python and the MulAgent SDK in your image. The SDK writes authenticated receipts and declared artifacts into the job workspace for the server to collect. Docker and Podman jobs disable container networking by default. A backend can select a configured network by adding its name to `networks` and setting `network` to that name. On Kubernetes and RunPod, set `isolatedNetwork: true` after configuring egress isolation at the cluster or endpoint. For jobs that you want to run directly on a host, set `allowBare: true` and omit the image.
 
 Preemptible backends retry once by default and pass the previous attempt’s `MULAGENT_CHECKPOINT_DIR` to the retry. Set `preemptionRetries` to change the retry limit.

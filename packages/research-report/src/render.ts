@@ -516,6 +516,7 @@ function badgeClassForBranchStatus(status: ResearchBranch["status"]): string {
     case "running":
       return "badge-accent";
     case "pruned":
+    case "skipped":
     case "failed":
       return "badge-red";
   }

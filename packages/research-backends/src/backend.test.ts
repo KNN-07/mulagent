@@ -323,9 +323,65 @@ it("executes a local job, resumes status, reads its log and fetches only request
   }
 });
 
+it("uses the same gateway for remote commands, staging and artifact retrieval", async () => {
+  const gateway = {
+    ...config(),
+    host: "alice@127.0.0.1",
+    sshPort: 2201,
+    sshHostKeyAlias: "192.0.2.20",
+    sshJumpHost: "alice@ntu-gateway:2222,internal",
+  };
+  const transfers: string[] = [];
+  const backend = new ComputeBackend(gateway, async (program, args) => {
+    if (program === "rsync") {
+      expect(args[0]).toBe("-e");
+      transfers.push(args[1]!);
+      return "";
+    }
+    expect(program).toBe("ssh");
+    expect(args.slice(-8, -1)).toEqual([
+      "2201",
+      "-o",
+      "HostKeyAlias=192.0.2.20",
+      "-J",
+      gateway.sshJumpHost,
+      "--",
+      gateway.host,
+    ]);
+    expect(args.at(-9)).toBe("-p");
+    return args.at(-1)?.startsWith("'cat'") ? JSON.stringify({ files: ["out"] }) : "123";
+  });
+  const id = await backend.submit(job);
+  await backend.fetch(id, NodeOS.tmpdir());
+  expect(transfers).toHaveLength(2);
+  expect(transfers[0]).toBe(transfers[1]);
+  expect(transfers[0]).toContain(
+    "'-p' '2201' '-o' 'HostKeyAlias=192.0.2.20' '-J' 'alice@ntu-gateway:2222,internal'",
+  );
+  expect(() =>
+    parseConfig(JSON.stringify({ backends: [{ ...gateway, sshPort: "22 -V" }] })),
+  ).toThrow();
+  for (const invalid of [
+    { sshPort: 0 },
+    { sshPort: 65536 },
+    { sshPort: 1.5 },
+    { sshHostKeyAlias: "-F" },
+    { sshHostKeyAlias: "box\nProxyCommand=x" },
+    { sshHostKeyAlias: "box;id" },
+    { sshJumpHost: "admin@-F" },
+    { sshJumpHost: "box,other:65536" },
+    { sshJumpHost: "box -o" },
+    { sshJumpHost: "box,$(id)" },
+  ]) {
+    const bad = { ...gateway, ...invalid };
+    expect(() => new ComputeBackend(bad)).toThrow("Invalid SSH destination");
+    expect(() => parseConfig(JSON.stringify({ backends: [bad] }))).toThrow();
+  }
+});
+
 it("round trips remote argv and submission stdin through one SSH shell boundary", async () => {
   const { transport, execute } = await import("./transport.ts");
-  const remote = transport(async (program, args, input) => {
+  const { hostRun: remote } = transport(async (program, args, input) => {
     expect(program).toBe("ssh");
     expect(args.slice(-3, -1)).toEqual(["--", "research@login"]);
     return execute("sh", ["-c", args.at(-1)!], input);

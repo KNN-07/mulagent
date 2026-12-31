@@ -53,6 +53,7 @@ import {
 import { vi } from "vite-plus/test";
 import { stringify } from "yaml";
 import * as Fiber from "effect/Fiber";
+import * as ConfigProvider from "effect/ConfigProvider";
 import * as Console from "effect/Console";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
@@ -174,7 +175,14 @@ it.effect("bypasses project and branch compute caps until capped mode is restore
     const id = yield* submit;
     expect(store.snapshot(project).runs[0]?.id).toBe(id);
     expect(store.snapshot(project).gates).toMatchObject([
-      { kind: "budget", title: "Approve experiment", status: "open" },
+      {
+        kind: "budget",
+        branchId: branch,
+        runId: id,
+        budgetRequest: { seed: 7, gpuHours: 2, maximumUsd: 4 },
+        title: "Approve experiment",
+        status: "open",
+      },
     ]);
     yield* compute.cancelJob(project, id);
     yield* compute.setSpendSettings(t3Project, { llmUsdPerWeek: 0 });
@@ -1246,6 +1254,52 @@ it.effect(
       Effect.provideService(Compute.ResearchBackendExecute, async () => "test-host"),
       Effect.provide(dependencies),
     ),
+);
+
+it.effect("discovers only configured aliases and safe hints even if one probe fails", () =>
+  Effect.gen(function* () {
+    const { fs, loadCompute } = yield* setupFixture;
+    const path = yield* Path.Path;
+    const home = yield* fs.makeTempDirectoryScoped();
+    const dir = path.join(home, ".ssh");
+    yield* fs.makeDirectory(dir);
+    yield* fs.writeFileString(
+      path.join(dir, "config"),
+      "Include cluster\nHost *\n  User fallback\n",
+    );
+    yield* fs.writeFileString(
+      path.join(dir, "cluster"),
+      "Host ntu-gateway\n  Hostname 127.0.0.1\n  User alice\n  Port 2201\n  IdentityFile /private/key\n  ProxyJump private@bastion\nHost -invalid\n",
+    );
+    yield* fs.writeFileString(path.join(dir, "known_hosts"), "unrelated ssh-ed25519 key\n");
+    const compute = yield* loadCompute.pipe(
+      Effect.provideService(Compute.ResearchBackendExecute, async (program) => {
+        if (program === "podman") throw Error("missing");
+        return program === "nvidia-smi" ? "NVIDIA A100\nNVIDIA A100\n" : "Docker";
+      }),
+    );
+    const discovery = yield* compute
+      .listSshHosts()
+      .pipe(Effect.provide(ConfigProvider.layer(ConfigProvider.fromUnknown({ HOME: home }))));
+    expect(discovery).toEqual({
+      sshHosts: [
+        {
+          alias: "ntu-gateway",
+          hostname: "127.0.0.1",
+          user: "alice",
+          port: 2201,
+          hasProxyJump: true,
+        },
+      ],
+      localProbe: {
+        gpusDetected: 2,
+        accelerator: "NVIDIA A100",
+        dockerAvailable: true,
+        podmanAvailable: false,
+        defaultWorkRoot: "/var/tmp/mulagent-jobs",
+      },
+    });
+  }).pipe(Effect.provide(dependencies)),
 );
 
 it.effect("names the missing provider tool when Colab or Modal is not installed", () =>
