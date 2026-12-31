@@ -93,6 +93,7 @@ function OpenGateLoaderCard({
           <DecisionQuestionCard
             key={gate.id}
             gate={gate}
+            snapshot={snapshotResource.data}
             environmentId={environmentId}
             onAnswer={async (optionIds, note) => {
               await client.answerGate(gate.id, optionIds, note, environmentId);

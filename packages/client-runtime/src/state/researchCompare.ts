@@ -1,4 +1,5 @@
 import type {
+  ExperimentSpec,
   ResearchRunComparison,
   ResearchRunDetail,
   RunMetric,
@@ -131,4 +132,46 @@ export function compareResearchRuns(
       durationMs: delta(duration(base), duration(target)),
     },
   };
+}
+
+/** Whether a higher value of this metric is better, or nothing when the plans do not agree on one. */
+export function comparisonMetricDirection(
+  name: string,
+  specs: ReadonlyArray<Pick<ExperimentSpec, "metric" | "higherIsBetter"> | undefined>,
+): boolean | undefined {
+  const directions = new Set(
+    specs.flatMap((spec) => (spec?.metric === name ? [spec.higherIsBetter] : [])),
+  );
+  return directions.size === 1 ? [...directions][0] : undefined;
+}
+
+export interface ComparisonDiffBlock {
+  readonly line: number;
+  readonly kind: "file" | "hunk" | "added" | "removed" | "context";
+  readonly text: string;
+}
+
+/** Splits a unified diff into runs of same-kind lines, so a long diff needs few elements. */
+export function comparisonDiffBlocks(diff: string): ReadonlyArray<ComparisonDiffBlock> {
+  const blocks: { line: number; kind: ComparisonDiffBlock["kind"]; lines: string[] }[] = [];
+  let inHunk = false;
+  for (const [index, text] of diff.replace(/\n$/, "").split("\n").entries()) {
+    if (text.startsWith("diff --git ")) inHunk = false;
+    const hunk = text.startsWith("@@ ");
+    inHunk ||= hunk;
+    // `---` and `+++` name files above the first hunk and are changed lines inside one.
+    const kind = !inHunk
+      ? "file"
+      : hunk
+        ? "hunk"
+        : text.startsWith("+")
+          ? "added"
+          : text.startsWith("-")
+            ? "removed"
+            : "context";
+    const last = blocks.at(-1);
+    if (last?.kind === kind) last.lines.push(text);
+    else blocks.push({ line: index + 1, kind, lines: [text] });
+  }
+  return blocks.map(({ line, kind, lines }) => ({ line, kind, text: lines.join("\n") }));
 }

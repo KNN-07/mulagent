@@ -419,6 +419,7 @@ function ProjectMapBody({
                 <DecisionQuestionCard
                   key={selectedGate.id}
                   gate={selectedGate}
+                  snapshot={snapshot}
                   environmentId={environmentId}
                   compact
                   onAnswer={async (optionIds, note) => {

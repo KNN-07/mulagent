@@ -42,6 +42,7 @@ import { LiveRunMonitor } from "./LiveRunMonitor";
 import { BestSoFarChart } from "./BestSoFarChart";
 import { latestMetricValueByRun } from "./chart.logic";
 import type { BranchWorkspaceExtras, ResearchWorkspaceSnapshot } from "./client";
+import { PlanView } from "./PlanView";
 import {
   APPROVAL_MODE_LABELS,
   BRANCH_STATUS_LABELS,
@@ -69,6 +70,7 @@ interface BranchWorkspaceViewProps {
   readonly branchId: BranchId;
 }
 
+type DocView = "results" | "plan";
 type MobilePane = "doc" | "agent" | "files";
 const RECENT_RUNS = 10;
 const FileBrowserPanel = lazy(() => import("~/components/files/FileBrowserPanel"));
@@ -143,6 +145,10 @@ function BranchWorkspaceBody({
     .sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt) || b.number - a.number);
   const visibleTableRuns = showAllRuns ? allBranchRuns : allBranchRuns.slice(0, RECENT_RUNS);
   const activeFile = extras.files.find((file) => file.path === activeFilePath);
+  // A branch with nothing to report yet opens on what it is about to test.
+  const [docView, setDocView] = useState<DocView>(() =>
+    spec && allBranchRuns.length === 0 ? "plan" : "results",
+  );
   const inspectedRun = allBranchRuns.find((run) => run.id === inspectedRunId);
   const latestFinished = allBranchRuns.find((run) => run.endedAt);
 
@@ -174,6 +180,7 @@ function BranchWorkspaceBody({
   const inspectRun = (runId: Run["id"]) => {
     setInspectedRunId(runId);
     setActiveFilePath(extras.docPath);
+    setDocView("results");
     setMobilePane("doc");
   };
 
@@ -490,158 +497,187 @@ function BranchWorkspaceBody({
                     <Badge size="sm" variant={branchStatusBadgeVariant(branch.status)}>
                       {m(BRANCH_STATUS_LABELS[branch.status])}
                     </Badge>
+                    <div className="ms-auto">
+                      <ToggleGroup
+                        aria-label={gt`Branch document`}
+                        value={[docView]}
+                        onValueChange={([next]) => {
+                          if (next === "results" || next === "plan") setDocView(next);
+                        }}
+                      >
+                        <Toggle value="results">
+                          <T>Results</T>
+                        </Toggle>
+                        <Toggle value="plan">
+                          <T context="an experiment plan">Plan</T>
+                        </Toggle>
+                      </ToggleGroup>
+                    </div>
                   </div>
-                  <p className="mt-2 max-w-[110ch] text-xs leading-relaxed text-muted-foreground">
-                    {spec?.editable.length ? (
-                      <T>
-                        Edits only{" "}
-                        <code className="font-mono text-foreground">
-                          <Var>{spec?.editable.join(", ")}</Var>
-                        </code>
-                        .
-                      </T>
-                    ) : null}{" "}
-                    {spec?.lockedEval ? (
-                      <T>
-                        <code className="font-mono text-foreground">
-                          <Var>{spec.lockedEval.path}</Var>
-                        </code>{" "}
-                        locked at{" "}
-                        <code className="font-mono text-foreground">
-                          <Var>{spec.lockedEval.commit}</Var>
-                        </code>
-                        .
-                      </T>
-                    ) : null}{" "}
-                    {spec?.baseline !== undefined ? (
-                      <T>
-                        Baseline <Var>{formatMetricCompact(spec.baseline, spec.metric)}</Var>.
-                      </T>
-                    ) : null}{" "}
-                    {killRule ? (
-                      <T>
-                        Kill rule: <Var>{killRule}</Var>.
-                      </T>
-                    ) : null}
-                  </p>
+                  {docView === "results" ? (
+                    <p className="mt-2 max-w-[110ch] text-xs leading-relaxed text-muted-foreground">
+                      {spec?.editable.length ? (
+                        <T>
+                          Edits only{" "}
+                          <code className="font-mono text-foreground">
+                            <Var>{spec?.editable.join(", ")}</Var>
+                          </code>
+                          .
+                        </T>
+                      ) : null}{" "}
+                      {spec?.lockedEval ? (
+                        <T>
+                          <code className="font-mono text-foreground">
+                            <Var>{spec.lockedEval.path}</Var>
+                          </code>{" "}
+                          locked at{" "}
+                          <code className="font-mono text-foreground">
+                            <Var>{spec.lockedEval.commit}</Var>
+                          </code>
+                          .
+                        </T>
+                      ) : null}{" "}
+                      {spec?.baseline !== undefined ? (
+                        <T>
+                          Baseline <Var>{formatMetricCompact(spec.baseline, spec.metric)}</Var>.
+                        </T>
+                      ) : null}{" "}
+                      {killRule ? (
+                        <T>
+                          Kill rule: <Var>{killRule}</Var>.
+                        </T>
+                      ) : null}
+                    </p>
+                  ) : null}
                 </div>
 
-                {!stale ? (
-                  <LiveRunMonitor
+                {docView === "plan" ? (
+                  <PlanView
                     environmentId={environmentId}
                     snapshot={snapshot}
                     branch={branch}
-                    runs={allBranchRuns}
+                    stale={stale}
                   />
-                ) : null}
-
-                <div className="grid grid-cols-1 items-start gap-x-8 gap-y-5 @[60rem]:grid-cols-2">
-                  <div className="rounded-xl border border-border bg-card p-3">
-                    <Table>
-                      <TableHeader>
-                        <TableRow>
-                          <TableHead className="w-14">
-                            <T>Run</T>
-                          </TableHead>
-                          <TableHead>
-                            <T>Change</T>
-                          </TableHead>
-                          <TableHead className="text-right">{spec?.metric ?? ""}</TableHead>
-                          <TableHead className="w-24 text-right">
-                            <T>Verdict</T>
-                          </TableHead>
-                        </TableRow>
-                      </TableHeader>
-                      <TableBody>
-                        {visibleTableRuns.map((run) => {
-                          const metricVal = metricValues.get(run.id);
-                          return (
-                            <TableRow
-                              key={run.id}
-                              data-state={run.id === inspectedRunId ? "selected" : undefined}
-                              className="cursor-pointer"
-                              onClick={() => inspectRun(run.id)}
-                            >
-                              <TableCell>
-                                <span className="font-mono text-muted-foreground tabular-nums">
-                                  {run.number}
-                                </span>
-                              </TableCell>
-                              <TableCell className="whitespace-normal">
-                                <button
-                                  type="button"
-                                  aria-pressed={run.id === inspectedRunId}
-                                  dir={textDirection(run.change)}
-                                  className="w-full cursor-pointer text-start text-foreground outline-none focus-visible:underline"
-                                >
-                                  {run.change}
-                                </button>
-                              </TableCell>
-                              <TableCell className="text-right">
-                                <span className="font-mono tabular-nums">
-                                  {formatMetricCompact(metricVal, spec?.metric)}
-                                </span>
-                              </TableCell>
-                              <TableCell className="text-right">
-                                <Badge size="sm" variant={runVerdictBadgeVariant(run.verdict)}>
-                                  {runVerdictLabel(run, m)}
-                                </Badge>
-                              </TableCell>
-                            </TableRow>
-                          );
-                        })}
-                      </TableBody>
-                    </Table>
-                    {allBranchRuns.length > RECENT_RUNS ? (
-                      <div className="mt-2 flex justify-end">
-                        <Button
-                          size="xs"
-                          variant="ghost-muted"
-                          onClick={() => setShowAllRuns((prev) => !prev)}
-                        >
-                          {showAllRuns ? (
-                            <T>Show recent runs</T>
-                          ) : (
-                            <T>
-                              Show all <Var>{allBranchRuns.length}</Var> runs
-                            </T>
-                          )}
-                        </Button>
-                      </div>
-                    ) : null}
-                  </div>
-
-                  <section className="flex flex-col gap-2">
-                    <h2 className="text-sm font-semibold text-foreground">
-                      <T>Best so far</T>
-                    </h2>
-                    {spec ? (
-                      <BestSoFarChart
+                ) : (
+                  <>
+                    {!stale ? (
+                      <LiveRunMonitor
+                        environmentId={environmentId}
+                        snapshot={snapshot}
+                        branch={branch}
                         runs={allBranchRuns}
-                        metrics={snapshot.metrics}
-                        spec={spec}
-                        scopeLabel={branch.rung}
-                        onInspect={inspectRun}
                       />
                     ) : null}
-                  </section>
-                </div>
 
-                {inspectedRun ? (
-                  <div
-                    key={inspectedRun.id}
-                    ref={revealInspector}
-                    className="rounded-xl border border-border bg-card p-4"
-                  >
-                    <RunInspector
-                      environmentId={environmentId}
-                      snapshot={snapshot}
-                      run={inspectedRun}
-                      stale={stale}
-                      onClose={() => setInspectedRunId(null)}
-                    />
-                  </div>
-                ) : null}
+                    <div className="grid grid-cols-1 items-start gap-x-8 gap-y-5 @[60rem]:grid-cols-2">
+                      <div className="rounded-xl border border-border bg-card p-3">
+                        <Table>
+                          <TableHeader>
+                            <TableRow>
+                              <TableHead className="w-14">
+                                <T>Run</T>
+                              </TableHead>
+                              <TableHead>
+                                <T>Change</T>
+                              </TableHead>
+                              <TableHead className="text-right">{spec?.metric ?? ""}</TableHead>
+                              <TableHead className="w-24 text-right">
+                                <T>Verdict</T>
+                              </TableHead>
+                            </TableRow>
+                          </TableHeader>
+                          <TableBody>
+                            {visibleTableRuns.map((run) => {
+                              const metricVal = metricValues.get(run.id);
+                              return (
+                                <TableRow
+                                  key={run.id}
+                                  data-state={run.id === inspectedRunId ? "selected" : undefined}
+                                  className="cursor-pointer"
+                                  onClick={() => inspectRun(run.id)}
+                                >
+                                  <TableCell>
+                                    <span className="font-mono text-muted-foreground tabular-nums">
+                                      {run.number}
+                                    </span>
+                                  </TableCell>
+                                  <TableCell className="whitespace-normal">
+                                    <button
+                                      type="button"
+                                      aria-pressed={run.id === inspectedRunId}
+                                      dir={textDirection(run.change)}
+                                      className="w-full cursor-pointer text-start text-foreground outline-none focus-visible:underline"
+                                    >
+                                      {run.change}
+                                    </button>
+                                  </TableCell>
+                                  <TableCell className="text-right">
+                                    <span className="font-mono tabular-nums">
+                                      {formatMetricCompact(metricVal, spec?.metric)}
+                                    </span>
+                                  </TableCell>
+                                  <TableCell className="text-right">
+                                    <Badge size="sm" variant={runVerdictBadgeVariant(run.verdict)}>
+                                      {runVerdictLabel(run, m)}
+                                    </Badge>
+                                  </TableCell>
+                                </TableRow>
+                              );
+                            })}
+                          </TableBody>
+                        </Table>
+                        {allBranchRuns.length > RECENT_RUNS ? (
+                          <div className="mt-2 flex justify-end">
+                            <Button
+                              size="xs"
+                              variant="ghost-muted"
+                              onClick={() => setShowAllRuns((prev) => !prev)}
+                            >
+                              {showAllRuns ? (
+                                <T>Show recent runs</T>
+                              ) : (
+                                <T>
+                                  Show all <Var>{allBranchRuns.length}</Var> runs
+                                </T>
+                              )}
+                            </Button>
+                          </div>
+                        ) : null}
+                      </div>
+
+                      <section className="flex flex-col gap-2">
+                        <h2 className="text-sm font-semibold text-foreground">
+                          <T>Best so far</T>
+                        </h2>
+                        {spec ? (
+                          <BestSoFarChart
+                            runs={allBranchRuns}
+                            metrics={snapshot.metrics}
+                            spec={spec}
+                            scopeLabel={branch.rung}
+                            onInspect={inspectRun}
+                          />
+                        ) : null}
+                      </section>
+                    </div>
+
+                    {inspectedRun ? (
+                      <div
+                        key={inspectedRun.id}
+                        ref={revealInspector}
+                        className="rounded-xl border border-border bg-card p-4"
+                      >
+                        <RunInspector
+                          environmentId={environmentId}
+                          snapshot={snapshot}
+                          run={inspectedRun}
+                          stale={stale}
+                          onClose={() => setInspectedRunId(null)}
+                        />
+                      </div>
+                    ) : null}
+                  </>
+                )}
               </article>
             </div>
           ) : (
@@ -934,11 +970,14 @@ export function BranchWorkspaceView({
     );
   }
 
+  // A branch opened right after it is created can come before the snapshot that lists it.
+  const known = resource.data.branches.some((branch) => branch.id === branchId);
+
   return (
     <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
       {resource.stale ? <ResearchStaleBanner status={resource.status} /> : null}
       <BranchWorkspaceBody
-        key={JSON.stringify([environmentId, resource.data.project.id, branchId])}
+        key={JSON.stringify([environmentId, resource.data.project.id, branchId, known])}
         environmentId={environmentId}
         snapshot={resource.data}
         stale={resource.stale}

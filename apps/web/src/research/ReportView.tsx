@@ -115,6 +115,14 @@ export function ReportView({
     );
   }
 
+  // A report without a revision comes from an older server, which says nothing about its age.
+  const outdated =
+    !historical &&
+    !reportResource.stale &&
+    reportResource.snapshotRevision !== undefined &&
+    snapshotResource.data?.revision !== undefined &&
+    snapshotResource.data.revision > reportResource.snapshotRevision;
+
   return (
     <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
       {!historical && reportResource.stale ? (
@@ -122,6 +130,25 @@ export function ReportView({
           status={reportResource.status}
           onRetry={() => refreshResearchReport(environmentId, resolvedResearchId)}
         />
+      ) : null}
+
+      {outdated ? (
+        <div
+          role="status"
+          className="flex flex-wrap items-center justify-between gap-2 border-b border-border bg-secondary/40 py-1.5 pr-(--workspace-gutter-end) pl-(--workspace-gutter-start) text-xs text-muted-foreground"
+        >
+          <span>
+            <T>Newer project activity has landed since this report was rendered.</T>
+          </span>
+          <Button
+            size="xs"
+            variant="outline"
+            onClick={() => refreshResearchReport(environmentId, resolvedResearchId)}
+          >
+            <RefreshCwIcon aria-hidden="true" />
+            <T>Refresh report</T>
+          </Button>
+        </div>
       ) : null}
 
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border py-1.5 pr-(--workspace-gutter-end) pl-(--workspace-gutter-start) text-xs">

@@ -3,7 +3,14 @@ import type { ResearchProjectId, Run, RunVerdict } from "@t3tools/contracts/rese
 import { groupMetricsByRun, selectMetricForRun } from "@t3tools/research-report/placeholders";
 import { Link, useLocation } from "@tanstack/react-router";
 import { part, plural, T, useGT, useMessages } from "gt-react";
-import { ChevronDownIcon, ChevronRightIcon, FileSpreadsheetIcon } from "lucide-react";
+import {
+  ChevronDownIcon,
+  ChevronRightIcon,
+  FileSpreadsheetIcon,
+  GitCompareArrowsIcon,
+  SquareCheckIcon,
+  SquareIcon,
+} from "lucide-react";
 import { Fragment, useState } from "react";
 
 import { Badge } from "~/components/ui/badge";
@@ -34,6 +41,7 @@ import {
 } from "./researchPresentation";
 import { ResearchStaleBanner, ResearchStatePanel } from "./ResearchResourceState";
 import { useResearchActivity, useResearchProjects, useResearchSnapshot } from "./researchStore";
+import { RunComparePanel, toggleRunSelection, type RunSelection } from "./RunComparePanel";
 import { RunInspector } from "./RunInspector";
 
 type VerdictFilter = "all" | RunVerdict;
@@ -266,6 +274,7 @@ function ProjectExperimentLogBody({
   const [expandedRunId, setExpandedRunId] = useState<Run["id"] | null>(
     () => snapshot.runs.find((run) => `run-${run.id}` === hash)?.id ?? null,
   );
+  const [comparing, setComparing] = useState<RunSelection | null>(null);
 
   const branchById = new Map(snapshot.branches.map((branch) => [branch.id, branch] as const));
 
@@ -294,36 +303,61 @@ function ProjectExperimentLogBody({
             ) : null}
           </div>
 
-          <div className="max-w-full overflow-x-auto">
-            <ToggleGroup
-              aria-label={gt`Filter project runs by verdict`}
-              value={[verdictFilter]}
-              onValueChange={(next) => {
-                const first = next[0] as VerdictFilter | undefined;
-                if (first) setVerdictFilter(first);
-              }}
-            >
-              <Toggle value="all">
-                <T>All</T>
-              </Toggle>
-              <Toggle value="keep">
-                <T>Keep</T>
-              </Toggle>
-              <Toggle value="discard">
-                <T>Discard</T>
-              </Toggle>
-              <Toggle value="crash">
-                <T>Crash</T>
-              </Toggle>
-              <Toggle value="checks-failed">
-                <T>Checks failed</T>
-              </Toggle>
-              <Toggle value="pending">
-                <T>No verdict</T>
-              </Toggle>
-            </ToggleGroup>
+          <div className="flex max-w-full flex-wrap items-center gap-2">
+            {snapshot.runs.length > 1 ? (
+              <Button
+                size="sm"
+                variant={comparing ? "secondary" : "outline"}
+                aria-pressed={comparing !== null}
+                onClick={() =>
+                  setComparing(comparing ? null : { base: expandedRunId, target: null })
+                }
+              >
+                <GitCompareArrowsIcon aria-hidden="true" />
+                <T>Compare runs</T>
+              </Button>
+            ) : null}
+            <div className="max-w-full overflow-x-auto">
+              <ToggleGroup
+                aria-label={gt`Filter project runs by verdict`}
+                value={[verdictFilter]}
+                onValueChange={(next) => {
+                  const first = next[0] as VerdictFilter | undefined;
+                  if (first) setVerdictFilter(first);
+                }}
+              >
+                <Toggle value="all">
+                  <T>All</T>
+                </Toggle>
+                <Toggle value="keep">
+                  <T>Keep</T>
+                </Toggle>
+                <Toggle value="discard">
+                  <T>Discard</T>
+                </Toggle>
+                <Toggle value="crash">
+                  <T>Crash</T>
+                </Toggle>
+                <Toggle value="checks-failed">
+                  <T>Checks failed</T>
+                </Toggle>
+                <Toggle value="pending">
+                  <T>No verdict</T>
+                </Toggle>
+              </ToggleGroup>
+            </div>
           </div>
         </div>
+
+        {comparing ? (
+          <RunComparePanel
+            environmentId={environmentId}
+            snapshot={snapshot}
+            selection={comparing}
+            stale={stale}
+            onSelectionChange={setComparing}
+          />
+        ) : null}
 
         {filteredRuns.length === 0 ? (
           <div className="rounded-xl border border-border bg-card p-8 text-center text-xs text-muted-foreground">
@@ -368,7 +402,13 @@ function ProjectExperimentLogBody({
               <TableBody>
                 {filteredRuns.map((run) => {
                   const branch = branchById.get(run.branchId);
-                  const isExpanded = expandedRunId === run.id;
+                  const isExpanded = !comparing && expandedRunId === run.id;
+                  const compareRole =
+                    comparing?.base === run.id
+                      ? "base"
+                      : comparing?.target === run.id
+                        ? "target"
+                        : null;
                   const runMetrics = metricsByRun.get(run.id) ?? [];
                   const metric = branch?.spec
                     ? selectMetricForRun(runMetrics, run.id, branch.spec.metric)
@@ -380,29 +420,47 @@ function ProjectExperimentLogBody({
                         id={`run-${run.id}`}
                         ref={hash === `run-${run.id}` ? revealRun : undefined}
                         className="cursor-pointer"
+                        data-state={compareRole ? "selected" : undefined}
                         onClick={() =>
-                          setExpandedRunId((current) => (current === run.id ? null : run.id))
+                          comparing
+                            ? setComparing(toggleRunSelection(comparing, run.id))
+                            : setExpandedRunId((current) => (current === run.id ? null : run.id))
                         }
                       >
                         <TableCell>
-                          <Button
-                            variant="ghost-muted"
-                            size="icon-xs"
-                            aria-expanded={isExpanded}
-                            aria-label={gt`Run ${{ number: run.number }} · ${{ change: run.change }}`}
-                          >
-                            {isExpanded ? (
-                              <ChevronDownIcon
-                                aria-hidden="true"
-                                className="size-3.5 text-muted-foreground"
-                              />
-                            ) : (
-                              <ChevronRightIcon
-                                aria-hidden="true"
-                                className="size-3.5 text-muted-foreground"
-                              />
-                            )}
-                          </Button>
+                          {comparing ? (
+                            <Button
+                              variant="ghost-muted"
+                              size="icon-xs"
+                              aria-pressed={compareRole !== null}
+                              aria-label={gt`Compare run ${{ number: run.number }} · ${{ change: run.change }}`}
+                            >
+                              {compareRole ? (
+                                <SquareCheckIcon aria-hidden="true" />
+                              ) : (
+                                <SquareIcon aria-hidden="true" />
+                              )}
+                            </Button>
+                          ) : (
+                            <Button
+                              variant="ghost-muted"
+                              size="icon-xs"
+                              aria-expanded={isExpanded}
+                              aria-label={gt`Run ${{ number: run.number }} · ${{ change: run.change }}`}
+                            >
+                              {isExpanded ? (
+                                <ChevronDownIcon
+                                  aria-hidden="true"
+                                  className="size-3.5 text-muted-foreground"
+                                />
+                              ) : (
+                                <ChevronRightIcon
+                                  aria-hidden="true"
+                                  className="size-3.5 text-muted-foreground"
+                                />
+                              )}
+                            </Button>
+                          )}
                         </TableCell>
                         <TableCell className="max-sm:hidden">
                           <span className="font-mono text-xs tabular-nums">#{run.number}</span>
@@ -417,6 +475,17 @@ function ProjectExperimentLogBody({
                             #{run.number} · {branch?.label ?? run.branchId}
                           </div>
                           <span className="text-xs font-medium text-foreground">{run.change}</span>
+                          {compareRole ? (
+                            <span className="ms-2 inline-flex align-middle">
+                              <Badge size="sm" variant="info">
+                                {compareRole === "base" ? (
+                                  <T context="the first of two compared runs">Base</T>
+                                ) : (
+                                  <T context="the second of two compared runs">Target</T>
+                                )}
+                              </Badge>
+                            </span>
+                          ) : null}
                         </TableCell>
                         <TableCell>
                           <div className="text-right font-mono text-xs tabular-nums">

@@ -23,13 +23,19 @@ To reproduce a paper, choose **reproduce.yaml** in **Start research in a new pro
 | Frame the question    | **Overview**, **Compute**                       | Set the goal, approval policy, and spending limits. Check that a backend can run the proposed workload.                                                                                       |
 | Survey prior work     | **Threads**, **Report → Literature**            | Inspect source material and separate published results from your own measurements.                                                                                                            |
 | Select hypotheses     | **Map**, **Overview → Needs you**               | Compare proposed directions, answer questions, and choose what to investigate.                                                                                                                |
-| Freeze the plan       | **Lineage → YAML**, branch workspace, **Files** | Check dependencies, baseline, metric direction, evaluation split, seeds, and stop rule. Revise future steps before they start.                                                                |
+| Freeze the plan       | branch workspace → **Plan**, **Lineage → YAML** | Check the baseline, metric direction, evaluation split, seeds, and stop rule. Revise future steps before they start.                                                                          |
 | Reproduce and run     | **Agents**, **Compute**, **Autoresearch**       | Follow the active roles and jobs. Resolve holds before allocating more compute.                                                                                                               |
 | Analyze               | **Overview**, **Experiment log**, **Lineage**   | Inspect a point on the chart or step between runs. Open the run number on the best result to see metrics, code, and integrity checks. Include failures and discarded changes in the analysis. |
 | Challenge conclusions | **Gate review**                                 | Read the critic’s objections and caveats. Approve, reject, or send a claim back for evidence.                                                                                                 |
-| Report and iterate    | **Report**, branch workspace                    | Refresh the report after a decision. Select a value to inspect its run. Fork a branch to investigate an alternative.                                                                          |
+| Report and iterate    | **Report**, branch workspace                    | Refresh the report when it says the project has newer activity. Select a value to inspect its run. Fork a branch to investigate an alternative.                                               |
 
 Expand **Workflow** on the overview to read stage summaries. The counter includes finished, skipped, failed, and pruned steps. Check the status of each step before interpreting completion as success. In **Autoresearch**, pausing lets submitted jobs finish and prevents the next trial from starting. Stopping prunes the branch and requests cancellation of its jobs.
+
+### Review and revise a plan
+
+Open a branch and choose **Plan**, or read the selected branch’s plan at the end of the **Overview**. It shows the hypothesis, success criterion, evaluation protocol, budget and prior work that the branch’s runs are held to.
+
+A frozen plan never changes. To test a different version, choose **Revise as new experiment**, edit the plan and create it. MulAgent freezes the new plan on its own branch and starts it at the smallest scale. The original branch keeps its plan and evidence. If the server rejects the plan, your edits stay in the form so that you can correct them.
 
 ### Monitor a running experiment
 
@@ -38,6 +44,8 @@ Open a branch’s **Results** or **Autoresearch** to follow active runs. With th
 The monitor flags a score worse than its baseline, a non-finite measurement, or a ten-minute gap after receiving metrics. A quiet job may still be working, especially during evaluation or when a backend buffers logs. Check the run before stopping it.
 
 Select a run in the experiment log, a branch’s **Results** or **Autoresearch** to inspect it. The inspector compares the result with its paired baseline and shows the commit, frozen plan and spend behind it. **Logs** reads the job’s latest output when you open it. **Artifacts** shows figures, previews text, tables and notebooks, and downloads files up to 10 MiB. Larger files, such as checkpoints, stay on the machine that hosts the project, and the inspector lists their size and SHA-256.
+
+To compare any two runs in a project, even from different branches, choose **Compare runs** in the experiment log and select a base run, then a target run. Read the verdict first. **Compatible** means that both runs were measured the same way, **Caution** means that the plans differ or some evidence is missing, and **Incompatible** means that a difference in the metrics may come from the protocol rather than the change. The comparison also shows the parameters, resources and code that differ.
 
 To stop one bad run without stopping the whole branch yourself, choose **Cancel run**. The run stays in the log as cancelled. If no other run passes that step, the workflow may prune the branch. If the inspector reports missing evidence, fix the backend problem it names and choose **Retry collection**.
 
@@ -81,7 +89,7 @@ At Gate 3, you can approve a claim that passed the critic, send a claim back for
 
 ## Decide from your phone
 
-Open a research thread in the mobile app and choose **Research decisions** in the header. You can submit a ballot, review a claim with its evidence and critic feedback, or approve or cancel a compute hold. Under **Experiment runs**, cancel a queued or running run, or retry collecting evidence that is missing. Open the project on web or desktop to read logs and artifacts. The thread list shows whether research is running, waiting on a question, ready for review, done, failed, or stopped.
+Open a research thread in the mobile app and choose **Research decisions** in the header. You can submit a ballot, review a claim with its evidence and critic feedback, or approve or cancel a compute hold after checking its branch, seed, GPU-hours and maximum cost. Under **Experiment runs**, cancel a queued or running run, or retry collecting evidence that is missing. Open the project on web or desktop to read logs and artifacts. The thread list shows whether research is running, waiting on a question, ready for review, done, failed, or stopped.
 
 Linked mobile devices receive research alerts through your existing approval, input, completion, and failure notification preferences in T3 Connect.
 

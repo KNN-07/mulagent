@@ -143,10 +143,12 @@ function ReviewCard({
 function GateItem({
   environmentId,
   projectId,
+  snapshot,
   gate,
   branch,
   own,
 }: ResearchLocation & {
+  readonly snapshot: ResearchWorkspaceSnapshot;
   readonly gate: Gate;
   readonly branch: ResearchBranch | null;
   readonly own: ResearchBranch | null;
@@ -174,6 +176,7 @@ function GateItem({
       <OtherBranchNote branch={branch} own={own} />
       <DecisionQuestionCard
         gate={gate}
+        snapshot={snapshot}
         environmentId={environmentId}
         compact
         onAnswer={async (optionIds, note) => {
@@ -210,6 +213,7 @@ function NeedsYouSection({
             <GateItem
               environmentId={environmentId}
               projectId={projectId}
+              snapshot={snapshot}
               gate={item.gate}
               branch={item.branch}
               own={branch}

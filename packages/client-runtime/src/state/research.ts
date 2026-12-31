@@ -1,13 +1,18 @@
 import type { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import type {
+  BranchId,
   ExperimentSpec,
   Gate,
   JobStatus,
   ResearchActivity,
   ResearchArtifact,
+  ResearchBranch,
+  ResearchSnapshot,
   Run,
   RunMetric,
 } from "@t3tools/contracts/research";
+import * as Option from "effect/Option";
+import * as Schema from "effect/Schema";
 
 type ThreadActivity = ResearchActivity["threads"][number];
 
@@ -74,6 +79,84 @@ export function computeHoldOptions(gate: Pick<Gate, "options">) {
     approve: gate.options.find((option) => option.id === "proceed"),
     cancel: gate.options.find((option) => option.id === "stop"),
   };
+}
+
+// The server writes a budget gate's body as JSON: the run's inputs and the cost it reserved.
+const decodeBudgetGateBody = Schema.decodeUnknownOption(
+  Schema.fromJsonString(
+    Schema.Struct({
+      seed: Schema.optional(Schema.Number),
+      change: Schema.optional(Schema.String),
+      sourceCommit: Schema.optional(Schema.String),
+      spec: Schema.optional(Schema.Struct({ specHash: Schema.optional(Schema.String) })),
+      maximumUsd: Schema.optional(Schema.Number),
+      gpuHours: Schema.optional(Schema.Number),
+    }),
+  ),
+);
+
+type GateContext = Pick<ResearchSnapshot, "nodes" | "branches" | "runs">;
+
+export function researchGateBranchId(snapshot: GateContext, gate: Gate): BranchId | undefined {
+  const nodeBranch =
+    gate.nodeId && snapshot.nodes.find((node) => node.id === gate.nodeId)?.branchId;
+  if (nodeBranch) return nodeBranch;
+  if (gate.branchId) return gate.branchId;
+  // Older budget gates only identify a held run through the inputs in their body.
+  if (gate.kind !== "budget") return undefined;
+  const held = Option.getOrUndefined(decodeBudgetGateBody(gate.body));
+  if (!held?.change || !held.sourceCommit || !held.spec?.specHash) return undefined;
+  const { change, seed, sourceCommit, spec } = held;
+  const branchIds = new Set(
+    snapshot.runs.flatMap((run) =>
+      run.status === "queued" &&
+      run.sourceCommit === sourceCommit &&
+      run.specHash === spec.specHash &&
+      run.change === change &&
+      run.seed === seed
+        ? [run.branchId]
+        : [],
+    ),
+  );
+  return branchIds.size === 1 ? [...branchIds][0] : undefined;
+}
+
+export interface ResearchBudgetRequest {
+  readonly branch: ResearchBranch | undefined;
+  readonly change: string | undefined;
+  readonly seed: number | undefined;
+  readonly gpuHours: number | undefined;
+  readonly maximumUsd: number | undefined;
+  /** The gate's body when it is written for people rather than as JSON. */
+  readonly note: string | undefined;
+}
+
+/** What a budget gate asks to spend, or nothing when its body is all there is to show. */
+export function researchBudgetRequest(
+  gate: Gate,
+  snapshot?: GateContext,
+): ResearchBudgetRequest | undefined {
+  if (gate.kind !== "budget") return undefined;
+  const body = Option.getOrUndefined(decodeBudgetGateBody(gate.body));
+  const seed = gate.budgetRequest?.seed ?? body?.seed;
+  const gpuHours = gate.budgetRequest?.gpuHours ?? body?.gpuHours;
+  const maximumUsd = gate.budgetRequest?.maximumUsd ?? body?.maximumUsd;
+  if (gpuHours === undefined && maximumUsd === undefined) return undefined;
+  const branchId = snapshot && researchGateBranchId(snapshot, gate);
+  const run = gate.runId && snapshot?.runs.find((candidate) => candidate.id === gate.runId);
+  return {
+    branch: snapshot?.branches.find((branch) => branch.id === branchId),
+    change: (run ? run.change : body?.change)?.trim() || undefined,
+    seed,
+    gpuHours,
+    maximumUsd,
+    note: body ? undefined : gate.body.trim() || undefined,
+  };
+}
+
+/** GPU-hours without the noise of a division, such as 2.33 for a third of seven. */
+export function formatGpuHours(value: number | undefined): string {
+  return value === undefined || !Number.isFinite(value) ? "-" : String(Number(value.toFixed(2)));
 }
 
 export function batchResearchThreads(

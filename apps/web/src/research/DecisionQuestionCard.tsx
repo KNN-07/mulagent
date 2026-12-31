@@ -1,3 +1,4 @@
+import { researchBudgetRequest } from "@t3tools/client-runtime/state/research";
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import type { Gate } from "@t3tools/contracts/research";
 import { T, useGT, Var } from "gt-react";
@@ -9,12 +10,17 @@ import { Checkbox } from "~/components/ui/checkbox";
 import { Input } from "~/components/ui/input";
 import { Label } from "~/components/ui/label";
 import { Radio, RadioGroup } from "~/components/ui/radio-group";
+import { textDirection } from "~/textDirection";
 
+import { BudgetRequestSummary } from "./BudgetRequestSummary";
+import type { ResearchWorkspaceSnapshot } from "./client";
 import { reportMutationError } from "./researchStore";
 import { useCanOperateResearch } from "./rpcClient";
 
 interface DecisionQuestionCardProps {
   readonly gate: Gate;
+  /** Names the branch and run a budget request is for. */
+  readonly snapshot: ResearchWorkspaceSnapshot;
   readonly environmentId?: EnvironmentId | null;
   readonly onAnswer: (optionIds: ReadonlyArray<string>, note?: string) => Promise<void>;
   readonly onSkip: () => Promise<void>;
@@ -33,6 +39,7 @@ function initialSelectedIds(gate: Gate): ReadonlyArray<string> {
 
 export function DecisionQuestionCard({
   gate,
+  snapshot,
   environmentId,
   onAnswer,
   onSkip,
@@ -53,6 +60,8 @@ export function DecisionQuestionCard({
       (gate.options.length === 0 && gate.kind === "question" && note.trim().length > 0));
   const selectionFull =
     gate.selectionLimit !== undefined && selectedIds.length >= gate.selectionLimit;
+
+  const budgetRequest = researchBudgetRequest(gate, snapshot);
 
   const headingId = `research-gate-${gate.id}`;
   const noteInputId = `research-gate-note-${gate.id}`;
@@ -169,8 +178,15 @@ export function DecisionQuestionCard({
           <h2 id={headingId} className="mt-1.5 font-medium text-foreground">
             {gate.title}
           </h2>
-          {gate.body ? (
-            <p className="mt-1 text-xs whitespace-pre-wrap text-muted-foreground [overflow-wrap:anywhere]">
+          {budgetRequest ? (
+            <div className="mt-1.5">
+              <BudgetRequestSummary request={budgetRequest} />
+            </div>
+          ) : gate.body ? (
+            <p
+              dir={textDirection(gate.body)}
+              className="mt-1 text-xs whitespace-pre-wrap text-muted-foreground [overflow-wrap:anywhere]"
+            >
               {gate.body}
             </p>
           ) : null}
