@@ -6,6 +6,7 @@ import type {
   Finding,
   Gate,
   GateId,
+  PendingEdit,
   ResearchBranch,
   ResearchProject,
   ResearchRunId,
@@ -69,7 +70,7 @@ export function resolveProjectStatus(snapshot: ResearchWorkspaceSnapshot): Proje
   return "done";
 }
 
-export type NeedsYouItem =
+type ResearchDecision =
   | {
       readonly id: string;
       readonly kind: "finding-review";
@@ -81,10 +82,17 @@ export type NeedsYouItem =
       readonly gate: Gate;
     };
 
-export function deriveNeedsYouItems(
-  snapshot: ResearchWorkspaceSnapshot,
-): ReadonlyArray<NeedsYouItem> {
-  const items: NeedsYouItem[] = [];
+export type NeedsYouItem =
+  | ResearchDecision
+  | {
+      readonly id: string;
+      readonly kind: "pending-edit";
+      readonly branch: ResearchBranch;
+      readonly edit: PendingEdit;
+    };
+
+function deriveDecisions(snapshot: ResearchWorkspaceSnapshot): ReadonlyArray<ResearchDecision> {
+  const items: ResearchDecision[] = [];
   for (const finding of snapshot.findings) {
     if (isFindingReadyForReview(finding)) {
       items.push({ id: `finding:${finding.id}`, kind: "finding-review", finding });
@@ -99,21 +107,34 @@ export function deriveNeedsYouItems(
   return items;
 }
 
-/** What waits on the user, with the thread's own gate first, then its branch's, then the project's. */
+/** Decisions first, then the edits waiting for Keep or Undo. */
+export function deriveNeedsYouItems(
+  snapshot: ResearchWorkspaceSnapshot,
+): ReadonlyArray<NeedsYouItem> {
+  return [
+    ...deriveDecisions(snapshot),
+    ...snapshot.branches.flatMap((branch) => {
+      const edit = snapshot.pendingEdits?.[branch.id];
+      return edit ? [{ id: `edit:${branch.id}`, kind: "pending-edit" as const, branch, edit }] : [];
+    }),
+  ];
+}
+
+/** The decisions waiting on the user, with the thread's own gate first, then its branch's, then the project's. */
 export function deriveThreadNeedsYou(
   snapshot: ResearchWorkspaceSnapshot,
   thread: { readonly gateId?: GateId | undefined; readonly branchId: BranchId | null },
-): ReadonlyArray<NeedsYouItem & { readonly branch: ResearchBranch | null }> {
+): ReadonlyArray<ResearchDecision & { readonly branch: ResearchBranch | null }> {
   const branches = new Map(snapshot.branches.map((branch) => [branch.id, branch] as const));
   const findingBranchId = (finding: Finding) => {
     const evidence = snapshot.runs.filter((run) => finding.evidenceRunIds.includes(run.id));
     return (evidence.find((run) => run.branchId === thread.branchId) ?? evidence[0])?.branchId;
   };
-  const rank = (item: NeedsYouItem, branch: ResearchBranch | null) => {
+  const rank = (item: ResearchDecision, branch: ResearchBranch | null) => {
     if (item.kind === "gate-question" && item.gate.id === thread.gateId) return 0;
     return branch !== null && branch.id === thread.branchId ? 1 : 2;
   };
-  return deriveNeedsYouItems(snapshot)
+  return deriveDecisions(snapshot)
     .map((item) => {
       const branchId =
         item.kind === "gate-question"

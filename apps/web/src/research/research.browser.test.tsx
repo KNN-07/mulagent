@@ -1,9 +1,11 @@
+import { scopedThreadKey, scopeThreadRef } from "@t3tools/client-runtime/environment";
 import { ThreadId, EnvironmentId, ProjectId } from "@t3tools/contracts/baseSchemas";
 import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import {
   BranchId,
   FindingId,
   GateId,
+  JobId,
   ResearchProjectId,
   type ResearchProject,
 } from "@t3tools/contracts/research";
@@ -11,6 +13,8 @@ import { describe, expect, it, vi, type Mock } from "vite-plus/test";
 import { page, userEvent } from "vite-plus/test/browser";
 
 import "~/index.css";
+import { useDiffPanelStore } from "~/diffPanelStore";
+import { selectActiveRightPanelSurface, useRightPanelStore } from "~/rightPanelStore";
 import { render } from "../../test/render";
 import type { ResearchClient, ResearchWorkspaceSnapshot } from "./client";
 import { createInitialSeedSnapshots, WORLD_MODEL_PROJECT_ID } from "./fixtures/mockSeedData";
@@ -25,6 +29,7 @@ import { ProjectFilesView } from "./ProjectFilesView";
 import { ProjectMapView } from "./ProjectMapView";
 import { ProjectOverviewView } from "./ProjectOverviewView";
 import { ReportView } from "./ReportView";
+import { RunInspector } from "./RunInspector";
 import { ThreadResearchRail } from "./ThreadResearchRail";
 
 const mockState: {
@@ -191,10 +196,15 @@ vi.mock("~/components/files/ReadOnlySourcePreview", () => ({
   default: ({ text }: { text: string }) => <pre>{text}</pre>,
 }));
 
-async function useDesktopViewport() {
+async function useViewport(width = 1280, height = 800) {
   const viewport = { width: window.innerWidth, height: window.innerHeight };
-  await page.viewport(1280, 800);
+  await page.viewport(width, height);
   return { [Symbol.asyncDispose]: () => page.viewport(viewport.width, viewport.height) };
+}
+
+function useFixedClock(iso: string) {
+  vi.setSystemTime(Date.parse(iso));
+  return { [Symbol.dispose]: () => void vi.useRealTimers() };
 }
 
 function setup(snapshot: ResearchWorkspaceSnapshot) {
@@ -286,7 +296,7 @@ describe("research workspace browser interactions", () => {
       const threadId = ThreadId.make("experiment");
       setup({ ...base, branches: [state === "linked" ? { ...branch, threadId } : branch] });
       const environmentId = EnvironmentId.make("remote");
-      await using _viewport = await useDesktopViewport();
+      await using _viewport = await useViewport();
       await using screen = await render(
         <BranchWorkspaceView
           environmentId={environmentId}
@@ -402,6 +412,59 @@ describe("research workspace browser interactions", () => {
     await expect.element(screen.getByRole("button", { name: "Continue" })).not.toBeInTheDocument();
   });
 
+  it("reviews a pending edit in the thread that made it, not the one on screen", async () => {
+    const base = createInitialSeedSnapshots().find((s) => s.project.id === WORLD_MODEL_PROJECT_ID)!;
+    const branch = base.branches[0]!;
+    const env = EnvironmentId.make("remote");
+    const preflight = ThreadId.make("preflight");
+    const hillclimb = ThreadId.make("hillclimb");
+    setup({
+      ...base,
+      branches: [{ ...branch, threadId: preflight }],
+      pendingEdits: {
+        [branch.id]: {
+          threadId: hillclimb,
+          checkpointId: "checkpoint",
+          filesChanged: 1,
+          additions: 2,
+          deletions: 1,
+          summary: "train.py",
+        },
+      },
+    });
+    const onOpenDiff = vi.fn();
+    const panel = (threadId: ThreadId) => (
+      <ThreadResearchRail
+        environmentId={env}
+        projectId={base.project.projectId}
+        threadId={threadId}
+        onOpenDiff={onOpenDiff}
+      />
+    );
+    const selection = (threadId: ThreadId) =>
+      useDiffPanelStore.getState().byThreadKey[scopedThreadKey(scopeThreadRef(env, threadId))];
+    await using screen = await render(panel(preflight));
+    await userEvent.click(screen.getByRole("link", { name: "Review changes" }));
+    expect(screen.router?.state.location.pathname).toBe("/remote/hillclimb");
+    expect(selection(hillclimb)).toEqual({ kind: "latest-turn" });
+    expect(selection(preflight)).toBeUndefined();
+    expect(
+      selectActiveRightPanelSurface(
+        useRightPanelStore.getState().byThreadKey,
+        scopeThreadRef(env, hillclimb),
+      )?.kind,
+    ).toBe("diff");
+    expect(onOpenDiff).not.toHaveBeenCalled();
+
+    mockState.snapshot = {
+      ...mockState.snapshot!,
+      branches: [{ ...branch, threadId: hillclimb }],
+    };
+    await screen.rerender(panel(hillclimb));
+    await userEvent.click(screen.getByRole("button", { name: "Review changes" }));
+    expect(onOpenDiff).toHaveBeenCalledOnce();
+  });
+
   it("clears map guidance when the linked recipient changes", async () => {
     const base = createInitialSeedSnapshots().find((s) => s.project.id === WORLD_MODEL_PROJECT_ID)!;
     const branches = base.branches.map((branch) => ({
@@ -486,7 +549,7 @@ describe("research workspace browser interactions", () => {
     });
     mockState.files = { "/branch-worktree/src/experiment.py": "horizon = 32" };
     const environmentId = EnvironmentId.make("remote");
-    await using _viewport = await useDesktopViewport();
+    await using _viewport = await useViewport();
     await using screen = await render(
       <BranchWorkspaceView
         environmentId={environmentId}
@@ -520,7 +583,7 @@ describe("research workspace browser interactions", () => {
       "/project/src/experiment.py": "horizon = 32",
     };
     const files = `/research/env/remote/projects/${base.project.projectId}/files`;
-    await using _viewport = await useDesktopViewport();
+    await using _viewport = await useViewport();
     await using screen = await render(
       <ProjectFilesView
         environmentId={EnvironmentId.make("remote")}
@@ -552,7 +615,7 @@ describe("research workspace browser interactions", () => {
         branchId={run.branchId}
       />
     );
-    await using _viewport = await useDesktopViewport();
+    await using _viewport = await useViewport();
     await using screen = await render(view());
     await userEvent.click(screen.getByRole("row").getByRole("button", { name: run.change }));
     const inspector = screen.getByRole("region", { name: `Run ${run.number} inspector` });
@@ -624,7 +687,7 @@ describe("research workspace browser interactions", () => {
     using created = vi.spyOn(URL, "createObjectURL");
     using revoked = vi.spyOn(URL, "revokeObjectURL");
     const environmentId = EnvironmentId.make("remote");
-    await using _viewport = await useDesktopViewport();
+    await using _viewport = await useViewport();
     await using screen = await render(
       <ProjectExperimentLogView environmentId={environmentId} projectId={base.project.projectId} />,
       { router: `/log#run-${run.id}` },
@@ -674,6 +737,121 @@ describe("research workspace browser interactions", () => {
     expect(revoked.mock.calls.map(([url]) => url)).toEqual(
       expect.arrayContaining(created.mock.results.map((result) => result.value)),
     );
+  });
+
+  it("keeps parameter names readable beside long sample lists on a phone", async () => {
+    const base = createInitialSeedSnapshots().find((s) => s.project.id === WORLD_MODEL_PROJECT_ID)!;
+    const run = base.runs[0]!;
+    setup(base);
+    const detail = await new MockResearchClient([base]).getRunDetail(base.project.id, run.id);
+    mockState.getRunDetail.mockResolvedValue({
+      ...detail,
+      params: {
+        epochs: 3,
+        splitHash: "9f".repeat(32),
+        testIds: Array.from({ length: 540 }, (_, index) => `sample-${index}`),
+        trainIds: Array.from({ length: 2_000 }, (_, index) => index),
+      },
+    });
+    await using _viewport = await useViewport(390, 844);
+    await using screen = await render(
+      <RunInspector
+        environmentId={EnvironmentId.make("remote")}
+        snapshot={base}
+        run={run}
+        stale={false}
+      />,
+    );
+    const size = screen.getByText("540 items");
+    await expect.element(size).toBeVisible();
+    await expect.element(screen.getByText("2000 items")).toBeVisible();
+    for (const name of ["splitHash", "testIds", "trainIds"])
+      expect(
+        screen.getByText(name, { exact: true }).element().getBoundingClientRect().height,
+      ).toBeLessThan(30);
+    expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(390);
+    expect(screen.container.textContent).not.toContain("sample-539");
+    await userEvent.click(size);
+    await expect.element(screen.getByText(/"sample-0","sample-1"/)).toBeVisible();
+  });
+
+  it("shows the recorded numbers in a claim, its critic, and the note to the writer", async () => {
+    const base = createInitialSeedSnapshots().find((s) => s.project.id === WORLD_MODEL_PROJECT_ID)!;
+    const run = base.runs[0]!;
+    const cite = `{{metric:${run.id}:accuracy}}`;
+    const finding = {
+      ...base.findings[0]!,
+      claim: `Curriculum reaches ${cite}.`,
+      caveats: [`Only ${cite} on one split`],
+      critic: [
+        {
+          ...base.findings[0]!.critic[0]!,
+          attack: `Is ${cite} noise?`,
+          response: `Compare {{metric:${run.id}:f1}}.`,
+        },
+      ],
+    };
+    setup({
+      ...base,
+      findings: [finding],
+      metrics: [
+        ...base.metrics,
+        { runId: run.id, name: "accuracy", value: 0.972, split: "holdout", step: 1 },
+      ],
+    });
+    await using screen = await render(
+      <GateReviewView
+        environmentId={EnvironmentId.make("remote")}
+        projectId={base.project.projectId}
+        findingId={finding.id}
+      />,
+    );
+    await expect.element(screen.getByText("Curriculum reaches 97.2%.")).toBeVisible();
+    await expect.element(screen.getByText("Is 97.2% noise?")).toBeVisible();
+    await expect.element(screen.getByText("Compare [f1 unavailable].")).toBeVisible();
+    await expect
+      .element(screen.getByLabelText("Note to the writer"))
+      .toHaveValue("Add the critic's caveat: Only 97.2% on one split");
+    expect(screen.container.textContent).not.toContain("{{metric");
+  });
+
+  it("lists a pending edit and a new project's age in the overview", async () => {
+    const base = createInitialSeedSnapshots().find((s) => s.project.id === WORLD_MODEL_PROJECT_ID)!;
+    const branch = base.branches[0]!;
+    const createdAt = "2026-06-01T12:00:14.000Z";
+    using _clock = useFixedClock(createdAt);
+    setup({
+      ...base,
+      project: { ...base.project, createdAt },
+      findings: [],
+      gates: [],
+      runs: base.runs.filter((run) => run.branchId === branch.id).slice(0, 1),
+      pendingEdits: {
+        [branch.id]: {
+          checkpointId: "checkpoint",
+          filesChanged: 1,
+          additions: 2,
+          deletions: 1,
+          summary: "train.py",
+        },
+      },
+    });
+    await using screen = await render(
+      <ProjectOverviewView
+        environmentId={EnvironmentId.make("remote")}
+        projectId={base.project.projectId}
+      />,
+    );
+    await expect.element(screen.getByText("started just now")).toBeVisible();
+    await expect.element(screen.getByText(/ after each run · 1 run, /)).toBeVisible();
+    const needsYou = screen.getByRole("region", { name: "Needs you" });
+    await expect.element(needsYou.getByText("1 item")).toBeVisible();
+    await expect
+      .element(needsYou.getByRole("link", { name: "Review" }))
+      .toHaveAttribute(
+        "href",
+        `/research/env/remote/projects/${base.project.projectId}/branches/${branch.id}`,
+      );
   });
 
   it("shows the saved code-release choice and submits a change", async () => {
@@ -790,7 +968,7 @@ describe("research workspace browser interactions", () => {
         pdfUrl: "javascript:alert(1)",
         codeUrl: "https://github.com/example/second",
       });
-    await using _viewport = await useDesktopViewport();
+    await using _viewport = await useViewport();
     await using screen = await render(
       <NewResearchProjectDialog
         open
@@ -899,7 +1077,7 @@ describe("research workspace browser interactions", () => {
         warnings: [{ source: "semanticScholar", reason: "unavailable" }],
       });
     const environmentId = EnvironmentId.make("remote");
-    await using _viewport = await useDesktopViewport();
+    await using _viewport = await useViewport();
     await using screen = await render(
       <ReportView environmentId={environmentId} projectId={base.project.projectId} />,
     );
@@ -953,6 +1131,21 @@ describe("research workspace browser interactions", () => {
     await expect
       .element(dialog.getByLabelText("Paper link or arXiv ID (optional)"))
       .toHaveValue("1706.03762");
+    // The sheet behind the dialog must stay out of the Tab order, and get focus back after it.
+    const sheet = document.querySelector('[data-slot="sheet-popup"]')!;
+    // Presses within one frame outrun the focus guards.
+    for (const keys of ["{Tab}".repeat(40), `{Shift>}${"{Tab}".repeat(40)}{/Shift}`]) {
+      await userEvent.keyboard(keys);
+      expect(sheet.contains(document.activeElement)).toBe(false);
+    }
+    await userEvent.click(dialog.getByRole("button", { name: "Cancel" }));
+    await expect
+      .element(
+        panel
+          .getByRole("article", { name: "Attention" })
+          .getByRole("button", { name: "Reproduce paper" }),
+      )
+      .toHaveFocus();
   });
 
   it("supports uncapped compute and custom workflow generation with stale cancellation in NewResearchProjectDialog", async () => {
@@ -1193,7 +1386,7 @@ describe("research workspace browser interactions", () => {
         branchId={branch.id}
       />
     );
-    await using _viewport = await useDesktopViewport();
+    await using _viewport = await useViewport();
     await using screen = await render(view());
     await userEvent.click(screen.getByRole("button", { name: "Plan", exact: true }));
     const plan = screen.getByRole("article", { name: "Research plan" });
@@ -1313,7 +1506,7 @@ describe("research workspace browser interactions", () => {
     const equal = timedRun(3, 8_077);
     const clockSkewed = timedRun(4, -1_000);
     setup({ ...base, runs: [instant, left, longer, equal, clockSkewed], jobs: [] });
-    await using _viewport = await useDesktopViewport();
+    await using _viewport = await useViewport();
     await using screen = await render(
       <ProjectExperimentLogView
         environmentId={EnvironmentId.make("remote")}
@@ -1345,6 +1538,68 @@ describe("research workspace browser interactions", () => {
     await compare(equal);
     await expect
       .element(panel.getByRole("row", { name: "Duration 8.1s 8.1s 0s", exact: true }))
+      .toBeVisible();
+  });
+
+  it("times a run from its job's start, live and in a comparison alike", async () => {
+    const base = createInitialSeedSnapshots().find((s) => s.project.id === WORLD_MODEL_PROJECT_ID)!;
+    const now = Date.parse("2026-06-01T12:00:14.000Z");
+    using _clock = useFixedClock("2026-06-01T12:00:14.000Z");
+    const iso = (msAgo: number) => new Date(now - msAgo).toISOString();
+    const job = base.jobs[0]!;
+    const { endedAt: _ended, jobId: _job, ...rest } = base.runs[0]!;
+    const live = { ...rest, status: "running" as const, createdAt: iso(60_000) };
+    const done = (index: number, seconds: number) => ({
+      ...base.runs[index]!,
+      status: "finished" as const,
+      jobId: undefined,
+      createdAt: iso(100_000),
+      endedAt: iso(90_000 - seconds * 1_000),
+    });
+    const left = done(1, 11);
+    const right = done(2, 15);
+    setup({
+      ...base,
+      runs: [live, left, right],
+      jobs: [
+        { ...job, id: JobId.make("live"), runId: live.id, startedAt: iso(14_000) },
+        ...[left, right].map((run) => ({
+          ...job,
+          id: JobId.make(`job-${run.id}`),
+          runId: run.id,
+          startedAt: iso(90_000),
+        })),
+      ],
+    });
+    await using _viewport = await useViewport();
+    await using screen = await render(
+      <ProjectExperimentLogView
+        environmentId={EnvironmentId.make("remote")}
+        projectId={base.project.projectId}
+      />,
+    );
+    const inspect = async (run: { readonly number: number; readonly change: string }) => {
+      await userEvent.click(
+        screen.getByRole("button", { name: `Run ${run.number} · ${run.change}` }),
+      );
+      return screen.getByRole("region", { name: `Run ${run.number} inspector` });
+    };
+    const inspector = await inspect(live);
+    await expect.element(inspector.getByText("14s", { exact: true })).toBeVisible();
+    vi.setSystemTime(now + 20_000);
+    await expect.element(inspector.getByText("34s", { exact: true })).toBeVisible();
+    await expect.element((await inspect(left)).getByText("11s", { exact: true })).toBeVisible();
+
+    await userEvent.click(screen.getByRole("button", { name: "Compare runs" }));
+    await userEvent.click(
+      screen.getByRole("button", { name: `Compare run ${right.number} · ${right.change}` }),
+    );
+    await expect
+      .element(
+        screen
+          .getByRole("region", { name: "Run comparison" })
+          .getByRole("row", { name: "Duration 11s 15s +4s", exact: true }),
+      )
       .toBeVisible();
   });
 
@@ -1384,7 +1639,7 @@ describe("research workspace browser interactions", () => {
       diffTruncated: true,
     });
     const environmentId = EnvironmentId.make("remote");
-    await using _viewport = await useDesktopViewport();
+    await using _viewport = await useViewport();
     await using screen = await render(
       <ProjectExperimentLogView environmentId={environmentId} projectId={base.project.projectId} />,
     );

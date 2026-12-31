@@ -5,6 +5,7 @@ import type {
   Finding,
   IntegrityVerdict,
   JobState,
+  JobStatus,
   LeanClaim,
   NodeStatus,
   ResearchActivity,
@@ -13,6 +14,7 @@ import type {
   RunVerdict,
   ScaleRung,
 } from "@t3tools/contracts/research";
+import { parsePlaceholders, selectMetricForRun } from "@t3tools/research-report/placeholders";
 import { formatDuration } from "@t3tools/shared/orchestrationTimingCopy";
 import { mSource, msg, type Msg } from "gt-react";
 
@@ -249,6 +251,16 @@ export function formatRunDuration(elapsedMs: number, resolve: MessageResolver = 
     : formatDuration(elapsedMs, resolve);
 }
 
+/** Time a run spent running, up to `endMs`. Queue time counts only while no job recorded a start. */
+export function runDurationMs(
+  run: Pick<Run, "createdAt" | "endedAt">,
+  job: Pick<JobStatus, "startedAt"> | undefined,
+  endMs = Date.parse(run.endedAt ?? ""),
+): number | undefined {
+  const elapsed = endMs - Date.parse(job?.startedAt ?? run.createdAt);
+  return Number.isFinite(elapsed) ? Math.max(0, elapsed) : undefined;
+}
+
 export function formatMetricValue(value: number | null | undefined, digits = 3): string {
   if (value === null || value === undefined || !Number.isFinite(value)) return "-";
   return value.toFixed(digits);
@@ -277,6 +289,27 @@ export function formatMetricDelta(delta: number, metricName?: string): string {
   return isRateMetric(metricName) && Math.abs(delta) <= 1
     ? `${sign}${(delta * 100).toFixed(1)} pp`
     : `${sign}${formatMetricCompact(delta)}`;
+}
+
+/** Agents cite ledger values as `{{metric:<runId>:<name>}}`. People read the recorded number. */
+export function resolveMetricPlaceholders(
+  text: string,
+  metrics: ReadonlyArray<RunMetric>,
+  resolve: MessageResolver = mSource,
+): string {
+  let resolved = "";
+  let cursor = 0;
+  for (const token of parsePlaceholders(text)) {
+    const metric = selectMetricForRun(metrics, token.runId, token.name);
+    resolved += text.slice(cursor, token.start);
+    cursor = token.end;
+    if (metric && Number.isFinite(metric.value)) {
+      resolved += formatMetricCompact(metric.value, metric.name);
+    } else {
+      resolved += token.name ? resolve(msg`[${{ metric: token.name }} unavailable]`) : token.raw;
+    }
+  }
+  return resolved + text.slice(cursor);
 }
 
 export function formatShortRelativeAge(isoDate: string | undefined, referenceMs: number): string {

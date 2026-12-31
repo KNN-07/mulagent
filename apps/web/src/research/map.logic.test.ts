@@ -1,4 +1,4 @@
-import { BranchId, ResearchRunId } from "@t3tools/contracts/research";
+import { BranchId, ResearchRunId, WorkflowNodeId } from "@t3tools/contracts/research";
 import { describe, expect, it } from "vite-plus/test";
 
 import { createInitialSeedSnapshots, WORLD_MODEL_PROJECT_ID } from "./fixtures/mockSeedData";
@@ -50,6 +50,34 @@ describe("map.logic", () => {
     expect(selected).not.toBeNull();
     expect(model.nodes.some((n) => n.id === selected)).toBe(true);
     expect(resolveSelectedMapNodeId(model.nodes, model.nodes[0]!.id)).toBe(model.nodes[0]!.id);
+  });
+
+  it("counts a step running on a promoted branch once and leaves a paused loop out", () => {
+    const [promoted, paused, looping] = snapshot.branches;
+    const step = snapshot.nodes.find((node) => node.branchId === promoted!.id)!;
+    const model = buildResearchMap({
+      ...snapshot,
+      branches: [
+        { ...promoted!, status: "promoted" },
+        { ...paused!, status: "running", paused: true },
+        { ...looping!, status: "running" },
+      ],
+      nodes: [
+        { ...step, status: "running" },
+        {
+          ...step,
+          id: WorkflowNodeId.make("formalize"),
+          key: "formalize",
+          kind: "custom",
+          branchId: undefined,
+          summary: undefined,
+          verdict: undefined,
+          parentIds: [],
+        },
+      ],
+    });
+    expect(model.counts.running).toBe(2);
+    expect(model.nodes.find((node) => node.id === "wf:formalize")?.subtitle).toBe("formalize");
   });
 
   it("keeps unassigned runs accessible without dropping them", () => {

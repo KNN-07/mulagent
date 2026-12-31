@@ -1,5 +1,5 @@
 import type { ExperimentSpec, Run, RunMetric } from "@t3tools/contracts/research";
-import { T, useGT, useMessages, Var } from "gt-react";
+import { part, plural, T, useGT, useMessages, Var } from "gt-react";
 import { ChevronLeftIcon, ChevronRightIcon, XIcon } from "lucide-react";
 import { Button } from "~/components/ui/button";
 import { useState } from "react";
@@ -57,7 +57,7 @@ export function BestSoFarChart({
   const plotWidth = model.plotRight - model.plotLeft;
   // Positions are percentages, so the plot fills any width while text and marks keep their size.
   const xAt = (x: number) => `${((x - model.plotLeft) / plotWidth) * 100}%`;
-  const chartDescription = gt`Best ${{ metric: spec.metric }} after each run: ${{ best: formatMetricCompact(model.bestValue, spec.metric) }} across ${{ total: model.counts.total }} runs, ${{ kept: model.counts.kept }} kept, ${{ crashed: model.counts.crashed }} crashed.`;
+  const chartDescription = gt`Best ${{ metric: spec.metric }} after each run: ${{ best: formatMetricCompact(model.bestValue, spec.metric) }} across ${plural({ total: model.counts.total }, { one: part`${{ total: model.counts.total }} run`, other: part`${{ total: model.counts.total }} runs` })}, ${{ kept: model.counts.kept }} kept, ${{ crashed: model.counts.crashed }} crashed.`;
 
   return (
     <div className="flex flex-col gap-2">
@@ -271,18 +271,9 @@ export function BestSoFarChart({
         </Button>
       </div>
       <p className="text-xs text-muted-foreground">
-        {scopeLabel ? (
-          <T>
-            Best <Var>{spec.metric}</Var> after each run · <Var>{model.counts.total}</Var> runs,{" "}
-            <Var>{model.counts.kept}</Var> kept, <Var>{model.counts.crashed}</Var> crashed · scope:{" "}
-            <Var>{scopeLabel}</Var>
-          </T>
-        ) : (
-          <T>
-            Best <Var>{spec.metric}</Var> after each run · <Var>{model.counts.total}</Var> runs,{" "}
-            <Var>{model.counts.kept}</Var> kept, <Var>{model.counts.crashed}</Var> crashed
-          </T>
-        )}
+        {scopeLabel
+          ? gt`Best ${{ metric: spec.metric }} after each run · ${plural({ total: model.counts.total }, { one: part`${{ total: model.counts.total }} run`, other: part`${{ total: model.counts.total }} runs` })}, ${{ kept: model.counts.kept }} kept, ${{ crashed: model.counts.crashed }} crashed · scope: ${{ scope: scopeLabel }}`
+          : gt`Best ${{ metric: spec.metric }} after each run · ${plural({ total: model.counts.total }, { one: part`${{ total: model.counts.total }} run`, other: part`${{ total: model.counts.total }} runs` })}, ${{ kept: model.counts.kept }} kept, ${{ crashed: model.counts.crashed }} crashed`}
       </p>
     </div>
   );

@@ -37,6 +37,7 @@ import {
   formatMetricValue,
   INTEGRITY_VERDICT_LABELS,
   LEAN_STATUS_LABELS,
+  resolveMetricPlaceholders,
 } from "./researchPresentation";
 import { ResearchStaleBanner, ResearchStatePanel } from "./ResearchResourceState";
 import {
@@ -70,9 +71,10 @@ function GateReviewBody({
   const canOperate = useCanOperateResearch(environmentId);
   const client = getResearchClient();
 
+  const withMetrics = (text: string) => resolveMetricPlaceholders(text, snapshot.metrics, m);
   const defaultNote =
     finding.caveats[0] !== undefined
-      ? gt`Add the critic's caveat: ${{ caveat: finding.caveats[0] }}`
+      ? gt`Add the critic's caveat: ${{ caveat: withMetrics(finding.caveats[0]) }}`
       : "";
   const [note, setNote] = useState(defaultNote);
   const [submitting, setSubmitting] = useState(false);
@@ -186,7 +188,7 @@ function GateReviewBody({
             </div>
 
             <blockquote className="max-w-[75ch] border-l-2 border-border pl-4 text-base leading-relaxed font-medium text-foreground">
-              {finding.claim}
+              {withMetrics(finding.claim)}
             </blockquote>
             {interval ? (
               <div className="text-sm font-medium tabular-nums">
@@ -204,7 +206,7 @@ function GateReviewBody({
               </span>
               <span>
                 <T>
-                  scope: <Var>{finding.scope}</Var>
+                  scope: <Var>{withMetrics(finding.scope)}</Var>
                 </T>
               </span>
               <span
@@ -250,8 +252,10 @@ function GateReviewBody({
                       {idx + 1}
                     </span>
                     <div className="min-w-0 flex-1">
-                      <span className="font-medium text-foreground">{entry.attack}</span>{" "}
-                      <span className="text-muted-foreground">{entry.response}</span>
+                      <span className="font-medium text-foreground">
+                        {withMetrics(entry.attack)}
+                      </span>{" "}
+                      <span className="text-muted-foreground">{withMetrics(entry.response)}</span>
                     </div>
                     <Badge size="sm" variant={entry.landed ? "error" : "secondary"}>
                       {entry.landed ? <T>landed</T> : <T>held</T>}
@@ -263,7 +267,7 @@ function GateReviewBody({
               {finding.caveats.map((caveat) => (
                 <p key={caveat} className="max-w-[75ch] text-sm text-warning-foreground">
                   <T>
-                    Caveat from the critic: <Var>{caveat}</Var>
+                    Caveat from the critic: <Var>{withMetrics(caveat)}</Var>
                   </T>
                 </p>
               ))}

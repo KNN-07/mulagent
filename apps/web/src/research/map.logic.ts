@@ -12,7 +12,7 @@ import type {
 } from "@t3tools/contracts/research";
 
 import { isKeptRun } from "@t3tools/research-report/chart";
-import { mSource, msg } from "gt-react";
+import { mSource, msg, part, plural } from "gt-react";
 
 import type { MessageResolver } from "~/i18n/messages";
 
@@ -25,6 +25,7 @@ import {
   NODE_STATUS_LABELS,
   runVerdictLabel,
   formatMetricCompact,
+  resolveMetricPlaceholders,
 } from "./researchPresentation";
 
 export type MapFilterMode = "all" | "open" | "claims";
@@ -240,7 +241,8 @@ export function buildResearchMap(
         id,
         kind: "workflow-node",
         label: stage.title,
-        subtitle: stage.verdict ?? stage.summary ?? stage.kind,
+        subtitle:
+          stage.verdict ?? stage.summary ?? (stage.kind === "custom" ? stage.key : stage.kind),
         statusText: resolve(NODE_STATUS_LABELS[stage.status]),
         tone: gate ? "waiting" : toneForWorkflowNode(stage.status),
         column,
@@ -363,7 +365,7 @@ export function buildResearchMap(
         kind: "unassigned",
         label: resolve(msg("Unassigned records")),
         subtitle: resolve(
-          msg`${{ runs: unassignedRuns.length }} runs · ${{ claims: unassignedFindings.length }} claims`,
+          msg`${plural({ runs: unassignedRuns.length }, { one: part`${{ runs: unassignedRuns.length }} run`, other: part`${{ runs: unassignedRuns.length }} runs` })} · ${plural({ claims: unassignedFindings.length }, { one: part`${{ claims: unassignedFindings.length }} claim`, other: part`${{ claims: unassignedFindings.length }} claims` })}`,
         ),
         statusText: resolve(msg("Unassigned records")),
         tone: "planned",
@@ -394,7 +396,7 @@ export function buildResearchMap(
         id: `finding:${finding.id}`,
         kind: "claim",
         label: resolve(msg`Claim ${{ label: finding.label }}`),
-        subtitle: finding.claim,
+        subtitle: resolveMetricPlaceholders(finding.claim, snapshot.metrics, resolve),
         statusText: resolve(FINDING_STATUS_LABELS[finding.status]),
         tone: toneForFinding(finding),
         column: COLUMN.outcome,
@@ -439,7 +441,15 @@ export function buildResearchMap(
     snapshot.findings.filter(
       (finding) => finding.status === "rejected" || finding.status === "critic-broken",
     ).length;
-  const running = snapshot.branches.filter((branch) => branch.status === "running").length;
+  // As the fleet page counts: every running step, then running loops between steps. A promoted
+  // branch can still have a step running.
+  const runningNodes = snapshot.nodes.filter((node) => node.status === "running");
+  const busyBranchIds = new Set(runningNodes.map((node) => node.branchId));
+  const running =
+    runningNodes.length +
+    snapshot.branches.filter(
+      (branch) => branch.status === "running" && !branch.paused && !busyBranchIds.has(branch.id),
+    ).length;
 
   return {
     width,
