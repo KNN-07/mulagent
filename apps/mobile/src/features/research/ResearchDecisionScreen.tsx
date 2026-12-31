@@ -233,7 +233,7 @@ function RunStatus(props: {
           onPress={() =>
             void Dialog.confirm({
               title: gt`Cancel run ${{ number: run.number }}?`,
-              message: gt`Only this job stops. Its branch keeps going, and the run stays in the ledger as cancelled.`,
+              message: gt`This stops the run’s job and records the run as cancelled. If no other run passes this step, the workflow may prune the branch.`,
               cancelText: gt`Let it run`,
               confirmText: gt`Cancel run`,
               destructive: true,

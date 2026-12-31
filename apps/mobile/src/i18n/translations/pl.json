@@ -8905,7 +8905,7 @@
   "cc1f514fa1e06ce4": "Submit decision",
   "998ef4633443eb40": ["Run ", ["number"], ": ", ["change"]],
   "d60d92341d2fa927": ["Anulować przebieg ", ["number"], "?"],
-  "3aeb5b59271ec1d2": "Zatrzyma się tylko to zadanie. Gałąź działa dalej, a przebieg pozostanie w rejestrze jako anulowany.",
+  "58e4e990e9564157": "Zadanie tego przebiegu zostanie zatrzymane, a przebieg zapisany jako anulowany. Jeśli żaden inny przebieg nie zaliczy tego kroku, przepływ pracy może odrzucić gałąź.",
   "6a6117c4d683f29a": "Pozwól działać",
   "2189db9a1df7517a": "Ponów zbieranie",
   "fa9f279bac7cbc8b": "Approval requires checked evidence.",

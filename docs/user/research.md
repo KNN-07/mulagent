@@ -39,7 +39,7 @@ The monitor flags a score worse than its baseline, a non-finite measurement, or 
 
 Select a run in the experiment log, a branch’s **Results** or **Autoresearch** to inspect it. The inspector compares the result with its paired baseline and shows the commit, frozen plan and spend behind it. **Logs** reads the job’s latest output when you open it. **Artifacts** shows figures, previews text, tables and notebooks, and downloads files up to 10 MiB. Larger files, such as checkpoints, stay on the machine that hosts the project, and the inspector lists their size and SHA-256.
 
-To stop one bad run without pruning its branch, choose **Cancel run**. If the inspector reports missing evidence, fix the backend problem it names and choose **Retry collection**.
+To stop one bad run without stopping the whole branch yourself, choose **Cancel run**. The run stays in the log as cancelled. If no other run passes that step, the workflow may prune the branch. If the inspector reports missing evidence, fix the backend problem it names and choose **Retry collection**.
 
 To request cancellation when a live measurement is NaN or infinite, enable **Stop runs on NaN or infinity** on the project overview. It starts off and applies to running and future jobs. Switching it off prevents new cancellation requests. It cannot undo one already sent. A delayed or unavailable live log can also delay or prevent early stopping.
 

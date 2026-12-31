@@ -551,11 +551,18 @@ describe("research workspace browser interactions", () => {
   it("retries missing evidence and shows artifacts without fetching ones over the limit", async () => {
     const base = createInitialSeedSnapshots().find((s) => s.project.id === WORLD_MODEL_PROJECT_ID)!;
     const job = base.jobs.find((entry) => entry.collectionStatus === "partial")!;
-    const run = base.runs.find((entry) => entry.id === job.runId)!;
-    setup(base);
+    const run = {
+      ...base.runs.find((entry) => entry.id === job.runId)!,
+      trackerUrls: [
+        { sink: "wandb" as const, url: "https://wandb.ai/run" },
+        { sink: "mlflow" as const, url: "javascript:alert(1)" },
+      ],
+    };
+    setup({ ...base, runs: base.runs.map((entry) => (entry.id === run.id ? run : entry)) });
     const detail = await new MockResearchClient([base]).getRunDetail(base.project.id, run.id);
     const table = detail.artifacts[0]!;
     const figure = { ...table, id: "f", filename: "loss.png", contentType: "image/png" };
+    const notes = { ...table, id: "n", filename: "notes.md", contentType: "text/plain" };
     const checkpoint = {
       ...table,
       id: "c",
@@ -566,7 +573,7 @@ describe("research workspace browser interactions", () => {
     };
     mockState.getRunDetail.mockResolvedValue({
       ...detail,
-      artifacts: [table, figure, checkpoint],
+      artifacts: [table, figure, checkpoint, notes],
     });
     const png = await new Promise<Blob>((resolve, reject) =>
       Object.assign(document.createElement("canvas"), { width: 4, height: 4 }).toBlob((blob) =>
@@ -577,7 +584,9 @@ describe("research workspace browser interactions", () => {
       async ({ artifact }: { artifact: typeof table }) =>
         artifact.id === "f"
           ? { blob: png, truncated: false }
-          : { blob: new Blob(["seed,score\n0,0.77"]), truncated: true },
+          : artifact.id === "n"
+            ? { blob: new Blob(["![x](https://evil.example/x.png)"]), truncated: false }
+            : { blob: new Blob(["seed,score\n0,0.77"]), truncated: true },
     );
     using created = vi.spyOn(URL, "createObjectURL");
     using revoked = vi.spyOn(URL, "revokeObjectURL");
@@ -595,12 +604,24 @@ describe("research workspace browser interactions", () => {
       run.id,
       environmentId,
     );
+    // The recovered evidence shows without waiting for the ledger to report a change.
+    await vi.waitFor(() => expect(mockState.getRunDetail).toHaveBeenCalledTimes(2));
+    await expect.element(inspector.getByRole("link", { name: "wandb" })).toBeVisible();
+    await expect.element(inspector.getByRole("link", { name: "mlflow" })).not.toBeInTheDocument();
 
     await userEvent.click(inspector.getByRole("button", { name: /^Artifacts/ }));
     const image = inspector.getByRole("img", { name: "loss.png" });
     await vi.waitFor(() =>
       expect((image.element() as HTMLImageElement).naturalWidth).toBeGreaterThan(0),
     );
+    await userEvent.click(inspector.getByRole("button", { name: "Zoom loss.png" }));
+    const zoomed = page.getByRole("dialog").getByRole("img", { name: "loss.png" });
+    await vi.waitFor(() =>
+      expect((zoomed.element() as HTMLImageElement).naturalWidth).toBeGreaterThan(0),
+    );
+    expect(revoked).not.toHaveBeenCalledWith((zoomed.element() as HTMLImageElement).src);
+    await userEvent.keyboard("{Escape}");
+    await expect.element(zoomed).not.toBeInTheDocument();
     await expect.element(inspector.getByText(/^Too large for browser preview/)).toBeVisible();
     await expect.element(inspector.getByText("deadbeef")).toBeVisible();
     await userEvent.click(inspector.getByRole("button", { name: "Preview scores.csv" }));
@@ -609,6 +630,9 @@ describe("research workspace browser interactions", () => {
     expect(
       mockState.fetchRunArtifact.mock.calls.map(([request]) => request.artifact.filename),
     ).toEqual(["loss.png", "scores.csv"]);
+    // An experiment's Markdown must not reach the network, so it shows as source.
+    await userEvent.click(inspector.getByRole("button", { name: "Preview notes.md" }));
+    await expect.element(inspector.getByText("![x](https://evil.example/x.png)")).toBeVisible();
 
     await userEvent.click(inspector.getByRole("button", { name: "Metrics and checks" }));
     expect(revoked.mock.calls.map(([url]) => url)).toEqual(

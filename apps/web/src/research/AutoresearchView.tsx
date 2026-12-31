@@ -60,6 +60,10 @@ import {
 import { useCanOperateResearch } from "./rpcClient";
 import { RunInspector } from "./RunInspector";
 
+function revealInspector(node: HTMLElement | null) {
+  node?.scrollIntoView({ block: "nearest" });
+}
+
 function RunOutcome({ run }: { readonly run: Run }) {
   const m = useMessages();
   const state = run.status === "queued" || run.status === "cancelled" ? run.status : null;
@@ -101,7 +105,8 @@ function ActiveLoopWorkspace({
   const branchRuns = snapshot.runs
     .filter((run) => run.branchId === branch.id)
     .sort((a, b) => b.number - a.number);
-  const visibleRuns = branchRuns.slice(0, 20);
+  // The chart covers every run, so the one it opens may be older than the list shows.
+  const visibleRuns = branchRuns.filter((run, index) => index < 20 || run.id === expandedRunId);
   const completedRuns = branchRuns.filter(
     (run) => run.status === "finished" || run.status === "failed" || run.status === "cancelled",
   );
@@ -341,7 +346,10 @@ function ActiveLoopWorkspace({
                         </button>
 
                         {isExpanded ? (
-                          <div className="border-t border-border/60 bg-background/60 p-4">
+                          <div
+                            ref={revealInspector}
+                            className="border-t border-border/60 bg-background/60 p-4"
+                          >
                             <RunInspector
                               environmentId={environmentId}
                               snapshot={snapshot}
@@ -440,6 +448,7 @@ function ActiveLoopWorkspace({
                       metrics={snapshot.metrics}
                       spec={spec}
                       model={chart}
+                      onInspect={setExpandedRunId}
                     />
                   ) : null}
                 </div>

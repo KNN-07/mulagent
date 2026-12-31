@@ -84,7 +84,7 @@ export function ProjectFilesView({ environmentId, projectId }: ProjectFilesViewP
               <FileCode2Icon aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
               <Tooltip>
                 <TooltipTrigger
-                  render={<span className="min-w-0 flex-1 truncate font-mono text-xs" />}
+                  render={<span dir="ltr" className="min-w-0 flex-1 truncate font-mono text-xs" />}
                 >
                   {selectedPath}
                 </TooltipTrigger>

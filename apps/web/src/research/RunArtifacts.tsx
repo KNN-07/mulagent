@@ -4,7 +4,7 @@ import type { ResearchArtifact, Run } from "@t3tools/contracts/research";
 import { formatBytes } from "@t3tools/shared/formatBytes";
 import { T, useGT } from "gt-react";
 import { ChevronDownIcon, ChevronRightIcon, DownloadIcon, FileIcon } from "lucide-react";
-import { lazy, Suspense, useState } from "react";
+import { lazy, Suspense, useEffect, useState } from "react";
 
 import { ExpandedImageDialog } from "~/components/chat/ExpandedImageDialog";
 import {
@@ -22,6 +22,20 @@ import { downloadRunArtifact, fetchRunArtifact, type RunArtifactRequest } from "
 import { useLoaded } from "./useLoaded";
 
 const ResearchFileViewer = lazy(() => import("./ResearchFileViewer"));
+
+/** One URL per blob, shared by the card and its zoomed view, and revoked with the card. */
+function useObjectUrl(blob: Blob | undefined): string | null {
+  const [state, setState] = useState<{ readonly blob: Blob; readonly url: string } | null>(null);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- an object URL is a browser resource that must be revoked
+  useEffect(() => {
+    if (!blob) return;
+    const url = URL.createObjectURL(blob);
+    // oxlint-disable-next-line react/set-state-in-effect -- The URL exists only once this effect creates it.
+    setState({ blob, url });
+    return () => URL.revokeObjectURL(url);
+  }, [blob]);
+  return state && state.blob === blob ? state.url : null;
+}
 
 function DownloadButton({
   request,
@@ -84,13 +98,13 @@ function FigureCard({
   const gt = useGT();
   const [visible, setVisible] = useState(false);
   const [broken, setBroken] = useState(false);
-  const [expandedSrc, setExpandedSrc] = useState<string | null>(null);
+  const [expanded, setExpanded] = useState(false);
   const image = useLoaded(
     request.artifact.id,
     () => fetchRunArtifact(request, { preview: true }),
     visible && !stale,
   );
-  const blob = image.data?.blob;
+  const url = useObjectUrl(image.data?.blob);
   const name = request.artifact.filename;
   return (
     <figure className="flex min-w-0 flex-col overflow-hidden rounded-lg border border-border bg-card">
@@ -112,23 +126,15 @@ function FigureCard({
               image.reload();
             }}
           />
-        ) : blob ? (
+        ) : url ? (
           <button
             type="button"
             aria-label={gt`Zoom ${{ name }}`}
             className="flex min-w-0 flex-1 cursor-zoom-in items-center justify-center p-2 outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
-            onClick={(event) =>
-              setExpandedSrc(event.currentTarget.querySelector("img")?.src ?? null)
-            }
+            onClick={() => setExpanded(true)}
           >
             <img
-              // The URL belongs to this node, so it is revoked exactly when the node goes away.
-              ref={(node) => {
-                if (!node) return;
-                const url = URL.createObjectURL(blob);
-                node.src = url;
-                return () => URL.revokeObjectURL(url);
-              }}
+              src={url}
               alt={name}
               className="max-h-full max-w-full object-contain"
               onError={() => setBroken(true)}
@@ -146,13 +152,13 @@ function FigureCard({
         <ArtifactFacts artifact={request.artifact} />
         <DownloadButton request={request} stale={stale} />
       </figcaption>
-      {expandedSrc ? (
+      {expanded && url ? (
         <ExpandedImageDialog
           preview={{
-            images: [{ src: expandedSrc, name, mimeType: request.artifact.contentType }],
+            images: [{ src: url, name, mimeType: request.artifact.contentType }],
             index: 0,
           }}
-          onClose={() => setExpandedSrc(null)}
+          onClose={() => setExpanded(false)}
         />
       ) : null}
     </figure>

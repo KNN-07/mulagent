@@ -1,5 +1,6 @@
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import {
+  filePreviewKind,
   isWorkspaceAudioPreviewPath,
   isWorkspacePreviewEntryPath,
   isWorkspaceVideoPreviewPath,
@@ -19,7 +20,7 @@ export type ResearchFileSource =
 
 /**
  * Shows one research file read-only: notebooks with their saved outputs, Markdown, tables, images
- * and source all use the app's own file preview. `actionsTarget` is where the caller's header
+ * and source all use the app's own file preview. A run's artifact (`blob`) shows markup as source. `actionsTarget` is where the caller's header
  * takes the preview's actions; `null` leaves them out.
  */
 export default function ResearchFileViewer({
@@ -40,7 +41,16 @@ export default function ResearchFileViewer({
     actionsTarget,
   };
   if ("blob" in source) {
-    return <AttachmentFilePreview {...shared} sizeBytes={source.blob.size} file={source.blob} />;
+    // An experiment wrote these bytes, so markup in them must not load URLs or act as app links.
+    const kind = filePreviewKind({ name });
+    return (
+      <AttachmentFilePreview
+        {...shared}
+        sizeBytes={source.blob.size}
+        file={source.blob}
+        sourceOnly={kind === "markdown" || kind === "html" || kind === "mermaid"}
+      />
+    );
   }
   // The server serves only known preview types inline; source and data files need a download URL.
   const servedInline =

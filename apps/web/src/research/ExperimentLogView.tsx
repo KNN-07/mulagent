@@ -533,7 +533,7 @@ export function ProjectExperimentLogView({
     <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
       {snapshotResource.stale ? <ResearchStaleBanner status={snapshotResource.status} /> : null}
       <ProjectExperimentLogBody
-        key={`${resolvedResearchId}:${hash}`}
+        key={JSON.stringify([environmentId, resolvedResearchId, hash])}
         environmentId={environmentId}
         stale={snapshotResource.stale}
         snapshot={snapshotResource.data}

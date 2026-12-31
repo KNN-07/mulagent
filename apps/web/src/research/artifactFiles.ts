@@ -44,6 +44,6 @@ export async function downloadRunArtifact(request: RunArtifactRequest): Promise<
   setTimeout(() => URL.revokeObjectURL(url), 30_000);
   const anchor = document.createElement("a");
   anchor.href = url;
-  anchor.download = request.artifact.filename;
+  anchor.download = request.artifact.filename.replace(/[/\\\p{Cc}]/gu, "_");
   anchor.click();
 }

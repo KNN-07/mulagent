@@ -4,11 +4,13 @@ import {
   isActiveResearchRun,
   isIncompleteResearchCollection,
   latestResearchMetricsBySplit,
+  researchMetricDelta,
   researchRunBaseline,
 } from "@t3tools/client-runtime/state/research";
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import type {
   IntegrityCheck,
+  JobStatus,
   ResearchJobLogs,
   ResearchRunDetail,
   Run,
@@ -18,6 +20,7 @@ import { selectMetricForRun } from "@t3tools/research-report/placeholders";
 import { formatDuration } from "@t3tools/shared/usageLimitsCopy";
 import { formatUsd } from "@t3tools/shared/usageFormat";
 import { terminalOutputPlainText } from "@t3tools/shared/terminalOutput";
+import { isWebUrl } from "@t3tools/shared/url";
 import { msg, T, useGT, useMessages, Var, type Msg } from "gt-react";
 import {
   ExternalLinkIcon,
@@ -272,14 +275,16 @@ function MetricsSection({
 function LogsSection({
   environmentId,
   run,
+  job,
   stale,
 }: {
   readonly environmentId: EnvironmentId;
   readonly run: Run;
+  readonly job: JobStatus | undefined;
   readonly stale: boolean;
 }) {
   const logs = useLoaded<ResearchJobLogs>(
-    run.status,
+    JSON.stringify([run.status, job?.collectionStatus, job?.logAvailable]),
     () => getResearchClient().getJobLogs(run.researchProjectId, run.id, environmentId),
     !stale,
   );
@@ -350,7 +355,13 @@ interface RunInspectorProps {
 }
 
 export function RunInspector(props: RunInspectorProps) {
-  return <RunInspectorBody key={props.run.id} {...props} />;
+  const { environmentId, run } = props;
+  return (
+    <RunInspectorBody
+      key={JSON.stringify([environmentId, run.researchProjectId, run.id])}
+      {...props}
+    />
+  );
 }
 
 function RunInspectorBody({ environmentId, snapshot, run, stale, onClose }: RunInspectorProps) {
@@ -387,11 +398,13 @@ function RunInspectorBody({ environmentId, snapshot, run, stale, onClose }: RunI
     ...snapshot.metrics.filter((metric) => metric.runId === run.id),
   ];
 
+  // The experiment reports these, so a `javascript:` URL must never become a link.
+  const trackers = run.trackerUrls.filter((tracker) => isWebUrl(tracker.url));
   const active = isActiveResearchRun(run);
   const incomplete = isIncompleteResearchCollection(job);
   const value = spec ? selectMetricForRun(runMetrics, run.id, spec.metric)?.value : undefined;
   const baseline = researchRunBaseline(runMetrics, spec);
-  const delta = value !== undefined && baseline !== undefined ? value - baseline : undefined;
+  const delta = researchMetricDelta(value, baseline?.value);
   const improved =
     delta === undefined || delta === 0 ? null : delta > 0 === (spec?.higherIsBetter ?? true);
   const startedAt = Date.parse(job?.startedAt ?? run.createdAt);
@@ -489,7 +502,11 @@ function RunInspectorBody({ environmentId, snapshot, run, stale, onClose }: RunI
                 variant="outline"
                 disabled={!canOperate || mutating}
                 onClick={() =>
-                  mutate(() => client.retryCollection(run.researchProjectId, run.id, environmentId))
+                  mutate(() =>
+                    client
+                      .retryCollection(run.researchProjectId, run.id, environmentId)
+                      .then(detail.reload),
+                  )
                 }
               >
                 <RefreshCwIcon aria-hidden="true" />
@@ -512,8 +529,12 @@ function RunInspectorBody({ environmentId, snapshot, run, stale, onClose }: RunI
             {formatMetricCompact(value, spec?.metric)}
           </span>
         </Fact>
-        <Fact label={<T>Paired baseline</T>}>
-          <span className="font-mono text-base">{formatMetricCompact(baseline, spec?.metric)}</span>
+        <Fact
+          label={baseline?.source === "planned" ? <T>Planned baseline</T> : <T>Paired baseline</T>}
+        >
+          <span className="font-mono text-base">
+            {formatMetricCompact(baseline?.value, spec?.metric)}
+          </span>
         </Fact>
         <Fact label={<T>vs. baseline</T>}>
           <span
@@ -584,10 +605,10 @@ function RunInspectorBody({ environmentId, snapshot, run, stale, onClose }: RunI
             </code>
           </Fact>
         ) : null}
-        {run.trackerUrls.length > 0 ? (
+        {trackers.length > 0 ? (
           <Fact label={<T>Trackers</T>} className="col-span-full">
             <span className="flex flex-wrap gap-x-4 gap-y-1">
-              {run.trackerUrls.map((tracker) => (
+              {trackers.map((tracker) => (
                 <a
                   key={`${tracker.sink}:${tracker.url}`}
                   href={tracker.url}
@@ -636,7 +657,7 @@ function RunInspectorBody({ environmentId, snapshot, run, stale, onClose }: RunI
         {section === "metrics" ? (
           <MetricsSection run={run} metrics={runMetrics} detail={detail.data} />
         ) : section === "logs" ? (
-          <LogsSection environmentId={environmentId} run={run} stale={stale} />
+          <LogsSection environmentId={environmentId} run={run} job={job} stale={stale} />
         ) : detail.data?.artifacts.length ? (
           <RunArtifacts
             environmentId={environmentId}
@@ -669,8 +690,8 @@ function RunInspectorBody({ environmentId, snapshot, run, stale, onClose }: RunI
             </AlertDialogTitle>
             <AlertDialogDescription>
               <T>
-                Only this job stops. Its branch keeps going, and the run stays in the ledger as
-                cancelled.
+                This stops the run’s job and records the run as cancelled. If no other run passes
+                this step, the workflow may prune the branch.
               </T>
             </AlertDialogDescription>
           </AlertDialogHeader>

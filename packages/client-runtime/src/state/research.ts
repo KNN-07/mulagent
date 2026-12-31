@@ -134,11 +134,24 @@ export function actionableResearchRuns(
 export function researchRunBaseline(
   metrics: readonly RunMetric[],
   spec: Pick<ExperimentSpec, "baseline"> | undefined,
+): { readonly value: number; readonly source: "measured" | "planned" } | undefined {
+  let paired: RunMetric | undefined;
+  for (const metric of metrics) {
+    if (metric.name !== "baseline" || metric.split !== "holdout") continue;
+    if ((paired?.step ?? -1) <= (metric.step ?? -1)) paired = metric;
+  }
+  if (paired) return { value: paired.value, source: "measured" };
+  return spec?.baseline === undefined ? undefined : { value: spec.baseline, source: "planned" };
+}
+
+/** `value - baseline`, or nothing when either is missing or was logged as NaN or infinity. */
+export function researchMetricDelta(
+  value: number | undefined,
+  baseline: number | undefined,
 ): number | undefined {
-  return (
-    metrics.findLast((metric) => metric.name === "baseline" && metric.split === "holdout")?.value ??
-    spec?.baseline
-  );
+  if (value === undefined || baseline === undefined) return undefined;
+  const delta = value - baseline;
+  return Number.isFinite(delta) ? delta : undefined;
 }
 
 const METRIC_SPLITS = ["holdout", "test", "val", "train", undefined] as const;
@@ -161,6 +174,8 @@ export function researchArtifactPreview(
 ): "too-large" | "image" | "text" | "file" | "none" {
   if (artifact.sizeBytes > RESEARCH_ARTIFACT_MAX_BYTES) return "too-large";
   const { contentType } = artifact;
+  // Both can carry script, so neither is shown even if a server labels one this way.
+  if (/^(?:image\/svg\+xml|text\/html)\b/i.test(contentType)) return "none";
   if (contentType.startsWith("image/")) return "image";
   if (contentType.startsWith("text/") || contentType === "application/json") return "text";
   if (/^(?:audio|video)\//.test(contentType) || /\.ipynb$/i.test(artifact.filename)) return "file";

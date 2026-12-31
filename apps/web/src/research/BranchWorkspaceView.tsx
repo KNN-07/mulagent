@@ -33,6 +33,7 @@ import {
 import { Textarea } from "~/components/ui/textarea";
 import { Toggle, ToggleGroup } from "~/components/ui/toggle-group";
 import { cn } from "~/lib/utils";
+import { useDiffPanelStore } from "~/diffPanelStore";
 import { useRightPanelStore } from "~/rightPanelStore";
 import { useQuietThreadShell } from "~/state/entities";
 import { textDirection } from "~/textDirection";
@@ -812,11 +813,12 @@ function BranchWorkspaceBody({
                       <Link
                         to="/$environmentId/$threadId"
                         params={{ environmentId, threadId: diffThreadId }}
-                        onClick={() =>
-                          useRightPanelStore
-                            .getState()
-                            .open(scopeThreadRef(environmentId, diffThreadId), "diff")
-                        }
+                        onClick={() => {
+                          const target = scopeThreadRef(environmentId, diffThreadId);
+                          // A pending edit is what the thread's newest checkpoint changed.
+                          useDiffPanelStore.getState().selectLatestTurn(target);
+                          useRightPanelStore.getState().open(target, "diff");
+                        }}
                       />
                     }
                   >
