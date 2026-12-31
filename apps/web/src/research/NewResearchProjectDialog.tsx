@@ -6,6 +6,7 @@ import {
   type ApprovalMode,
   type ResearchProject,
 } from "@t3tools/contracts/research";
+import { useDebouncedValue } from "@tanstack/react-pacer";
 import { msg, T, useGT, useMessages } from "gt-react";
 import { useRef, useState, type FormEvent } from "react";
 
@@ -24,16 +25,11 @@ import {
 import { Input } from "~/components/ui/input";
 import { Label } from "~/components/ui/label";
 import { Radio, RadioGroup } from "~/components/ui/radio-group";
-import {
-  Select,
-  SelectItem,
-  SelectPopup,
-  SelectTrigger,
-  SelectValue,
-} from "~/components/ui/select";
 import { Switch } from "~/components/ui/switch";
 import { Textarea } from "~/components/ui/textarea";
 
+import { PaperLookupStatus, PaperPreview } from "./PaperPreview";
+import { ResearchGoalPicker, type ResearchGoalWorkflow } from "./ResearchGoalPicker";
 import { errorMessage, reportMutationError, getResearchClient } from "./researchStore";
 import { WorkflowYamlCodeEditor } from "./WorkflowYamlWidgets";
 
@@ -41,36 +37,11 @@ interface NewResearchProjectDialogProps {
   readonly open: boolean;
   readonly onOpenChange: (open: boolean) => void;
   readonly environmentId?: EnvironmentId | null;
-  readonly initialTitle?: string;
+  readonly initialTitle?: string | undefined;
+  /** Opens on reproducing this paper. */
+  readonly initialPaperId?: string | undefined;
   readonly onCreated: (project: ResearchProject) => void;
 }
-
-const WORKFLOW_PRESETS = [
-  {
-    value: "research.yaml",
-    label: msg("research.yaml (full survey, ideas, fan-out, critic, report)"),
-  },
-  {
-    value: "hillclimb.yaml",
-    label: msg("hillclimb.yaml (fixed-budget autoresearch loop)"),
-  },
-  {
-    value: "reproduce.yaml",
-    label: msg("reproduce.yaml (paper baseline reproduction and audit)"),
-  },
-  {
-    value: "survey.yaml",
-    label: msg("survey.yaml (literature synthesis and taxonomy)"),
-  },
-  {
-    value: "prove.yaml",
-    label: msg("prove.yaml (Lean 4 formal verification loop)"),
-  },
-  {
-    value: "custom",
-    label: msg("Describe your own"),
-  },
-] as const;
 
 const APPROVAL_OPTIONS: ReadonlyArray<{
   readonly value: ApprovalMode;
@@ -97,8 +68,14 @@ const APPROVAL_OPTIONS: ReadonlyArray<{
 const CUSTOM_WORKFLOW_YAML_PLACEHOLDER =
   "name: custom\nnodes:\n  search: { agent: scout }\n  report: { agent: writer, needs: [search] }";
 
+/** The server names a folder after at most this much of a paper's title. */
+const PROJECT_NAME_LENGTH = 80;
+
 export function NewResearchProjectDialog(props: NewResearchProjectDialogProps) {
-  return props.open ? <NewResearchProjectForm {...props} /> : null;
+  if (!props.open) return null;
+  // The palette can replace an open dialog, and one paper's edits must not carry to the next.
+  const subject = [props.environmentId, props.initialPaperId, props.initialTitle];
+  return <NewResearchProjectForm key={JSON.stringify(subject)} {...props} />;
 }
 
 function NewResearchProjectForm({
@@ -107,6 +84,7 @@ function NewResearchProjectForm({
   onCreated,
   environmentId,
   initialTitle = "",
+  initialPaperId,
 }: NewResearchProjectDialogProps) {
   const gt = useGT();
   const m = useMessages();
@@ -114,8 +92,11 @@ function NewResearchProjectForm({
   const canOperate = useCanOperateResearch(environmentId);
   const [title, setTitle] = useState(initialTitle);
   const [goal, setGoal] = useState("");
-  const [paper, setPaper] = useState("");
-  const [workflow, setWorkflow] = useState<string>("research.yaml");
+  const [paper, setPaper] = useState(initialPaperId ?? "");
+  const [settledPaper, paperDebouncer] = useDebouncedValue(paper, { wait: 400 });
+  const [workflow, setWorkflow] = useState<ResearchGoalWorkflow>(
+    initialPaperId === undefined ? "research.yaml" : "reproduce.yaml",
+  );
   const [workflowPrompt, setWorkflowPrompt] = useState("");
   const [workflowSource, setWorkflowSource] = useState("");
   const [showYamlEditor, setShowYamlEditor] = useState(false);
@@ -129,18 +110,21 @@ function NewResearchProjectForm({
   const [llmUsdPerWeek, setLlmUsdPerWeek] = useState("45");
   const [submitting, setSubmitting] = useState(false);
   const generationSeqRef = useRef(0);
+  const goalRef = useRef<HTMLTextAreaElement>(null);
+  const formRef = useRef<HTMLFormElement>(null);
 
   const isCustomWorkflow = workflow === "custom";
   const isReproduction = workflow === "reproduce.yaml";
   const canDirect = workflow === "research.yaml" || isReproduction || workflow === "hillclimb.yaml";
   const arxivId = isReproduction ? parseResearchArxivId(paper) : undefined;
   const invalidPaper = isReproduction && !!paper.trim() && !arxivId;
+  // A half-typed ID is not a mistake yet, and a lookup per keystroke would hit arXiv's rate limit.
+  const showInvalidPaper = invalidPaper && settledPaper === paper;
+  const paperSettled = parseResearchArxivId(settledPaper) === arxivId;
   const paperUrl = arxivId ? `https://arxiv.org/abs/${arxivId}` : undefined;
   const defaultTarget = gt`Reproduce the main result using the published metric and data split.`;
   const projectGoal = paperUrl ? `${goal.trim() || defaultTarget}\n${paperUrl}` : goal.trim();
   const hasWorkflowSource = workflowSource.trim().length > 0;
-  const selectedWorkflow =
-    WORKFLOW_PRESETS.find((preset) => preset.value === workflow) ?? WORKFLOW_PRESETS[0];
 
   const cancelWorkflowGeneration = () => {
     generationSeqRef.current += 1;
@@ -211,6 +195,8 @@ function NewResearchProjectForm({
       )
       .then(
         (created) => {
+          // Another dialog took this one's place, so closing or navigating would interrupt it.
+          if (!formRef.current) return;
           onOpenChange(false);
           onCreated(created);
         },
@@ -228,45 +214,35 @@ function NewResearchProjectForm({
         if (!submitting) onOpenChange(nextOpen);
       }}
     >
-      <DialogPopup className="max-h-[calc(100dvh-3rem)]">
-        <form className="flex min-h-0 flex-col" onSubmit={handleSubmit}>
+      <DialogPopup
+        className="max-h-[calc(100dvh-3rem)] sm:max-w-2xl"
+        // A paper makes Start usable at once. Focus there would let a held Enter spend the budget.
+        initialFocus={
+          initialPaperId === undefined
+            ? undefined
+            : (openType) => (openType === "touch" ? true : goalRef.current)
+        }
+      >
+        <form ref={formRef} className="flex min-h-0 flex-col" onSubmit={handleSubmit}>
           <DialogHeader>
             <DialogTitle>
               <T>Start research in a new project</T>
             </DialogTitle>
             <DialogDescription>
-              <T>Choose a workflow or select reproduce.yaml to start from an arXiv paper.</T>
+              <T>Pick a goal, then set what the agents may spend and decide on their own.</T>
             </DialogDescription>
           </DialogHeader>
 
           <DialogPanel>
-            <div className="flex flex-col gap-1.5">
-              <Label htmlFor="new-research-workflow">
-                <T>Workflow preset</T>
-              </Label>
-              <Select
-                value={workflow}
-                disabled={submitting}
-                onValueChange={(next) => {
-                  if (typeof next === "string") {
-                    if (next !== "custom") cancelWorkflowGeneration();
-                    setWorkflow(next);
-                    setWorkflowError(null);
-                  }
-                }}
-              >
-                <SelectTrigger id="new-research-workflow">
-                  <SelectValue>{m(selectedWorkflow.label)}</SelectValue>
-                </SelectTrigger>
-                <SelectPopup>
-                  {WORKFLOW_PRESETS.map((preset) => (
-                    <SelectItem key={preset.value} value={preset.value}>
-                      {m(preset.label)}
-                    </SelectItem>
-                  ))}
-                </SelectPopup>
-              </Select>
-            </div>
+            <ResearchGoalPicker
+              value={workflow}
+              disabled={submitting}
+              onChange={(next) => {
+                if (next !== "custom") cancelWorkflowGeneration();
+                setWorkflow(next);
+                setWorkflowError(null);
+              }}
+            />
 
             {isReproduction ? (
               <div className="flex flex-col gap-1.5">
@@ -278,11 +254,17 @@ function NewResearchProjectForm({
                   value={paper}
                   disabled={submitting}
                   onChange={(event) => setPaper(event.target.value)}
+                  onKeyDown={(event) => {
+                    if (event.key !== "Enter") return;
+                    // After pasting a link, Enter means "look it up", not "start spending".
+                    event.preventDefault();
+                    paperDebouncer.flush();
+                  }}
                   placeholder="https://arxiv.org/abs/1706.03762v7"
-                  aria-invalid={invalidPaper}
-                  aria-describedby={invalidPaper ? "new-research-paper-error" : undefined}
+                  aria-invalid={showInvalidPaper}
+                  aria-describedby={showInvalidPaper ? "new-research-paper-error" : undefined}
                 />
-                {invalidPaper ? (
+                {showInvalidPaper ? (
                   <p
                     id="new-research-paper-error"
                     role="alert"
@@ -290,37 +272,30 @@ function NewResearchProjectForm({
                   >
                     <T>Enter an arXiv or alphaXiv link, or an arXiv ID.</T>
                   </p>
-                ) : paperUrl ? (
-                  <a
-                    className="w-fit break-all text-xs text-muted-foreground underline underline-offset-2 hover:text-foreground"
-                    href={paperUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                  >
-                    {paperUrl}
-                  </a>
-                ) : null}
+                ) : !arxivId ? null : !paperSettled ? (
+                  <PaperLookupStatus />
+                ) : (
+                  <PaperPreview
+                    key={JSON.stringify([environmentId, arxivId])}
+                    environmentId={environmentId ?? undefined}
+                    arxivId={arxivId}
+                    onUseTitle={
+                      title.trim() || submitting
+                        ? undefined
+                        : (paperTitle) =>
+                            setTitle(paperTitle.trim().slice(0, PROJECT_NAME_LENGTH).trimEnd())
+                    }
+                  />
+                )}
               </div>
             ) : null}
-
-            <div className="flex flex-col gap-1.5">
-              <Label htmlFor="new-research-title">
-                <T>Project slug (optional)</T>
-              </Label>
-              <Input
-                id="new-research-title"
-                value={title}
-                disabled={submitting}
-                onChange={(event) => setTitle(event.target.value)}
-                placeholder={gt`e.g. world-model-planning`}
-              />
-            </div>
 
             <div className="flex flex-col gap-1.5">
               <Label htmlFor="new-research-goal">
                 {paperUrl ? <T>Reproduction target (optional)</T> : <T>Research goal</T>}
               </Label>
               <Textarea
+                ref={goalRef}
                 id="new-research-goal"
                 rows={3}
                 required={!paperUrl}
@@ -332,6 +307,19 @@ function NewResearchProjectForm({
                     ? defaultTarget
                     : gt`Describe the hypothesis, benchmark, baseline, or theorem to investigate`
                 }
+              />
+            </div>
+
+            <div className="flex flex-col gap-1.5">
+              <Label htmlFor="new-research-title">
+                <T>Project name (optional)</T>
+              </Label>
+              <Input
+                id="new-research-title"
+                value={title}
+                disabled={submitting}
+                onChange={(event) => setTitle(event.target.value)}
+                placeholder={gt`e.g. world-model-planning`}
               />
             </div>
 

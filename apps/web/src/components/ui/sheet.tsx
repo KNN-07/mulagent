@@ -15,6 +15,10 @@ function Sheet<Payload>(props: SheetPrimitive.Root.Props<Payload>) {
   );
 }
 
+function SheetTrigger(props: SheetPrimitive.Trigger.Props) {
+  return <SheetPrimitive.Trigger data-slot="sheet-trigger" {...props} />;
+}
+
 function SheetPortal(props: SheetPrimitive.Portal.Props) {
   return <SheetPrimitive.Portal container={usePortalContainer()} {...props} />;
 }
@@ -166,6 +170,7 @@ function SheetDescription({ className, ...props }: SheetPrimitive.Description.Pr
 
 export {
   Sheet,
+  SheetTrigger,
   SheetPortal,
   SheetBackdrop,
   SheetBackdrop as SheetOverlay,

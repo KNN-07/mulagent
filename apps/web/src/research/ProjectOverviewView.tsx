@@ -4,7 +4,7 @@ import type { EnvironmentId, ProjectId } from "@t3tools/contracts/baseSchemas";
 import type { BranchId, Gate, ResearchProjectId } from "@t3tools/contracts/research";
 import { Link } from "@tanstack/react-router";
 import { part, plural, msg, T, useGT, useMessages, Var, type Msg } from "gt-react";
-import { ArrowRightIcon, FlaskConicalIcon, PlayIcon } from "lucide-react";
+import { ArrowRightIcon, FlaskConicalIcon, LibraryIcon, PlayIcon, SearchIcon } from "lucide-react";
 import { useState, type FormEvent } from "react";
 
 import { Badge } from "~/components/ui/badge";
@@ -21,6 +21,7 @@ import { BestSoFarChart } from "./BestSoFarChart";
 import { BudgetRequestSummary } from "./BudgetRequestSummary";
 import type { ResearchWorkspaceSnapshot } from "./client";
 import { DecisionQuestionCard } from "./DecisionQuestionCard";
+import { LiteraturePanel } from "./LiteraturePanel";
 import {
   deriveBranchBestResult,
   deriveNeedsYouItems,
@@ -92,6 +93,47 @@ const PROJECT_STATUS_META: Record<
   },
 };
 
+function LiteratureSection({
+  environmentId,
+  snapshot,
+}: {
+  readonly environmentId: EnvironmentId;
+  readonly snapshot: ResearchWorkspaceSnapshot;
+}) {
+  const gt = useGT();
+  const papers = snapshot.literature ?? [];
+  return (
+    <section
+      aria-labelledby="overview-literature-heading"
+      className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-card p-4"
+    >
+      <div className="flex min-w-0 items-center gap-3">
+        <LibraryIcon aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
+        <div className="min-w-0">
+          <h2 id="overview-literature-heading" className="text-sm font-semibold text-foreground">
+            <T>Literature</T>
+          </h2>
+          <p className="text-xs text-muted-foreground">
+            {papers.length
+              ? gt`${plural({ count: papers.length }, { one: part`${{ count: papers.length }} paper`, other: part`${{ count: papers.length }} papers` })} saved in this project`
+              : gt`Find related work, or a paper worth reproducing.`}
+          </p>
+        </div>
+      </div>
+      <LiteraturePanel
+        environmentId={environmentId}
+        savedPapers={papers}
+        trigger={
+          <Button size="sm" variant="outline">
+            <SearchIcon aria-hidden="true" />
+            <T>Browse papers</T>
+          </Button>
+        }
+      />
+    </section>
+  );
+}
+
 function DormantActivationCard({
   environmentId,
   snapshot,
@@ -131,7 +173,7 @@ function DormantActivationCard({
   return (
     <section
       aria-labelledby="dormant-research-heading"
-      className="mx-auto flex w-full max-w-2xl flex-col gap-5 rounded-2xl border border-border bg-card p-6"
+      className="flex flex-col gap-5 rounded-2xl border border-border bg-card p-6"
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2">
@@ -1112,6 +1154,10 @@ function ActiveProjectOverviewBody({
           )}
         </section>
 
+        <div className="@[48rem]:col-span-2 @[80rem]:col-span-4">
+          <LiteratureSection environmentId={environmentId} snapshot={snapshot} />
+        </div>
+
         {bestSummary ? (
           <div className="min-w-0 rounded-xl border border-border bg-card p-4 @[48rem]:col-span-2 @[80rem]:col-span-4">
             <PlanView
@@ -1184,11 +1230,13 @@ export function ProjectOverviewView({
       <div className="topbar-scroll-fade scrollbar-gutter-both @container min-h-0 flex-1 overflow-y-auto">
         <WorkspacePageContainer width="workspace" className="gap-4">
           {dormant ? (
-            <DormantActivationCard
+            <div
               key={JSON.stringify([environmentId, snapshot.project.id])}
-              environmentId={environmentId}
-              snapshot={snapshot}
-            />
+              className="mx-auto flex w-full max-w-2xl flex-col gap-4"
+            >
+              <DormantActivationCard environmentId={environmentId} snapshot={snapshot} />
+              <LiteratureSection environmentId={environmentId} snapshot={snapshot} />
+            </div>
           ) : (
             <ActiveProjectOverviewBody
               key={JSON.stringify([environmentId, snapshot.project.id])}

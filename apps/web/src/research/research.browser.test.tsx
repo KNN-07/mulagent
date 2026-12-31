@@ -49,6 +49,8 @@ const mockState: {
   fetchArtifact: Mock<ResearchClient["fetchArtifact"]>;
   revisePlan: Mock<ResearchClient["revisePlan"]>;
   compareRuns: Mock<ResearchClient["compareRuns"]>;
+  previewPaper: Mock<ResearchClient["previewPaper"]>;
+  searchLiterature: Mock<ResearchClient["searchLiterature"]>;
   refreshReport: Mock<(environmentId: EnvironmentId, projectId: ResearchProjectId) => void>;
   reportRevision: number | undefined;
   files: Record<string, string>;
@@ -74,6 +76,8 @@ const mockState: {
   fetchArtifact: vi.fn(),
   revisePlan: vi.fn(),
   compareRuns: vi.fn(),
+  previewPaper: vi.fn(),
+  searchLiterature: vi.fn(),
   refreshReport: vi.fn(),
   reportRevision: undefined,
   files: {},
@@ -98,6 +102,8 @@ vi.mock("./researchStore", () => ({
     fetchArtifact: mockState.fetchArtifact,
     revisePlan: mockState.revisePlan,
     compareRuns: mockState.compareRuns,
+    previewPaper: mockState.previewPaper,
+    searchLiterature: mockState.searchLiterature,
   }),
   refreshResearchReport: (environmentId: EnvironmentId, projectId: ResearchProjectId) =>
     mockState.refreshReport(environmentId, projectId),
@@ -217,6 +223,8 @@ function setup(snapshot: ResearchWorkspaceSnapshot) {
   mockState.fetchArtifact = vi.fn(client.fetchArtifact);
   mockState.revisePlan = vi.fn(client.revisePlan);
   mockState.compareRuns = vi.fn(client.compareRuns);
+  mockState.previewPaper = vi.fn(client.previewPaper);
+  mockState.searchLiterature = vi.fn(client.searchLiterature);
   mockState.refreshReport = vi.fn();
   mockState.reportRevision = undefined;
   mockState.files = {};
@@ -731,8 +739,9 @@ describe("research workspace browser interactions", () => {
       />,
     );
     const dialog = screen.getByRole("dialog", { name: "Start research in a new project" });
-    await userEvent.click(dialog.getByRole("combobox", { name: "Workflow preset" }));
-    await userEvent.click(page.getByRole("option", { name: /reproduce.yaml/ }));
+    // Newcomers see goals. The preset files are for those who open the rest.
+    await expect.element(dialog).not.toMatchTextContent(/\.yaml/);
+    await userEvent.click(dialog.getByRole("radio", { name: "Reproduce a paper" }));
     const paper = dialog.getByLabelText("Paper link or arXiv ID (optional)");
     const start = dialog.getByRole("button", { name: "Start research loop" });
     await userEvent.fill(paper, "https://example.org/abs/1706.03762");
@@ -758,6 +767,192 @@ describe("research workspace browser interactions", () => {
         { arxivId: "1706.03762v7", directorWorkers: 2 },
       );
     });
+  });
+
+  it("previews the paper last entered and offers its title as the project name", async () => {
+    setup(createInitialSeedSnapshots()[0]!);
+    const environmentId = EnvironmentId.make("remote");
+    const preview = (arxivId: string, title: string) => ({
+      arxivId,
+      title,
+      authors: ["Ada", "Ben", "Cleo", "Dev"],
+      year: 2017,
+      abstract: "We propose a new network.",
+      url: `https://arxiv.org/abs/${arxivId}`,
+      pdfUrl: `https://arxiv.org/pdf/${arxivId}`,
+    });
+    const first = Promise.withResolvers<ReturnType<typeof preview>>();
+    mockState.previewPaper
+      .mockReturnValueOnce(first.promise)
+      .mockRejectedValueOnce(new Error("Requested version not found"))
+      .mockResolvedValueOnce({
+        ...preview("2401.00001v3", "Second paper"),
+        pdfUrl: "javascript:alert(1)",
+        codeUrl: "https://github.com/example/second",
+      });
+    await using _viewport = await useDesktopViewport();
+    await using screen = await render(
+      <NewResearchProjectDialog
+        open
+        onOpenChange={vi.fn()}
+        environmentId={environmentId}
+        initialPaperId="1706.03762"
+        onCreated={vi.fn()}
+      />,
+    );
+    const dialog = screen.getByRole("dialog");
+    await expect.element(dialog.getByRole("radio", { name: "Reproduce a paper" })).toBeChecked();
+    await vi.waitFor(() =>
+      expect(mockState.previewPaper).toHaveBeenCalledExactlyOnceWith(
+        { paperId: "1706.03762" },
+        environmentId,
+      ),
+    );
+    // Start is ready as soon as a paper is given, so focus must not wait on it.
+    await expect.element(dialog.getByLabelText("Reproduction target (optional)")).toHaveFocus();
+
+    const paper = dialog.getByLabelText("Paper link or arXiv ID (optional)");
+    await userEvent.fill(paper, "arxiv.org/abs/2401.00001v3");
+    await userEvent.keyboard("{Enter}");
+    await expect.element(dialog.getByText("Requested version not found")).toBeVisible();
+    expect(mockState.startProject).not.toHaveBeenCalled();
+    first.resolve(preview("1706.03762v7", "First paper"));
+    await first.promise;
+    await userEvent.click(dialog.getByRole("button", { name: "Try again" }));
+
+    const card = dialog.getByRole("article", { name: "Second paper" });
+    await expect.element(card.getByText("arXiv:2401.00001v3")).toBeVisible();
+    await expect.element(card.getByText("Ada, Ben, Cleo et al.")).toBeVisible();
+    await expect
+      .element(card.getByRole("link", { name: "Code repository" }))
+      .toHaveAttribute("href", "https://github.com/example/second");
+    await expect.element(card.getByRole("link", { name: "PDF" })).not.toBeInTheDocument();
+    await expect.element(dialog.getByText("First paper")).not.toBeInTheDocument();
+
+    await userEvent.click(card.getByRole("button", { name: "Use title as project name" }));
+    await expect
+      .element(dialog.getByLabelText("Project name (optional)"))
+      .toHaveValue("Second paper");
+  });
+
+  it("starts over when another paper or machine replaces an open dialog", async () => {
+    setup(createInitialSeedSnapshots()[0]!);
+    mockState.previewPaper.mockRejectedValue(new Error("offline"));
+    const starting = Promise.withResolvers<ResearchProject>();
+    mockState.startProject.mockReturnValueOnce(starting.promise);
+    const onOpenChange = vi.fn();
+    const onCreated = vi.fn();
+    const view = (environmentId: string, paperId: string) => (
+      <NewResearchProjectDialog
+        open
+        onOpenChange={onOpenChange}
+        environmentId={EnvironmentId.make(environmentId)}
+        initialPaperId={paperId}
+        onCreated={onCreated}
+      />
+    );
+    await using screen = await render(view("local", "1706.03762"));
+    const dialog = screen.getByRole("dialog");
+    const paper = dialog.getByLabelText("Paper link or arXiv ID (optional)");
+    const name = dialog.getByLabelText("Project name (optional)");
+    await userEvent.fill(name, "first");
+
+    await screen.rerender(view("local", "2401.00001"));
+    await expect.element(paper).toHaveValue("2401.00001");
+    await expect.element(name).toHaveValue("");
+
+    await userEvent.fill(name, "second");
+    (
+      dialog.getByRole("button", { name: "Start research loop" }).element() as HTMLButtonElement
+    ).focus();
+    await userEvent.keyboard("{Enter}");
+    await expect.element(name).toBeDisabled();
+    await screen.rerender(view("remote", "2401.00001"));
+    await expect.element(name).toHaveValue("");
+    await expect.element(name).toBeEnabled();
+    // The replaced dialog's start settles late and must leave the new dialog open.
+    starting.resolve(mockState.projects[0]!);
+    await starting.promise;
+    expect(onOpenChange).not.toHaveBeenCalled();
+    expect(onCreated).not.toHaveBeenCalled();
+  });
+
+  it("searches the literature, reports missing sources, and starts a reproduction", async () => {
+    const base = createInitialSeedSnapshots().find((s) => s.project.id === WORLD_MODEL_PROJECT_ID)!;
+    setup({
+      ...base,
+      literature: [{ id: "arxiv:2401.00001", title: "Saved paper", authors: ["Ada"] }],
+    });
+    mockState.searchLiterature
+      .mockRejectedValueOnce(new Error("search literature"))
+      .mockResolvedValueOnce({
+        papers: [
+          {
+            id: "arxiv:1706.03762",
+            title: "Attention",
+            authors: ["Ada"],
+            arxivId: "1706.03762",
+            url: "https://arxiv.org/abs/1706.03762",
+          },
+          { id: "pubmed:7", title: "Vision", authors: [], url: "javascript:alert(1)" },
+        ],
+        warnings: [{ source: "semanticScholar", reason: "unavailable" }],
+      });
+    const environmentId = EnvironmentId.make("remote");
+    await using _viewport = await useDesktopViewport();
+    await using screen = await render(
+      <ReportView environmentId={environmentId} projectId={base.project.projectId} />,
+    );
+    await userEvent.click(screen.getByRole("button", { name: "Literature" }));
+    const panel = page.getByRole("dialog", { name: "Literature" });
+    await expect.element(panel.getByRole("article", { name: "Saved paper" })).toBeVisible();
+
+    for (const source of ["arXiv", "Semantic Scholar", "PubMed"])
+      await userEvent.click(panel.getByRole("button", { name: source, exact: true }));
+    await userEvent.fill(panel.getByRole("searchbox"), "attention");
+    await userEvent.keyboard("{Enter}");
+    await expect.element(panel.getByText("Literature search failed")).toBeVisible();
+    await userEvent.click(panel.getByRole("button", { name: "Clear search" }));
+    await expect.element(panel.getByRole("article", { name: "Saved paper" })).toBeVisible();
+    await userEvent.fill(panel.getByRole("searchbox"), "attention");
+    await userEvent.keyboard("{Enter}");
+    expect(mockState.searchLiterature).toHaveBeenLastCalledWith(
+      { query: "attention", sources: ["arxiv", "semanticScholar", "pubmed"] },
+      environmentId,
+    );
+    await expect
+      .element(
+        panel.getByText("Couldn't reach Semantic Scholar. Showing results from 2 other sources."),
+      )
+      .toBeVisible();
+    // The same query again is a new search, not the previous answer.
+    const repeated =
+      Promise.withResolvers<Awaited<ReturnType<ResearchClient["searchLiterature"]>>>();
+    const answer = await mockState.searchLiterature.mock.results.at(-1)!.value;
+    mockState.searchLiterature.mockReturnValueOnce(repeated.promise);
+    await userEvent.click(panel.getByRole("button", { name: "Clear search" }));
+    await userEvent.fill(panel.getByRole("searchbox"), "attention");
+    await userEvent.keyboard("{Enter}");
+    await expect.element(panel.getByText("Searching papers…")).toBeVisible();
+    await expect.element(panel.getByRole("article")).not.toBeInTheDocument();
+    repeated.resolve(answer);
+
+    const vision = panel.getByRole("article", { name: "Vision" });
+    await expect.element(vision.getByText("PubMed")).toBeVisible();
+    await expect.element(vision.getByRole("link")).not.toBeInTheDocument();
+    await expect
+      .element(vision.getByRole("button", { name: "Reproduce paper" }))
+      .not.toBeInTheDocument();
+
+    await userEvent.click(
+      panel
+        .getByRole("article", { name: "Attention" })
+        .getByRole("button", { name: "Reproduce paper" }),
+    );
+    const dialog = page.getByRole("dialog", { name: "Start research in a new project" });
+    await expect
+      .element(dialog.getByLabelText("Paper link or arXiv ID (optional)"))
+      .toHaveValue("1706.03762");
   });
 
   it("supports uncapped compute and custom workflow generation with stale cancellation in NewResearchProjectDialog", async () => {
@@ -808,8 +1003,9 @@ describe("research workspace browser interactions", () => {
     await expect.element(dialog.getByText(/weekly LLM cap still applies/i)).toBeVisible();
 
     // Switch to custom workflow: Start is disabled until YAML exists.
-    await userEvent.click(dialog.getByRole("combobox", { name: "Workflow preset" }));
-    await userEvent.click(page.getByRole("option", { name: "Describe your own" }));
+    await userEvent.click(dialog.getByRole("button", { name: "More workflows" }));
+    await expect.element(dialog.getByText("survey.yaml")).toBeVisible();
+    await userEvent.click(dialog.getByRole("radio", { name: "Custom workflow" }));
     const startBtn = dialog.getByRole("button", { name: "Start research loop" });
     await expect.element(startBtn).toBeDisabled();
 

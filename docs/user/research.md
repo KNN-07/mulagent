@@ -4,17 +4,19 @@ Start with a question, a comparison, and a condition that would change your mind
 
 ## Choose a workflow
 
-Add a folder to open its **Overview**. The global command palette opens the new overview even when a draft is visible. To move an existing draft and keep it open, use **Add Project** in that draft’s project picker. Enter the question and choose **Start research** when you are ready. The question is fixed once the project starts. To choose a preset, open **Research → Start research in a new project** on the machine that should run the work.
+Add a folder to open its **Overview**. The global command palette opens the new overview even when a draft is visible. To move an existing draft and keep it open, use **Add Project** in that draft’s project picker. Enter the question and choose **Start research** when you are ready. The question is fixed once the project starts. To start from a goal instead, open **Research → Start research in a new project** on the machine that should run the work.
 
-| Goal                        | Preset      | What to review                                                                            |
-| --------------------------- | ----------- | ----------------------------------------------------------------------------------------- |
-| Understand prior work       | `survey`    | Read the cited themes, published baselines, and open questions in **Report**.             |
-| Check an existing result    | `reproduce` | Compare the reproduction with its reference under the same evaluation protocol.           |
-| Test competing explanations | `research`  | Choose ideas at the gate, then compare independent branches and review the claims.        |
-| Optimize a fixed evaluation | `hillclimb` | Pin the evaluator, limit editable files, and follow retained changes in **Autoresearch**. |
-| Check a formal statement    | `prove`     | Compare the statement and its back-translation before approving a proof attempt.          |
+| Goal                        | Choose                      | What to review                                                                            |
+| --------------------------- | --------------------------- | ----------------------------------------------------------------------------------------- |
+| Test competing explanations | **Ask a research question** | Choose ideas at the gate, then compare independent branches and review the claims.        |
+| Check an existing result    | **Reproduce a paper**       | Compare the reproduction with its reference under the same evaluation protocol.           |
+| Optimize a fixed evaluation | **Optimize a metric**       | Pin the evaluator, limit editable files, and follow retained changes in **Autoresearch**. |
+| Understand prior work       | **Literature survey**       | Read the cited themes, published baselines, and open questions in **Report**.             |
+| Check a formal statement    | **Formal proof**            | Compare the statement and its back-translation before approving a proof attempt.          |
 
-To reproduce a paper, choose **reproduce.yaml** in **Start research in a new project**. Paste an arXiv or alphaXiv link, or enter an arXiv ID such as `1706.03762v7`. Name a specific table or result under **Reproduction target**, or leave it blank to investigate the main result. When you start, the selected server looks up the paper on arXiv and saves its metadata in **Report → Literature**. An unversioned ID selects the latest available version. If the requested version cannot be found, no project is created. You can also leave the paper field blank and describe a reproduction in your own words.
+The last two are under **More workflows**, with **Custom workflow** for describing your own steps or writing the YAML. Opening it also shows the preset file behind each goal.
+
+To reproduce a paper, paste its arXiv or alphaXiv link, or an arXiv ID such as `1706.03762v7`, into the global command palette and choose **Reproduce paper**. You can also choose **Reproduce a paper** in **Start research in a new project** and enter it there. A preview shows the paper and a code repository if its abstract links to one. You can start without waiting for the preview. Name a specific table or result under **Reproduction target**, or leave it blank to investigate the main result. When you start, the selected server looks up the paper on arXiv and saves its metadata in **Report → Literature**. An unversioned ID selects the latest available version. If the requested version cannot be found, no project is created. You can also leave the paper field blank and describe a reproduction in your own words.
 
 ## Follow a project from question to report
 
@@ -78,6 +80,8 @@ New installs group the sidebar by project. To switch an existing install, turn o
 In the full research workflow, MulAgent searches for papers, builds a cited survey, and ranks ideas using pairwise comparisons and a search for similar work. At the idea gate, select one to three ideas to plan. Each selected idea gets a frozen experiment spec with a stop rule. Planning stops if no configured backend can meet a spec's resource request.
 
 The scout and novelty checks send search terms to arXiv, Semantic Scholar, alphaXiv, PubMed and the bioRxiv index on OpenAlex. Set `OPENALEX_API_KEY` on the server for a separate request allowance and broader OpenAlex searches. A search can continue when one index is unavailable. Ask an agent to search a specific index in chat and save relevant papers to the project. For example, ask "Search PubMed for recent papers on visual perception and save the closest matches."
+
+To look for papers yourself, choose **Browse papers** on **Overview** or **Literature** on **Report**. It lists the papers saved in the project and searches the same indexes. arXiv results cover the last three months, so use another source for older work. If a source is unavailable, the results name it. Choose **Reproduce paper** on a result to start a new project from it. Searching does not save papers to the project.
 
 Each idea explains how it differs from prior work. Open **Prior work** in the report for an experiment to see its sources and the comparisons saved with its plan. The survey requires a page excerpt before it can cite a baseline score. Select a citation in **Literature** to find the paper and expand its saved excerpts.
 

@@ -71,6 +71,7 @@ import {
   CornerLeftUpIcon,
   CpuIcon,
   FileSearchIcon,
+  FileCheckIcon,
   FileSpreadsheetIcon,
   FlaskConicalIcon,
   FolderGit2Icon,
@@ -154,6 +155,7 @@ import { useAtomQueryRunner } from "../state/use-atom-query-runner";
 import { useScratchProject } from "../hooks/useScratchProject";
 import { useWorkflowEnvironmentIds } from "./workflows/useWorkflowEnvironmentIds";
 import { useStartTriage } from "../hooks/useStartTriage";
+import { detectResearchPaperQuery } from "@t3tools/client-runtime/state/research-papers";
 import { pickTriageEnvironment } from "@t3tools/client-runtime/state/triage-target";
 import { useNewProject } from "../hooks/useNewProject";
 import { useSetEnvironmentPinned } from "../hooks/useEnvironmentPin";
@@ -355,7 +357,11 @@ function openIntentView(
 
 const NEW_THREAD_NO_PROJECT_VALUE = "new-thread-in:no-project";
 
-type OpenResearchProject = (environmentId: EnvironmentId, initialTitle?: string) => void;
+interface ResearchProjectPrefill {
+  readonly initialTitle?: string | undefined;
+  readonly initialPaperId?: string | undefined;
+}
+type OpenResearchProject = (environmentId: EnvironmentId, prefill?: ResearchProjectPrefill) => void;
 // A sync IPC read, so it runs once: switching frontends always reloads the window.
 let runningCustomFrontend: boolean | undefined;
 function isRunningCustomFrontend(): boolean {
@@ -366,12 +372,11 @@ function isRunningCustomFrontend(): boolean {
 export function CommandPalette({ children }: { children: ReactNode }) {
   useCommandPaletteMount();
   const navigate = useNavigate();
-  const [researchDialog, setResearchDialog] = useState<{
-    environmentId: EnvironmentId;
-    initialTitle: string;
-  } | null>(null);
-  const openResearchProject: OpenResearchProject = (environmentId, initialTitle = "") => {
-    setResearchDialog({ environmentId, initialTitle });
+  const [researchDialog, setResearchDialog] = useState<
+    (ResearchProjectPrefill & { readonly environmentId: EnvironmentId }) | null
+  >(null);
+  const openResearchProject: OpenResearchProject = (environmentId, prefill) => {
+    setResearchDialog({ ...prefill, environmentId });
   };
   const state = useCommandPaletteStore();
   const setOpen = (open: boolean) => dispatchCommandPalette({ _tag: "SetOpen", open });
@@ -427,6 +432,7 @@ export function CommandPalette({ children }: { children: ReactNode }) {
           open
           environmentId={researchDialog.environmentId}
           initialTitle={researchDialog.initialTitle}
+          initialPaperId={researchDialog.initialPaperId}
           onOpenChange={(open) => {
             if (!open) setResearchDialog(null);
           }}
@@ -1373,7 +1379,7 @@ function OpenCommandPaletteDialog(props: {
     descriptionBelow: true,
     icon: <FlaskConicalIcon className={ITEM_ICON_CLASS} />,
     run: async () => {
-      props.openResearchProject(environmentId, initialTitle);
+      props.openResearchProject(environmentId, { initialTitle });
     },
   });
 
@@ -2424,8 +2430,37 @@ function OpenCommandPaletteDialog(props: {
     },
     messages,
   );
+  const paperId = currentView === null ? detectResearchPaperQuery(deferredQuery) : undefined;
+  const paperEnvironmentId =
+    newProjectEnvironmentOptions.find(
+      ({ environmentId }) =>
+        environmentId === researchEnvironmentId && researchEnvironments.has(environmentId),
+    )?.environmentId ?? researchEnvironment?.environmentId;
+  const paperGroups: CommandPaletteView["groups"] =
+    paperId !== undefined && paperEnvironmentId !== undefined
+      ? [
+          {
+            value: "research-paper",
+            label: gt`Paper`,
+            items: [
+              {
+                kind: "action",
+                value: "action:reproduce-paper",
+                searchTerms: [],
+                title: gt`Reproduce paper ${{ paperId }}…`,
+                description: gt`Preview it, then start a research project that checks its result`,
+                descriptionBelow: true,
+                icon: <FileCheckIcon className={ITEM_ICON_CLASS} />,
+                run: async () => {
+                  props.openResearchProject(paperEnvironmentId, { initialPaperId: paperId });
+                },
+              },
+            ],
+          },
+        ]
+      : [];
   // Jump shortcuts number the project rows as shown, so a pin cannot move a number to another row.
-  const filteredGroups = searchedGroups.map((group) => {
+  const filteredGroups = [...paperGroups, ...searchedGroups].map((group) => {
     if (group.value !== NEW_THREAD_IN_GROUP) return group;
     const jumpItems = new Map(
       enumerateCommandPaletteItems(

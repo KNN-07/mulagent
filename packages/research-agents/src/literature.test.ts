@@ -36,6 +36,7 @@ describe("literature adapters", () => {
     expect(parseResearchArxivId("https://arxiv.org/pdf/hep-th/9901001v2.pdf#page=3")).toBe(
       "hep-th/9901001v2",
     );
+    expect(parseResearchArxivId("arxiv.org/abs/1706.03762v7")).toBe("1706.03762v7");
     expect(parseResearchArxivId("https://arxiv.org.example.org/abs/1706.03762")).toBeUndefined();
     expect(parseResearchArxivId("1706.03762v0")).toBeUndefined();
     expect(await arxiv.lookup("1706.03762")).toMatchObject({
