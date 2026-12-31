@@ -8,9 +8,9 @@ import { sameData } from "./sameData.ts";
 
 type Reason = ResearchRunComparison["compatibility"]["reasons"][number];
 
-function latestMetrics(detail: ResearchRunDetail) {
+function latestMetrics(metrics: Iterable<RunMetric>) {
   const latest = new Map<string, RunMetric>();
-  for (const metric of detail.metrics) {
+  for (const metric of metrics) {
     const key = JSON.stringify([metric.name, metric.split]);
     if ((latest.get(key)?.step ?? -1) <= (metric.step ?? -1)) latest.set(key, metric);
   }
@@ -93,8 +93,8 @@ export function compareResearchRuns(
   base: ResearchRunDetail,
   target: ResearchRunDetail,
 ): Omit<ResearchRunComparison, "diff" | "diffTruncated" | "diffUnavailableReason"> {
-  const left = latestMetrics(base);
-  const right = latestMetrics(target);
+  const left = latestMetrics(base.metrics);
+  const right = latestMetrics(target.metrics);
   const metricDeltas = [];
   for (const [key, metric] of left) {
     const other = right.get(key);
@@ -143,6 +143,58 @@ export function comparisonMetricDirection(
     specs.flatMap((spec) => (spec?.metric === name ? [spec.higherIsBetter] : [])),
   );
   return directions.size === 1 ? [...directions][0] : undefined;
+}
+
+export interface ComparisonMetricRow {
+  readonly name: string;
+  readonly split: RunMetric["split"];
+  readonly primary: boolean;
+  readonly base: number | undefined;
+  readonly target: number | undefined;
+  readonly delta: number | undefined;
+}
+
+const ROW_SPLITS = ["holdout", "test", "val", undefined, "train"] as const;
+
+/**
+ * The shared metrics, primary ones first. A comparison has no delta for a score that one run lacks
+ * or logged as NaN, so each primary split without one gets its own row. A plan is judged on held-out
+ * data, so a primary metric without any gets an empty holdout row.
+ */
+export function comparisonMetricRows(
+  comparison: Pick<ResearchRunComparison, "baseRunId" | "targetRunId" | "metricDeltas">,
+  metrics: readonly RunMetric[],
+  primary: ReadonlySet<string>,
+): readonly ComparisonMetricRow[] {
+  const key = (name: string, split: RunMetric["split"]) => JSON.stringify([name, split]);
+  const compared = new Set(comparison.metricDeltas.map(({ name, split }) => key(name, split)));
+  const [base, target] = [comparison.baseRunId, comparison.targetRunId].map((id) =>
+    latestMetrics(metrics.filter((metric) => metric.runId === id && primary.has(metric.name))),
+  ) as [Map<string, RunMetric>, Map<string, RunMetric>];
+  const missing = [...primary].flatMap((name) => {
+    const recorded = ROW_SPLITS.filter((split) =>
+      [compared, base, target].some((rows) => rows.has(key(name, split))),
+    );
+    const heldOut = recorded.some((split) => split !== undefined && split !== "train");
+    return (heldOut ? recorded : ["holdout" as const, ...recorded])
+      .filter((split) => !compared.has(key(name, split)))
+      .map((split) => ({
+        name,
+        split,
+        primary: true,
+        base: base.get(key(name, split))?.value,
+        target: target.get(key(name, split))?.value,
+        delta: undefined,
+      }));
+  });
+  const shared = comparison.metricDeltas.map((row) => ({
+    ...row,
+    split: row.split,
+    primary: primary.has(row.name),
+  }));
+  const rank = (row: ComparisonMetricRow) =>
+    row.primary ? ROW_SPLITS.indexOf(row.split) : ROW_SPLITS.length;
+  return [...shared, ...missing].sort((a, b) => rank(a) - rank(b));
 }
 
 export interface ComparisonDiffBlock {

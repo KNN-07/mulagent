@@ -1,12 +1,12 @@
 import {
   comparisonDiffBlocks,
   comparisonMetricDirection,
+  comparisonMetricRows,
   type ComparisonDiffBlock,
 } from "@t3tools/client-runtime/state/research-compare";
-import { formatGpuHours, isActiveResearchRun } from "@t3tools/client-runtime/state/research";
+import { findResearchRunJob, formatGpuHours } from "@t3tools/client-runtime/state/research";
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import type { ResearchBranch, ResearchRunComparison, Run } from "@t3tools/contracts/research";
-import { selectMetricForRun } from "@t3tools/research-report/placeholders";
 import { formatDuration } from "@t3tools/shared/usageLimitsCopy";
 import { formatUsd } from "@t3tools/shared/usageFormat";
 import { msg, T, useGT, useMessages, type Msg } from "gt-react";
@@ -129,7 +129,13 @@ function RunSlot({
               <span className="font-mono tabular-nums">#{run.number}</span> <bdi>{run.change}</bdi>
             </p>
             <p className="text-2xs wrap-anywhere text-muted-foreground">
-              <bdi>{branch ? `${branch.label} · ${branch.title}` : run.branchId}</bdi>
+              {branch ? (
+                <>
+                  <bdi>{branch.label}</bdi> · <bdi>{branch.title}</bdi>
+                </>
+              ) : (
+                run.branchId
+              )}
             </p>
             <p className="mt-1.5 flex flex-wrap gap-1">
               <Badge size="sm" variant={runStatusBadgeVariant(run.status)}>
@@ -269,22 +275,7 @@ function MetricDeltas({
     (run) => snapshot.branches.find((branch) => branch.id === run.branchId)?.spec,
   );
   const primary = new Set(specs.flatMap((spec) => (spec ? [spec.metric] : [])));
-  const measured = new Set(comparison.metricDeltas.map((row) => row.name));
-  const rows = [
-    ...comparison.metricDeltas.toSorted(
-      (a, b) => Number(primary.has(b.name)) - Number(primary.has(a.name)),
-    ),
-    // A primary metric that one run lacks or logged as NaN has no delta, and must not go missing.
-    ...[...primary]
-      .filter((name) => !measured.has(name))
-      .map((name) => ({
-        name,
-        split: undefined,
-        base: selectMetricForRun(snapshot.metrics, base.id, name)?.value,
-        target: selectMetricForRun(snapshot.metrics, target.id, name)?.value,
-        delta: undefined,
-      })),
-  ];
+  const rows = comparisonMetricRows(comparison, snapshot.metrics, primary);
   if (rows.length === 0)
     return (
       <p className="py-2 text-muted-foreground">
@@ -298,7 +289,9 @@ function MetricDeltas({
         {rows.map((row) => {
           const higherIsBetter = comparisonMetricDirection(row.name, specs);
           const improved =
-            higherIsBetter === undefined || !row.delta ? null : row.delta > 0 === higherIsBetter;
+            higherIsBetter === undefined || !row.delta || !Number.isFinite(row.delta)
+              ? null
+              : row.delta > 0 === higherIsBetter;
           return (
             <TableRow key={JSON.stringify([row.name, row.split])}>
               <TableCell className="whitespace-normal">
@@ -311,7 +304,7 @@ function MetricDeltas({
                       {m(SPLIT_LABELS[row.split])}
                     </span>
                   ) : null}
-                  {primary.has(row.name) ? (
+                  {row.primary ? (
                     <Badge size="sm" variant="outline">
                       <T context="the main metric of an experiment">Primary</T>
                     </Badge>
@@ -401,7 +394,8 @@ function ParameterDiffs({ diffs }: { readonly diffs: readonly ParameterDiff[] })
 }
 
 function runDurationMs(run: Run) {
-  return run.endedAt ? Date.parse(run.endedAt) - Date.parse(run.createdAt) : undefined;
+  const elapsed = Date.parse(run.endedAt ?? "") - Date.parse(run.createdAt);
+  return elapsed >= 0 ? elapsed : undefined;
 }
 
 function ResourceDeltas({
@@ -529,7 +523,18 @@ function ComparisonResult({
   readonly stale: boolean;
 }) {
   const comparison = useLoaded<ResearchRunComparison>(
-    JSON.stringify([base, target].map((run) => [run.status, run.integrity, run.endedAt])),
+    JSON.stringify(
+      [base, target].map((run) => {
+        const job = findResearchRunJob(run, snapshot.jobs);
+        return [
+          run.status,
+          run.integrity,
+          run.endedAt,
+          job?.collectionStatus,
+          job?.artifacts?.length,
+        ];
+      }),
+    ),
     () =>
       getResearchClient().compareRuns(
         {
@@ -577,19 +582,17 @@ function ComparisonResult({
           <PanelSection title={<T>Code changes</T>}>
             <CodeDiff comparison={data} />
           </PanelSection>
-          {isActiveResearchRun(base) || isActiveResearchRun(target) ? (
-            <div className="flex justify-end">
-              <Button
-                size="xs"
-                variant="ghost-muted"
-                disabled={stale || comparison.pending}
-                onClick={comparison.reload}
-              >
-                <RefreshCwIcon aria-hidden="true" />
-                <T>Refresh comparison</T>
-              </Button>
-            </div>
-          ) : null}
+          <div className="flex justify-end">
+            <Button
+              size="xs"
+              variant="ghost-muted"
+              disabled={stale || comparison.pending}
+              onClick={comparison.reload}
+            >
+              <RefreshCwIcon aria-hidden="true" />
+              <T>Refresh comparison</T>
+            </Button>
+          </div>
         </>
       ) : null}
     </div>
@@ -657,7 +660,7 @@ export function RunComparePanel({
       </div>
       {base && target ? (
         <ComparisonResult
-          key={JSON.stringify([base.id, target.id])}
+          key={JSON.stringify([environmentId, snapshot.project.id, base.id, target.id])}
           environmentId={environmentId}
           snapshot={snapshot}
           base={base}

@@ -14491,7 +14491,7 @@
   "709ec06581f3a34f": "Godziny na przebieg",
   "b143d7b0b929d70f": "Budżet gałęzi (GPU-h)",
   "864454381fbb3166": ["Zostaw budżet pusty, aby użyć ", { "i": 1, "v": "v" }, " GPU-h pierwotnej gałęzi. Ten projekt nie ma limitu obliczeń."],
-  "d78d1a68b808db4f": ["Zostaw budżet pusty, aby użyć ", { "i": 1, "v": "v" }, " GPU-h pierwotnej gałęzi albo tego, co zostało w projekcie, jeśli jest to mniej."],
+  "9771e60c93d78f1c": ["Zostaw budżet pusty, aby użyć ", { "i": 1, "v": "v" }, " GPU-h pierwotnej gałęzi lub więcej, jeśli wymaga tego zmieniony plan, ale nie więcej, niż zostało w projekcie."],
   "5e0aa9e14853e8bf": "Tworzenie eksperymentu…",
   "a87231ab1c5d5491": "Utwórz eksperyment",
   "61a3d1ef248832b0": ["Pobierz ", ["name"]],

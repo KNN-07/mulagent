@@ -13664,7 +13664,7 @@
   "709ec06581f3a34f": "Horas por execução",
   "b143d7b0b929d70f": "Orçamento do branch (GPU-h)",
   "864454381fbb3166": ["Deixe o orçamento vazio para usar as ", { "i": 1, "v": "v" }, " GPU-h do branch original. Este projeto não tem limite de computação."],
-  "d78d1a68b808db4f": ["Deixe o orçamento vazio para usar as ", { "i": 1, "v": "v" }, " GPU-h do branch original, ou o que resta ao projeto, se for menos."],
+  "9771e60c93d78f1c": ["Deixe o orçamento vazio para usar as ", { "i": 1, "v": "v" }, " GPU-h do branch original, ou mais se o plano revisado precisar, até o que resta ao projeto."],
   "5e0aa9e14853e8bf": "Criando experimento…",
   "a87231ab1c5d5491": "Criar experimento",
   "61a3d1ef248832b0": ["Baixar ", ["name"]],

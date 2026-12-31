@@ -5,7 +5,7 @@ import {
   ResearchRunId,
   type ResearchRunDetail,
 } from "@t3tools/contracts/research";
-import { compareResearchRuns } from "./researchCompare.ts";
+import { comparisonMetricRows, compareResearchRuns } from "./researchCompare.ts";
 
 function detail(id: string) {
   const runId = ResearchRunId.make(id);
@@ -53,6 +53,36 @@ describe("research run comparisons", () => {
   const base = detail("base");
   const target = detail("target");
   const compare = (other: ResearchRunDetail) => compareResearchRuns(base, other).compatibility;
+  it("keeps a row for each held-out primary score that has no delta", () => {
+    const rows = (...metrics: readonly (readonly ["base" | "target", string, number])[]) => {
+      const recorded = metrics.map(([id, split, value]) => ({
+        runId: { base, target }[id].run.id,
+        name: "loss",
+        split: split as "train" | "holdout" | "test",
+        value,
+      }));
+      const of = (run: ResearchRunDetail) => ({
+        ...run,
+        metrics: recorded.filter((metric) => metric.runId === run.run.id),
+      });
+      return comparisonMetricRows(
+        compareResearchRuns(of(base), of(target)),
+        recorded,
+        new Set(["loss"]),
+      ).map((row) => [row.split, row.base, row.target, row.delta]);
+    };
+    const train = [["base", "train", 3] as const, ["target", "train", 1] as const];
+    expect(rows(...train, ["base", "holdout", 2])).toEqual([
+      ["holdout", 2, undefined, undefined],
+      ["train", 3, 1, -2],
+    ]);
+    expect(rows(...train, ["base", "test", 2], ["target", "test", Number.NaN])).toEqual([
+      ["test", 2, Number.NaN, undefined],
+      ["train", 3, 1, -2],
+    ]);
+    expect(rows(...train)[0]).toEqual(["holdout", undefined, undefined, undefined]);
+  });
+
   it("requires matching protocols across branches and distinguishes incomplete evidence", () => {
     expect(compare(target)).toEqual({ status: "compatible", reasons: [] });
     expect(compare({ ...target, spec: undefined })).toEqual({

@@ -13444,7 +13444,7 @@
   "709ec06581f3a34f": "Timmar per körning",
   "b143d7b0b929d70f": "Grenens budget (GPU-h)",
   "864454381fbb3166": ["Lämna budgeten tom för att använda den ursprungliga grenens ", { "i": 1, "v": "v" }, " GPU-h. Projektet har inget beräkningstak."],
-  "d78d1a68b808db4f": ["Lämna budgeten tom för att använda den ursprungliga grenens ", { "i": 1, "v": "v" }, " GPU-h, eller det som finns kvar i projektet om det är mindre."],
+  "9771e60c93d78f1c": ["Lämna budgeten tom för att använda den ursprungliga grenens ", { "i": 1, "v": "v" }, " GPU-h, eller mer om den reviderade planen behöver det, upp till det som finns kvar i projektet."],
   "5e0aa9e14853e8bf": "Skapar experiment…",
   "a87231ab1c5d5491": "Skapa experiment",
   "61a3d1ef248832b0": ["Ladda ner ", ["name"]],

@@ -81,19 +81,29 @@ export function computeHoldOptions(gate: Pick<Gate, "options">) {
   };
 }
 
-// The server writes a budget gate's body as JSON: the run's inputs and the cost it reserved.
-const decodeBudgetGateBody = Schema.decodeUnknownOption(
-  Schema.fromJsonString(
-    Schema.Struct({
-      seed: Schema.optional(Schema.Number),
-      change: Schema.optional(Schema.String),
-      sourceCommit: Schema.optional(Schema.String),
-      spec: Schema.optional(Schema.Struct({ specHash: Schema.optional(Schema.String) })),
-      maximumUsd: Schema.optional(Schema.Number),
-      gpuHours: Schema.optional(Schema.Number),
-    }),
-  ),
-);
+const JsonObject = Schema.Record(Schema.String, Schema.Unknown);
+const isJsonObject = Schema.is(JsonObject);
+const decodeJsonObject = Schema.decodeUnknownOption(Schema.fromJsonString(JsonObject));
+
+/**
+ * The server writes a budget gate's body as JSON: the run's inputs and the cost it reserved. Each
+ * field is read on its own, so one of an unexpected type does not hide the others.
+ */
+function budgetGateBody(gate: Pick<Gate, "body">) {
+  const body = Option.getOrUndefined(decodeJsonObject(gate.body));
+  if (!body) return undefined;
+  const text = (value: unknown) => (typeof value === "string" ? value : undefined);
+  const number = (value: unknown) =>
+    typeof value === "number" && Number.isFinite(value) ? value : undefined;
+  return {
+    seed: number(body.seed),
+    change: text(body.change),
+    sourceCommit: text(body.sourceCommit),
+    specHash: isJsonObject(body.spec) ? text(body.spec.specHash) : undefined,
+    maximumUsd: number(body.maximumUsd),
+    gpuHours: number(body.gpuHours),
+  };
+}
 
 type GateContext = Pick<ResearchSnapshot, "nodes" | "branches" | "runs">;
 
@@ -102,16 +112,18 @@ export function researchGateBranchId(snapshot: GateContext, gate: Gate): BranchI
     gate.nodeId && snapshot.nodes.find((node) => node.id === gate.nodeId)?.branchId;
   if (nodeBranch) return nodeBranch;
   if (gate.branchId) return gate.branchId;
+  const runBranch = gate.runId && snapshot.runs.find((run) => run.id === gate.runId)?.branchId;
+  if (runBranch) return runBranch;
   // Older budget gates only identify a held run through the inputs in their body.
   if (gate.kind !== "budget") return undefined;
-  const held = Option.getOrUndefined(decodeBudgetGateBody(gate.body));
-  if (!held?.change || !held.sourceCommit || !held.spec?.specHash) return undefined;
-  const { change, seed, sourceCommit, spec } = held;
+  const held = budgetGateBody(gate);
+  if (!held?.change || !held.sourceCommit || !held.specHash) return undefined;
+  const { change, seed, sourceCommit, specHash } = held;
   const branchIds = new Set(
     snapshot.runs.flatMap((run) =>
       run.status === "queued" &&
       run.sourceCommit === sourceCommit &&
-      run.specHash === spec.specHash &&
+      run.specHash === specHash &&
       run.change === change &&
       run.seed === seed
         ? [run.branchId]
@@ -137,11 +149,11 @@ export function researchBudgetRequest(
   snapshot?: GateContext,
 ): ResearchBudgetRequest | undefined {
   if (gate.kind !== "budget") return undefined;
-  const body = Option.getOrUndefined(decodeBudgetGateBody(gate.body));
+  const body = budgetGateBody(gate);
   const seed = gate.budgetRequest?.seed ?? body?.seed;
   const gpuHours = gate.budgetRequest?.gpuHours ?? body?.gpuHours;
   const maximumUsd = gate.budgetRequest?.maximumUsd ?? body?.maximumUsd;
-  if (gpuHours === undefined && maximumUsd === undefined) return undefined;
+  if (gpuHours === undefined && maximumUsd === undefined && !body?.change) return undefined;
   const branchId = snapshot && researchGateBranchId(snapshot, gate);
   const run = gate.runId && snapshot?.runs.find((candidate) => candidate.id === gate.runId);
   return {

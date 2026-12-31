@@ -1115,7 +1115,7 @@ function ActiveProjectOverviewBody({
         {bestSummary ? (
           <div className="min-w-0 rounded-xl border border-border bg-card p-4 @[48rem]:col-span-2 @[80rem]:col-span-4">
             <PlanView
-              key={bestSummary.branch.id}
+              key={JSON.stringify([environmentId, bestSummary.branch.id])}
               environmentId={environmentId}
               snapshot={snapshot}
               branch={bestSummary.branch}
@@ -1185,13 +1185,13 @@ export function ProjectOverviewView({
         <WorkspacePageContainer width="workspace" className="gap-4">
           {dormant ? (
             <DormantActivationCard
-              key={snapshot.project.id}
+              key={JSON.stringify([environmentId, snapshot.project.id])}
               environmentId={environmentId}
               snapshot={snapshot}
             />
           ) : (
             <ActiveProjectOverviewBody
-              key={snapshot.project.id}
+              key={JSON.stringify([environmentId, snapshot.project.id])}
               environmentId={environmentId}
               projectId={projectId}
               snapshot={snapshot}

@@ -13704,7 +13704,7 @@
   "709ec06581f3a34f": "Horas por ejecución",
   "b143d7b0b929d70f": "Presupuesto de la rama (GPU-h)",
   "864454381fbb3166": ["Deja el presupuesto vacío para usar las ", { "i": 1, "v": "v" }, " GPU-h de la rama original. Este proyecto no tiene límite de cómputo."],
-  "d78d1a68b808db4f": ["Deja el presupuesto vacío para usar las ", { "i": 1, "v": "v" }, " GPU-h de la rama original, o lo que le quede al proyecto si es menos."],
+  "9771e60c93d78f1c": ["Deja el presupuesto vacío para usar las ", { "i": 1, "v": "v" }, " GPU-h de la rama original, o más si el plan revisado lo necesita, hasta lo que le quede al proyecto."],
   "5e0aa9e14853e8bf": "Creando experimento…",
   "a87231ab1c5d5491": "Crear experimento",
   "61a3d1ef248832b0": ["Descargar ", ["name"]],

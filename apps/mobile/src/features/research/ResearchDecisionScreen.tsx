@@ -317,12 +317,11 @@ function BudgetRequest({ request }: { readonly request: ResearchBudgetRequest })
           <BudgetRow label={gt`Branch`} value={`${branch.label} · ${branch.title}`} />
         ) : null}
         {seed !== undefined ? <BudgetRow label={gt`Seed`} value={String(seed)} /> : null}
-        {gpuHours !== undefined ? (
-          <BudgetRow label={gt`GPU-hours`} value={formatGpuHours(gpuHours)} />
-        ) : null}
-        {maximumUsd !== undefined ? (
-          <BudgetRow label={gt`Maximum cost`} value={formatUsd(maximumUsd, locale)} />
-        ) : null}
+        <BudgetRow label={gt`GPU-hours`} value={formatGpuHours(gpuHours)} />
+        <BudgetRow
+          label={gt`Maximum cost`}
+          value={maximumUsd === undefined ? "-" : formatUsd(maximumUsd, locale)}
+        />
       </View>
     </View>
   );

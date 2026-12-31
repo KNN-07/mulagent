@@ -13763,7 +13763,7 @@
   "709ec06581f3a34f": "Heures par exécution",
   "b143d7b0b929d70f": "Budget de la branche (GPU-h)",
   "864454381fbb3166": ["Laissez le budget vide pour reprendre les ", { "i": 1, "v": "v" }, " GPU-h de la branche d’origine. Ce projet n’a pas de plafond de calcul."],
-  "d78d1a68b808db4f": ["Laissez le budget vide pour reprendre les ", { "i": 1, "v": "v" }, " GPU-h de la branche d’origine, ou ce qu’il reste au projet si c’est moins."],
+  "9771e60c93d78f1c": ["Laissez le budget vide pour reprendre les ", { "i": 1, "v": "v" }, " GPU-h de la branche d’origine, ou davantage si le plan révisé l’exige, dans la limite de ce qu’il reste au projet."],
   "5e0aa9e14853e8bf": "Création de l’expérience…",
   "a87231ab1c5d5491": "Créer l’expérience",
   "61a3d1ef248832b0": ["Télécharger ", ["name"]],

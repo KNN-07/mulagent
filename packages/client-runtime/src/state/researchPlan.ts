@@ -87,10 +87,59 @@ export function createPlanRevisionDraft(
   };
 }
 
+/**
+ * Applies one edit. A baseline is a score on one metric, so the inherited one leaves the form with
+ * its metric and returns with it. A baseline typed for the new metric stays.
+ */
+export function editPlanRevisionDraft<Name extends keyof PlanRevisionDraft>(
+  initial: PlanRevisionDraft,
+  draft: PlanRevisionDraft,
+  name: Name,
+  value: PlanRevisionDraft[Name],
+): PlanRevisionDraft {
+  const next = { ...draft, [name]: value };
+  if (name !== "metric") return next;
+  const inherited = initial.metric.trim();
+  const was = draft.metric.trim() === inherited;
+  const is = next.metric.trim() === inherited;
+  if (was && !is && sameValue(draft.baseline, initial.baseline)) return { ...next, baseline: "" };
+  if (!was && is && !draft.baseline.trim()) return { ...next, baseline: initial.baseline };
+  return next;
+}
+
+function parseNumber(text: string): number | undefined {
+  return text.trim() ? Number(text) : undefined;
+}
+
+function sameValue(a: string, b: string) {
+  return Object.is(parseNumber(a), parseNumber(b));
+}
+
+function parseEditable(text: string): readonly string[] {
+  return text
+    .split("\n")
+    .map((path) => path.trim())
+    .filter(Boolean);
+}
+
+const NUMBERS = ["baseline", "gpus", "hours", "budgetGpuHours"] as const;
+
+/** Whether the plan itself differs, so that respacing a list or writing 1 as 1.0 does not count. */
 export function isPlanRevisionChanged(before: PlanRevisionDraft, after: PlanRevisionDraft) {
-  return (Object.keys(before) as (keyof PlanRevisionDraft)[]).some(
-    (field) => before[field].trim() !== after[field].trim(),
-  );
+  return (Object.keys(before) as (keyof PlanRevisionDraft)[]).some((field) => {
+    const [a, b] = [before[field], after[field]];
+    if (a.trim() === b.trim()) return false;
+    if ((NUMBERS as readonly string[]).includes(field)) {
+      const [left, right] = [parseNumber(a), parseNumber(b)];
+      return Number.isNaN(left) || Number.isNaN(right) || left !== right;
+    }
+    if (field === "seeds") {
+      const [left, right] = [parseSeeds(a), parseSeeds(b)];
+      return !left || !right || left.join() !== right.join();
+    }
+    if (field === "editable") return parseEditable(a).join("\n") !== parseEditable(b).join("\n");
+    return true;
+  });
 }
 
 function parseSeeds(text: string): readonly number[] | undefined {
@@ -127,15 +176,13 @@ export function buildPlanRevision(
   | { readonly input: ResearchRevisePlanInput; readonly errors?: undefined }
   | { readonly input?: undefined; readonly errors: PlanRevisionErrors } {
   const errors: PlanRevisionErrors = {};
-  const baselineText = draft.baseline.trim();
-  const baseline = baselineText ? Number(baselineText) : undefined;
+  const baseline = parseNumber(draft.baseline);
   if (baseline !== undefined && !Number.isFinite(baseline)) errors.baseline = "number";
   const gpus = Number(draft.gpus);
   if (!Number.isSafeInteger(gpus) || gpus < 0) errors.gpus = "whole-number";
   const hours = Number(draft.hours);
   if (!Number.isFinite(hours) || hours <= 0) errors.hours = "positive";
-  const budgetText = draft.budgetGpuHours.trim();
-  const budgetGpuHours = budgetText ? Number(budgetText) : undefined;
+  const budgetGpuHours = parseNumber(draft.budgetGpuHours);
   if (budgetGpuHours !== undefined && !(Number.isFinite(budgetGpuHours) && budgetGpuHours >= 0))
     errors.budgetGpuHours = "number";
   const seeds = parseSeeds(draft.seeds);
@@ -173,10 +220,7 @@ export function buildPlanRevision(
         lockedEval: { path: draft.evalPath.trim(), commit: draft.evalCommit.trim() },
         seeds,
         stopRule: draft.stopRule.trim(),
-        editable: draft.editable
-          .split("\n")
-          .map((path) => path.trim())
-          .filter(Boolean),
+        editable: parseEditable(draft.editable),
         command: draft.command.trim(),
         resources: { ...spec.resources, gpus, hours },
       },

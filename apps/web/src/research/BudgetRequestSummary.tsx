@@ -45,18 +45,15 @@ export function BudgetRequestSummary({ request }: { readonly request: ResearchBu
             <span className="font-mono tabular-nums">{seed}</span>
           </Row>
         ) : null}
-        {gpuHours !== undefined ? (
-          <Row label={<T>GPU-hours</T>}>
-            <span className="font-mono tabular-nums">{formatGpuHours(gpuHours)}</span>
-          </Row>
-        ) : null}
-        {maximumUsd !== undefined ? (
-          <Row label={<T>Maximum cost</T>}>
-            <span className="font-mono font-medium tabular-nums">
-              {formatUsd(maximumUsd, locale)}
-            </span>
-          </Row>
-        ) : null}
+        {/* An unreadable amount shows as "-", so it is not mistaken for no cost. */}
+        <Row label={<T>GPU-hours</T>}>
+          <span className="font-mono tabular-nums">{formatGpuHours(gpuHours)}</span>
+        </Row>
+        <Row label={<T>Maximum cost</T>}>
+          <span className="font-mono font-medium tabular-nums">
+            {maximumUsd === undefined ? "-" : formatUsd(maximumUsd, locale)}
+          </span>
+        </Row>
       </dl>
     </div>
   );

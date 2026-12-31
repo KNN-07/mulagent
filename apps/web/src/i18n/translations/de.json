@@ -13953,7 +13953,7 @@
   "709ec06581f3a34f": "Stunden pro Lauf",
   "b143d7b0b929d70f": "Branch-Budget (GPU-h)",
   "864454381fbb3166": ["Lass das Budget leer, um die ", { "i": 1, "v": "v" }, " GPU-h des ursprünglichen Branches zu übernehmen. Dieses Projekt hat kein Rechenlimit."],
-  "d78d1a68b808db4f": ["Lass das Budget leer, um die ", { "i": 1, "v": "v" }, " GPU-h des ursprünglichen Branches zu übernehmen oder den Rest des Projektbudgets, falls dieser kleiner ist."],
+  "9771e60c93d78f1c": ["Lass das Budget leer, um die ", { "i": 1, "v": "v" }, " GPU-h des ursprünglichen Branches zu übernehmen, oder mehr, wenn der überarbeitete Plan es braucht. Die Obergrenze ist das verbleibende Projektbudget."],
   "5e0aa9e14853e8bf": "Experiment wird erstellt…",
   "a87231ab1c5d5491": "Experiment erstellen",
   "61a3d1ef248832b0": [["name"], " herunterladen"],

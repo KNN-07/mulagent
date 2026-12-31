@@ -13170,7 +13170,7 @@
   "709ec06581f3a34f": "Hours per run",
   "b143d7b0b929d70f": "Branch budget (GPU-h)",
   "864454381fbb3166": ["Leave the budget empty to use the original branch’s", " ", { "i": 1, "v": "v" }, " GPU-h. This project has no compute cap."],
-  "d78d1a68b808db4f": ["Leave the budget empty to use the original branch’s", " ", { "i": 1, "v": "v" }, " GPU-h, or what the project has left if that is less."],
+  "9771e60c93d78f1c": ["Leave the budget empty to use the original branch’s", " ", { "i": 1, "v": "v" }, " GPU-h, or more if the revised plan needs it, up to what the project has left."],
   "5e0aa9e14853e8bf": "Creating experiment…",
   "a87231ab1c5d5491": "Create experiment",
   "61a3d1ef248832b0": ["Download ", ["name"]],

@@ -2,6 +2,7 @@ import { formatGpuHours } from "@t3tools/client-runtime/state/research";
 import {
   buildPlanRevision,
   createPlanRevisionDraft,
+  editPlanRevisionDraft,
   isPlanRevisionChanged,
   type PlanRevisionDraft,
   type PlanRevisionError,
@@ -12,7 +13,7 @@ import type { ExperimentSpec, ResearchBranch, ResearchProject } from "@t3tools/c
 import { useNavigate } from "@tanstack/react-router";
 import { msg, T, useGT, useMessages, Var } from "gt-react";
 import { AlertTriangleIcon } from "lucide-react";
-import { useId, useState, type FormEvent, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from "react";
 
 import { Alert, AlertDescription } from "~/components/ui/alert";
 import { Button } from "~/components/ui/button";
@@ -55,7 +56,9 @@ const FIELD_ERRORS: Record<PlanRevisionError, string> = {
 };
 
 export function RevisePlanDialog(props: RevisePlanDialogProps) {
-  return props.open ? <RevisePlanForm {...props} /> : null;
+  return props.open ? (
+    <RevisePlanForm key={JSON.stringify([props.environmentId, props.branch.id])} {...props} />
+  ) : null;
 }
 
 function RevisePlanForm({
@@ -78,17 +81,26 @@ function RevisePlanForm({
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const changed = isPlanRevisionChanged(initial, draft);
+  const mountedRef = useRef(false);
+
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- drops an answer that arrives after the researcher has left this form
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
 
   const update = <Name extends keyof PlanRevisionDraft>(
     name: Name,
     value: PlanRevisionDraft[Name],
   ) => {
-    setDraft((current) => ({ ...current, [name]: value }));
+    setDraft((current) => editPlanRevisionDraft(initial, current, name, value));
     setErrors((current) => ({ ...current, [name]: undefined }));
     setSubmitError(null);
   };
 
-  const submit = (event: FormEvent) => {
+  const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     // Events bubble through React's tree, so a form around the plan would also submit.
     event.stopPropagation();
@@ -97,7 +109,7 @@ function RevisePlanForm({
     if (revision.errors) {
       setErrors(revision.errors);
       const first = Object.keys(draft).find((name) => name in revision.errors);
-      document.getElementById(`${formId}-${first}`)?.focus();
+      event.currentTarget.ownerDocument.getElementById(`${formId}-${first}`)?.focus();
       return;
     }
     setSubmitting(true);
@@ -106,6 +118,7 @@ function RevisePlanForm({
       .revisePlan(revision.input, environmentId)
       .then(
         (child) => {
+          if (!mountedRef.current) return;
           onOpenChange(false);
           void navigate({
             to: "/research/env/$environmentId/projects/$projectId/branches/$branchId",
@@ -113,6 +126,7 @@ function RevisePlanForm({
           });
         },
         (error: unknown) => {
+          if (!mountedRef.current) return;
           setSubmitError(errorMessage(error));
           setSubmitting(false);
         },
@@ -263,8 +277,8 @@ function RevisePlanForm({
                   ) : (
                     <T>
                       Leave the budget empty to use the original branch’s{" "}
-                      <Var>{formatGpuHours(branch.budgetGpuHours)}</Var> GPU-h, or what the project
-                      has left if that is less.
+                      <Var>{formatGpuHours(branch.budgetGpuHours)}</Var> GPU-h, or more if the
+                      revised plan needs it, up to what the project has left.
                     </T>
                   )}
                 </p>
