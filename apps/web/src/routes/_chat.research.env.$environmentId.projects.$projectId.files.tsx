@@ -2,6 +2,7 @@ import { EnvironmentId, ProjectId } from "@t3tools/contracts/baseSchemas";
 import { createFileRoute } from "@tanstack/react-router";
 
 import { ProjectFilesView } from "../research/ProjectFilesView";
+import { researchFilesSearch } from "../research/researchFilesSearch";
 
 function ResearchEnvProjectFilesRoute() {
   const { environmentId, projectId } = Route.useParams();
@@ -17,5 +18,6 @@ function ResearchEnvProjectFilesRoute() {
 export const Route = createFileRoute(
   "/_chat/research/env/$environmentId/projects/$projectId/files",
 )({
+  validateSearch: researchFilesSearch,
   component: ResearchEnvProjectFilesRoute,
 });

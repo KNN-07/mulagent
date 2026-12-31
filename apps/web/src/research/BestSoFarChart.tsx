@@ -23,6 +23,7 @@ interface BestSoFarChartProps {
   readonly metrics: ReadonlyArray<RunMetric>;
   readonly spec: Pick<ExperimentSpec, "metric" | "higherIsBetter" | "baseline">;
   readonly scopeLabel?: string | undefined;
+  readonly onInspect?: ((runId: Run["id"]) => void) | undefined;
 }
 
 export function BestSoFarChart({
@@ -31,6 +32,7 @@ export function BestSoFarChart({
   spec,
   scopeLabel,
   model: suppliedModel,
+  onInspect,
 }: BestSoFarChartProps) {
   const gt = useGT();
   const m = useMessages();
@@ -170,7 +172,10 @@ export function BestSoFarChart({
                       : "text-muted-foreground",
                 )}
                 onMouseEnter={() => setSelectedId(point.runId)}
-                onClick={() => setSelectedId(point.runId)}
+                onClick={() => {
+                  setSelectedId(point.runId);
+                  onInspect?.(point.runId);
+                }}
               >
                 <circle r={9} fill="transparent" />
                 {point.kind === "crash" ? (
@@ -250,6 +255,11 @@ export function BestSoFarChart({
           </div>
           <p className="wrap-anywhere">{selectedPoint.change}</p>
         </div>
+        {onInspect ? (
+          <Button size="xs" variant="outline" onClick={() => onInspect(selectedRun.id)}>
+            <T>Inspect run</T>
+          </Button>
+        ) : null}
         <Button
           size="icon-xs"
           variant="ghost-muted"

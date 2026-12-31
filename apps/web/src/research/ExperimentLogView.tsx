@@ -2,15 +2,8 @@ import type { EnvironmentId, ProjectId } from "@t3tools/contracts/baseSchemas";
 import type { ResearchProjectId, Run, RunVerdict } from "@t3tools/contracts/research";
 import { groupMetricsByRun, selectMetricForRun } from "@t3tools/research-report/placeholders";
 import { Link, useLocation } from "@tanstack/react-router";
-import { part, plural, T, useGT, useMessages, Var } from "gt-react";
-import {
-  ChevronDownIcon,
-  ChevronRightIcon,
-  ExternalLinkIcon,
-  FileSpreadsheetIcon,
-  ShieldCheckIcon,
-  ShieldAlertIcon,
-} from "lucide-react";
+import { part, plural, T, useGT, useMessages } from "gt-react";
+import { ChevronDownIcon, ChevronRightIcon, FileSpreadsheetIcon } from "lucide-react";
 import { Fragment, useState } from "react";
 
 import { Badge } from "~/components/ui/badge";
@@ -41,6 +34,7 @@ import {
 } from "./researchPresentation";
 import { ResearchStaleBanner, ResearchStatePanel } from "./ResearchResourceState";
 import { useResearchActivity, useResearchProjects, useResearchSnapshot } from "./researchStore";
+import { RunInspector } from "./RunInspector";
 
 type VerdictFilter = "all" | RunVerdict;
 
@@ -256,11 +250,13 @@ function revealRun(row: HTMLTableRowElement | null) {
 }
 
 function ProjectExperimentLogBody({
-  liveEnvironmentId,
+  environmentId,
+  stale,
   snapshot,
   hash,
 }: {
-  readonly liveEnvironmentId: EnvironmentId | null;
+  readonly environmentId: EnvironmentId;
+  readonly stale: boolean;
   readonly snapshot: ResearchWorkspaceSnapshot;
   readonly hash: string;
 }) {
@@ -272,7 +268,6 @@ function ProjectExperimentLogBody({
   );
 
   const branchById = new Map(snapshot.branches.map((branch) => [branch.id, branch] as const));
-  const backendById = new Map(snapshot.backends.map((backend) => [backend.id, backend] as const));
 
   const metricsByRun = groupMetricsByRun(snapshot.metrics);
   const orderedRuns = [...snapshot.runs].sort(
@@ -373,7 +368,6 @@ function ProjectExperimentLogBody({
               <TableBody>
                 {filteredRuns.map((run) => {
                   const branch = branchById.get(run.branchId);
-                  const backend = run.backendId ? backendById.get(run.backendId) : undefined;
                   const isExpanded = expandedRunId === run.id;
                   const runMetrics = metricsByRun.get(run.id) ?? [];
                   const metric = branch?.spec
@@ -468,132 +462,22 @@ function ProjectExperimentLogBody({
                       {isExpanded ? (
                         <TableRow>
                           <TableCell colSpan={9} className="wrap-anywhere whitespace-normal">
-                            <div className="flex flex-col gap-3 rounded-lg bg-background/70 p-3 text-xs">
-                              <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-muted-foreground">
-                                <span className="sm:hidden">
-                                  {branch?.title} · {m(INTEGRITY_VERDICT_LABELS[run.integrity])} ·{" "}
-                                  {run.gpuHours.toFixed(2)} <T>GPU-h</T> ·{" "}
-                                  {formatShortRelativeAge(run.createdAt, referenceMs)}
-                                </span>
-                                <span className="font-mono">
-                                  <T>
-                                    Run ID: <Var>{run.id}</Var>
-                                  </T>
-                                </span>
-                                {run.seed !== undefined ? (
-                                  <span className="font-mono">
-                                    <T>
-                                      Seed: <Var>{run.seed}</Var>
-                                    </T>
-                                  </span>
-                                ) : null}
-                                {backend ? (
-                                  <span className="font-mono">
-                                    <T>
-                                      Backend: <Var>{backend.label}</Var>
-                                    </T>
-                                  </span>
-                                ) : null}
-                                {run.sourceCommit ? (
-                                  <code className="select-all break-all">
-                                    <T>
-                                      Source commit: <Var>{run.sourceCommit}</Var>
-                                    </T>
-                                  </code>
-                                ) : null}
-                                {run.codeHash ? (
-                                  <span className="font-mono">
-                                    <T>
-                                      Code: <Var>{run.codeHash.slice(0, 10)}</Var>
-                                    </T>
-                                  </span>
-                                ) : null}
-                                {run.trackerUrls.map((tracker) => (
-                                  <a
-                                    key={`${tracker.sink}:${tracker.url}`}
-                                    href={tracker.url}
-                                    target="_blank"
-                                    rel="noreferrer"
-                                    className="inline-flex items-center gap-1 text-info-foreground hover:underline"
-                                  >
-                                    {tracker.sink}
-                                    <ExternalLinkIcon aria-hidden="true" className="size-3" />
-                                  </a>
-                                ))}
-                              </div>
-
-                              {liveEnvironmentId && branch && run.status === "running" ? (
+                            <div className="flex flex-col gap-4 rounded-lg bg-background/70 p-4">
+                              {!stale && branch && run.status === "running" ? (
                                 <LiveRunMonitor
-                                  environmentId={liveEnvironmentId}
+                                  environmentId={environmentId}
                                   snapshot={snapshot}
                                   branch={branch}
                                   runs={[run]}
                                   inline
                                 />
                               ) : null}
-
-                              {runMetrics.length > 0 || run.status !== "running" ? (
-                                <div>
-                                  <h3 className="mb-1.5 font-medium text-foreground">
-                                    <T>Recorded ledger metrics</T>
-                                  </h3>
-                                  {runMetrics.length === 0 ? (
-                                    <p className="text-muted-foreground">
-                                      <T>No metrics logged for this run.</T>
-                                    </p>
-                                  ) : (
-                                    <div className="flex flex-wrap gap-2">
-                                      {runMetrics.map((metric, idx) => (
-                                        <span
-                                          key={`${metric.name}:${metric.step ?? idx}:${metric.split ?? ""}:${metric.value}`}
-                                          className="rounded-md border border-border bg-card px-2 py-1 font-mono text-foreground tabular-nums"
-                                        >
-                                          {metric.name}
-                                          {metric.split ? ` (${metric.split})` : ""}
-                                          {metric.step !== undefined
-                                            ? ` #${metric.step}`
-                                            : ""}:{" "}
-                                          {formatMetricCompact(metric.value, metric.name)}
-                                        </span>
-                                      ))}
-                                    </div>
-                                  )}
-                                </div>
-                              ) : null}
-
-                              {run.checks.length > 0 ? (
-                                <div>
-                                  <h3 className="mb-1.5 font-medium text-foreground">
-                                    <T>Integrity checks</T>
-                                  </h3>
-                                  <div className="flex flex-wrap gap-2">
-                                    {run.checks.map((check) => (
-                                      <span
-                                        key={check.name}
-                                        className="inline-flex items-center gap-1.5 rounded-md border border-border bg-card px-2 py-1"
-                                      >
-                                        {check.passed ? (
-                                          <ShieldCheckIcon
-                                            aria-hidden="true"
-                                            className="size-3.5 text-success"
-                                          />
-                                        ) : (
-                                          <ShieldAlertIcon
-                                            aria-hidden="true"
-                                            className="size-3.5 text-destructive"
-                                          />
-                                        )}
-                                        <span className="shrink-0 font-mono text-foreground">
-                                          {check.name}
-                                        </span>
-                                        <span className="text-muted-foreground">
-                                          {check.detail}
-                                        </span>
-                                      </span>
-                                    ))}
-                                  </div>
-                                </div>
-                              ) : null}
+                              <RunInspector
+                                environmentId={environmentId}
+                                snapshot={snapshot}
+                                run={run}
+                                stale={stale}
+                              />
                             </div>
                           </TableCell>
                         </TableRow>
@@ -649,8 +533,9 @@ export function ProjectExperimentLogView({
     <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
       {snapshotResource.stale ? <ResearchStaleBanner status={snapshotResource.status} /> : null}
       <ProjectExperimentLogBody
-        key={`${resolvedResearchId}:${hash}`}
-        liveEnvironmentId={snapshotResource.stale ? null : environmentId}
+        key={JSON.stringify([environmentId, resolvedResearchId, hash])}
+        environmentId={environmentId}
+        stale={snapshotResource.stale}
         snapshot={snapshotResource.data}
         hash={hash}
       />
