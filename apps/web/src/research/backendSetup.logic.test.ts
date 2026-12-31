@@ -4,8 +4,11 @@ import { describe, expect, it } from "vite-plus/test";
 import {
   applyCloudGpuSelection,
   backendCardForKind,
+  claimField,
+  clearLocalProbe,
   createDefaultBackendDraft,
   draftFromBackendConfig,
+  fillFromLocalProbe,
   hasAdvancedConfigValues,
   isAdvancedField,
   isQueueKind,
@@ -356,7 +359,7 @@ describe("backendSetup.logic", () => {
     expect(built.config?.qos).toBeUndefined();
 
     expect(parseConfiguredNetworks(" bridge, host , bridge, , ")).toEqual(["bridge", "host"]);
-    expect(isAdvancedField("local", "network")).toBe(false);
+    expect(isAdvancedField("local", "network")).toBe(true);
     expect(isAdvancedField("local", "preemptionRetries")).toBe(true);
     expect(
       hasAdvancedConfigValues({
@@ -365,7 +368,48 @@ describe("backendSetup.logic", () => {
         networks: ["bridge"],
         network: "bridge",
       }),
-    ).toBe(false);
+    ).toBe(true);
+    expect(hasAdvancedConfigValues(built.config!)).toBe(false);
+  });
+
+  it("fills detected hardware only where the user has not, and takes back only what it filled", () => {
+    const probe = {
+      gpusDetected: 2,
+      accelerator: "NVIDIA RTX 4090",
+      dockerAvailable: false,
+      podmanAvailable: true,
+      defaultWorkRoot: "/data/jobs",
+    };
+    // Zero is also the default, so only ownership can tell that the user chose it.
+    const draft = { ...createDefaultBackendDraft("local"), label: "Box", gpusTotal: "0" };
+    const typed = { draft, ownership: claimField({}, "gpusTotal", "0") };
+    const filled = fillFromLocalProbe(typed, probe);
+    expect(filled.draft).toMatchObject({
+      gpusTotal: "0",
+      accelerator: "NVIDIA RTX 4090",
+      containerRuntime: "podman",
+      workRoot: "/data/jobs",
+    });
+    expect(clearLocalProbe(filled)).toEqual(typed);
+
+    // One GPU is also the SSH default, which must not turn it back into this machine's zero.
+    const oneGpu = { ...draft, gpusTotal: "1" };
+    for (const owned of ["all", claimField({}, "gpusTotal", "1")] as const) {
+      const remote = switchDraftKind(oneGpu, "ssh", owned);
+      expect(switchDraftKind(remote, "local", owned).gpusTotal).toBe("1");
+    }
+
+    // A value the user confirmed stays, even when it equals what the probe found.
+    const confirmed = {
+      ...filled,
+      ownership: claimField(filled.ownership, "accelerator", "NVIDIA RTX 4090"),
+    };
+    expect(clearLocalProbe(confirmed).draft.accelerator).toBe("NVIDIA RTX 4090");
+    const withImage = {
+      ...filled,
+      ownership: claimField(filled.ownership, "defaultImage", "train:v1"),
+    };
+    expect(clearLocalProbe(withImage).draft.containerRuntime).toBe("podman");
   });
 
   it("supports save, edit, remove, active-job protection, test, and reload in MockResearchClient", async () => {

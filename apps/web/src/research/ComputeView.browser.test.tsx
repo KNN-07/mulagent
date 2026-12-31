@@ -11,12 +11,13 @@ import {
   type CloudConnection,
   type CloudProvider,
   type ColabSignIn,
+  type ResearchHostDiscovery,
 } from "@t3tools/contracts/research";
 import { useSyncExternalStore } from "react";
 import { describe, expect, it, vi } from "vite-plus/test";
 import { page, userEvent } from "vite-plus/test/browser";
 
-import { render } from "../../test/render";
+import { act, render, type Screen } from "../../test/render";
 import { ComputeView } from "./ComputeView";
 import { createSeedBackendConfigs } from "./fixtures/mockSeedData";
 import { MockResearchClient } from "./mockClient";
@@ -56,6 +57,7 @@ const mockState: {
     typeof vi.fn<(provider: CloudProvider, envId?: EnvironmentId) => Promise<void>>
   >;
   startColabSignIn: ReturnType<typeof vi.fn<(envId?: EnvironmentId) => Promise<ColabSignIn>>>;
+  listSshHosts: ReturnType<typeof vi.fn<(envId?: EnvironmentId) => Promise<ResearchHostDiscovery>>>;
 } = {
   version: 0,
   backends: [],
@@ -71,6 +73,7 @@ const mockState: {
   connectCloudProvider: vi.fn(),
   disconnectCloudProvider: vi.fn(),
   startColabSignIn: vi.fn(),
+  listSshHosts: vi.fn(),
 };
 
 vi.mock("./researchStore", () => ({
@@ -80,6 +83,7 @@ vi.mock("./researchStore", () => ({
     removeBackend: mockState.removeBackend,
     testBackend: mockState.testBackend,
     reloadBackends: mockState.reloadBackends,
+    listSshHosts: mockState.listSshHosts,
   }),
   getResearchCloudAccounts: (environmentId: EnvironmentId) => ({
     getCloudAccount: (provider: CloudProvider) =>
@@ -162,6 +166,7 @@ function setupCompute(options?: {
   readonly configError?: string;
   readonly canReadSetup?: boolean;
   readonly canManage?: boolean;
+  readonly discovery?: ResearchHostDiscovery;
 }) {
   mockListeners.clear();
   mockState.version = 0;
@@ -199,75 +204,344 @@ function setupCompute(options?: {
     client.disconnectCloudProvider(provider, envId),
   );
   mockState.startColabSignIn = vi.fn(() => client.startColabSignIn());
+  mockState.listSshHosts = vi.fn((envId?: EnvironmentId) =>
+    options?.discovery ? Promise.resolve(options.discovery) : client.listSshHosts(envId),
+  );
   return client;
 }
 
+const GPU_WORKSTATION: ResearchHostDiscovery = {
+  sshHosts: [],
+  localProbe: {
+    gpusDetected: 2,
+    accelerator: "NVIDIA RTX 4090",
+    dockerAvailable: true,
+    podmanAvailable: false,
+    defaultWorkRoot: "/var/tmp/mulagent-jobs",
+  },
+};
+
+const setupDialog = () => page.getByRole("dialog");
+const next = () => userEvent.click(setupDialog().getByRole("button", { name: "Next" }));
+
+/** Opens the guided setup on its second step, with the given kind of compute chosen. */
+async function configureNew(screen: Screen, card: RegExp) {
+  await userEvent.click(screen.getByRole("button", { name: "Add compute" }).first());
+  await userEvent.click(setupDialog().getByRole("radio", { name: card }));
+  await next();
+}
+
 describe("ComputeView setup workflows", () => {
-  it("adds a local compute backend from the empty state CTA and renders it in the list", async () => {
-    setupCompute({ backendConfigs: [] });
+  it("adds this machine in three steps, starting from the hardware the server detected", async () => {
+    setupCompute({ discovery: GPU_WORKSTATION });
     const envId = EnvironmentId.make("env-local");
 
     await using screen = await render(<ComputeView environmentId={envId} />);
+    await userEvent.click(screen.getByRole("button", { name: "Add compute" }).first());
+    const dialog = setupDialog();
+
+    for (const card of [/^This machine/, /^Remote GPU server/, /^Cluster queue/, /^Ephemeral/]) {
+      await expect.element(dialog.getByRole("radio", { name: card })).toBeInTheDocument();
+    }
+    await expect.element(dialog.getByRole("radio", { name: /2 GPUs/ })).toBeChecked();
+    await expect.element(dialog.getByText("Docker installed")).toBeInTheDocument();
     await expect
-      .element(screen.getByText("No compute backends configured on this environment."))
-      .toBeInTheDocument();
+      .element(
+        dialog.getByRole("link", { name: "Install MulAgent there and connect it as a host" }),
+      )
+      .toHaveAttribute("href", "/settings/connections");
 
-    // Cloud accounts must not be fetched on page load.
-    expect(mockState.getCloudAccount).not.toHaveBeenCalled();
-
-    await userEvent.click(screen.getByRole("button", { name: "Add compute backend" }));
-    const dialog = page.getByRole("dialog");
-    await expect
-      .element(dialog.getByRole("heading", { name: "Add compute backend" }))
-      .toBeInTheDocument();
-
-    // Four backend type cards are shown.
-    await expect.element(dialog.getByRole("radio", { name: /^Local/ })).toBeInTheDocument();
-    await expect.element(dialog.getByRole("radio", { name: /^GPU server/ })).toBeInTheDocument();
-    await expect.element(dialog.getByRole("radio", { name: /^Queue system/ })).toBeInTheDocument();
-    await expect.element(dialog.getByRole("radio", { name: /^Cloud GPU/ })).toBeInTheDocument();
-
-    await expect
-      .element(dialog.getByLabelText("Workspace root"))
-      .toHaveValue("/var/tmp/mulagent-jobs");
-    await expect.element(dialog.getByLabelText("Max concurrent")).toHaveValue(2);
+    await next();
+    await expect.element(dialog.getByLabelText("Display label")).toHaveFocus();
+    await expect.element(dialog.getByLabelText("Total GPUs")).toHaveValue(2);
+    await expect.element(dialog.getByLabelText("Accelerator")).toHaveValue("NVIDIA RTX 4090");
+    await expect.element(dialog.getByText("Filled in below")).toBeInTheDocument();
+    await expect.element(dialog.getByLabelText("Backend ID")).not.toBeInTheDocument();
 
     await userEvent.type(dialog.getByLabelText("Display label"), "Local Workstation");
     await userEvent.click(dialog.getByRole("switch", { name: "Allow jobs without a container" }));
-    await userEvent.click(dialog.getByRole("switch", { name: "Preemptible capacity" }));
     await userEvent.click(dialog.getByRole("button", { name: "Advanced" }));
+    await expect
+      .element(dialog.getByLabelText("Workspace root"))
+      .toHaveValue("/var/tmp/mulagent-jobs");
+    await userEvent.click(dialog.getByRole("switch", { name: "Preemptible capacity" }));
     await userEvent.type(dialog.getByLabelText("Retries after preemption"), "3");
 
-    await userEvent.click(dialog.getByRole("button", { name: "Add backend" }));
+    await next();
+    await expect
+      .element(dialog.getByRole("heading", { name: "Local Workstation" }))
+      .toBeInTheDocument();
+    await expect.element(dialog.getByText("2 × NVIDIA RTX 4090")).toBeInTheDocument();
+    expect(mockState.testBackend).not.toHaveBeenCalled();
+    await userEvent.click(dialog.getByRole("button", { name: "Verify & save" }));
 
     await expect.element(screen.getByText("Local Workstation").first()).toBeInTheDocument();
-    expect(mockState.getCloudAccount).not.toHaveBeenCalled();
-    expect(mockState.testBackend).toHaveBeenCalledWith(
-      expect.objectContaining({ allowBare: true }),
-      envId,
-    );
+    expect(mockState.testBackend).toHaveBeenCalledTimes(1);
     expect(mockState.saveBackend).toHaveBeenCalledTimes(1);
-    const savedConfig = mockState.saveBackend.mock.calls[0]![0] as BackendConfig;
-    expect(savedConfig.description.id).toBe("local-workstation");
-    expect(savedConfig.description.kind).toBe("local");
-    expect(savedConfig.description.healthy).toBe(true);
-    expect(savedConfig.workRoot).toBe("/var/tmp/mulagent-jobs");
-    expect(savedConfig.maxConcurrent).toBe(2);
-    expect(savedConfig.allowBare).toBe(true);
-    expect(savedConfig.preemptionRetries).toBe(3);
+    expect(mockState.saveBackend.mock.calls[0]![0]).toMatchObject({
+      description: { id: "local-workstation", kind: "local", gpusTotal: 2, healthy: true },
+      workRoot: "/var/tmp/mulagent-jobs",
+      maxConcurrent: 2,
+      containerRuntime: "docker",
+      allowBare: true,
+      preemptionRetries: 3,
+    });
   });
 
-  it("switches Queue system schedulers (Slurm, PBS, Kubernetes) with scheduler-specific fields and opens existing backends in the right card", async () => {
+  it("adds an SSH server from a saved alias or a port-mapped gateway, and edits its gateway in place", async () => {
+    setupCompute({
+      discovery: {
+        ...GPU_WORKSTATION,
+        sshHosts: [
+          {
+            alias: "gpu-vpn",
+            hostname: "127.0.0.1",
+            user: "alice",
+            port: 2201,
+            hasProxyJump: true,
+          },
+          { alias: "lab-box", hasProxyJump: false },
+        ],
+      },
+    });
+    const envId = EnvironmentId.make("env-ssh");
+    await using screen = await render(<ComputeView environmentId={envId} />);
+
+    // This machine's hardware must not follow the switch to a remote server.
+    await userEvent.click(screen.getByRole("button", { name: "Add compute" }).first());
+    const dialog = setupDialog();
+    await expect.element(dialog.getByText("Docker installed")).toBeInTheDocument();
+    await next();
+    await expect.element(dialog.getByLabelText("Total GPUs")).toHaveValue(2);
+    await userEvent.click(dialog.getByRole("button", { name: "Back" }));
+    await expect.element(dialog.getByRole("radio", { name: /^This machine/ })).toHaveFocus();
+    await userEvent.click(dialog.getByRole("radio", { name: /^Remote GPU server/ }));
+    await next();
+    await expect.element(dialog.getByLabelText("Total GPUs")).toHaveValue(1);
+    await expect.element(dialog.getByLabelText("Accelerator")).toHaveValue("");
+
+    // A typed gateway: an invalid port reopens the group and takes focus.
+    await userEvent.click(dialog.getByRole("button", { name: "Gateway, port & jump host" }));
+    await userEvent.type(dialog.getByLabelText("SSH port"), "70000");
+    await userEvent.type(dialog.getByLabelText("SSH host", { exact: true }), "alice@127.0.0.1");
+    await userEvent.type(dialog.getByLabelText("Display label"), "Campus GPU");
+    await userEvent.click(dialog.getByRole("switch", { name: "Allow jobs without a container" }));
+    await userEvent.click(dialog.getByRole("button", { name: "Gateway, port & jump host" }));
+    await next();
+    await expect.element(dialog.getByText("Enter a port from 1 to 65535.")).toBeInTheDocument();
+    await expect.element(dialog.getByLabelText("SSH port")).toHaveFocus();
+
+    // Picking an alias drops the overrides, because the SSH config supplies them.
+    const alias = dialog.getByRole("button", { name: /^gpu-vpn/ });
+    await expect.element(alias.getByText("alice@127.0.0.1:2201")).toBeInTheDocument();
+    await userEvent.click(alias);
+    await expect.element(alias).toHaveAttribute("aria-pressed", "true");
+    await expect.element(dialog.getByLabelText("SSH host", { exact: true })).toHaveValue("gpu-vpn");
+    await expect.element(dialog.getByLabelText("SSH port")).toHaveValue("");
+
+    const host = dialog.getByLabelText("SSH host", { exact: true });
+    await userEvent.clear(host);
+    await userEvent.type(host, "alice@127.0.0.1");
+    await userEvent.type(dialog.getByLabelText("SSH port"), "2201");
+    await userEvent.type(dialog.getByLabelText("Host key alias"), "192.0.2.20");
+    await userEvent.type(dialog.getByLabelText("Jump host"), "alice@bastion.edu");
+    await next();
+    await expect.element(dialog.getByText("alice@127.0.0.1:2201")).toBeInTheDocument();
+    await userEvent.click(dialog.getByRole("button", { name: "Test connection" }));
+    await expect.element(dialog.getByRole("button", { name: "Save", exact: true })).toBeEnabled();
+    await userEvent.click(dialog.getByRole("button", { name: "Save", exact: true }));
+
+    const gateway = {
+      host: "alice@127.0.0.1",
+      sshPort: 2201,
+      sshHostKeyAlias: "192.0.2.20",
+      sshJumpHost: "alice@bastion.edu",
+    };
+    const edit = screen.getByRole("button", { name: "Edit Campus GPU" });
+    await expect.element(edit).toBeInTheDocument();
+    expect(mockState.testBackend).toHaveBeenCalledTimes(1);
+    expect(mockState.saveBackend.mock.calls[0]![0]).toMatchObject(gateway);
+    const card = screen.getByRole("button", { name: /Campus GPU.*alice@127\.0\.0\.1:2201/ });
+    await expect.element(card.getByText("Compute-only SSH")).toBeInTheDocument();
+    await expect.element(card.getByText("via alice@bastion.edu")).toBeInTheDocument();
+
+    // Editing goes straight to the settings, with the gateway open and nothing lost on save.
+    await userEvent.click(edit);
+    await expect
+      .element(dialog.getByRole("list", { name: "Setup progress" }))
+      .not.toBeInTheDocument();
+    await expect.element(dialog.getByLabelText("SSH port")).toHaveValue("2201");
+    await userEvent.fill(dialog.getByLabelText("SSH port"), "2202");
+    await userEvent.click(dialog.getByRole("button", { name: "Save changes" }));
+    await expect.element(dialog).not.toBeInTheDocument();
+    expect(mockState.saveBackend.mock.calls[1]![0]).toMatchObject({ ...gateway, sshPort: 2202 });
+    expect(mockState.testBackend).toHaveBeenCalledTimes(1);
+  });
+
+  it("checks a cloud account only once it is opened, and never keeps a stale connected badge", async () => {
+    setupCompute();
+    const envId = EnvironmentId.make("env-accounts");
+    await using screen = await render(<ComputeView environmentId={envId} />);
+
+    await expect
+      .element(screen.getByRole("link", { name: "Connect another host" }))
+      .toHaveAttribute("href", "/settings/connections");
+    const runpod = screen.getByRole("button", { name: /^RunPod/ });
+    await expect.element(runpod.getByText("Check status")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Refresh" }));
+    await expect.element(screen.getByRole("button", { name: "Refresh" })).toBeEnabled();
+    expect(mockState.getCloudAccount).not.toHaveBeenCalled();
+
+    await userEvent.click(runpod);
+    await expect.element(runpod.getByText("Not connected")).toBeInTheDocument();
+    expect(mockState.getCloudAccount.mock.calls).toEqual([["runpod", envId]]);
+    await userEvent.type(screen.getByLabelText("RunPod API key"), "rpa_page");
+    await userEvent.click(screen.getByRole("button", { name: "Connect", exact: true }));
+    await expect.element(runpod.getByText("$25.00")).toBeInTheDocument();
+    await expect.element(screen.getByText("Available GPUs")).not.toBeInTheDocument();
+    expect(mockState.getCloudAccount).toHaveBeenCalledTimes(1);
+
+    mockState.getCloudAccount.mockRejectedValueOnce(new Error("Cloud provider denied access"));
+    await userEvent.click(screen.getByRole("button", { name: "Refresh" }).first());
+    await expect.element(runpod.getByText("Could not check")).toBeInTheDocument();
+    await expect.element(screen.getByText("Cloud provider denied access")).toBeInTheDocument();
+    await expect.element(screen.getByText("Connected", { exact: true })).not.toBeInTheDocument();
+    expect(mockState.getCloudAccount).toHaveBeenCalledTimes(2);
+
+    // An account connected from the setup dialog reaches the panel that is still open behind it.
+    await configureNew(screen, /^Ephemeral cloud sandbox/);
+    const dialog = setupDialog();
+    await userEvent.click(dialog.getByRole("button", { name: "Disconnect" }));
+    await expect.element(dialog.getByLabelText("RunPod API key")).toBeInTheDocument();
+    await userEvent.click(dialog.getByRole("button", { name: "Cancel" }));
+    await expect.element(runpod.getByText("Not connected")).toBeInTheDocument();
+
+    // Closing the panel before a disconnect finishes must not leave the old status behind.
+    await userEvent.type(screen.getByLabelText("RunPod API key"), "rpa_page");
+    await userEvent.click(screen.getByRole("button", { name: "Connect", exact: true }));
+    await expect.element(runpod.getByText("Connected")).toBeInTheDocument();
+    const disconnect = Promise.withResolvers<void>();
+    mockState.disconnectCloudProvider.mockReturnValueOnce(disconnect.promise);
+    await userEvent.click(screen.getByRole("button", { name: "Disconnect" }));
+    await userEvent.click(runpod);
+    await act(() => disconnect.resolve());
+    await expect.element(runpod.getByText("Check status")).toBeInTheDocument();
+  });
+
+  it("hides cloud accounts from people who can read the setup but not manage the environment", async () => {
+    setupCompute({ backendConfigs: createSeedBackendConfigs(), canManage: false });
+    await using screen = await render(
+      <ComputeView environmentId={EnvironmentId.make("env-read-setup")} />,
+    );
+    await expect.element(screen.getByText("slurm · taisp").first()).toBeInTheDocument();
+    await expect
+      .element(screen.getByRole("heading", { name: "Cloud accounts" }))
+      .not.toBeInTheDocument();
+    expect(mockState.getCloudAccount).not.toHaveBeenCalled();
+  });
+
+  it("keeps an existing backend's hardware when its type changes back and forth", async () => {
+    const laptop = createSeedBackendConfigs().find((c) => c.description.kind === "local")!;
+    const existing: BackendConfig = {
+      ...laptop,
+      defaultImage: "train:v1",
+      description: { ...laptop.description, gpusTotal: 1, accelerator: "NVIDIA RTX 4090" },
+    };
+    setupCompute({ backendConfigs: [existing], discovery: GPU_WORKSTATION });
+    await using screen = await render(
+      <ComputeView environmentId={EnvironmentId.make("env-retype")} />,
+    );
+    await userEvent.click(screen.getByRole("button", { name: "Edit local · laptop" }));
+    const dialog = setupDialog();
+    await expect
+      .element(dialog.getByRole("button", { name: "Use detected values" }))
+      .toBeInTheDocument();
+    for (const type of ["Remote GPU server", "This machine"]) {
+      await userEvent.click(dialog.getByLabelText("Backend type"));
+      await userEvent.click(page.getByRole("option", { name: type }));
+      await expect.element(dialog.getByLabelText("Total GPUs")).toHaveValue(1);
+    }
+    await userEvent.click(dialog.getByRole("button", { name: "Save changes" }));
+    await expect.element(dialog).not.toBeInTheDocument();
+    expect(mockState.saveBackend.mock.calls[0]![0]).toEqual(existing);
+  });
+
+  it("does not let a late hardware check replace an explicit zero, and leaves review when the ID is taken", async () => {
+    setupCompute();
+    const discovery = Promise.withResolvers<ResearchHostDiscovery>();
+    mockState.listSshHosts = vi.fn(() => discovery.promise);
+    await using screen = await render(
+      <ComputeView environmentId={EnvironmentId.make("env-late")} />,
+    );
+    await configureNew(screen, /^This machine/);
+    const dialog = setupDialog();
+    const gpus = dialog.getByLabelText("Total GPUs");
+    await userEvent.fill(gpus, "4");
+    await userEvent.fill(gpus, "0");
+    discovery.resolve(GPU_WORKSTATION);
+    await expect
+      .element(dialog.getByRole("button", { name: "Use detected values" }))
+      .toBeInTheDocument();
+    await userEvent.click(dialog.getByRole("button", { name: "Back" }));
+    await next();
+    await expect.element(gpus).toHaveValue(0);
+
+    await userEvent.type(dialog.getByLabelText("Display label"), "Shared box");
+    await userEvent.click(dialog.getByRole("switch", { name: "Allow jobs without a container" }));
+    await userEvent.click(dialog.getByRole("button", { name: "Advanced" }));
+    await userEvent.type(dialog.getByLabelText("Backend ID"), "shared");
+    await next();
+    await expect.element(dialog.getByRole("button", { name: "Verify & save" })).toBeInTheDocument();
+
+    const [laptop] = createSeedBackendConfigs();
+    mockState.backends = [{ ...laptop!.description, id: BackendId.make("shared") }];
+    await act(() => notifyMockStore());
+    await expect.element(dialog.getByLabelText("Backend ID")).toBeInTheDocument();
+    await expect.element(dialog.getByRole("button", { name: "Next" })).toBeInTheDocument();
+    await expect
+      .element(dialog.getByRole("alert"))
+      .toHaveTextContent("Another backend already uses this ID.");
+  });
+
+  it("drops an open setup and its late answers when the environment changes", async () => {
+    setupCompute();
+    using openSpy = vi.spyOn(window, "open").mockReturnValue(null);
+    await using screen = await render(<ComputeView environmentId={EnvironmentId.make("env-a")} />);
+
+    const signIn = Promise.withResolvers<ColabSignIn>();
+    mockState.startColabSignIn = vi.fn(() => signIn.promise);
+    await userEvent.click(screen.getByRole("button", { name: /^Colab/ }));
+    await userEvent.click(screen.getByRole("button", { name: "Sign in with Google" }));
+
+    await configureNew(screen, /^This machine/);
+    const dialog = setupDialog();
+    await userEvent.type(dialog.getByLabelText("Display label"), "Box A");
+    await userEvent.click(dialog.getByRole("switch", { name: "Allow jobs without a container" }));
+    await next();
+    const test = Promise.withResolvers<BackendTestResult>();
+    mockState.testBackend = vi.fn(() => test.promise);
+    await userEvent.click(dialog.getByRole("button", { name: "Verify & save" }));
+    await expect.element(dialog.getByRole("button", { name: "Testing…" }).first()).toBeDisabled();
+
+    await screen.rerender(<ComputeView environmentId={EnvironmentId.make("env-b")} />);
+    await expect.element(dialog).not.toBeInTheDocument();
+    await act(async () => {
+      signIn.resolve({ flowId: "late", verificationUrl: "https://example.invalid/late" });
+      test.resolve({ healthy: true, checks: [] });
+      await Promise.all([signIn.promise, test.promise]);
+    });
+    expect(openSpy).not.toHaveBeenCalled();
+    expect(mockState.saveBackend).not.toHaveBeenCalled();
+  });
+
+  it("switches cluster schedulers (Slurm, PBS, Kubernetes) with scheduler-specific fields and edits existing backends without the wizard", async () => {
     setupCompute({ backendConfigs: createSeedBackendConfigs() });
     const envId = EnvironmentId.make("env-queue");
 
     await using screen = await render(<ComputeView environmentId={envId} />);
 
-    // Open Add backend and switch through Queue system schedulers.
-    await userEvent.click(screen.getByRole("button", { name: "Add backend" }));
-    const dialog = page.getByRole("dialog");
-
-    await userEvent.click(dialog.getByRole("radio", { name: /^Queue system/ }));
+    await configureNew(screen, /^Cluster queue/);
+    const dialog = setupDialog();
     // Slurm is default: shows Partition/Account/QoS and optional SSH host, no Kubernetes PVC.
     await expect.element(dialog.getByLabelText("Partition")).toBeInTheDocument();
     await expect.element(dialog.getByLabelText("Account")).toBeInTheDocument();
@@ -278,6 +552,7 @@ describe("ComputeView setup workflows", () => {
     // Switch to PBS: hides Slurm partition/account/QoS and Kubernetes fields, keeps optional SSH host & container runtime.
     await userEvent.click(dialog.getByRole("button", { name: "PBS" }));
     await expect.element(dialog.getByLabelText("SSH host (optional)")).toBeInTheDocument();
+    await userEvent.click(dialog.getByRole("button", { name: "Advanced" }));
     await expect.element(dialog.getByLabelText("Container runtime")).toBeInTheDocument();
     await expect.element(dialog.getByLabelText("Partition")).not.toBeInTheDocument();
     await expect.element(dialog.getByLabelText("Workspace PVC claim")).not.toBeInTheDocument();
@@ -293,22 +568,19 @@ describe("ComputeView setup workflows", () => {
     await expect.element(dialog.getByLabelText("Container runtime")).not.toBeInTheDocument();
     await expect.element(dialog.getByLabelText("Partition")).not.toBeInTheDocument();
 
-    expect(mockState.getCloudAccount).not.toHaveBeenCalled();
     await userEvent.click(dialog.getByRole("button", { name: "Cancel" }));
 
-    // Editing an existing Slurm backend opens Queue system -> Slurm.
     await userEvent.click(screen.getByRole("button", { name: "Edit slurm · taisp" }));
     const slurmDialog = page.getByRole("dialog");
-    await expect.element(slurmDialog.getByRole("radio", { name: /^Queue system/ })).toBeChecked();
+    await expect
+      .element(slurmDialog.getByLabelText("Backend type"))
+      .toHaveTextContent("Cluster queue");
     await expect.element(slurmDialog.getByLabelText("Partition")).toHaveValue("gpu-h100");
     await userEvent.click(slurmDialog.getByRole("button", { name: "Cancel" }));
 
-    // Editing an existing Modal backend opens Cloud GPU -> Modal.
     await userEvent.click(screen.getByRole("button", { name: "Edit cloud · modal" }));
     const modalDialog = page.getByRole("dialog");
-    await expect.element(modalDialog.getByRole("radio", { name: /^Cloud GPU/ })).toBeChecked();
     await expect.element(modalDialog.getByText("Modal account")).toBeInTheDocument();
-    expect(mockState.getCloudAccount).toHaveBeenCalledWith("modal", envId);
   });
 
   it("supports cloud sign-in, GPU selection, auto-filled fields, and disconnect", async () => {
@@ -318,11 +590,8 @@ describe("ComputeView setup workflows", () => {
 
     try {
       await using screen = await render(<ComputeView environmentId={envId} />);
-      expect(mockState.getCloudAccount).not.toHaveBeenCalled();
-
-      await userEvent.click(screen.getByRole("button", { name: "Add compute backend" }));
-      const dialog = page.getByRole("dialog");
-      await userEvent.click(dialog.getByRole("radio", { name: /^Cloud GPU/ }));
+      await configureNew(screen, /^Ephemeral cloud sandbox/);
+      const dialog = setupDialog();
 
       // RunPod is selected first; host and workRoot are hidden from the primary form.
       await expect.element(dialog.getByText("RunPod account")).toBeInTheDocument();
@@ -432,7 +701,9 @@ describe("ComputeView setup workflows", () => {
       await userEvent.click(dialog.getByRole("button", { name: /T4/ }));
       await userEvent.type(dialog.getByLabelText("Backend ID"), "colab-t4");
       await userEvent.type(dialog.getByLabelText("Display label"), "Google Colab T4");
-      await userEvent.click(dialog.getByRole("button", { name: "Add backend" }));
+      await next();
+      await expect.element(dialog.getByText("Provider VM")).toBeInTheDocument();
+      await userEvent.click(dialog.getByRole("button", { name: "Verify & save" }));
 
       await expect.element(screen.getByText("Google Colab T4").first()).toBeInTheDocument();
       const savedColab = mockState.saveBackend.mock.calls[0]![0] as BackendConfig;
@@ -453,9 +724,8 @@ describe("ComputeView setup workflows", () => {
 
     try {
       await using screen = await render(<ComputeView environmentId={envId} />);
-      await userEvent.click(screen.getByRole("button", { name: "Add compute backend" }));
-      const dialog = page.getByRole("dialog");
-      await userEvent.click(dialog.getByRole("radio", { name: /^Cloud GPU/ }));
+      await configureNew(screen, /^Ephemeral cloud sandbox/);
+      const dialog = setupDialog();
 
       mockState.connectCloudProvider.mockRejectedValueOnce(
         new Error("Cloud provider denied access"),
@@ -514,18 +784,18 @@ describe("ComputeView setup workflows", () => {
     const envId = EnvironmentId.make("env-test");
     await using screen = await render(<ComputeView environmentId={envId} />);
 
-    await userEvent.click(screen.getByRole("button", { name: "Add backend" }));
-    const dialog = page.getByRole("dialog");
-    await userEvent.type(dialog.getByLabelText("Backend ID"), "local-box");
+    await configureNew(screen, /^This machine/);
+    const dialog = setupDialog();
     await userEvent.type(dialog.getByLabelText("Display label"), "Local Box");
 
-    await userEvent.click(dialog.getByRole("button", { name: "Add backend" }));
+    await next();
+    await expect.element(dialog.getByLabelText("Default image")).toHaveFocus();
     await expect
-      .element(dialog.getByLabelText("Container runtime"))
-      .toHaveAttribute("aria-invalid", "true");
-    expect(mockState.testBackend).not.toHaveBeenCalled();
+      .element(dialog.getByText("Enter a container image, or allow jobs without a container."))
+      .toBeInTheDocument();
     await userEvent.click(dialog.getByRole("switch", { name: "Allow jobs without a container" }));
-    await userEvent.click(dialog.getByRole("button", { name: "Add backend" }));
+    await next();
+    await userEvent.click(dialog.getByRole("button", { name: "Verify & save" }));
 
     await expect
       .element(dialog.getByText("Permission denied creating /var/tmp/mulagent-jobs"))
@@ -535,7 +805,7 @@ describe("ComputeView setup workflows", () => {
     await expect.element(dialog.getByText("3 / 4 GPUs free")).toBeInTheDocument();
     await expect.element(dialog.getByText("Queue depth: 1")).toBeInTheDocument();
     expect(mockState.saveBackend).not.toHaveBeenCalled();
-    await userEvent.click(dialog.getByRole("button", { name: "Add backend" }));
+    await userEvent.click(dialog.getByRole("button", { name: "Verify & save" }));
     await expect
       .element(screen.getByRole("button", { name: "Edit Local Box" }))
       .toBeInTheDocument();
@@ -598,7 +868,7 @@ describe("ComputeView setup workflows", () => {
 
     await expect.element(screen.getByText("slurm · taisp").first()).toBeInTheDocument();
     await expect
-      .element(screen.getByRole("button", { name: "Add backend" }))
+      .element(screen.getByRole("button", { name: "Add compute" }))
       .not.toBeInTheDocument();
     await expect.element(screen.getByRole("button", { name: /Edit / })).not.toBeInTheDocument();
     await expect.element(screen.getByRole("button", { name: /Remove / })).not.toBeInTheDocument();
@@ -616,28 +886,31 @@ describe("ComputeView setup workflows", () => {
       document.documentElement.clientWidth,
     );
 
-    await userEvent.click(screen.getByRole("button", { name: "Add compute backend" }));
-    const dialog = page.getByRole("dialog");
-
-    await expect
-      .element(
-        dialog.getByText("Absolute path outside the project directory where jobs stage files."),
-      )
-      .toBeInTheDocument();
+    await configureNew(screen, /^This machine/);
+    const dialog = setupDialog();
     await expect
       .element(
         dialog.getByText("Runs directly on the host without a container when no image is set."),
       )
       .toBeInTheDocument();
 
-    await userEvent.click(dialog.getByRole("button", { name: "Add backend" }));
-    await expect.element(dialog.getByText("Enter a backend ID.")).toBeInTheDocument();
+    await next();
     await expect.element(dialog.getByText("Enter a display label.")).toBeInTheDocument();
-    await expect
-      .element(dialog.getByLabelText("Backend ID"))
-      .toHaveAttribute("aria-invalid", "true");
+    await expect.element(dialog.getByLabelText("Display label")).toHaveFocus();
+    await expect.element(dialog.getByLabelText("Backend ID")).not.toBeInTheDocument();
 
-    await userEvent.click(dialog.getByRole("radio", { name: /^Queue system/ }));
+    // A bad value under Advanced opens it, so the error is never hidden.
+    await userEvent.type(dialog.getByLabelText("Display label"), "Box");
+    await userEvent.click(dialog.getByRole("switch", { name: "Allow jobs without a container" }));
+    await userEvent.click(dialog.getByRole("button", { name: "Advanced" }));
+    await userEvent.fill(dialog.getByLabelText("Workspace root"), "relative");
+    await userEvent.click(dialog.getByRole("button", { name: "Advanced" }));
+    await next();
+    await expect.element(dialog.getByLabelText("Workspace root")).toHaveFocus();
+
+    await userEvent.click(dialog.getByRole("button", { name: "Back" }));
+    await userEvent.click(dialog.getByRole("radio", { name: /^Cluster queue/ }));
+    await next();
     await userEvent.click(dialog.getByRole("button", { name: "Kubernetes" }));
     await expect
       .element(dialog.getByRole("switch", { name: "Network isolation is configured" }))
@@ -648,14 +921,18 @@ describe("ComputeView setup workflows", () => {
       )
       .toBeInTheDocument();
 
-    await userEvent.click(dialog.getByRole("radio", { name: /^Cloud GPU/ }));
+    await userEvent.click(dialog.getByRole("button", { name: "Back" }));
+    await userEvent.click(dialog.getByRole("radio", { name: /^Ephemeral cloud sandbox/ }));
+    await next();
     await expect.element(dialog.getByText("RunPod account")).toBeInTheDocument();
     await userEvent.type(dialog.getByLabelText("RunPod API key"), "rpa_mobile");
     await userEvent.click(dialog.getByRole("button", { name: "Connect" }));
     await expect.element(dialog.getByText("$25.00")).toBeInTheDocument();
     expect(dialog.element().scrollWidth).toBeLessThanOrEqual(dialog.element().clientWidth + 1);
 
-    await userEvent.click(dialog.getByRole("radio", { name: /^Local/ }));
+    await userEvent.click(dialog.getByRole("button", { name: "Back" }));
+    await userEvent.click(dialog.getByRole("radio", { name: /^This machine/ }));
+    await next();
     await userEvent.click(dialog.getByLabelText("Container runtime"));
     await userEvent.click(page.getByRole("option", { name: "Docker" }));
     await userEvent.type(dialog.getByLabelText("Allowed container networks"), "bridge, lab-net");

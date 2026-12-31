@@ -159,19 +159,40 @@ Each destination receives a message when a question, gate, compute hold, or clai
 
 ## Configure a compute backend
 
-Open **Compute** and choose the machine that hosts your project. Each machine manages its own backends and cloud accounts. **Local** runs jobs on that machine, even when you open MulAgent from another device. Choose **GPU server** to reach another host over SSH from the selected machine.
+Open **Compute** and choose the machine that hosts your project. Each machine manages its own backends and cloud accounts, even when you open MulAgent from another device.
 
-Choose **Add backend** and enter a display label. MulAgent suggests an unused ID. For local, SSH, Slurm, and PBS backends, select a container runtime and default image or explicitly allow jobs without a container. For Kubernetes and RunPod, configure network isolation on the cluster or endpoint before enabling the corresponding switch.
+There are two ways to use a GPU node:
 
-**Add backend** checks the configuration, connection, staging directory, and capacity before saving. **Test connection** runs the same checks without saving or submitting a job. If a check fails, correct the setting and try again. Edits apply to new jobs. Wait for active jobs to finish before removing a backend or changing its ID.
+- **As compute only.** The managing machine sends jobs to it over SSH or through a cluster queue. The node needs no MulAgent install. Choose **Add compute**.
+- **As its own host.** Agents, files and worktrees live on the node. Install MulAgent there, or on a small server beside it, and choose **Connect another host**. This also suits a node that the managing machine cannot reach through a strict VPN. See [Remote access](./remote-access.md).
+
+**Add compute** has three steps:
+
+1. Choose how jobs run: on this machine, on a remote GPU server, through a cluster queue, or in a cloud sandbox rented for each job.
+2. Enter a display label and the settings for that choice. This machine starts with its detected GPUs and container runtime. For local, SSH, Slurm and PBS backends, enter a default image or explicitly allow jobs without a container. For Kubernetes and RunPod, configure network isolation on the cluster or endpoint before enabling the switch. The backend ID, workspace path, container networks and node limits are under **Advanced**.
+3. Review the summary and choose **Verify & save**. MulAgent checks the configuration, connection, staging directory and capacity before saving. **Test connection** runs the same checks without saving or submitting a job. If a check fails, go back to correct the setting.
+
+Editing a backend opens its settings directly, and testing before you save is optional. Edits apply to new jobs. Wait for active jobs to finish before removing a backend or changing its ID.
+
+### SSH aliases and gateways
+
+For a remote GPU server or a cluster queue, pick a saved host from the managing machine’s `~/.ssh/config`. Its port, user and jump host come with it. You can also type `user@host`.
+
+Some campus VPNs reach every server through one gateway address, with a different port for each. Open **Gateway, port & jump host** and enter:
+
+- **SSH port**: the gateway port that forwards to this server, such as `2201`.
+- **Host key alias**: the server’s own name or address, such as `192.0.2.20`. Without it, SSH sees several servers at one address and may reject the host key.
+- **Jump host**: a bastion to connect through, such as `alice@bastion.edu`.
 
 ### Ray Jobs
 
-Choose **Queue system → Ray Jobs**. Enter the [Ray dashboard](https://docs.ray.io/en/latest/cluster/running-applications/job-submission/api.html) address as seen from the submission machine. To submit through SSH, enter the Ray head node’s SSH alias and use its local dashboard address. The submission machine needs Python 3 and the workers need `sh` and `timeout`. Use the same shared workspace path on the submission machine and every worker so MulAgent can collect logs and artifacts. Only allow direct execution on workers you trust.
+Choose **Cluster queue → Ray Jobs**. Enter the [Ray dashboard](https://docs.ray.io/en/latest/cluster/running-applications/job-submission/api.html) address as seen from the submission machine. To submit through SSH, enter the Ray head node’s SSH alias and use its local dashboard address. The submission machine needs Python 3 and the workers need `sh` and `timeout`. Use the same shared workspace path on the submission machine and every worker so MulAgent can collect logs and artifacts. Only allow direct execution on workers you trust.
 
 MulAgent uses the submission machine’s [Ray token](https://docs.ray.io/en/latest/ray-core/internals/token-authentication.html) for `http://127.0.0.1:8265` by default. For another authenticated dashboard, set `RAY_DASHBOARD_URL` on the submission machine to the exact address you enter. Use HTTPS or SSH for remote access. The token stays on that machine.
 
 ### Cloud GPUs
+
+Under **Cloud accounts** on the Compute page, select a provider to check its account, then connect or disconnect it. Accounts are only checked when you open them.
 
 If the server has a Modal token profile, a RunPod API key, or a Hugging Face login, Compute checks that account and shows **Server login**. Choose **Use another account** to supply separate credentials. Disconnecting the saved account restores the server login. Jobs on that machine share the provider account.
 
@@ -183,7 +204,7 @@ The machine hosting your project needs `python3` and `rsync`. Install the provid
 
 ### Rent GPUs with Hugging Face Jobs
 
-Choose **Cloud GPU → Hugging Face Jobs**. Install `huggingface_hub` 2.7 or later for the server’s Python interpreter or put its `hf` command on the server’s `PATH`. Connect an account with available compute credits and permission to run Jobs and manage private Storage Buckets. Pick a GPU configuration and enter an image containing Python 3, `tar`, the MulAgent SDK, and your training dependencies. Each job uses the entire selected GPU configuration on one node with open network access.
+Choose **Ephemeral cloud sandbox → Hugging Face Jobs**. Install `huggingface_hub` 2.7 or later for the server’s Python interpreter or put its `hf` command on the server’s `PATH`. Connect an account with available compute credits and permission to run Jobs and manage private Storage Buckets. Pick a GPU configuration and enter an image containing Python 3, `tar`, the MulAgent SDK, and your training dependencies. Each job uses the entire selected GPU configuration on one node with open network access.
 
 MulAgent rechecks the provider rate before each launch, reserves whole billing minutes, and submits a single attempt. The estimate covers compute only. Hugging Face limits the time waiting for hardware to 15 minutes and stops the rental at the requested wall time even if MulAgent disconnects. See [Jobs pricing](https://huggingface.co/docs/hub/en/jobs-pricing) and [timeout behavior](https://huggingface.co/docs/hub/jobs-configuration).
 
