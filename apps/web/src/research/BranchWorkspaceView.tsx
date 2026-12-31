@@ -10,7 +10,6 @@ import {
   FileCode2Icon,
   FileTextIcon,
   FolderIcon,
-  GitCompareArrowsIcon,
   LockIcon,
   TerminalIcon,
   XIcon,
@@ -33,8 +32,6 @@ import {
 import { Textarea } from "~/components/ui/textarea";
 import { Toggle, ToggleGroup } from "~/components/ui/toggle-group";
 import { cn } from "~/lib/utils";
-import { useDiffPanelStore } from "~/diffPanelStore";
-import { useRightPanelStore } from "~/rightPanelStore";
 import { useQuietThreadShell } from "~/state/entities";
 import { textDirection } from "~/textDirection";
 
@@ -54,6 +51,7 @@ import {
   SCALE_RUNG_LABELS,
 } from "./researchPresentation";
 import { ResearchStaleBanner, ResearchStatePanel } from "./ResearchResourceState";
+import { ReviewChangesButton } from "./ReviewChangesButton";
 import { RunInspector } from "./RunInspector";
 import {
   getResearchClient,
@@ -841,25 +839,11 @@ function BranchWorkspaceBody({
               </span>
               <div className="ml-auto flex items-center gap-1.5">
                 {diffThreadId ? (
-                  <Button
-                    size="xs"
-                    variant="outline"
-                    render={
-                      <Link
-                        to="/$environmentId/$threadId"
-                        params={{ environmentId, threadId: diffThreadId }}
-                        onClick={() => {
-                          const target = scopeThreadRef(environmentId, diffThreadId);
-                          // A pending edit is what the thread's newest checkpoint changed.
-                          useDiffPanelStore.getState().selectLatestTurn(target);
-                          useRightPanelStore.getState().open(target, "diff");
-                        }}
-                      />
-                    }
-                  >
-                    <GitCompareArrowsIcon aria-hidden="true" />
-                    <T>Review changes</T>
-                  </Button>
+                  <ReviewChangesButton
+                    environmentId={environmentId}
+                    threadId={diffThreadId}
+                    checkpointId={snapshot.pendingEdits?.[branchId]?.checkpointId}
+                  />
                 ) : null}
                 <Button
                   size="xs"

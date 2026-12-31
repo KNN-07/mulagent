@@ -53,7 +53,7 @@ import {
   TableRow,
 } from "~/components/ui/table";
 import { Toggle, ToggleGroup } from "~/components/ui/toggle-group";
-import { useNowMinute } from "~/hooks/useNowMinute";
+import { useNowSecond } from "~/hooks/useNowSecond";
 import type { MessageResolver } from "~/i18n/messages";
 import { useFormattingLocale } from "~/i18n/I18nProvider";
 import { cn } from "~/lib/utils";
@@ -61,11 +61,13 @@ import { textDirection } from "~/textDirection";
 
 import type { ResearchWorkspaceSnapshot } from "./client";
 import { HashValue } from "./HashValue";
+import { RecordedValue } from "./RecordedValue";
 import {
   formatMetricCompact,
   formatMetricDelta,
   formatRunDuration,
   INTEGRITY_VERDICT_LABELS,
+  runDurationMs,
   runVerdictBadgeVariant,
   runVerdictLabel,
   SPLIT_LABELS,
@@ -251,10 +253,15 @@ function MetricsSection({
             </SectionTitle>
             <dl className="divide-y divide-border">
               {params.map(([name, value]) => (
-                <div key={name} className="flex items-baseline justify-between gap-4 py-1.5">
-                  <dt className="min-w-0 font-mono wrap-anywhere text-muted-foreground">{name}</dt>
-                  <dd className="min-w-0 text-right font-mono wrap-anywhere">
-                    {typeof value === "string" ? value : JSON.stringify(value)}
+                <div
+                  key={name}
+                  className="flex flex-col gap-x-4 gap-y-0.5 py-1.5 @[30rem]:flex-row @[30rem]:items-baseline @[30rem]:justify-between"
+                >
+                  <dt className="shrink-0 font-mono wrap-anywhere text-muted-foreground @[30rem]:max-w-1/2">
+                    {name}
+                  </dt>
+                  <dd className="min-w-0 @[30rem]:text-end">
+                    <RecordedValue value={value} />
                   </dd>
                 </div>
               ))}
@@ -340,6 +347,21 @@ function LogsSection({
   );
 }
 
+/** Mounted only while a run is running, so nothing ticks for one that has ended. */
+function LiveRunDuration({
+  environmentId,
+  run,
+  job,
+}: {
+  readonly environmentId: EnvironmentId;
+  readonly run: Run;
+  readonly job: JobStatus | undefined;
+}) {
+  const m = useMessages();
+  const elapsedMs = runDurationMs(run, job, toServerClock(environmentId, useNowSecond())) ?? 0;
+  return formatRunDuration(Math.floor(elapsedMs / 1_000) * 1_000, m);
+}
+
 interface RunInspectorProps {
   readonly environmentId: EnvironmentId;
   readonly snapshot: ResearchWorkspaceSnapshot;
@@ -362,7 +384,6 @@ function RunInspectorBody({ environmentId, snapshot, run, stale, onClose }: RunI
   const gt = useGT();
   const m = useMessages();
   const locale = useFormattingLocale();
-  const now = toServerClock(environmentId, Date.parse(`${useNowMinute()}:00.000Z`));
   const canOperate = useCanOperateResearch(environmentId) && !stale;
   const client = getResearchClient();
   const [section, setSection] = useState<InspectorSection>("metrics");
@@ -401,8 +422,7 @@ function RunInspectorBody({ environmentId, snapshot, run, stale, onClose }: RunI
   const delta = researchMetricDelta(value, baseline?.value);
   const improved =
     delta === undefined || delta === 0 ? null : delta > 0 === (spec?.higherIsBetter ?? true);
-  const startedAt = Date.parse(job?.startedAt ?? run.createdAt);
-  const elapsedMs = (run.endedAt ? Date.parse(run.endedAt) : now) - startedAt;
+  const durationMs = runDurationMs(run, job);
   const computeUsd = run.computeUsd ?? job?.usd;
   const specHash = run.specHash ?? spec?.specHash;
 
@@ -563,9 +583,13 @@ function RunInspectorBody({ environmentId, snapshot, run, stale, onClose }: RunI
           <span className="font-mono">{run.seed ?? "-"}</span>
         </Fact>
         <Fact label={<T>Duration</T>}>
-          {Number.isFinite(elapsedMs) && run.status !== "queued"
-            ? formatRunDuration(elapsedMs, m)
-            : "-"}
+          {durationMs !== undefined ? (
+            formatRunDuration(durationMs, m)
+          ) : run.status === "running" ? (
+            <LiveRunDuration environmentId={environmentId} run={run} job={job} />
+          ) : (
+            "-"
+          )}
         </Fact>
         <Fact label={<T>GPU-h</T>}>
           <span className="font-mono">{run.gpuHours.toFixed(2)}</span>

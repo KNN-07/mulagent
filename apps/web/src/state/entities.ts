@@ -24,7 +24,13 @@ import {
   parseThreadKey,
   threadKey,
 } from "@t3tools/client-runtime/state/entities";
-import type { EnvironmentId, NodeId, ThreadId, TurnItemId } from "@t3tools/contracts/baseSchemas";
+import type {
+  EnvironmentId,
+  NodeId,
+  RunId,
+  ThreadId,
+  TurnItemId,
+} from "@t3tools/contracts/baseSchemas";
 import type { ScopedProjectRef, ScopedThreadRef } from "@t3tools/contracts/environment";
 import type { ThreadIssueLink } from "@t3tools/contracts/issue";
 import type { ModelSelection } from "@t3tools/contracts/modelSelection";
@@ -550,6 +556,25 @@ export function readEnvironmentThreadsWithFamily(environmentId: EnvironmentId, t
 
 export function readThreadCheckpointSummaries(ref: ScopedThreadRef) {
   return appAtomRegistry.get(environmentThreadDetails.checkpointSummariesAtom(ref));
+}
+
+/** The run whose changes `checkpointId` recorded, once the thread has loaded, or null without one. */
+export async function waitForThreadCheckpointRun(
+  ref: ScopedThreadRef,
+  checkpointId: string,
+  timeoutMs = 5_000,
+): Promise<RunId | null> {
+  let runId: RunId | null = null;
+  await waitForAtomValue({
+    registry: appAtomRegistry,
+    atom: environmentThreadDetails.checkpointSummariesAtom(ref),
+    predicate: (summaries) => {
+      runId = summaries.find((summary) => summary.checkpointId === checkpointId)?.runId ?? null;
+      return runId !== null;
+    },
+    timeoutMs,
+  });
+  return runId;
 }
 
 export function readThreadShell(ref: ScopedThreadRef): EnvironmentThreadShell | null {

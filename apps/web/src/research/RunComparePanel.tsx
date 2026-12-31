@@ -26,6 +26,7 @@ import { useFormattingLocale } from "~/i18n/I18nProvider";
 import { cn } from "~/lib/utils";
 
 import type { ResearchWorkspaceSnapshot } from "./client";
+import { RecordedValue } from "./RecordedValue";
 import {
   formatMetricCompact,
   formatMetricDelta,
@@ -33,6 +34,7 @@ import {
   INTEGRITY_VERDICT_LABELS,
   integrityBadgeVariant,
   RUN_STATUS_LABELS,
+  runDurationMs,
   runStatusBadgeVariant,
   SPLIT_LABELS,
   type ResearchBadgeVariant,
@@ -339,9 +341,7 @@ type ParameterDiff = ResearchRunComparison["parameterDiffs"][number];
 function ParameterValue({ value }: { readonly value: ParameterDiff["base"] }) {
   return (
     <TableCell className="whitespace-normal align-top">
-      <code dir="ltr" className="font-mono wrap-anywhere">
-        {value === undefined ? "-" : typeof value === "string" ? value : JSON.stringify(value)}
-      </code>
+      <RecordedValue value={value} />
     </TableCell>
   );
 }
@@ -359,7 +359,7 @@ function ParameterDiffs({ diffs }: { readonly diffs: readonly ParameterDiff[] })
       <TableBody>
         {diffs.map((diff) => (
           <TableRow key={diff.name}>
-            <TableCell className="whitespace-normal align-top">
+            <TableCell className="min-w-28 whitespace-normal align-top">
               <span className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
                 <code dir="ltr" className="font-mono wrap-anywhere">
                   {diff.name}
@@ -393,17 +393,14 @@ function ParameterDiffs({ diffs }: { readonly diffs: readonly ParameterDiff[] })
   );
 }
 
-function runDurationMs(run: Run) {
-  const elapsed = Date.parse(run.endedAt ?? "") - Date.parse(run.createdAt);
-  return elapsed >= 0 ? elapsed : undefined;
-}
-
 function ResourceDeltas({
   deltas,
+  snapshot,
   base,
   target,
 }: {
   readonly deltas: ResearchRunComparison["resourceDeltas"];
+  readonly snapshot: ResearchWorkspaceSnapshot;
   readonly base: Run;
   readonly target: Run;
 }) {
@@ -411,6 +408,9 @@ function ResourceDeltas({
   const locale = useFormattingLocale();
   const usd = (value: number) => formatUsd(value, locale);
   const duration = (value: number) => formatRunDuration(value, m);
+  const [baseMs, targetMs] = [base, target].map((run) =>
+    runDurationMs(run, findResearchRunJob(run, snapshot.jobs)),
+  );
   const rows = [
     {
       id: "gpu-hours",
@@ -431,9 +431,10 @@ function ResourceDeltas({
     {
       id: "duration",
       label: <T>Duration</T>,
-      base: runDurationMs(base),
-      target: runDurationMs(target),
-      delta: deltas.durationMs,
+      base: baseMs,
+      target: targetMs,
+      // The server's delta includes queue time, which the durations beside it leave out.
+      delta: baseMs === undefined || targetMs === undefined ? undefined : targetMs - baseMs,
       format: duration,
     },
   ];
@@ -576,7 +577,12 @@ function ComparisonResult({
               <ParameterDiffs diffs={data.parameterDiffs} />
             </PanelSection>
             <PanelSection title={<T>Resources and cost</T>}>
-              <ResourceDeltas deltas={data.resourceDeltas} base={base} target={target} />
+              <ResourceDeltas
+                deltas={data.resourceDeltas}
+                snapshot={snapshot}
+                base={base}
+                target={target}
+              />
             </PanelSection>
           </div>
           <PanelSection title={<T>Code changes</T>}>

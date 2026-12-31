@@ -45,6 +45,7 @@ import {
   LINEAGE_LANE_BG,
   NODE_STATUS_LABELS,
   nodeStatusBadgeVariant,
+  resolveMetricPlaceholders,
   type ResearchBadgeVariant,
 } from "./researchPresentation";
 import { PlanView } from "./PlanView";
@@ -499,6 +500,7 @@ function ActiveProjectOverviewBody({
 
   const nowMinute = useNowMinute();
   const referenceMs = Date.parse(`${nowMinute}:00.000Z`);
+  const startedAge = formatShortRelativeAge(snapshot.project.createdAt, referenceMs);
   const activeGate = activeGateId
     ? (snapshot.gates.find((gate) => gate.id === activeGateId && gate.status === "open") ?? null)
     : null;
@@ -533,12 +535,15 @@ function ActiveProjectOverviewBody({
                   {m(statusMeta.label)}
                 </Badge>
               </div>
-              {snapshot.project.createdAt ? (
+              {startedAge ? (
                 <span className="tabular-nums">
-                  <T>
-                    started{" "}
-                    <Var>{formatShortRelativeAge(snapshot.project.createdAt, referenceMs)}</Var> ago
-                  </T>
+                  {startedAge === "now" ? (
+                    <T>started just now</T>
+                  ) : (
+                    <T>
+                      started <Var>{startedAge}</Var> ago
+                    </T>
+                  )}
                 </span>
               ) : null}
             </div>
@@ -648,6 +653,41 @@ function ActiveProjectOverviewBody({
           ) : (
             <div className="flex flex-col gap-2">
               {needsYouItems.map((item) => {
+                if (item.kind === "pending-edit") {
+                  const { branch, edit } = item;
+                  return (
+                    <div
+                      key={item.id}
+                      className="flex items-center justify-between gap-3 rounded-lg border border-warning/30 bg-warning-surface/40 px-3 py-2.5 text-xs"
+                    >
+                      <div className="min-w-0 flex-1">
+                        <div className="wrap-anywhere font-medium text-foreground">
+                          <T>
+                            Changes to keep or undo · <Var>{branch.label}</Var>
+                          </T>
+                        </div>
+                        <div className="mt-0.5 wrap-anywhere text-muted-foreground tabular-nums">
+                          {gt`${plural({ count: edit.filesChanged }, { one: part`${{ count: edit.filesChanged }} file changed`, other: part`${{ count: edit.filesChanged }} files changed` })}`}{" "}
+                          <span dir="ltr" className="font-mono">
+                            +{edit.additions} −{edit.deletions}
+                          </span>
+                        </div>
+                      </div>
+                      <Button
+                        size="xs"
+                        variant="default"
+                        render={
+                          <Link
+                            to="/research/env/$environmentId/projects/$projectId/branches/$branchId"
+                            params={{ environmentId, projectId, branchId: branch.id }}
+                          />
+                        }
+                      >
+                        <T>Review</T>
+                      </Button>
+                    </div>
+                  );
+                }
                 const budgetRequest =
                   item.kind === "gate-question"
                     ? researchBudgetRequest(item.gate, snapshot)
@@ -664,7 +704,7 @@ function ActiveProjectOverviewBody({
                         </T>
                       </div>
                       <div className="mt-0.5 line-clamp-2 wrap-anywhere text-xs text-muted-foreground">
-                        {item.finding.claim}
+                        {resolveMetricPlaceholders(item.finding.claim, snapshot.metrics, m)}
                       </div>
                     </div>
                     <Button

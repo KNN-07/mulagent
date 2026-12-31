@@ -186,7 +186,11 @@ export function LiteraturePanel({
   return (
     <Sheet>
       <SheetTrigger render={trigger} />
-      <SheetPopup className="max-w-2xl">
+      <SheetPopup
+        className="max-w-2xl"
+        // Both layers trap focus on the next frame, so a quick Tab would land here and stay.
+        inert={reproducing !== null}
+      >
         <SheetHeader>
           <SheetTitle>
             <T>Literature</T>

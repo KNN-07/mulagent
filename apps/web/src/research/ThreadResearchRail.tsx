@@ -40,10 +40,12 @@ import {
   branchStatusBadgeVariant,
   formatMetricCompact,
   formatShortRelativeAge,
+  resolveMetricPlaceholders,
   runVerdictLabel,
   runVerdictBadgeVariant,
 } from "./researchPresentation";
 import { ResearchStaleBanner, ResearchStatePanel } from "./ResearchResourceState";
+import { ReviewChangesButton } from "./ReviewChangesButton";
 import {
   getResearchClient,
   reportMutationError,
@@ -198,6 +200,7 @@ function NeedsYouSection({
   gateId,
 }: SnapshotSectionProps & { readonly gateId: GateId | undefined }) {
   const gt = useGT();
+  const m = useMessages();
   const items = deriveThreadNeedsYou(snapshot, { gateId, branchId: branch?.id ?? null });
   if (items.length === 0) return null;
   // The first question and the first claim review, so neither hides the other.
@@ -229,7 +232,7 @@ function NeedsYouSection({
                 }
                 detail={
                   <span className="line-clamp-2" dir="auto">
-                    {item.finding.claim}
+                    {resolveMetricPlaceholders(item.finding.claim, snapshot.metrics, m)}
                   </span>
                 }
                 link={
@@ -289,12 +292,15 @@ function LiveRunsSection({ environmentId, projectId, snapshot, branch }: Snapsho
 
 function PendingEditSection({
   environmentId,
+  threadId,
   snapshot,
   branch,
   stale,
   onOpenDiff,
 }: {
   readonly environmentId: EnvironmentId;
+  /** The thread on screen. */
+  readonly threadId: ThreadId;
   readonly snapshot: ResearchWorkspaceSnapshot;
   readonly branch: ResearchBranch;
   readonly stale: boolean;
@@ -305,6 +311,8 @@ function PendingEditSection({
   const [resolving, setResolving] = useState(false);
   const pendingEdit = snapshot.pendingEdits?.[branch.id];
   if (!pendingEdit) return null;
+  // Several threads can work on one branch, so the edit is often not this thread's.
+  const editThreadId = pendingEdit.threadId ?? branch.threadId ?? threadId;
 
   const resolve = (action: "keep" | "undo") => {
     if (!canOperate || resolving) return;
@@ -335,11 +343,20 @@ function PendingEditSection({
           {pendingEdit.summary}
         </p>
       ) : null}
-      <div className="flex items-center justify-end gap-1.5">
-        {onOpenDiff ? (
-          <Button size="xs" variant="ghost-muted" onClick={onOpenDiff}>
-            <T>Diff</T>
-          </Button>
+      <div className="flex flex-wrap items-center justify-end gap-1.5">
+        {editThreadId !== threadId ? (
+          <ReviewChangesButton
+            environmentId={environmentId}
+            threadId={editThreadId}
+            checkpointId={pendingEdit.checkpointId}
+          />
+        ) : onOpenDiff ? (
+          <ReviewChangesButton
+            environmentId={environmentId}
+            threadId={editThreadId}
+            checkpointId={pendingEdit.checkpointId}
+            onOpenDiff={onOpenDiff}
+          />
         ) : null}
         <Button
           size="xs"
@@ -593,6 +610,7 @@ function BranchDetails({
 function MatchedBranchSection({
   environmentId,
   projectId,
+  threadId,
   snapshot,
   branch,
   live,
@@ -600,6 +618,7 @@ function MatchedBranchSection({
   onOpenFile,
   onOpenDiff,
 }: ResearchLocation & {
+  readonly threadId: ThreadId;
   readonly snapshot: ResearchWorkspaceSnapshot;
   readonly branch: ResearchBranch;
   readonly live: ReactNode;
@@ -634,6 +653,7 @@ function MatchedBranchSection({
 
       <PendingEditSection
         environmentId={environmentId}
+        threadId={threadId}
         snapshot={snapshot}
         branch={branch}
         stale={stale}
@@ -873,6 +893,7 @@ export function ThreadResearchRail({
               key={matchedBranch.id}
               environmentId={environmentId}
               projectId={projectId}
+              threadId={threadId}
               snapshot={snapshot}
               branch={matchedBranch}
               live={live}
