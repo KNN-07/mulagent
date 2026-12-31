@@ -5,6 +5,7 @@ import {
   preloadPullRequestDetailPanel,
   preloadRightPanelSurface,
   preloadThreadPullRequestsPanel,
+  preloadThreadResearchPanel,
 } from "./chat/rightPanelSurfacePreload";
 import type { MessageResolver } from "../i18n/messages";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
@@ -48,6 +49,7 @@ import {
   ChevronRight,
   FileDiff,
   Files,
+  FlaskConical,
   Globe2,
   MessagesSquare,
   Plus,
@@ -181,6 +183,8 @@ export interface RightPanelTabsProps {
   onAddDevice: () => void;
   /** Absent where subagents are not offered (e.g. non-thread pages). */
   onAddSubagents?: (() => void) | undefined;
+  /** Absent where research is not offered. */
+  onAddResearch?: (() => void) | undefined;
   /** Absent where side chats are not offered. */
   onAddSideChat?: (() => void) | undefined;
   browserAvailable: boolean;
@@ -376,6 +380,8 @@ function RightPanelEmptyState(props: {
   onAddDevice: () => void;
   /** Absent where subagents are not offered. */
   onAddSubagents?: (() => void) | undefined;
+  /** Absent where research is not offered. */
+  onAddResearch?: (() => void) | undefined;
   /** Absent where side chats are not offered. */
   onAddSideChat?: (() => void) | undefined;
   browserAvailable: boolean;
@@ -453,6 +459,19 @@ function RightPanelEmptyState(props: {
       disabledReason: messages(SURFACE_UNAVAILABLE_HINTS.device),
       onClick: props.onAddDevice,
     },
+    ...(props.onAddResearch
+      ? [
+          {
+            label: msg("Research"),
+            icon: FlaskConical,
+            shortcut: "R",
+            available: true,
+            disabledReason: "",
+            onPreload: preloadThreadResearchPanel,
+            onClick: props.onAddResearch,
+          },
+        ]
+      : []),
     ...(props.onAddSubagents
       ? [
           {
@@ -680,6 +699,8 @@ function surfaceTitle(
       return resolve(msg("Linked items"));
     case "subagents":
       return resolve(msg("Subagents"));
+    case "research":
+      return resolve(msg("Research"));
     case "issue":
       // A git host numbers its issues; a tracker with keys of its own, such as Linear, names them.
       return /^\d+$/.test(surface.key) ? `#${surface.key}` : surface.key;
@@ -797,6 +818,8 @@ function SurfaceIcon({
           ) : null}
         </>
       );
+    case "research":
+      return <FlaskConical className="size-3 shrink-0" />;
     case "issue":
       return <IssueSurfaceIcon surface={surface} environmentId={environmentId} />;
     case "thread":
@@ -1426,6 +1449,19 @@ export function RightPanelTabs({ ref, ...props }: RightPanelTabsProps) {
       disabledReason: messages(SURFACE_DISABLED_REASONS.device),
       onClick: props.onAddDevice,
     },
+    ...(props.onAddResearch
+      ? [
+          {
+            label: msg("Research"),
+            icon: FlaskConical,
+            shortcut: "R",
+            available: true,
+            disabledReason: "",
+            onPreload: preloadThreadResearchPanel,
+            onClick: props.onAddResearch,
+          },
+        ]
+      : []),
     ...(props.onAddSubagents
       ? [
           {
@@ -1997,6 +2033,7 @@ export function RightPanelTabs({ ref, ...props }: RightPanelTabsProps) {
             onAddPullRequests={props.onAddPullRequests}
             onAddDevice={props.onAddDevice}
             onAddSubagents={props.onAddSubagents}
+            onAddResearch={props.onAddResearch}
             onAddSideChat={props.onAddSideChat}
             browserAvailable={props.browserAvailable}
             terminalAvailable={props.terminalAvailable}

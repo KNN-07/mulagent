@@ -26,7 +26,9 @@ describe("mobile research decisions", () => {
   it("projects open gates before node or branch status", () => {
     const gateId = GateId.make("gate");
     expect(researchThreadState({ ...activity, status: "running" })).toBe("running");
-    expect(researchThreadState({ ...activity, status: "failed" })).toBe("done");
+    expect(researchThreadState({ ...activity, status: "failed" })).toBe("failed");
+    expect(researchThreadState({ ...activity, status: "pruned" })).toBe("stopped");
+    expect(researchThreadState({ ...activity, status: "failed", gateId })).toBe("question");
     expect(researchThreadState({ ...activity, gateId, gateKind: "budget" })).toBe("question");
     expect(researchThreadState({ ...activity, status: "waiting-question" })).toBe("question");
     expect(researchThreadState({ ...activity, gateKind: "claims" })).toBe("ready-review");

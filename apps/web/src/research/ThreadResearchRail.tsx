@@ -1,17 +1,15 @@
 import type { EnvironmentId, ProjectId, ThreadId } from "@t3tools/contracts/baseSchemas";
-import type { ResearchBranch } from "@t3tools/contracts/research";
+import type { GateId, ResearchBranch, Run } from "@t3tools/contracts/research";
 import { Link } from "@tanstack/react-router";
-import { T, useGT, useMessages, Var } from "gt-react";
+import { part, plural, T, useGT, useMessages, Var } from "gt-react";
 import {
   CpuIcon,
   FileCode2Icon,
-  FlaskConicalIcon,
   GitBranchIcon,
   GitCompareArrowsIcon,
   LockIcon,
-  XIcon,
 } from "lucide-react";
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 
 import { Badge } from "~/components/ui/badge";
 import { Button } from "~/components/ui/button";
@@ -19,11 +17,18 @@ import { Separator } from "~/components/ui/separator";
 import { Toggle, ToggleGroup } from "~/components/ui/toggle-group";
 import { useNowMinute } from "~/hooks/useNowMinute";
 import { cn } from "~/lib/utils";
+import { textDirection } from "~/textDirection";
 
 import { BestSoFarChart } from "./BestSoFarChart";
 import { latestMetricValueByRun } from "./chart.logic";
 import type { ResearchWorkspaceSnapshot } from "./client";
-import { isDormantResearchProject } from "./overview.logic";
+import { DecisionQuestionCard } from "./DecisionQuestionCard";
+import { LiveRunMonitor } from "./LiveRunMonitor";
+import {
+  deriveThreadLiveRuns,
+  deriveThreadNeedsYou,
+  isDormantResearchProject,
+} from "./overview.logic";
 import {
   BRANCH_STATUS_LABELS,
   branchStatusBadgeVariant,
@@ -43,15 +48,474 @@ import {
 } from "./researchStore";
 import { useCanOperateResearch } from "./rpcClient";
 
-type RailTab = "results" | "thread" | "project";
+const MAX_LIVE_RUNS = 2;
+const MAX_RUN_ROWS = 8;
+const MAX_LINEAGE_ROWS = 4;
+
+type DetailsTab = "thread" | "project";
 
 interface ThreadResearchRailProps {
   readonly environmentId: EnvironmentId;
   readonly projectId: ProjectId;
   readonly threadId: ThreadId;
-  readonly onOpenFile?: (relativePath: string) => void;
-  readonly onOpenDiff?: () => void;
-  readonly onClose: () => void;
+  readonly onOpenFile?: ((relativePath: string) => void) | undefined;
+  readonly onOpenDiff?: (() => void) | undefined;
+}
+
+interface ResearchLocation {
+  readonly environmentId: EnvironmentId;
+  readonly projectId: ProjectId;
+}
+
+interface SnapshotSectionProps extends ResearchLocation {
+  readonly snapshot: ResearchWorkspaceSnapshot;
+  /** The thread's own branch, or null for a general thread of the project. */
+  readonly branch: ResearchBranch | null;
+}
+
+function BranchName({ branch }: { readonly branch: ResearchBranch }) {
+  return (
+    <>
+      {branch.label} · <bdi>{branch.title}</bdi>
+    </>
+  );
+}
+
+/** Names the branch an item came from when it is not the thread's own. */
+function OtherBranchNote({
+  branch,
+  own,
+}: {
+  readonly branch: ResearchBranch | null;
+  readonly own: ResearchBranch | null;
+}) {
+  if (branch === null || branch.id === own?.id) return null;
+  return (
+    <p className="truncate px-1 text-xs text-muted-foreground">
+      <BranchName branch={branch} />
+    </p>
+  );
+}
+
+function SectionHeader({
+  title,
+  children,
+}: {
+  readonly title: ReactNode;
+  readonly children?: ReactNode;
+}) {
+  return (
+    <div className="flex items-center justify-between gap-2 text-muted-foreground">
+      <h3 className="font-medium">{title}</h3>
+      {children}
+    </div>
+  );
+}
+
+function NeedsYouSection({
+  environmentId,
+  projectId,
+  snapshot,
+  branch,
+  gateId,
+}: SnapshotSectionProps & { readonly gateId: GateId | undefined }) {
+  const gt = useGT();
+  const client = getResearchClient();
+  const items = deriveThreadNeedsYou(snapshot, { gateId, branchId: branch?.id ?? null });
+  if (items.length === 0) return null;
+  // The first question and the first claim review, so neither hides the other.
+  const shown = items.filter(
+    (item, index) => items.findIndex((other) => other.kind === item.kind) === index,
+  );
+  const others = items.length - shown.length;
+  return (
+    <section aria-label={gt`Needs you`} className="flex flex-col gap-1.5">
+      {shown.map((item) => (
+        <div key={item.id} className="flex flex-col gap-1.5">
+          <OtherBranchNote branch={item.branch} own={branch} />
+          {item.kind === "gate-question" ? (
+            <DecisionQuestionCard
+              gate={item.gate}
+              environmentId={environmentId}
+              compact
+              onAnswer={async (optionIds, note) => {
+                await client.answerGate(item.gate.id, optionIds, note, environmentId);
+              }}
+              onSkip={async () => {
+                await client.skipGate(item.gate.id, environmentId);
+              }}
+            />
+          ) : (
+            <div className="flex items-center justify-between gap-3 rounded-xl border border-warning/30 bg-warning-surface/60 p-3.5 text-xs">
+              <div className="min-w-0 flex-1">
+                <div className="font-medium wrap-anywhere text-foreground">
+                  <T>
+                    Review gate · claim <Var>{item.finding.label}</Var>
+                  </T>
+                </div>
+                <div className="mt-0.5 line-clamp-2 wrap-anywhere text-muted-foreground" dir="auto">
+                  {item.finding.claim}
+                </div>
+              </div>
+              <Button
+                size="xs"
+                variant="default"
+                render={
+                  <Link
+                    to="/research/env/$environmentId/projects/$projectId/gates/$findingId"
+                    params={{ environmentId, projectId, findingId: item.finding.id }}
+                  />
+                }
+              >
+                <T>Review</T>
+              </Button>
+            </div>
+          )}
+        </div>
+      ))}
+      {others > 0 ? (
+        <Link
+          to="/research/env/$environmentId/projects/$projectId"
+          params={{ environmentId, projectId }}
+          className="w-fit px-1 text-xs text-muted-foreground hover:text-foreground"
+        >
+          {gt`${plural({ count: others }, { one: part`${{ count: others }} more decision waiting`, other: part`${{ count: others }} more decisions waiting` })}`}
+        </Link>
+      ) : null}
+    </section>
+  );
+}
+
+function LiveRunsSection({ environmentId, projectId, snapshot, branch }: SnapshotSectionProps) {
+  const gt = useGT();
+  const live = deriveThreadLiveRuns(snapshot, branch?.id ?? null);
+  if (live.length === 0) return null;
+  const others = live.length - MAX_LIVE_RUNS;
+  return (
+    <section aria-label={gt`Live runs`} className="flex flex-col gap-1.5">
+      {live.slice(0, MAX_LIVE_RUNS).map((entry) => (
+        <div key={entry.run.id} className="flex flex-col gap-1.5">
+          <OtherBranchNote branch={entry.branch} own={branch} />
+          <LiveRunMonitor
+            environmentId={environmentId}
+            snapshot={snapshot}
+            branch={entry.branch}
+            runs={[entry.run]}
+          />
+        </div>
+      ))}
+      {others > 0 ? (
+        <Link
+          to="/research/env/$environmentId/projects/$projectId/experiments"
+          params={{ environmentId, projectId }}
+          className="w-fit px-1 text-xs text-muted-foreground hover:text-foreground"
+        >
+          {gt`${plural({ count: others }, { one: part`${{ count: others }} more active run`, other: part`${{ count: others }} more active runs` })}`}
+        </Link>
+      ) : null}
+    </section>
+  );
+}
+
+function PendingEditSection({
+  environmentId,
+  snapshot,
+  branch,
+  onOpenDiff,
+}: {
+  readonly environmentId: EnvironmentId;
+  readonly snapshot: ResearchWorkspaceSnapshot;
+  readonly branch: ResearchBranch;
+  readonly onOpenDiff: (() => void) | undefined;
+}) {
+  const canOperate = useCanOperateResearch(environmentId);
+  const client = getResearchClient();
+  const [resolving, setResolving] = useState(false);
+  const pendingEdit = snapshot.pendingEdits?.[branch.id];
+  if (!pendingEdit) return null;
+
+  const resolve = (action: "keep" | "undo") => {
+    if (!canOperate || resolving) return;
+    setResolving(true);
+    void client.resolvePendingEdit(snapshot.project.id, branch.id, action, environmentId).then(
+      () => setResolving(false),
+      (error) => {
+        reportMutationError(error);
+        setResolving(false);
+      },
+    );
+  };
+
+  return (
+    <section className="flex flex-col gap-2 rounded-xl border border-border bg-card p-3 text-xs">
+      <div className="flex items-center justify-between gap-2">
+        <h3 className="inline-flex items-center gap-1.5 font-medium text-foreground">
+          <GitCompareArrowsIcon aria-hidden="true" className="size-3.5 text-muted-foreground" />
+          <T>Changes</T>
+        </h3>
+        <span className="font-mono tabular-nums">
+          <span className="text-success-foreground">+{pendingEdit.additions}</span>{" "}
+          <span className="text-destructive-foreground">−{pendingEdit.deletions}</span>
+        </span>
+      </div>
+      {pendingEdit.summary ? (
+        <p className="text-muted-foreground" dir={textDirection(pendingEdit.summary)}>
+          {pendingEdit.summary}
+        </p>
+      ) : null}
+      <div className="flex items-center justify-end gap-1.5">
+        {onOpenDiff ? (
+          <Button size="xs" variant="ghost-muted" onClick={onOpenDiff}>
+            <T>Diff</T>
+          </Button>
+        ) : null}
+        <Button
+          size="xs"
+          variant="outline"
+          disabled={!canOperate || resolving}
+          onClick={() => resolve("undo")}
+        >
+          <T>Undo</T>
+        </Button>
+        <Button
+          size="xs"
+          variant="default"
+          disabled={!canOperate || resolving}
+          onClick={() => resolve("keep")}
+        >
+          <T>Keep</T>
+        </Button>
+      </div>
+    </section>
+  );
+}
+
+function RunsSection({
+  environmentId,
+  projectId,
+  snapshot,
+  branch,
+  runs,
+}: ResearchLocation & {
+  readonly snapshot: ResearchWorkspaceSnapshot;
+  readonly branch: ResearchBranch;
+  readonly runs: ReadonlyArray<Run>;
+}) {
+  const m = useMessages();
+  const referenceMs = Date.parse(`${useNowMinute()}:00.000Z`);
+  const { spec } = branch;
+  const metricValues = spec
+    ? latestMetricValueByRun(snapshot.metrics, spec.metric)
+    : new Map<string, number>();
+  return (
+    <section className="flex flex-col gap-1.5 rounded-xl border border-border bg-card p-3 text-xs">
+      <SectionHeader title={<T>Runs</T>}>
+        {runs.length > 0 ? (
+          <Link
+            to="/research/env/$environmentId/projects/$projectId/experiments"
+            params={{ environmentId, projectId }}
+            className="hover:text-foreground"
+          >
+            <T>View all</T>
+          </Link>
+        ) : null}
+      </SectionHeader>
+      {runs.length === 0 ? (
+        <p className="py-1 text-muted-foreground">
+          <T>No ledger runs logged for this branch yet.</T>
+        </p>
+      ) : (
+        <ul className="-mx-2 flex flex-col">
+          {runs.slice(0, MAX_RUN_ROWS).map((run) => (
+            <li key={run.id}>
+              <Link
+                to="/research/env/$environmentId/projects/$projectId/experiments"
+                params={{ environmentId, projectId }}
+                hash={`run-${run.id}`}
+                className="flex items-center justify-between gap-2 rounded-md px-2 py-1.5 transition-colors hover:bg-accent/50"
+              >
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate font-medium text-foreground">
+                    #{run.number} · <bdi>{run.change}</bdi>
+                  </span>
+                  <span className="block text-2xs text-muted-foreground tabular-nums">
+                    {formatShortRelativeAge(run.createdAt, referenceMs) || "-"}
+                  </span>
+                </span>
+                <span className="flex shrink-0 items-center gap-1.5">
+                  {metricValues.has(run.id) ? (
+                    <span className="font-mono text-foreground tabular-nums">
+                      {formatMetricCompact(metricValues.get(run.id), spec?.metric)}
+                    </span>
+                  ) : null}
+                  <Badge size="sm" variant={runVerdictBadgeVariant(run.verdict)}>
+                    {runVerdictLabel(run, m)}
+                  </Badge>
+                </span>
+              </Link>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+}
+
+function LineageSection({ environmentId, projectId, snapshot, branch }: SnapshotSectionProps) {
+  const m = useMessages();
+  if (snapshot.branches.length === 0 || (branch && snapshot.branches.length === 1)) return null;
+  // The thread's own branch stays listed however far down the project's order it is.
+  const shown = new Set([
+    ...snapshot.branches.slice(0, MAX_LINEAGE_ROWS),
+    ...(branch ? [branch] : []),
+  ]);
+  return (
+    <section className="flex flex-col gap-1.5 rounded-xl border border-border bg-card p-3 text-xs">
+      <SectionHeader title={<T>Lineage</T>}>
+        <Link
+          to="/research/env/$environmentId/projects/$projectId/lineage"
+          params={{ environmentId, projectId }}
+          className="hover:text-foreground"
+        >
+          <T>View all</T>
+        </Link>
+      </SectionHeader>
+      <div className="-mx-2 flex flex-col">
+        {[...shown].map((candidate) => (
+          <Link
+            key={candidate.id}
+            to={
+              candidate.threadId
+                ? "/$environmentId/$threadId"
+                : "/research/env/$environmentId/projects/$projectId/branches/$branchId"
+            }
+            params={
+              candidate.threadId
+                ? { environmentId, threadId: candidate.threadId }
+                : { environmentId, projectId, branchId: candidate.id }
+            }
+            aria-current={candidate.id === branch?.id ? "true" : undefined}
+            className={cn(
+              "flex items-center justify-between gap-2 rounded-md px-2 py-1 transition-colors hover:bg-accent/50",
+              candidate.id === branch?.id && "bg-accent/60 font-medium",
+            )}
+          >
+            <span className="min-w-0 truncate text-foreground">
+              <BranchName branch={candidate} />
+            </span>
+            <span className="shrink-0 text-2xs text-muted-foreground">
+              {m(BRANCH_STATUS_LABELS[candidate.status])}
+            </span>
+          </Link>
+        ))}
+      </div>
+    </section>
+  );
+}
+
+function BranchDetails({
+  environmentId,
+  snapshot,
+  branch,
+  runs,
+  onOpenFile,
+  onOpenDiff,
+}: {
+  readonly environmentId: EnvironmentId;
+  readonly snapshot: ResearchWorkspaceSnapshot;
+  readonly branch: ResearchBranch;
+  readonly runs: ReadonlyArray<Run>;
+  readonly onOpenFile: ((relativePath: string) => void) | undefined;
+  readonly onOpenDiff: (() => void) | undefined;
+}) {
+  const backendsResource = useResearchBackends(environmentId);
+  const { spec } = branch;
+  const backendId =
+    runs.find((run) => run.backendId !== undefined)?.backendId ??
+    snapshot.jobs.find((job) => runs.some((run) => run.id === job.runId))?.backendId;
+  const backend = backendId
+    ? (backendsResource.data ?? snapshot.backends).find((candidate) => candidate.id === backendId)
+    : undefined;
+  return (
+    <div className="flex flex-col gap-2">
+      {backend ? (
+        <div className="flex items-center justify-between gap-2 text-muted-foreground">
+          <span className="flex min-w-0 items-center gap-1.5 font-mono text-foreground">
+            <CpuIcon aria-hidden="true" className="size-3.5 shrink-0 text-muted-foreground" />
+            <span className="truncate" dir="ltr">
+              {backend.label}
+            </span>
+          </span>
+          {backend.accelerator ? (
+            <span className="shrink-0 font-mono text-2xs">{backend.accelerator}</span>
+          ) : null}
+        </div>
+      ) : null}
+
+      {branch.gitBranch ? (
+        <span className="flex min-w-0 items-center gap-1.5 font-mono text-foreground">
+          <GitBranchIcon aria-hidden="true" className="size-3.5 shrink-0 text-muted-foreground" />
+          <span className="truncate" dir="ltr">
+            {branch.gitBranch}
+          </span>
+        </span>
+      ) : null}
+
+      {spec?.lockedEval ? (
+        <div className="flex items-center justify-between gap-2 font-mono">
+          <span className="flex min-w-0 items-center gap-1.5 text-foreground">
+            <LockIcon aria-hidden="true" className="size-3.5 shrink-0 text-muted-foreground" />
+            <span className="truncate" dir="ltr">
+              {spec.lockedEval.path}
+            </span>
+          </span>
+          <span className="shrink-0 text-2xs text-muted-foreground">
+            {spec.lockedEval.commit.slice(0, 7)}
+          </span>
+        </div>
+      ) : null}
+
+      {spec?.editable && spec.editable.length > 0 ? (
+        <div className="flex flex-col gap-1">
+          <span className="text-2xs font-medium text-muted-foreground">
+            <T>Editable files from spec</T>
+          </span>
+          <div className="-mx-2 flex flex-col">
+            {spec.editable.map((filePath) => (
+              <button
+                key={filePath}
+                type="button"
+                disabled={!onOpenFile}
+                onClick={() => onOpenFile?.(filePath)}
+                className="flex cursor-pointer items-center gap-2 rounded-md px-2 py-1 text-left font-mono text-foreground transition-colors hover:bg-accent/50 disabled:cursor-default"
+              >
+                <FileCode2Icon
+                  aria-hidden="true"
+                  className="size-3.5 shrink-0 text-muted-foreground"
+                />
+                <span className="truncate" dir="ltr">
+                  {filePath}
+                </span>
+              </button>
+            ))}
+          </div>
+        </div>
+      ) : (
+        <p className="text-muted-foreground">
+          <T>No editable file list frozen in this branch spec.</T>
+        </p>
+      )}
+
+      {onOpenDiff ? (
+        <div>
+          <Button size="xs" variant="outline" onClick={onOpenDiff}>
+            <GitCompareArrowsIcon aria-hidden="true" />
+            <T>Inspect workspace changes</T>
+          </Button>
+        </div>
+      ) : null}
+    </div>
+  );
 }
 
 function MatchedBranchSection({
@@ -59,218 +523,78 @@ function MatchedBranchSection({
   projectId,
   snapshot,
   branch,
+  live,
   onOpenFile,
   onOpenDiff,
-}: {
-  readonly environmentId: EnvironmentId;
-  readonly projectId: ProjectId;
+}: ResearchLocation & {
   readonly snapshot: ResearchWorkspaceSnapshot;
   readonly branch: ResearchBranch;
-  readonly onOpenFile?: ((relativePath: string) => void) | undefined;
-  readonly onOpenDiff?: (() => void) | undefined;
+  readonly live: ReactNode;
+  readonly onOpenFile: ((relativePath: string) => void) | undefined;
+  readonly onOpenDiff: (() => void) | undefined;
 }) {
   const gt = useGT();
   const m = useMessages();
-  const canOperate = useCanOperateResearch(environmentId);
-  const client = getResearchClient();
-  const backendsResource = useResearchBackends(environmentId);
-  const [activeTab, setActiveTab] = useState<RailTab>("results");
-  const [resolvingEdit, setResolvingEdit] = useState(false);
-
-  const branchRuns = snapshot.runs
+  const [detailsTab, setDetailsTab] = useState<DetailsTab>("thread");
+  const runs = snapshot.runs
     .filter((run) => run.branchId === branch.id)
     .sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt) || b.number - a.number);
-  const spec = branch.spec;
-  const metricValues = spec
-    ? latestMetricValueByRun(snapshot.metrics, spec.metric)
-    : new Map<string, number>();
-
-  const backendId =
-    branchRuns.find((run) => run.backendId !== undefined)?.backendId ??
-    snapshot.jobs.find((job) => branchRuns.some((run) => run.id === job.runId))?.backendId;
-  const backend = backendId
-    ? (backendsResource.data ?? snapshot.backends).find((candidate) => candidate.id === backendId)
-    : undefined;
-  const pendingEdit = snapshot.pendingEdits?.[branch.id] ?? null;
-  const nowMinute = useNowMinute();
-  const referenceMs = Date.parse(`${nowMinute}:00.000Z`);
-
-  const handleResolvePendingEdit = (action: "keep" | "undo") => {
-    if (!canOperate || resolvingEdit) return;
-    setResolvingEdit(true);
-    void client.resolvePendingEdit(snapshot.project.id, branch.id, action, environmentId).then(
-      () => setResolvingEdit(false),
-      (error) => {
-        reportMutationError(error);
-        setResolvingEdit(false);
-      },
-    );
-  };
 
   return (
-    <div className="flex flex-col gap-3">
-      <section className="flex flex-col gap-2 rounded-xl border border-border bg-card p-3 text-xs">
-        <div className="flex items-center justify-between gap-2">
-          <span className="truncate font-semibold text-foreground">
-            {branch.label} · {branch.title}
-          </span>
-          <Badge size="sm" variant={branchStatusBadgeVariant(branch.status)}>
-            {m(BRANCH_STATUS_LABELS[branch.status])}
-          </Badge>
-        </div>
-
+    <>
+      <div className="flex items-center justify-between gap-2 px-1 text-xs">
         <Link
-          className="w-fit underline underline-offset-4"
+          className="min-w-0 truncate font-semibold text-foreground hover:underline"
           to="/research/env/$environmentId/projects/$projectId/branches/$branchId"
           params={{ environmentId, projectId, branchId: branch.id }}
+          title={gt`Open branch workspace`}
         >
-          <T>Open branch workspace</T>
+          <BranchName branch={branch} />
         </Link>
+        <Badge size="sm" variant={branchStatusBadgeVariant(branch.status)}>
+          {m(BRANCH_STATUS_LABELS[branch.status])}
+        </Badge>
+      </div>
 
-        {backend ? (
-          <div className="flex items-center justify-between gap-2 text-muted-foreground">
-            <span className="inline-flex min-w-0 items-center gap-1.5 truncate font-mono text-foreground">
-              <CpuIcon aria-hidden="true" className="size-3.5 shrink-0 text-muted-foreground" />
-              {backend.label}
-            </span>
-            {backend.accelerator ? (
-              <span className="shrink-0 font-mono text-2xs">{backend.accelerator}</span>
-            ) : null}
-          </div>
-        ) : null}
+      {live}
 
-        {branch.gitBranch || spec?.lockedEval ? (
-          <div className="flex flex-wrap items-center justify-between gap-2 text-muted-foreground">
-            {branch.gitBranch ? (
-              <span className="inline-flex items-center gap-1.5 font-mono text-foreground">
-                <GitBranchIcon aria-hidden="true" className="size-3.5 text-muted-foreground" />
-                {branch.gitBranch}
-              </span>
-            ) : null}
-            {spec?.lockedEval ? (
-              <span className="inline-flex items-center gap-1 font-mono text-2xs">
-                <LockIcon aria-hidden="true" className="size-3" />
-                {spec.lockedEval.commit.slice(0, 7)}
-              </span>
-            ) : null}
-          </div>
-        ) : null}
+      <PendingEditSection
+        environmentId={environmentId}
+        snapshot={snapshot}
+        branch={branch}
+        onOpenDiff={onOpenDiff}
+      />
 
-        {pendingEdit ? (
-          <div className="flex flex-col gap-2 rounded-lg border border-border bg-background/60 p-2">
-            <div className="flex items-center justify-between gap-2">
-              <span className="inline-flex items-center gap-1.5 font-medium text-foreground">
-                <GitCompareArrowsIcon
-                  aria-hidden="true"
-                  className="size-3.5 text-muted-foreground"
-                />
-                <T>Changes</T>
-              </span>
-              <span className="font-mono tabular-nums">
-                <span className="text-success-foreground">+{pendingEdit.additions}</span>{" "}
-                <span className="text-destructive-foreground">−{pendingEdit.deletions}</span>
-              </span>
-            </div>
-            {pendingEdit.summary ? (
-              <p className="text-muted-foreground">{pendingEdit.summary}</p>
-            ) : null}
-            <div className="flex items-center justify-end gap-1.5">
-              {onOpenDiff ? (
-                <Button size="xs" variant="ghost-muted" onClick={onOpenDiff}>
-                  <T>Diff</T>
-                </Button>
-              ) : null}
-              <Button
-                size="xs"
-                variant="outline"
-                disabled={!canOperate || resolvingEdit}
-                onClick={() => handleResolvePendingEdit("undo")}
-              >
-                <T>Undo</T>
-              </Button>
-              <Button
-                size="xs"
-                variant="default"
-                disabled={!canOperate || resolvingEdit}
-                onClick={() => handleResolvePendingEdit("keep")}
-              >
-                <T>Keep</T>
-              </Button>
-            </div>
-          </div>
-        ) : onOpenDiff ? (
-          <div>
-            <Button size="xs" variant="outline" onClick={onOpenDiff}>
-              <GitCompareArrowsIcon aria-hidden="true" />
-              <T>Inspect workspace changes</T>
-            </Button>
-          </div>
-        ) : null}
-      </section>
-
-      {snapshot.branches.length > 1 ? (
-        <section className="flex flex-col gap-1.5 rounded-xl border border-border bg-card p-3 text-xs">
-          <div className="flex items-center justify-between gap-2 text-muted-foreground">
-            <span className="font-medium">
-              <T>Lineage</T>
-            </span>
-            <Link
-              to="/research/env/$environmentId/projects/$projectId/lineage"
-              params={{ environmentId, projectId }}
-              className="hover:text-foreground"
-            >
-              <T>View all</T>
-            </Link>
-          </div>
-          <div className="-mx-2 flex flex-col gap-1">
-            {snapshot.branches.slice(0, 4).map((candidate) => (
-              <Link
-                key={candidate.id}
-                to={
-                  candidate.threadId
-                    ? "/$environmentId/$threadId"
-                    : "/research/env/$environmentId/projects/$projectId/branches/$branchId"
-                }
-                params={
-                  candidate.threadId
-                    ? { environmentId, threadId: candidate.threadId }
-                    : { environmentId, projectId, branchId: candidate.id }
-                }
-                className={cn(
-                  "flex items-center justify-between gap-2 rounded-md px-2 py-1 transition-colors hover:bg-accent/50",
-                  candidate.id === branch.id && "bg-accent/60 font-medium",
-                )}
-              >
-                <span className="min-w-0 truncate text-foreground">
-                  {candidate.label} · {candidate.title}
-                </span>
-                <span className="shrink-0 text-2xs text-muted-foreground">
-                  {m(BRANCH_STATUS_LABELS[candidate.status])}
-                </span>
-              </Link>
-            ))}
-          </div>
-        </section>
-      ) : null}
-
-      {spec ? (
+      {branch.spec ? (
         <section className="rounded-xl border border-border bg-card p-3">
-          <BestSoFarChart runs={branchRuns} metrics={snapshot.metrics} spec={spec} />
+          <BestSoFarChart runs={runs} metrics={snapshot.metrics} spec={branch.spec} />
         </section>
       ) : null}
+
+      <RunsSection
+        environmentId={environmentId}
+        projectId={projectId}
+        snapshot={snapshot}
+        branch={branch}
+        runs={runs}
+      />
+
+      <LineageSection
+        environmentId={environmentId}
+        projectId={projectId}
+        snapshot={snapshot}
+        branch={branch}
+      />
 
       <section className="flex flex-col gap-2.5 rounded-xl border border-border bg-card p-3 text-xs">
         <ToggleGroup
-          aria-label={gt`Research rail details`}
-          value={[activeTab]}
+          aria-label={gt`Research details`}
+          value={[detailsTab]}
           onValueChange={(next) => {
-            const first = next[0] as RailTab | undefined;
-            if (first) setActiveTab(first);
+            const first = next[0] as DetailsTab | undefined;
+            if (first) setDetailsTab(first);
           }}
         >
-          <Toggle value="results">
-            <T>Results</T>
-          </Toggle>
           <Toggle value="thread">
             <T>This thread</T>
           </Toggle>
@@ -278,79 +602,15 @@ function MatchedBranchSection({
             <T>Project</T>
           </Toggle>
         </ToggleGroup>
-
-        {activeTab === "results" ? (
-          branchRuns.length === 0 ? (
-            <p className="py-2 text-muted-foreground">
-              <T>No ledger runs logged for this branch yet.</T>
-            </p>
-          ) : (
-            <div className="flex flex-col divide-y divide-border/60">
-              {branchRuns.slice(0, 8).map((run) => (
-                <div key={run.id} className="flex items-center justify-between gap-2 py-1.5">
-                  <div className="min-w-0 flex-1">
-                    <div className="truncate font-medium text-foreground">
-                      #{run.number} · {run.change}
-                    </div>
-                    <div className="text-2xs text-muted-foreground tabular-nums">
-                      {formatShortRelativeAge(run.createdAt, referenceMs) || "-"}
-                    </div>
-                  </div>
-                  <div className="flex shrink-0 items-center gap-1.5">
-                    {metricValues.has(run.id) ? (
-                      <span className="font-mono text-foreground tabular-nums">
-                        {formatMetricCompact(metricValues.get(run.id), spec?.metric)}
-                      </span>
-                    ) : null}
-                    <Badge size="sm" variant={runVerdictBadgeVariant(run.verdict)}>
-                      {runVerdictLabel(run, m)}
-                    </Badge>
-                  </div>
-                </div>
-              ))}
-            </div>
-          )
-        ) : activeTab === "thread" ? (
-          <div className="flex flex-col gap-2">
-            {spec?.editable && spec.editable.length > 0 ? (
-              <div className="flex flex-col gap-1">
-                <span className="text-2xs font-medium text-muted-foreground">
-                  <T>Editable files from spec</T>
-                </span>
-                {spec.editable.map((filePath) => (
-                  <button
-                    key={filePath}
-                    type="button"
-                    disabled={!onOpenFile}
-                    onClick={() => onOpenFile?.(filePath)}
-                    className="flex cursor-pointer items-center gap-2 rounded-md px-2 py-1 text-left font-mono text-foreground transition-colors hover:bg-accent/50 disabled:cursor-default"
-                  >
-                    <FileCode2Icon
-                      aria-hidden="true"
-                      className="size-3.5 shrink-0 text-muted-foreground"
-                    />
-                    <span className="truncate">{filePath}</span>
-                  </button>
-                ))}
-              </div>
-            ) : (
-              <p className="text-muted-foreground">
-                <T>No editable file list frozen in this branch spec.</T>
-              </p>
-            )}
-
-            {spec?.lockedEval ? (
-              <div className="flex items-center justify-between gap-2 rounded-md border border-border bg-background/60 px-2 py-1.5 font-mono text-2xs">
-                <span className="inline-flex min-w-0 items-center gap-1.5 truncate text-foreground">
-                  <LockIcon aria-hidden="true" className="size-3 shrink-0 text-muted-foreground" />
-                  {spec.lockedEval.path}
-                </span>
-                <span className="shrink-0 text-muted-foreground">
-                  {spec.lockedEval.commit.slice(0, 7)}
-                </span>
-              </div>
-            ) : null}
-          </div>
+        {detailsTab === "thread" ? (
+          <BranchDetails
+            environmentId={environmentId}
+            snapshot={snapshot}
+            branch={branch}
+            runs={runs}
+            onOpenFile={onOpenFile}
+            onOpenDiff={onOpenDiff}
+          />
         ) : (
           <ProjectContextSummary
             environmentId={environmentId}
@@ -359,7 +619,7 @@ function MatchedBranchSection({
           />
         )}
       </section>
-    </div>
+    </>
   );
 }
 
@@ -376,8 +636,10 @@ function ProjectContextSummary({
   return (
     <div className="flex flex-col gap-2.5 text-xs">
       <div>
-        <div className="font-medium text-foreground">{snapshot.project.title}</div>
-        <p className="mt-0.5 text-muted-foreground">
+        <div className="font-medium text-foreground" dir={textDirection(snapshot.project.title)}>
+          {snapshot.project.title}
+        </div>
+        <p className="mt-0.5 text-muted-foreground" dir={textDirection(snapshot.project.goal)}>
           {dormant ? <T>Research question not set yet.</T> : snapshot.project.goal}
         </p>
       </div>
@@ -453,13 +715,13 @@ function ProjectContextSummary({
   );
 }
 
+/** The thread's Research tab in the right panel, most urgent first. */
 export function ThreadResearchRail({
   environmentId,
   projectId,
   threadId,
   onOpenFile,
   onOpenDiff,
-  onClose,
 }: ThreadResearchRailProps) {
   const gt = useGT();
   const projectsResource = useResearchProjects(environmentId);
@@ -478,81 +740,88 @@ export function ThreadResearchRail({
       snapshot.branches.find((candidate) => candidate.threadId === threadId) ??
       null)
     : null;
+  // A stale snapshot can show a decision already answered elsewhere, or a run that has ended.
+  const live =
+    snapshot && !snapshotResource.stale ? (
+      <>
+        <NeedsYouSection
+          environmentId={environmentId}
+          projectId={projectId}
+          snapshot={snapshot}
+          branch={matchedBranch}
+          gateId={threadActivity?.gateId}
+        />
+        <LiveRunsSection
+          environmentId={environmentId}
+          projectId={projectId}
+          snapshot={snapshot}
+          branch={matchedBranch}
+        />
+      </>
+    ) : null;
 
   return (
-    <aside
-      aria-label={gt`Research experiment rail`}
-      className="flex h-full w-80 shrink-0 min-[1800px]:w-96 flex-col border-l border-border bg-background"
+    <section
+      aria-label={gt`Research panel`}
+      className="flex min-h-0 min-w-0 flex-1 flex-col bg-background"
     >
-      {/* The window's panel controls float over the end of this row. */}
-      <div className="mr-[calc(var(--workspace-controls-right)+6rem)] flex h-[var(--workspace-topbar-height)] shrink-0 items-center gap-2 pl-3">
-        <FlaskConicalIcon aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
-        <span className="min-w-0 flex-1 truncate text-xs font-semibold text-foreground">
-          <T>Research</T>
-        </span>
-        <Button
-          size="icon-xs"
-          variant="ghost-muted"
-          aria-label={gt`Close research rail`}
-          onClick={onClose}
-        >
-          <XIcon aria-hidden="true" />
-        </Button>
-      </div>
-      <Separator />
-
       {snapshotResource.stale ? <ResearchStaleBanner status={snapshotResource.status} /> : null}
 
-      <div className="min-h-0 flex-1 overflow-y-auto p-3">
-        {!researchProject && projectsResource.status !== "ready" ? (
-          <ResearchStatePanel
-            status={projectsResource.status}
-            error={projectsResource.error}
-            subject="research context"
-          />
-        ) : !researchProject ? (
-          <p className="py-6 text-center text-xs text-muted-foreground">
-            <T>No research in this project yet.</T>
-          </p>
-        ) : !snapshot ? (
-          <ResearchStatePanel
-            status={snapshotResource.status === "ready" ? "missing" : snapshotResource.status}
-            error={snapshotResource.error}
-            subject="research context"
-          />
-        ) : matchedBranch ? (
-          <MatchedBranchSection
-            environmentId={environmentId}
-            projectId={projectId}
-            snapshot={snapshot}
-            branch={matchedBranch}
-            onOpenFile={onOpenFile}
-            onOpenDiff={onOpenDiff}
-          />
-        ) : (
-          <div className="flex flex-col gap-3">
-            <div className="rounded-xl border border-border bg-card p-3.5 text-xs">
-              <p className="font-medium text-foreground">
-                <T>No experiment branch linked to this thread</T>
-              </p>
-              <p className="mt-1 text-muted-foreground">
+      <div className="scrollbar-gutter-both min-h-0 flex-1 overflow-y-auto">
+        <div className="mx-auto flex w-full max-w-3xl flex-col gap-3 p-3">
+          {!researchProject && projectsResource.status !== "ready" ? (
+            <ResearchStatePanel
+              status={projectsResource.status}
+              error={projectsResource.error}
+              subject="research context"
+            />
+          ) : !researchProject ? (
+            <p className="py-6 text-center text-xs text-muted-foreground">
+              <T>No research in this project yet.</T>
+            </p>
+          ) : !snapshot ? (
+            <ResearchStatePanel
+              status={snapshotResource.status === "ready" ? "missing" : snapshotResource.status}
+              error={snapshotResource.error}
+              subject="research context"
+            />
+          ) : matchedBranch ? (
+            <MatchedBranchSection
+              key={matchedBranch.id}
+              environmentId={environmentId}
+              projectId={projectId}
+              snapshot={snapshot}
+              branch={matchedBranch}
+              live={live}
+              onOpenFile={onOpenFile}
+              onOpenDiff={onOpenDiff}
+            />
+          ) : (
+            <>
+              {live}
+              <LineageSection
+                environmentId={environmentId}
+                projectId={projectId}
+                snapshot={snapshot}
+                branch={null}
+              />
+              <section className="rounded-xl border border-border bg-card p-3">
+                <ProjectContextSummary
+                  environmentId={environmentId}
+                  projectId={projectId}
+                  snapshot={snapshot}
+                />
+              </section>
+              <p className="px-1 text-xs text-muted-foreground">
                 <T>
                   This is a general thread in this project. Experiment branches started by workflows
                   attach their runs, locked eval specs, and metrics here automatically.
                 </T>
               </p>
-            </div>
-
-            <div className="rounded-xl border border-border bg-card p-3.5">
-              <ProjectContextSummary
-                environmentId={environmentId}
-                projectId={projectId}
-                snapshot={snapshot}
-              />
-            </div>
-          </div>
-        )}
+            </>
+          )}
+        </div>
       </div>
-    </aside>
+    </section>
   );
 }

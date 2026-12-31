@@ -18,6 +18,7 @@ import {
   selectThreadRightPanelState,
   showPanelOnPage,
   startPanelOpen,
+  toggleResearchPanel,
   useRightPanelStore,
 } from "./rightPanelStore";
 
@@ -512,6 +513,35 @@ describe("rightPanelStore", () => {
         { id: "diff", kind: "diff" },
       ],
     });
+  });
+
+  it("keeps the Research tab beside a file and diff opened from it, and across a reload", async () => {
+    const store = useRightPanelStore.getState();
+    toggleResearchPanel(refA);
+    store.openFile(refA, "src/train.py");
+    store.open(refA, "diff");
+    const tabs = () =>
+      selectThreadRightPanelState(useRightPanelStore.getState().byThreadKey, refA).surfaces.map(
+        (surface) => surface.id,
+      );
+    expect(tabs()).toEqual(["research", "file:src/train.py", "diff"]);
+
+    // Behind another tab it is focused, not closed.
+    toggleResearchPanel(refA);
+    expect(selectActiveRightPanel(useRightPanelStore.getState().byThreadKey, refA)).toBe(
+      "research",
+    );
+    const { storage, name, version } = useRightPanelStore.persist.getOptions();
+    const persisted = await storage!.getItem(name!);
+    await storage!.setItem(name!, { ...persisted!, version: version! - 1 });
+    await reloadRightPanelStore();
+    expect(selectActiveRightPanel(useRightPanelStore.getState().byThreadKey, refA)).toBe(
+      "research",
+    );
+
+    toggleResearchPanel(refA);
+    expect(selectActiveRightPanel(useRightPanelStore.getState().byThreadKey, refA)).toBeNull();
+    expect(tabs()).toContain("research");
   });
 
   it("opens a side chat or subagent once per thread, and never the panel's own thread", () => {

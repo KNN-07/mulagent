@@ -116,7 +116,6 @@ import {
   useComposerSendHeld,
 } from "./chat/preparingComposerImages";
 import { useUsageLimitsPanel } from "./chat/useUsageLimitsPanel";
-import { ThreadResearchRail } from "../research/ThreadResearchRail";
 import { FlaskConicalIcon } from "lucide-react";
 import { Button } from "./ui/button";
 import { useWorktreeSetup } from "./chat/useWorktreeSetup";
@@ -851,7 +850,6 @@ export default function ChatView(props: ChatViewProps) {
   const clientSettingsHydrated = useClientSettingsHydrated();
   const timestampFormat = settings.timestampFormat;
   const navigate = useNavigate();
-  const [researchRailOpen, setResearchRailOpen] = useState(false);
   // Selects a quote link's location only: any other navigation would render the outgoing
   // thread once more before the route's params change.
   const routeCitationHref = useLocation({ select: selectAssistantCitationHref });
@@ -1329,6 +1327,7 @@ export default function ChatView(props: ChatViewProps) {
       null)
     : null;
   const diffOpen = activeRightPanelSurface?.kind === "diff";
+  const researchPanelActive = activeRightPanelSurface?.kind === "research";
   const activePreviewMiniPlayer = usePreviewMiniPlayerStore((state) =>
     selectThreadPreviewMiniPlayer(state.byThreadKey, activeThreadRef),
   );
@@ -2890,6 +2889,7 @@ export default function ChatView(props: ChatViewProps) {
         branchPullRequest: activeThreadShell?.branchPullRequest ?? activeThread.branchPullRequest,
       })
     : null;
+  const researchSurfaceAvailable = !embedded && isServerThread && activeProject !== null;
   const {
     activateRightPanelSurfaceStable,
     addDeviceSurfaceStable,
@@ -2897,6 +2897,7 @@ export default function ChatView(props: ChatViewProps) {
     addFilesSurfaceStable,
     addPullRequestSurfaceStable,
     addPullRequestsSurfaceStable,
+    addResearchSurfaceStable,
     addSubagentsSurfaceStable,
     closePreviewPanelStable,
     copyRightPanelFilePathStable,
@@ -2908,6 +2909,7 @@ export default function ChatView(props: ChatViewProps) {
     onOpenToolDiffStable,
     openChangesFromThreadPanelStable,
     openFileSurfaceStable,
+    toggleResearchSurfaceStable,
     toggleRightPanelMaximizedStable,
     toggleRightPanelStable,
     toggleThreadPanelStable,
@@ -2932,6 +2934,7 @@ export default function ChatView(props: ChatViewProps) {
     supportsPullRequests,
     pullRequestsSurfaceAvailable: linkedItemsSurfaceAvailable,
     subagentsSurfaceAvailable,
+    researchSurfaceAvailable,
     gitCwd,
     activeProjectCwd,
     onDiffPanelOpen,
@@ -4078,6 +4081,7 @@ export default function ChatView(props: ChatViewProps) {
       getShortcutContext={getShortcutContextStable}
       onSendAnnotation={sendPreviewAnnotationStable}
       onCloseSurface={closeRightPanelSurface}
+      onOpenDiff={diffAvailable ? addDiffSurfaceStable : undefined}
       sideChatParentPanel={sideChatParentPanel}
       onBackToSubagents={subagentsSurfaceAvailable ? addSubagentsSurfaceStable : undefined}
       onOpenInMainView={openSurfaceInMainView}
@@ -4164,7 +4168,6 @@ export default function ChatView(props: ChatViewProps) {
     addFolders: addDroppedFoldersToComposer,
     onUnreadyImages: handleUnreadyDroppedImagesStable,
   });
-  const canShowResearchRail = !embedded && isServerThread && activeProject !== null;
 
   // The details fragment's compiler cache depends on these values instead of the whole thread.
   const {
@@ -4246,21 +4249,14 @@ export default function ChatView(props: ChatViewProps) {
                 : {})}
               {...(threadFindEnabled ? { onFindInThread: openThreadFindStable } : {})}
               trailing={
-                canShowResearchRail ? (
+                researchSurfaceAvailable ? (
                   <div className="ml-1 flex shrink-0 items-center [-webkit-app-region:no-drag]">
                     <Button
                       size="xs"
-                      variant={researchRailOpen && !rightPanelOpen ? "secondary" : "ghost-muted"}
-                      aria-pressed={researchRailOpen && !rightPanelOpen}
-                      aria-label={gt`Toggle research rail`}
-                      onClick={() => {
-                        if (rightPanelOpen && activeThreadRef) {
-                          useRightPanelStore.getState().close(activeThreadRef);
-                          setResearchRailOpen(true);
-                        } else {
-                          setResearchRailOpen((open) => !open);
-                        }
-                      }}
+                      variant={researchPanelActive ? "secondary" : "ghost-muted"}
+                      aria-pressed={researchPanelActive}
+                      aria-label={gt`Toggle research panel`}
+                      onClick={toggleResearchSurfaceStable}
                     >
                       <FlaskConicalIcon aria-hidden="true" />
                       <span className="max-sm:sr-only">{gt`Research`}</span>
@@ -4935,25 +4931,6 @@ export default function ChatView(props: ChatViewProps) {
         ) : null}
       </div>
 
-      {canShowResearchRail && researchRailOpen && !rightPanelOpen && activeThreadRef ? (
-        <div className="flex shrink-0 max-lg:fixed max-lg:inset-y-0 max-lg:right-0 max-lg:z-30 max-lg:shadow-xl">
-          <ThreadResearchRail
-            environmentId={activeThread.environmentId}
-            projectId={activeProject.id}
-            threadId={activeThread.id}
-            onOpenFile={(relativePath) => {
-              setResearchRailOpen(false);
-              useRightPanelStore.getState().openFile(activeThreadRef, relativePath);
-            }}
-            onOpenDiff={() => {
-              setResearchRailOpen(false);
-              addDiffSurfaceStable();
-            }}
-            onClose={() => setResearchRailOpen(false)}
-          />
-        </div>
-      ) : null}
-
       {rightPanelPresent && activeThreadRef && !embedded ? (
         <ChatRightPanel
           ref={rightPanelTabsRef}
@@ -5019,6 +4996,7 @@ export default function ChatView(props: ChatViewProps) {
           onAddPullRequests={addPullRequestsSurfaceStable}
           onAddDevice={addDeviceSurfaceStable}
           onAddSubagents={isServerThread ? addSubagentsSurfaceStable : undefined}
+          onAddResearch={researchSurfaceAvailable ? addResearchSurfaceStable : undefined}
           onAddSideChat={sideChatsOffered ? openSideChatStable : undefined}
           browserAvailable={canOperatePreview && browserAvailable}
           terminalAvailable={activeProject !== null && canOperateTerminal}

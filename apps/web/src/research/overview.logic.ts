@@ -5,6 +5,7 @@ import type {
   ExperimentSpec,
   Finding,
   Gate,
+  GateId,
   ResearchBranch,
   ResearchProject,
   ResearchRunId,
@@ -95,6 +96,51 @@ export function deriveNeedsYouItems(
     }
   }
   return items;
+}
+
+/** What waits on the user, with the thread's own gate first, then its branch's, then the project's. */
+export function deriveThreadNeedsYou(
+  snapshot: ResearchWorkspaceSnapshot,
+  thread: { readonly gateId?: GateId | undefined; readonly branchId: BranchId | null },
+): ReadonlyArray<NeedsYouItem & { readonly branch: ResearchBranch | null }> {
+  const branchByNode = new Map(snapshot.nodes.map((node) => [node.id, node.branchId] as const));
+  const branches = new Map(snapshot.branches.map((branch) => [branch.id, branch] as const));
+  const rank = (item: NeedsYouItem, branch: ResearchBranch | null) => {
+    if (item.kind === "gate-question" && item.gate.id === thread.gateId) return 0;
+    return branch !== null && branch.id === thread.branchId ? 1 : 2;
+  };
+  return deriveNeedsYouItems(snapshot)
+    .map((item) => {
+      const branchId =
+        item.kind === "gate-question"
+          ? item.gate.nodeId && branchByNode.get(item.gate.nodeId)
+          : snapshot.runs.find((run) => item.finding.evidenceRunIds.includes(run.id))?.branchId;
+      return { ...item, branch: (branchId && branches.get(branchId)) || null };
+    })
+    .toSorted((left, right) => rank(left, left.branch) - rank(right, right.branch));
+}
+
+/**
+ * Active runs to follow from a thread: its own branch's while it has any, otherwise the
+ * project's. Queued runs count only while nothing is running.
+ */
+export function deriveThreadLiveRuns(
+  snapshot: ResearchWorkspaceSnapshot,
+  branchId: BranchId | null,
+): ReadonlyArray<{ readonly run: Run; readonly branch: ResearchBranch }> {
+  const branches = new Map(snapshot.branches.map((branch) => [branch.id, branch] as const));
+  const active = snapshot.runs
+    .flatMap((run) => {
+      const branch = branches.get(run.branchId);
+      return branch && (run.status === "running" || run.status === "queued")
+        ? [{ run, branch }]
+        : [];
+    })
+    .toSorted((left, right) => Date.parse(right.run.createdAt) - Date.parse(left.run.createdAt));
+  const own = active.filter(({ run }) => run.branchId === branchId);
+  const scoped = own.length > 0 ? own : active;
+  const running = scoped.filter(({ run }) => run.status === "running");
+  return running.length > 0 ? running : scoped;
 }
 
 export interface ProjectOverviewStats {

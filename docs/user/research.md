@@ -57,7 +57,9 @@ The director can retry a failed experiment step once and transfer unspent GPU-ho
 
 In **Agents → Branch board**, choose a research project to see which branches need attention, which are running and which have finished. Select a run to inspect its measurements, or choose **Open in chat** on a branch to steer the linked agent.
 
-Each experiment branch works in its own Git worktree. Open **Project threads** to find every non-archived conversation in the project. Read the transcript and send follow-ups in chat. A branch with a linked thread shows the recipient for guidance and offers **Open in chat**. Select the project name above a conversation to return to its threads, or use the research rail to open the branch workspace or project overview.
+Each experiment branch works in its own Git worktree. Open **Project threads** to find every non-archived conversation in the project. Read the transcript and send follow-ups in chat. A branch with a linked thread shows the recipient for guidance and offers **Open in chat**. Select the project name above a conversation to return to its threads, or use the **Research** tab to open the branch workspace or project overview.
+
+To follow an experiment beside its conversation on web and desktop, choose **Research** in the thread header or press `mod+alt+r`. It opens as a tab in the right panel next to **Diff**, **Files** and **Terminal**, so opening a file or diff keeps it there. Answer an open decision, watch active runs, keep or undo pending edits, and select a run to open it in the experiment log. The command palette also opens **Agents**, **Autoresearch**, **Compute**, the experiment log and research projects.
 
 New installs group the sidebar by project. To switch an existing install, turn on **Boring sidebar (group by project)** in **Settings → Labs**.
 
@@ -75,7 +77,7 @@ At Gate 3, you can approve a claim that passed the critic, send a claim back for
 
 ## Decide from your phone
 
-Open a research thread in the mobile app and choose **Research decisions** in the header. You can submit a ballot, review a claim with its evidence and critic feedback, or approve or cancel a compute hold. The thread list shows whether research is running, waiting on a question, ready for review, or done.
+Open a research thread in the mobile app and choose **Research decisions** in the header. You can submit a ballot, review a claim with its evidence and critic feedback, or approve or cancel a compute hold. The thread list shows whether research is running, waiting on a question, ready for review, done, failed, or stopped.
 
 Linked mobile devices receive research alerts through your existing approval, input, completion, and failure notification preferences in T3 Connect.
 

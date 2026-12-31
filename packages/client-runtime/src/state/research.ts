@@ -3,7 +3,13 @@ import type { Gate, ResearchActivity, Run } from "@t3tools/contracts/research";
 
 type ThreadActivity = ResearchActivity["threads"][number];
 
-export type ResearchThreadState = "running" | "question" | "ready-review" | "done";
+export type ResearchThreadState =
+  | "running"
+  | "question"
+  | "ready-review"
+  | "done"
+  | "failed"
+  | "stopped";
 
 export function researchThreadState(activity: ThreadActivity): ResearchThreadState {
   if (activity.gateKind === "claims") return "ready-review";
@@ -13,7 +19,18 @@ export function researchThreadState(activity: ThreadActivity): ResearchThreadSta
     activity.status === "waiting-question"
   )
     return "question";
-  return activity.status === "running" || activity.status === "pending" ? "running" : "done";
+  switch (activity.status) {
+    case "pending":
+    case "running":
+      return "running";
+    case "done":
+      return "done";
+    case "failed":
+      return "failed";
+    case "pruned":
+    case "skipped":
+      return "stopped";
+  }
 }
 
 export function toggleResearchOption(
