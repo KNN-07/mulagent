@@ -1,3 +1,27 @@
+import * as HttpApiBuilder from "effect/http-api/HttpApiBuilder";
+import * as HttpApi from "effect/http-api/HttpApi";
+import * as HttpPlatform from "effect/http/HttpPlatform";
+import * as Etag from "effect/http/Etag";
+import { EnvironmentHttpApi } from "@t3tools/contracts/environmentHttp";
+import * as AuthHttp from "../auth/http.ts";
+import * as HttpRouter from "effect/http/HttpRouter";
+import * as HttpServerRequest from "effect/http/HttpServerRequest";
+import * as EnvironmentAuth from "../auth/EnvironmentAuth.ts";
+import * as ServerSecretStore from "../auth/ServerSecretStore.ts";
+import * as ServerEnvironment from "../environment/ServerEnvironment.ts";
+import * as SqlitePersistence from "../persistence/Sqlite.ts";
+import * as ManagedPolicy from "../policy/ManagedPolicy.ts";
+import * as ResearchHttp from "./http.ts";
+import {
+  AuthOrchestrationReadScope,
+  AuthOrchestrationOperateScope,
+  type AuthEnvironmentScope,
+} from "@t3tools/contracts/auth";
+import { WsRpcGroup, WS_METHODS } from "@t3tools/contracts/rpc";
+import * as RpcTest from "effect/rpc/RpcTest";
+import * as RpcAuthorization from "../auth/RpcAuthorization.ts";
+import type { RPC_REQUIRED_SCOPES } from "../auth/RpcAuthorization.ts";
+import { runHandlers } from "./wsHandlers.ts";
 import { it, expect } from "@effect/vitest";
 // oxlint-disable-next-line effecttsgo/node-builtin-import -- The Promise-based backend fixture writes returned artifacts.
 import * as NodeFSP from "node:fs/promises";
@@ -184,12 +208,54 @@ it.effect(
       yield* compute.setSpendSettings(t3Project, { riskGpuHours: 0.5 });
       const id = yield* compute.submit(project, branch, workspace, spec, 7, "test");
       expect(store.snapshot(project).gates).toHaveLength(1);
-      expect(yield* compute.jobLogs(project, id)).toEqual({ text: "", truncated: false });
+      const methods = [
+        WS_METHODS.researchGetRunDetail,
+        WS_METHODS.researchGetJobLogs,
+        WS_METHODS.researchCancelJob,
+        WS_METHODS.researchRetryCollection,
+      ] as const;
+      const group = WsRpcGroup.omit(
+        ...[...WsRpcGroup.requests.keys()].filter(
+          (tag): tag is Exclude<keyof typeof RPC_REQUIRED_SCOPES, (typeof methods)[number]> =>
+            !(methods as readonly string[]).includes(tag),
+        ),
+      );
+      const handlers = group.toLayer(runHandlers(compute));
+      const client = (scopes: readonly AuthEnvironmentScope[]) =>
+        RpcTest.makeClient(group).pipe(
+          Effect.provide(Layer.merge(handlers, RpcAuthorization.layer(scopes))),
+        );
+      const input = { researchProjectId: project, runId: id };
+      const denied = yield* client([]);
+      const reader = yield* client([AuthOrchestrationReadScope]);
+      const operator = yield* client([AuthOrchestrationOperateScope]);
+      expect(yield* denied[WS_METHODS.researchGetRunDetail](input).pipe(Effect.flip)).toMatchObject(
+        { requiredPermission: AuthOrchestrationReadScope },
+      );
+      expect(yield* denied[WS_METHODS.researchGetJobLogs](input).pipe(Effect.flip)).toMatchObject({
+        requiredPermission: AuthOrchestrationReadScope,
+      });
+      expect(yield* reader[WS_METHODS.researchGetRunDetail](input)).toMatchObject({
+        run: { id, status: "queued" },
+        spec: { command: spec.command },
+      });
+      expect(yield* reader[WS_METHODS.researchGetJobLogs](input)).toEqual({
+        text: "",
+        truncated: false,
+        live: false,
+      });
+      expect(yield* reader[WS_METHODS.researchCancelJob](input).pipe(Effect.flip)).toMatchObject({
+        requiredPermission: AuthOrchestrationOperateScope,
+      });
+      expect(
+        yield* reader[WS_METHODS.researchRetryCollection](input).pipe(Effect.flip),
+      ).toMatchObject({ requiredPermission: AuthOrchestrationOperateScope });
       const other = ResearchProjectId.make("other-project");
+      yield* Effect.flip(compute.getRunDetail(other, id));
       yield* Effect.flip(compute.jobLogs(other, id));
       yield* Effect.flip(compute.cancelJob(other, id));
       expect(store.snapshot(project).runs[0]?.status).toBe("queued");
-      yield* compute.cancelJob(project, id);
+      yield* operator[WS_METHODS.researchCancelJob](input);
       expect(store.snapshot(project).runs[0]?.status).toBe("cancelled");
       expect(store.snapshot(project).gates[0]?.status).toBe("skipped");
     }).pipe(Effect.scoped, Effect.provide(config)),
@@ -641,6 +707,295 @@ it.effect(
     }).pipe(Effect.scoped, Effect.provide(config)),
 );
 
+class ArtifactApi extends HttpApi.make("environment").add(EnvironmentHttpApi.groups.research) {}
+const artifactAuth = EnvironmentAuth.layer.pipe(
+  Layer.provide(ManagedPolicy.layerTest()),
+  Layer.provide(SqlitePersistence.layerMemory),
+  Layer.provide(ServerSecretStore.layer),
+  Layer.provide(ServerEnvironment.layerIdentity),
+  Layer.provideMerge(config),
+);
+
+it.effect("serves only this run's bounded, inert manifest assets to authenticated readers", () =>
+  Effect.gen(function* () {
+    const { compute, store, fs, path, project, branch } = yield* fixture(false);
+    const auth = yield* EnvironmentAuth.EnvironmentAuth;
+    const reader = yield* auth.issueSession({ scopes: [AuthOrchestrationReadScope] });
+    const denied = yield* auth.issueSession({ scopes: [AuthOrchestrationOperateScope] });
+    const jobId = JobId.make("job");
+    const runId = ResearchRunId.make("run");
+    const root = path.join(
+      (yield* ServerConfig).stateDir,
+      "research-artifacts",
+      jobId,
+      ".mulagent-output",
+    );
+    const prefix = "artifacts/" + "a".repeat(32) + "/";
+    yield* fs.makeDirectory(path.join(root, prefix), { recursive: true });
+    const records = [];
+    for (const [name, sizeBytes] of [
+      ["plot.svg", 5],
+      ["png", 5],
+      ["report.html", 5],
+      ["data.csv", 300_000],
+      ["plot.png", 5],
+      ["oversize.png", 10 * 1024 * 1024 + 1],
+    ] as const) {
+      const relative = prefix + name;
+      const file = path.join(root, relative);
+      yield* fs.writeFileString(file, "bytes");
+      yield* fs.truncate(file, sizeBytes);
+      records.push({ path: relative, name, type: "image/png", sizeBytes });
+    }
+    records.push({ path: prefix + "..", name: "bad", type: "file", sizeBytes: 5 });
+    store.ledger.putRun({
+      id: runId,
+      jobId,
+      researchProjectId: project,
+      branchId: branch,
+      number: 1,
+      change: "test",
+      status: "finished",
+      verdict: "pending",
+      integrity: "unchecked",
+      checks: [],
+      gpuHours: 0,
+      llmUsd: 0,
+      trackerUrls: [],
+      createdAt: "2026-01-01T00:00:00.000Z",
+    });
+    store.ledger.putJob(project, {
+      id: jobId,
+      runId,
+      backendId: BackendId.make("local"),
+      nodes: [],
+      state: "succeeded",
+      artifacts: records.map((a) => a.path),
+    });
+    store.db
+      .prepare("INSERT INTO research_job_inputs(run,digest,artifacts) VALUES(?,?,?)")
+      .run(runId, "unused", JSON.stringify(records));
+    const detail = yield* compute.getRunDetail(project, runId);
+    expect(detail.artifacts).toHaveLength(6);
+    const route = yield* HttpRouter.toHttpEffect(
+      HttpApiBuilder.layer(ArtifactApi).pipe(
+        Layer.provide(ResearchHttp.artifactLayer),
+        Layer.provide(AuthHttp.layerAuthenticatedAuth),
+        Layer.provide(HttpPlatform.layer),
+        Layer.provide(Etag.layerWeak),
+        Layer.provide(Layer.succeed(Compute.ResearchComputeService, compute)),
+      ),
+    );
+    const get = (name: string, token = reader.token, owner: string = project, query = "") => {
+      const id = detail.artifacts.find((a) => a.filename === name)?.id ?? name;
+      return route.pipe(
+        Effect.provideService(
+          HttpServerRequest.HttpServerRequest,
+          HttpServerRequest.fromWeb(
+            new Request(
+              `https://backend.example/api/research/projects/${owner}/runs/${runId}/artifacts/${id}${query}`,
+              { headers: token ? { authorization: `Bearer ${token}` } : {} },
+            ),
+          ),
+        ),
+      );
+    };
+    expect((yield* get("plot.png", "")).status).toBe(401);
+    expect((yield* get("plot.png", denied.token)).status).toBe(403);
+    expect((yield* get("plot.png", reader.token, "another")).status).toBe(404);
+    expect((yield* get("..%2Fplot.png")).status).toBe(404);
+    expect((yield* get("f".repeat(64))).status).toBe(404);
+    expect((yield* get("oversize.png")).status).toBe(404);
+    for (const name of ["plot.svg", "report.html", "png"]) {
+      expect((yield* get(name)).headers).toMatchObject({
+        "content-disposition": `attachment; filename="${name}"`,
+        "content-type": "application/octet-stream",
+        "x-content-type-options": "nosniff",
+      });
+    }
+    expect((yield* get("data.csv")).headers).toMatchObject({
+      "content-length": "300000",
+      "x-preview-truncated": "false",
+    });
+    expect((yield* get("data.csv", reader.token, project, "?preview=1")).headers).toMatchObject({
+      "content-length": "262144",
+      "x-preview-truncated": "true",
+    });
+    expect((yield* get("plot.png")).headers).toMatchObject({
+      "content-type": "image/png",
+      "content-disposition": 'inline; filename="plot.png"',
+    });
+    const outside = path.join((yield* ServerConfig).stateDir, "outside");
+    yield* fs.writeFileString(outside, "bytes");
+    const plot = path.join(root, prefix, "plot.png");
+    yield* fs.remove(plot);
+    yield* fs.symlink(outside, plot);
+    expect((yield* get("plot.png")).status).toBe(404);
+  }).pipe(Effect.scoped, Effect.provide(artifactAuth)),
+);
+
+it.effect(
+  "retains valid evidence across failed and partial collections and recovers without billing or submitting twice",
+  () =>
+    Effect.gen(function* () {
+      const { compute, store, project, branch, workspace, path } = yield* fixture(true);
+      let submitted: Job | undefined;
+      using submit = vi
+        .spyOn(ComputeBackend.prototype, "submit")
+        .mockImplementation(async (job, id) => {
+          submitted = job;
+          return id!;
+        });
+      let finished = false;
+      using _status = vi
+        .spyOn(ComputeBackend.prototype, "status")
+        .mockImplementation(async function (this: ComputeBackend, id, options) {
+          if (finished && options?.includeProgress) throw Error("backend offline");
+          return {
+            id,
+            backendId: this.describe().id,
+            nodes: ["compute-a"],
+            startedAt: "2026-01-01T00:00:00.000Z",
+            state: finished ? "succeeded" : "running",
+            elapsedSeconds: 1800,
+            exitCode: 0,
+          };
+        });
+      let fetchState = "offline";
+      using _logs = vi
+        .spyOn(ComputeBackend.prototype, "logs")
+        .mockImplementation(async function* () {
+          if (fetchState === "offline") throw Error("backend offline");
+          yield "log line\n".repeat(550);
+        });
+      using _fetch = vi
+        .spyOn(ComputeBackend.prototype, "fetch")
+        .mockImplementation(async (_, destination) => {
+          if (fetchState === "offline") throw Error("backend offline");
+          const entry = (operation: string, body: unknown) =>
+            JSON.stringify({
+              runId: submitted!.runId,
+              token: submitted!.env!.MULAGENT_TOKEN,
+              operation,
+              body,
+            });
+          const folder = path.join(destination, ".mulagent-output");
+          const artifact = "artifacts/" + "b".repeat(32) + "/loss.csv";
+          await NodeFSP.mkdir(path.dirname(path.join(folder, artifact)), { recursive: true });
+          await NodeFSP.writeFile(path.join(folder, artifact), "loss\n2\n");
+          const checkpoint = "artifacts/" + "c".repeat(32) + "/model.pt";
+          if (fetchState === "complete") {
+            await NodeFSP.mkdir(path.dirname(path.join(folder, checkpoint)), { recursive: true });
+            await NodeFSP.writeFile(path.join(folder, checkpoint), "checkpoint");
+            await NodeFSP.truncate(path.join(folder, checkpoint), 11 * 1024 * 1024);
+          }
+          const entries = [
+            entry("params", { params: { seed: 7 } }),
+            ...(fetchState === "broken"
+              ? [
+                  "{bad json",
+                  entry("metrics", {
+                    batchId: "recover",
+                    metrics: [
+                      { name: "incomplete", value: 1 },
+                      { name: gainMetricRefs(submitted!.runId!).lower.name, value: 0 },
+                    ],
+                  }),
+                ]
+              : []),
+            entry("metrics", {
+              metrics: [
+                { name: "loss", step: 1, value: 2 },
+                { name: "loss", step: 2, value: 1 },
+              ],
+            }),
+            entry("artifacts", { artifact: { path: artifact, name: "Loss", type: "csv" } }),
+            ...(fetchState === "broken"
+              ? ["x".repeat(4_000_001)]
+              : [
+                  entry("metrics", { batchId: "recover", metrics: [{ name: "score", value: 4 }] }),
+                  entry("artifacts", {
+                    artifact: { path: checkpoint, name: "Model", type: "file" },
+                  }),
+                  entry("finish", { status: "finished", llmUsd: 3, llmTokens: 10 }),
+                ]),
+          ];
+          await NodeFSP.writeFile(path.join(folder, "receipt.jsonl"), entries.join("\n"));
+        });
+      const id = yield* compute.submit(project, branch, workspace, spec, 7, "test");
+      yield* Effect.flip(compute.retryCollection(project, id));
+      finished = true;
+      yield* compute.tick();
+      const failed = yield* compute.getRunDetail(project, id);
+      expect(failed).toMatchObject({
+        run: { status: "finished", gpuHours: 0.5 },
+        job: {
+          state: "succeeded",
+          nodes: ["compute-a"],
+          startedAt: "2026-01-01T00:00:00.000Z",
+          collectionStatus: "failed",
+          collectionError: expect.stringContaining("Artifact fetch failed"),
+        },
+      });
+      yield* compute.tick();
+      expect(_fetch).toHaveBeenCalledTimes(1);
+      fetchState = "broken";
+      yield* TestClock.adjust("10 seconds");
+      yield* compute.tick();
+      const partial = yield* compute.getRunDetail(project, id);
+      expect(partial).toMatchObject({
+        run: { status: "finished", endedAt: failed.run.endedAt },
+        spec: { specHash: partial.run.specHash },
+        params: { seed: 7 },
+        metrics: [{ name: "loss", value: 1 }],
+        job: {
+          collectionStatus: "partial",
+          collectionError: expect.stringContaining("Invalid receipt on line 2"),
+        },
+        artifacts: [{ filename: "loss.csv", sizeBytes: 7, contentType: "text/csv" }],
+      });
+      expect(partial.job?.collectionError).toContain("exceeds 4 MB");
+      expect(partial.job?.collectionError).toContain("Missing finish receipt");
+      expect(partial.artifacts[0]?.sha256).toMatch(/^[0-9a-f]{64}$/);
+      const archived = yield* compute.jobLogs(project, id);
+      expect(archived).toMatchObject({ live: false, truncated: true });
+      expect(archived.text.split("\n")).toHaveLength(500);
+      fetchState = "offline";
+      yield* TestClock.adjust("30 seconds");
+      yield* compute.tick();
+      yield* TestClock.adjust("1 hour");
+      yield* compute.tick();
+      expect(_fetch).toHaveBeenCalledTimes(3);
+      expect(yield* compute.jobLogs(project, id)).toEqual(archived);
+      expect((yield* compute.getRunDetail(project, id)).artifacts).toEqual(partial.artifacts);
+      const file = yield* compute.getArtifact(project, id, partial.artifacts[0]!.id);
+      expect(new TextDecoder().decode(file.body)).toBe("loss\n2\n");
+      fetchState = "complete";
+      yield* compute.retryCollection(project, id);
+      const detail = yield* compute.getRunDetail(project, id);
+      expect(detail.job?.collectionStatus).toBe("collected");
+      expect(detail.job?.collectionError).toBeUndefined();
+      expect(detail.artifacts).toEqual([
+        ...partial.artifacts,
+        expect.objectContaining({
+          filename: "model.pt",
+          sizeBytes: 11 * 1024 * 1024,
+          sha256: expect.stringMatching(/^[a-f0-9]{64}$/),
+        }),
+      ]);
+      expect(
+        store.db.prepare("SELECT run FROM research_collection_holds WHERE run=?").get(id),
+      ).toBeUndefined();
+      yield* Effect.flip(compute.getArtifact(project, id, detail.artifacts[1]!.id));
+      expect(detail.run.endedAt).toBe(failed.run.endedAt);
+      expect(store.ledger.metricSeries(id).map((m) => m.name)).toEqual(["score", "loss", "loss"]);
+      expect(store.snapshot(project).project.spent).toEqual({ gpuHours: 0.5, usd: 1, llmUsd: 3 });
+      expect(store.ledger.cost(id)).toEqual({ gpuHours: 0.5, usd: 4, tokens: 10 });
+      yield* Effect.flip(compute.retryCollection(project, id));
+      expect(submit).toHaveBeenCalledTimes(1);
+    }).pipe(Effect.scoped, Effect.provide(config)),
+);
+
 it.effect("collects the final attempt and accounts for retries, LLM usage and global stop", () =>
   Effect.gen(function* () {
     const { compute, store, project, branch, t3Project, path, workspace } = yield* fixture(true);
@@ -717,7 +1072,7 @@ it.effect("collects the final attempt and accounts for retries, LLM usage and gl
     const id = yield* compute.submit(project, branch, workspace, spec, 7, "paid below threshold");
     expect(store.snapshot(project).gates).toHaveLength(0);
     const live = yield* compute.jobLogs(project, id);
-    expect(live).toMatchObject({ truncated: true });
+    expect(live).toMatchObject({ truncated: true, live: true });
     expect(live.text).toHaveLength(32_768);
     expect(live.text.endsWith("training output")).toBe(true);
     attempts.values().next().value!.status = {
@@ -750,11 +1105,23 @@ it.effect("collects the final attempt and accounts for retries, LLM usage and gl
           job.artifacts?.includes(artifactPath),
       ),
     ).toBe(true);
-    expect(yield* compute.jobLogs(project, id)).toEqual(live);
+    expect(yield* compute.jobLogs(project, id)).toEqual({ ...live, live: false });
     expect(
       (yield* Effect.flip(compute.submit(project, branch, workspace, spec, 7, "over cap"))).message,
     ).toContain("weekly project LLM spend cap");
     yield* TestClock.adjust("8 days");
+    const trial = WorkflowNodeId.make("retained-trial");
+    store.ledger.putNode({
+      id: trial,
+      branchId: branch,
+      researchProjectId: project,
+      agent: "experimenter",
+      kind: "experiment",
+      key: "experiment",
+      title: "Trial",
+      status: "running",
+      parentIds: [],
+    });
     const paired = yield* compute.submit(
       project,
       branch,
@@ -762,6 +1129,7 @@ it.effect("collects the final attempt and accounts for retries, LLM usage and gl
       spec,
       7,
       "matched improvement",
+      trial,
     );
     [...attempts.values()].at(-1)!.status = { state: "succeeded", elapsedSeconds: 30 };
     yield* compute.tick();
@@ -769,6 +1137,25 @@ it.effect("collects the final attempt and accounts for retries, LLM usage and gl
       status: "finished",
       verdict: "keep",
     });
+    const trialRun = store.ledger.run(project, paired)!;
+    store.db
+      .prepare("INSERT INTO research_sessions(node,project,thread) VALUES(?,?,?)")
+      .run(trial, project, "retained");
+    store.db
+      .prepare("INSERT INTO research_trial_candidates VALUES(?,?)")
+      .run(trial, trialRun.sourceRef!);
+    store.db
+      .prepare("INSERT INTO research_trial_checkpoints VALUES(?,?,?)")
+      .run(project, branch, trialRun.sourceRef!);
+    expect(store.ledger.runJob(trialRun)?.collectionStatus).toBe("partial");
+    yield* compute.retryCollection(project, paired);
+    expect(store.ledger.run(project, paired)?.verdict).toBe("keep");
+    store.ledger.putNode({ ...store.snapshot(project).nodes[0]!, status: "done" });
+    yield* compute.retryCollection(project, paired);
+    expect(store.ledger.run(project, paired)?.verdict).toBe("keep");
+    store.ledger.putRun({ ...trialRun, verdict: "crash" });
+    yield* compute.retryCollection(project, paired);
+    expect(store.ledger.run(project, paired)?.verdict).toBe("crash");
     yield* TestClock.adjust("8 days");
     const active = yield* compute.submit(project, branch, workspace, spec, 7, "active");
     expect(yield* compute.setStopped(true)).toEqual({ stopped: true });

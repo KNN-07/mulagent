@@ -21,6 +21,7 @@ import {
   GateId,
   ResearchProjectId,
   ResearchArtifactsBody,
+  ResearchJobLogs,
   Run,
   RunMetric,
   WorkflowNode,
@@ -59,7 +60,6 @@ export const JobRequest = Schema.Struct({
   additionalSeeds: Schema.optional(Schema.Array(Schema.Int).check(Schema.isMaxLength(31))),
   change: Schema.String,
 });
-export const JobLogs = Schema.Struct({ text: Schema.String, truncated: Schema.Boolean });
 export const FindingEvidence = Schema.Struct({
   finding: Finding,
   runs: Schema.Array(
@@ -67,7 +67,7 @@ export const FindingEvidence = Schema.Struct({
       run: Run,
       spec: Schema.optional(ExperimentSpec),
       metrics: Schema.Array(RunMetric),
-      logs: Schema.optional(JobLogs),
+      logs: Schema.optional(ResearchJobLogs),
       artifacts: Schema.Array(ResearchArtifactsBody.fields.artifact),
       predictionRows: Schema.optional(ResearchComputeService.PredictionRows),
     }),
@@ -422,15 +422,6 @@ const make = Effect.gen(function* () {
         : undefined,
     };
   });
-  const jobStatus = Effect.fn("ResearchAgentService.jobStatus")(function* (
-    project: ResearchProjectId,
-    runId: ResearchRunId,
-  ) {
-    const { runs, jobs } = yield* read(project);
-    const run = runs.find((run) => run.id === runId);
-    if (!run) return yield* new ResearchOperationError({ operation: "read job status" });
-    return { run, job: jobs.find((job) => job.id === run.jobId && job.runId === runId) };
-  });
   return {
     snapshot,
     metrics,
@@ -444,7 +435,8 @@ const make = Effect.gen(function* () {
     literatureSearch,
     branchReview,
     gateReview,
-    jobStatus,
+    jobStatus: compute.getRunDetail,
+    retryCollection: compute.retryCollection,
     listProjects: store.listProjects,
     jobLogs: compute.jobLogs,
     cancelJob: compute.cancelJob,

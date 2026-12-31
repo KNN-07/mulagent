@@ -161,6 +161,22 @@ export class ResearchLedger {
       this.#put("workflow_nodes", n.researchProjectId, n.id, n);
     });
   }
+  run(project: Project, id: ResearchRunId) {
+    return this.#get("runs", project, id);
+  }
+  runJob(run: Run) {
+    const job = run.jobId && this.#get("jobs", run.researchProjectId, run.jobId);
+    return job && job.runId === run.id ? job : undefined;
+  }
+  latestMetrics(run: ResearchRunId) {
+    return this.#db
+      .prepare(`SELECT * FROM (
+      SELECT *, row_number() OVER (PARTITION BY name,split ORDER BY step DESC,rowid DESC) AS rank
+      FROM run_metrics WHERE run=?
+    ) WHERE rank=1 ORDER BY name,split`)
+      .all(run)
+      .map(metricRow);
+  }
   putRun(r: Run, hash?: string) {
     this.transaction(() => {
       const existing = this.#get("runs", r.researchProjectId, r.id);
@@ -307,12 +323,13 @@ export class ResearchLedger {
       row && { tokens: Number(row.tokens), gpuHours: Number(row.gpuHours), usd: Number(row.usd) }
     );
   }
-  recordCompletedRunSpend(run: Run) {
+  recordCompletedRunSpend(run: Run, previous?: Run) {
     this.transaction(() => {
       const project = this.project(run.researchProjectId);
       const branch = this.#get("branches", run.researchProjectId, run.branchId);
       if (!project || !branch) throw new Error("Run project or branch unavailable");
       const computeUsd = run.computeUsd ?? 0;
+      const gpuDelta = run.gpuHours - (previous?.gpuHours ?? 0);
       this.putCost(run.id, {
         tokens: run.llmTokens ?? 0,
         gpuHours: run.gpuHours,
@@ -321,12 +338,12 @@ export class ResearchLedger {
       this.putProject({
         ...project,
         spent: {
-          gpuHours: project.spent.gpuHours + run.gpuHours,
-          usd: project.spent.usd + computeUsd,
-          llmUsd: project.spent.llmUsd + run.llmUsd,
+          gpuHours: project.spent.gpuHours + gpuDelta,
+          usd: project.spent.usd + (computeUsd - (previous?.computeUsd ?? 0)),
+          llmUsd: project.spent.llmUsd + (run.llmUsd - (previous?.llmUsd ?? 0)),
         },
       });
-      this.putBranch({ ...branch, spentGpuHours: branch.spentGpuHours + run.gpuHours });
+      this.putBranch({ ...branch, spentGpuHours: branch.spentGpuHours + gpuDelta });
     });
   }
   snapshot(project: Project): ResearchSnapshot {

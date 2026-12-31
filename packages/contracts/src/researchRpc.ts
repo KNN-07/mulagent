@@ -14,6 +14,11 @@ export class ResearchOperationError extends S.TaggedError<ResearchOperationError
 const error = S.Union([ResearchOperationError, EnvironmentAuthorizationError]);
 const optionalText = S.optional(S.String);
 export const RESEARCH_METHODS = {
+  researchGetRunDetail: "research.getRunDetail",
+  researchGetJobLogs: "research.getJobLogs",
+  researchCancelJob: "research.cancelJob",
+  researchRetryCollection: "research.retryCollection",
+
   researchListProjects: "research.listProjects",
   researchExportBundle: "research.exportBundle",
   researchImportBundle: "research.importBundle",
@@ -52,6 +57,27 @@ export const RESEARCH_METHODS = {
   researchSetSpendSettings: "research.setSpendSettings",
 } as const;
 export const researchRpcs = [
+  Rpc.make(RESEARCH_METHODS.researchGetRunDetail, {
+    payload: R.ResearchRunInput,
+    success: R.ResearchRunDetail,
+    error,
+  }),
+  Rpc.make(RESEARCH_METHODS.researchGetJobLogs, {
+    payload: R.ResearchRunInput,
+    success: R.ResearchJobLogs,
+    error,
+  }),
+  Rpc.make(RESEARCH_METHODS.researchCancelJob, {
+    payload: R.ResearchRunInput,
+    success: S.Void,
+    error,
+  }),
+  Rpc.make(RESEARCH_METHODS.researchRetryCollection, {
+    payload: R.ResearchRunInput,
+    success: S.Void,
+    error,
+  }),
+
   Rpc.make(RESEARCH_METHODS.researchExportBundle, {
     payload: S.Struct({ researchProjectId: R.ResearchProjectId }),
     success: S.Struct({ path: TrimmedNonEmptyString }),

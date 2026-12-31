@@ -1,7 +1,11 @@
 import { useAtomValue } from "@effect/atom-react";
 import { formatDuration } from "@t3tools/shared/usageLimitsCopy";
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
-import type { CloudAccount, ResearchSnapshot } from "@t3tools/contracts/research";
+import {
+  DEFAULT_HILLCLIMB_TRIAL_LIMIT,
+  type CloudAccount,
+  type ResearchSnapshot,
+} from "@t3tools/contracts/research";
 import { createResearchRpcClient } from "@t3tools/client-runtime/state/research-rpc";
 import { connectionAtomRuntime } from "../connection/runtime";
 import { appAtomRegistry } from "../rpc/atomRegistry";
@@ -80,8 +84,11 @@ export function normalizeResearchSnapshot(s: ResearchSnapshot): ResearchWorkspac
       continue;
     }
     const run = job.runId ? runs.get(job.runId) : undefined;
-    const spec = run ? branches.get(run.branchId)?.spec : undefined;
+    const branch = run && branches.get(run.branchId);
+    const spec = branch?.spec;
     if (!run || !spec || run.seed === undefined) continue;
+    const totalBudgetRuns =
+      spec.trialLimit ?? (branch.kind === "hillclimb" ? DEFAULT_HILLCLIMB_TRIAL_LIMIT : undefined);
     branchLiveTelemetry[run.branchId] = {
       step: job.step,
       totalSteps: job.totalSteps,
@@ -90,6 +97,7 @@ export function normalizeResearchSnapshot(s: ResearchSnapshot): ResearchWorkspac
       totalSeeds: job.totalSeeds ?? spec.seeds.length,
       gpus: job.gpus ?? spec.resources.gpus,
       runIndex: run.number,
+      ...(totalBudgetRuns !== undefined ? { totalBudgetRuns } : {}),
       elapsedLabel: job.startedAt ? formatDuration(now - Date.parse(job.startedAt)) : "",
     };
   }
@@ -148,6 +156,10 @@ const {
   removeBackend,
   testBackend,
   reloadBackends,
+  getRunDetail,
+  getJobLogs,
+  cancelJob,
+  retryCollection,
   snapshot,
   streamSnapshot,
   projects,
@@ -190,6 +202,15 @@ export function useCanManageBackends(targetEnvironmentId?: EnvironmentId | null)
 }
 
 export class RpcResearchClient implements ResearchClient {
+  getRunDetail: ResearchClient["getRunDetail"] = (researchProjectId, runId, environmentId) =>
+    getRunDetail({ researchProjectId, runId }, environmentId);
+  getJobLogs: ResearchClient["getJobLogs"] = (researchProjectId, runId, environmentId) =>
+    getJobLogs({ researchProjectId, runId }, environmentId);
+  cancelJob: ResearchClient["cancelJob"] = (researchProjectId, runId, environmentId) =>
+    cancelJob({ researchProjectId, runId }, environmentId);
+  retryCollection: ResearchClient["retryCollection"] = (researchProjectId, runId, environmentId) =>
+    retryCollection({ researchProjectId, runId }, environmentId);
+
   setKillRule: ResearchClient["setKillRule"] = (researchProjectId, branchId, rule, environmentId) =>
     killRule({ researchProjectId, branchId, rule }, environmentId);
   setCodeRelease: ResearchClient["setCodeRelease"] = (researchProjectId, choice, environmentId) =>

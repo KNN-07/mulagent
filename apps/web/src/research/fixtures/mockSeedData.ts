@@ -34,6 +34,13 @@ import type {
 
 // Fixed reference timestamp so relative durations and "today" metrics stay deterministic.
 export const MOCK_NOW_ISO = "2026-11-20T18:00:00.000Z";
+export const mockArtifact = {
+  id: "a".repeat(64),
+  path: "artifacts/" + "a".repeat(32) + "/scores.csv",
+  filename: "scores.csv",
+  sizeBytes: 128,
+  contentType: "text/csv",
+};
 const MOCK_NOW_MS = Date.parse(MOCK_NOW_ISO);
 
 function hoursAgoIso(hours: number): string {
@@ -878,8 +885,22 @@ function buildWorldModelSnapshot(
       runId: ResearchRunId.make("run-a-16"),
       state: "running",
       nativeId: "slurm-88412",
+      totalSteps: 100,
+      etaMinutes: 20,
+      collectionStatus: "pending",
+      logAvailable: true,
       nodes: ["taisp-gpu01"],
       startedAt: minutesAgoIso(14),
+    },
+    {
+      id: JobId.make("job-a-15"),
+      backendId: BACKEND_SLURM_ID,
+      runId: ResearchRunId.make("run-a-15"),
+      state: "succeeded",
+      nodes: [],
+      collectionStatus: "partial",
+      collectionError: "Log fetch failed",
+      artifacts: [mockArtifact.path],
     },
     {
       id: JobId.make("job-a-17-queued"),
@@ -897,6 +918,7 @@ function buildWorldModelSnapshot(
       metric: "success_h32",
       higherIsBetter: true,
       baseline: 0.654,
+      trialLimit: 40,
       seeds: [0, 1, 2, 3, 4],
       editable: ["models/latent.py"],
       lockedEval: { path: "eval/ood_suite.py", commit: "4e1c9a2" },

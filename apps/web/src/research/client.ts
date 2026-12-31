@@ -26,6 +26,8 @@ import type {
   ResearchProject,
   ResearchProjectId,
   ResearchRunId,
+  ResearchRunDetail,
+  ResearchJobLogs,
   ResearchSnapshot,
   ResearchSpendSettings,
 } from "@t3tools/contracts/research";
@@ -159,6 +161,27 @@ export interface ResearchWorkspaceSnapshot extends ResearchSnapshot {
 }
 
 export interface ResearchClient {
+  getRunDetail(
+    researchProjectId: ResearchProjectId,
+    runId: ResearchRunId,
+    environmentId?: EnvironmentId,
+  ): Promise<ResearchRunDetail>;
+  getJobLogs(
+    researchProjectId: ResearchProjectId,
+    runId: ResearchRunId,
+    environmentId?: EnvironmentId,
+  ): Promise<ResearchJobLogs>;
+  cancelJob(
+    researchProjectId: ResearchProjectId,
+    runId: ResearchRunId,
+    environmentId?: EnvironmentId,
+  ): Promise<void>;
+  retryCollection(
+    researchProjectId: ResearchProjectId,
+    runId: ResearchRunId,
+    environmentId?: EnvironmentId,
+  ): Promise<void>;
+
   setKillRule(
     researchProjectId: ResearchProjectId,
     branchId: BranchId,

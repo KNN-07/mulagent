@@ -11,6 +11,7 @@ import { CommandId, MessageId, ProjectId, ThreadId, RunId } from "@t3tools/contr
 import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import {
   BranchId,
+  DEFAULT_HILLCLIMB_TRIAL_LIMIT,
   FindingId,
   GateId,
   NodeKind,
@@ -1247,7 +1248,7 @@ const make = Effect.gen(function* () {
       ).length;
       if (!checkpoint) event = prune("Trial checkpoint restoration failed");
       else if (decision.type === "prune") event = prune(decision.reason);
-      else if (hasBudget && attempts < (owner.spec?.trialLimit ?? 12))
+      else if (hasBudget && attempts < (owner.spec?.trialLimit ?? DEFAULT_HILLCLIMB_TRIAL_LIMIT))
         event = { type: "retry-branch", nodeId };
       else {
         const trialNodes = new Set(
@@ -1304,6 +1305,16 @@ const make = Effect.gen(function* () {
       owner.id,
     );
   };
+  const waitingForEvidence = db.prepare(`SELECT 1 FROM research_collection_holds h
+    JOIN runs r ON r.id=h.run
+    JOIN workflow_nodes n ON n.project=r.project AND n.id=r.node
+    WHERE r.node=? AND (h.next_retry IS NOT NULL OR NOT EXISTS (
+      SELECT 1 FROM runs p WHERE p.project=r.project AND p.node=r.node
+        AND json_extract(p.payload,'$.status')='finished'
+        AND json_extract(p.payload,'$.integrity') IN ('trusted','preliminary')
+        AND (json_extract(n.payload,'$.key') NOT IN ('repro','preflight')
+          OR json_extract(p.payload,'$.verdict')='keep')
+    )) LIMIT 1`);
   const completionLock = yield* Semaphore.make(1);
   const finishTurn = Effect.fn("ResearchWorkflowService.finishTurn")(function* (
     threadId: ThreadId,
@@ -1349,7 +1360,8 @@ const make = Effect.gen(function* () {
         .get(nodeId);
     const isDeferred = (state: typeof snapshot) =>
       nodeBranch(state, nodeId)?.paused ||
-      state.runs.some((r) => r.nodeId === nodeId && !r.endedAt);
+      state.runs.some((r) => r.nodeId === nodeId && !r.endedAt) ||
+      !!waitingForEvidence.get(nodeId);
     const deferredAtRead = isDeferred(snapshot);
     const ready = node?.status === "running" && !deferredAtRead && !awaitingEvaluation;
     const owner = nodeBranch(snapshot, nodeId);
@@ -1603,7 +1615,7 @@ const make = Effect.gen(function* () {
     project?: ResearchProjectId,
   ) {
     for (const row of db
-      .prepare(`SELECT s.thread,t.failed,t.run
+      .prepare(`SELECT s.thread,s.node,t.failed,t.run
       FROM research_finished_turns t JOIN research_sessions s USING(node)
       JOIN workflow_nodes n ON n.project=s.project AND n.id=s.node
       LEFT JOIN branches b ON b.project=s.project AND b.id=coalesce(n.branch,
@@ -1614,6 +1626,7 @@ const make = Effect.gen(function* () {
         AND coalesce(json_extract(b.payload,'$.paused'),0)=0
         AND NOT EXISTS(SELECT 1 FROM runs r WHERE r.node=s.node AND json_extract(r.payload,'$.endedAt') IS NULL)`)
       .all(project ?? null, project ?? null)) {
+      if (waitingForEvidence.get(String(row.node))) continue;
       yield* finishTurn(
         ThreadId.make(String(row.thread)),
         Boolean(row.failed),

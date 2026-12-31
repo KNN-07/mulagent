@@ -14,7 +14,13 @@ export const browserApiCorsAllowedHeaders = [
   "range",
   ORCHESTRATION_PROTOCOL_HEADER,
 ] as const;
-export const browserApiCorsExposedHeaders = ["etag", "content-range", "content-encoding"] as const;
+export const browserApiCorsExposedHeaders = [
+  "etag",
+  "content-range",
+  "content-encoding",
+  "content-disposition",
+  "x-preview-truncated",
+] as const;
 
 export const DESKTOP_RENDERER_ORIGINS = ["t3code://app", "t3code-dev://app"] as const;
 

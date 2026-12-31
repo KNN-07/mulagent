@@ -155,8 +155,10 @@ it.effect(
         Layer.mergeAll(
           Layer.mock(ThreadManagement.ThreadManagementService)({}),
           Layer.mock(ResearchAgentService)({
-            jobLogs: () => Effect.succeed({ text: "metric receipt", truncated: false }),
+            jobLogs: () =>
+              Effect.succeed({ text: "metric receipt", truncated: false, live: false }),
             cancelJob: () => Effect.void,
+            retryCollection: () => Effect.void,
           }),
           Layer.mock(ResearchReportService)({}),
         ),
@@ -175,10 +177,14 @@ it.effect(
         content: [{ text: expect.stringContaining("metric receipt") }],
       });
       for (const scope of [readOnlyClient, supervisedClient, linkedClient]) {
+        expect(yield* invoke("research_retry_collection", scope)).toMatchObject({
+          content: [{ text: expect.stringContaining('"code":"capability_denied"') }],
+        });
         expect(yield* invoke("research_cancel_job", scope)).toMatchObject({
           content: [{ text: expect.stringContaining('"code":"capability_denied"') }],
         });
       }
+      expect((yield* invoke("research_retry_collection", fullAccessClient)).isError).not.toBe(true);
       expect((yield* invoke("research_cancel_job", fullAccessClient)).isError).not.toBe(true);
       expect((yield* invoke("research_cancel_job", atCeilingClient)).isError).not.toBe(true);
     }).pipe(Effect.provide(layer));

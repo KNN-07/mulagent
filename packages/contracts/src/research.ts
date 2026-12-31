@@ -172,6 +172,8 @@ export const ResearchPriorWork = Schema.Array(
   }),
 );
 
+export const DEFAULT_HILLCLIMB_TRIAL_LIMIT = 12;
+
 export const ExperimentSpec = Schema.Struct({
   hypothesis: Schema.String,
   priorWork: Schema.optional(ResearchPriorWork),
@@ -575,6 +577,8 @@ export const JobStatus = Schema.Struct({
   network: Schema.optional(Schema.String),
   gpuHours: Schema.optional(NonNegativeAmount),
   usd: Schema.optional(NonNegativeAmount),
+  collectionStatus: Schema.optional(Schema.Literals(["pending", "collected", "partial", "failed"])),
+  collectionError: Schema.optional(Schema.String),
   logAvailable: Schema.optional(Schema.Boolean),
   artifacts: Schema.optional(Schema.Array(Schema.String)),
 });
@@ -843,6 +847,35 @@ export const ResearchArtifactsBody = Schema.Struct({
     sha256: Schema.optional(TrimmedNonEmptyString),
   }),
 });
+export const ResearchRunInput = Schema.Struct({
+  researchProjectId: ResearchProjectId,
+  runId: ResearchRunId,
+});
+export const ResearchJobLogs = Schema.Struct({
+  text: Schema.String,
+  truncated: Schema.Boolean,
+  live: Schema.Boolean,
+});
+export type ResearchJobLogs = typeof ResearchJobLogs.Type;
+export const ResearchArtifact = Schema.Struct({
+  id: TrimmedNonEmptyString,
+  path: TrimmedNonEmptyString,
+  filename: Schema.String,
+  sizeBytes: NonNegativeInt,
+  contentType: Schema.String,
+  sha256: Schema.optional(TrimmedNonEmptyString),
+});
+export type ResearchArtifact = typeof ResearchArtifact.Type;
+export const ResearchRunDetail = Schema.Struct({
+  run: Run,
+  spec: Schema.optional(ExperimentSpec),
+  params: ResearchParamsBody.fields.params,
+  metrics: Schema.Array(RunMetric),
+  job: Schema.optional(JobStatus),
+  logAvailable: Schema.Boolean,
+  artifacts: Schema.Array(ResearchArtifact),
+});
+export type ResearchRunDetail = typeof ResearchRunDetail.Type;
 export const ResearchFinishBody = Schema.Struct({
   status: Schema.Literals(["finished", "failed", "cancelled"]),
   trackerUrls: Schema.optional(Run.fields.trackerUrls),

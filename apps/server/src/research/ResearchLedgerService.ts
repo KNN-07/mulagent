@@ -40,6 +40,7 @@ const make = Effect.gen(function* () {
   );
   db.exec(`CREATE TABLE IF NOT EXISTS research_sessions(node TEXT PRIMARY KEY, project TEXT NOT NULL REFERENCES projects(id), thread TEXT UNIQUE NOT NULL, workspace TEXT, launched INTEGER DEFAULT 0, started_at TEXT);
  CREATE TABLE IF NOT EXISTS research_job_inputs(run TEXT PRIMARY KEY REFERENCES runs(id), digest TEXT NOT NULL, params TEXT NOT NULL DEFAULT '{}', artifacts TEXT NOT NULL DEFAULT '[]', ticket TEXT, finish TEXT);
+ CREATE TABLE IF NOT EXISTS research_collection_holds(run TEXT PRIMARY KEY REFERENCES runs(id), retries INTEGER NOT NULL, next_retry INTEGER);
  CREATE TABLE IF NOT EXISTS research_rungs(run TEXT PRIMARY KEY REFERENCES runs(id),project TEXT REFERENCES projects(id),branch TEXT,rung TEXT,lower REAL,applied INTEGER NOT NULL);
  CREATE TABLE IF NOT EXISTS research_controls(id TEXT PRIMARY KEY, node TEXT REFERENCES research_sessions(node), action TEXT NOT NULL);
  CREATE TABLE IF NOT EXISTS research_resumed_runs(thread TEXT PRIMARY KEY REFERENCES research_sessions(thread), run TEXT NOT NULL);
