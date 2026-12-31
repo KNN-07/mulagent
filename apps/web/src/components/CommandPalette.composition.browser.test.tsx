@@ -361,7 +361,11 @@ it.each([
 });
 
 vi.mock("../research/researchStore", () => ({
-  getResearchClient: () => ({ startProject: scopes.startResearch }),
+  getResearchClient: () => ({
+    startProject: scopes.startResearch,
+    previewPaper: async () => Promise.reject(new Error("offline")),
+  }),
+  errorMessage: (error: Error) => error.message,
   reportMutationError: vi.fn(),
   useResolvedResearchEnvironmentId: () => null,
 }));
@@ -393,7 +397,7 @@ it.each(["source picker", "new project form", "root search"] as const)(
     }
 
     const dialog = page.getByRole("dialog", { name: "Start research in a new project" });
-    await expect.element(dialog.getByLabelText("Project slug (optional)")).toHaveValue(title);
+    await expect.element(dialog.getByLabelText("Project name (optional)")).toHaveValue(title);
     await dialog.getByLabelText("Research goal", { exact: true }).fill("Compare the baselines");
     await dialog.getByRole("button", { name: "Start research loop" }).click();
     await expect.element(dialog).not.toBeInTheDocument();
@@ -414,6 +418,21 @@ it.each(["source picker", "new project form", "root search"] as const)(
     });
   },
 );
+it("offers to reproduce a pasted paper first", async () => {
+  setup();
+  await using _screen = await render(<CommandPalette>{null}</CommandPalette>);
+  await act(() => openCommandPalette({ query: "https://arxiv.org/abs/1706.03762v7" }));
+  await expect
+    .element(page.getByRole("option").first())
+    .toMatchTextContent(/Reproduce paper 1706\.03762v7…/);
+  await userEvent.keyboard("{Enter}");
+  const dialog = page.getByRole("dialog", { name: "Start research in a new project" });
+  await expect
+    .element(dialog.getByLabelText("Paper link or arXiv ID (optional)"))
+    .toHaveValue("1706.03762v7");
+  await expect.element(dialog.getByRole("radio", { name: "Reproduce a paper" })).toBeChecked();
+});
+
 it("starts a grouped project's thread on the checkout whose machine has a usable provider", async () => {
   setup();
   scopes.hasRemote = true;

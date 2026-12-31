@@ -35,7 +35,7 @@ export type ApprovalMode = typeof ApprovalMode.Type;
 export function parseResearchArxivId(input: string): string | undefined {
   const value = input.trim().toLowerCase();
   const path = value.match(
-    /^https?:\/\/(?:(?:www\.|export\.)?arxiv|(?:www\.)?alphaxiv)\.org\/(?:abs|pdf|html|overview)\/([^?#]+?)(?:\.pdf)?\/?(?:[?#].*)?$/,
+    /^(?:https?:\/\/)?(?:(?:www\.|export\.)?arxiv|(?:www\.)?alphaxiv)\.org\/(?:abs|pdf|html|overview)\/([^?#]+?)(?:\.pdf)?\/?(?:[?#].*)?$/,
   )?.[1];
   const id = path ?? value.replace(/^arxiv:\s*/, "");
   return /^(?:\d{2}(?:0[1-9]|1[0-2])\.\d{4,5}|[a-z][a-z.-]{0,31}\/\d{7})(?:v[1-9]\d{0,4})?$/.test(

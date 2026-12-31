@@ -1,7 +1,7 @@
 import type { EnvironmentId, ProjectId } from "@t3tools/contracts/baseSchemas";
 import type { ResearchProjectId } from "@t3tools/contracts/research";
 import { part, plural, T, useGT } from "gt-react";
-import { DownloadIcon, RefreshCwIcon, ShieldCheckIcon } from "lucide-react";
+import { DownloadIcon, LibraryIcon, RefreshCwIcon, ShieldCheckIcon } from "lucide-react";
 
 import { Badge } from "~/components/ui/badge";
 import { Button } from "~/components/ui/button";
@@ -17,6 +17,7 @@ import { useState } from "react";
 
 import { useRenderedAppearance } from "~/hooks/useTheme";
 
+import { LiteraturePanel } from "./LiteraturePanel";
 import { ResearchBundleAction } from "./ResearchBundleAction";
 import { OverleafSync } from "./OverleafSync";
 import { ResearchStaleBanner, ResearchStatePanel } from "./ResearchResourceState";
@@ -162,6 +163,17 @@ export function ReportView({
           </Badge>
         </div>
         <div className="flex flex-wrap items-center gap-2">
+          <LiteraturePanel
+            key={`literature:${key}`}
+            environmentId={environmentId}
+            savedPapers={current.data?.literature ?? []}
+            trigger={
+              <Button size="xs" variant="outline">
+                <LibraryIcon aria-hidden="true" />
+                <T>Literature</T>
+              </Button>
+            }
+          />
           {project?.hasImportedEvidence ? (
             <Button
               size="xs"
