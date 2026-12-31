@@ -1,11 +1,30 @@
 import {
   researchFindingInterval,
+  type ExperimentSpec,
   type Finding,
   type Run,
   type RunMetric,
 } from "@t3tools/contracts/research";
 import { ResearchOperationError } from "@t3tools/contracts/researchRpc";
 import type { Role, RoleInput, RoleOutput } from "./roles.ts";
+
+export function validatePlannedExperiment(
+  spec: ExperimentSpec,
+  baselineProtocol: string,
+  priorWork: ExperimentSpec["priorWork"],
+) {
+  const papers = new Set(priorWork?.map(({ paperId }) => paperId));
+  const citations = [baselineProtocol, spec.hypothesis].flatMap((text) =>
+    [...text.matchAll(/\[@([^\]]+)\]/g)].map((match) => match[1]!),
+  );
+  if (citations.some((id) => !papers.has(id)))
+    throw new ResearchOperationError({ operation: "Cite only the papers supplied for this idea" });
+  if (!spec.lockedEval || !spec.seeds.length || new Set(spec.seeds).size !== spec.seeds.length)
+    throw new ResearchOperationError({
+      operation:
+        "Use a supplied idea ID, a pinned evaluator and distinct seeds for every experiment",
+    });
+}
 
 type Validator<R extends Role> = (input: RoleInput<R>, output: RoleOutput<R>) => void;
 type MetricRef = Pick<RunMetric, "runId" | "name">;
@@ -120,28 +139,14 @@ export const roleValidators: { [R in Role]?: Validator<R> } = {
   planner: (input, output) => {
     const ideas = new Map(input.ideas.map((idea) => [idea.id, idea]));
     for (const draft of output.experiments) {
-      const { spec } = draft;
-      const priorWork = new Set(
-        ideas.get(draft.ideaId)?.closestPriorWork.map(({ paperId }) => paperId),
-      );
-      const citations = [draft.baselineProtocol, spec.hypothesis].flatMap((text) =>
-        [...text.matchAll(/\[@([^\]]+)\]/g)].map((match) => match[1]!),
-      );
-      if (citations.some((id) => !priorWork.has(id)))
-        throw new ResearchOperationError({
-          operation: "Cite only the papers supplied for this idea",
-        });
-      if (
-        !ideas.has(draft.ideaId) ||
-        !spec.lockedEval ||
-        !spec.seeds.length ||
-        new Set(spec.seeds).size !== spec.seeds.length
-      ) {
+      const idea = ideas.get(draft.ideaId);
+      if (!idea) {
         throw new ResearchOperationError({
           operation:
             "Use a supplied idea ID, a pinned evaluator and distinct seeds for every experiment",
         });
       }
+      validatePlannedExperiment(draft.spec, draft.baselineProtocol, idea.closestPriorWork);
     }
   },
   analyst: (input, output) => {

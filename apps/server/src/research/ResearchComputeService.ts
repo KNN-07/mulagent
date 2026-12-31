@@ -64,7 +64,7 @@ import * as CloudAccounts from "./CloudAccountService.ts";
 import * as ServerSecretStore from "../auth/ServerSecretStore.ts";
 import { ServerConfig } from "../config.ts";
 import * as ResearchLedgerService from "./ResearchLedgerService.ts";
-import { evaluateFinishedRun, seedObservation } from "./runIntegrity.ts";
+import { evaluateFinishedRun, seedObservation, validEvaluationPin } from "./runIntegrity.ts";
 import { makeRunFiles, manifestEntry, outputDir } from "./runFiles.ts";
 import { VcsDriverRegistry } from "../vcs/VcsDriverRegistry.ts";
 
@@ -124,10 +124,7 @@ const jobCommand = Effect.fn("ResearchComputeService.jobCommand")(function* (
 ) {
   const pin = spec.lockedEval;
   if (!pin) return ["sh", "-c", spec.command] satisfies Job["command"];
-  if (
-    !/^[0-9a-f]{4,64}$/i.test(pin.commit) ||
-    pin.path.split("/").some((part) => !part || part === "." || part === "..")
-  )
+  if (!validEvaluationPin(pin))
     return yield* new ResearchOperationError({ operation: "invalid locked evaluation" });
   const blob = (yield* Effect.tryPromise({
     try: () =>

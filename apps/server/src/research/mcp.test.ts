@@ -1,7 +1,7 @@
 import { expect, it } from "@effect/vitest";
 import { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
-import { ResearchProjectId, ResearchRunId } from "@t3tools/contracts/research";
+import { BranchId, ResearchProjectId, ResearchRunId } from "@t3tools/contracts/research";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as McpSchema from "effect/ai/McpSchema";
@@ -161,14 +161,44 @@ it.effect(
             retryCollection: () => Effect.void,
           }),
           Layer.mock(ResearchReportService)({}),
+          Layer.mock(ResearchWorkflowService)({
+            compareRuns: (input) =>
+              Effect.succeed({
+                ...input,
+                compatibility: { status: "incompatible", reasons: ["different-split"] },
+                metricDeltas: [],
+                parameterDiffs: [],
+                resourceDeltas: { computeUsd: null, gpuHours: null, durationMs: null },
+                diffTruncated: false,
+                diffUnavailableReason: "missing-commit",
+              }),
+            revisePlan: (input) =>
+              Effect.succeed({
+                id: BranchId.make("revision"),
+                parentBranchId: input.branchId,
+                researchProjectId,
+                title: "revision",
+                label: "2",
+                kind: "experiment",
+                status: "running",
+                rung: "toy",
+                spec: input.spec,
+                budgetGpuHours: 1,
+                spentGpuHours: 0,
+              }),
+          }),
         ),
       ),
     );
     return Effect.gen(function* () {
       const server = yield* McpServer.McpServer;
-      const invoke = (name: string, scope: McpInvocationContext.McpInvocationScope) =>
+      const invoke = (
+        name: string,
+        scope: McpInvocationContext.McpInvocationScope,
+        args: Record<string, unknown> = { runId },
+      ) =>
         server
-          .callTool({ name, arguments: { researchProjectId, runId } })
+          .callTool({ name, arguments: { researchProjectId, ...args } })
           .pipe(
             Effect.provideService(McpInvocationContext.McpInvocationContext, scope),
             Effect.provideService(McpSchema.McpServerClient, mcpClient),
@@ -176,7 +206,44 @@ it.effect(
       expect(yield* invoke("research_job_logs", readOnlyClient)).toMatchObject({
         content: [{ text: expect.stringContaining("metric receipt") }],
       });
+      expect(
+        yield* invoke("research_compare_runs", readOnlyClient, {
+          baseRunId: runId,
+          targetRunId: "other",
+        }),
+      ).toMatchObject({
+        content: [{ text: expect.stringContaining("different-split") }],
+      });
+      const revision = {
+        branchId: "parent",
+        spec: {
+          hypothesis: "test",
+          metric: "score",
+          higherIsBetter: true,
+          seeds: [1],
+          editable: [],
+          command: "train",
+          resources: { gpus: 0, hours: 1 },
+          lockedEval: { path: "eval", commit: "123abcd" },
+          stopRule: "minGain=1",
+          baselineProtocol: "matched",
+          splitId: "holdout",
+        },
+      };
+      expect(yield* invoke("research_revise_experiment", fullAccessClient, revision)).toMatchObject(
+        {
+          content: [{ text: expect.stringContaining('"parentBranchId":"parent"') }],
+        },
+      );
+      expect(
+        yield* invoke("research_revise_experiment", fullAccessClient, { ...revision, spec: {} }),
+      ).toMatchObject({
+        content: [{ text: expect.stringContaining("invalid_request") }],
+      });
       for (const scope of [readOnlyClient, supervisedClient, linkedClient]) {
+        expect(yield* invoke("research_revise_experiment", scope, revision)).toMatchObject({
+          content: [{ text: expect.stringContaining('"code":"capability_denied"') }],
+        });
         expect(yield* invoke("research_retry_collection", scope)).toMatchObject({
           content: [{ text: expect.stringContaining('"code":"capability_denied"') }],
         });

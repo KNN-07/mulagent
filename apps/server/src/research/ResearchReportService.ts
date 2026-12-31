@@ -7,6 +7,7 @@ import {
   mapRunsToWandbPayloads,
   mapRunsToMlflowPayloads,
 } from "@t3tools/research-report";
+import * as DateTime from "effect/DateTime";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -61,7 +62,7 @@ const make = Effect.gen(function* () {
   ) {
     return (yield* getFindingReviewState(id)).publishable;
   });
-  const html = Effect.fn("ResearchReportService.html")(function* (
+  const getReport = Effect.fn("ResearchReportService.getReport")(function* (
     id: ResearchProjectId,
     narrative?: string,
   ) {
@@ -76,12 +77,23 @@ const make = Effect.gen(function* () {
         ),
       catch: () => new ResearchOperationError({ operation: "read run specifications" }),
     });
-    return renderReport(s, s.metrics, {
+    const html = renderReport(s, s.metrics, {
       runSpecHashes,
       template: reportNarrative(s, narrative),
       sweeps: s.sweeps,
       branchSpecs: Object.fromEntries(s.branches.flatMap((b) => (b.spec ? [[b.id, b.spec]] : []))),
     });
+    return {
+      html,
+      snapshotRevision: s.revision,
+      generatedAt: DateTime.formatIso(yield* DateTime.now),
+    };
+  });
+  const html = Effect.fn("ResearchReportService.html")(function* (
+    id: ResearchProjectId,
+    narrative?: string,
+  ) {
+    return (yield* getReport(id, narrative)).html;
   });
   const auditProvenance = Effect.fn("ResearchReportService.auditProvenance")(function* (
     id: ResearchProjectId,
@@ -104,6 +116,7 @@ const make = Effect.gen(function* () {
   });
   return {
     html,
+    getReport,
     syncOverleaf,
     auditProvenance,
     trackerExport,

@@ -1,3 +1,4 @@
+import { compareResearchRuns } from "@t3tools/client-runtime/state/research-compare";
 import { type EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import {
   parseResearchArxivId,
@@ -66,7 +67,7 @@ export class MockResearchClient implements ResearchClient {
     this.configError = options?.configError;
     const seeds = initialSnapshots ?? createInitialSeedSnapshots();
     for (const snapshot of seeds) {
-      this.snapshots.set(snapshot.project.id, snapshot);
+      this.snapshots.set(snapshot.project.id, { ...snapshot, revision: snapshot.revision ?? 0 });
     }
   }
 
@@ -86,7 +87,11 @@ export class MockResearchClient implements ResearchClient {
     return `${prefix}-${this.eventSeq}`;
   }
 
-  private emitSnapshot(snapshot: ResearchWorkspaceSnapshot): void {
+  private emitSnapshot(next: ResearchWorkspaceSnapshot): void {
+    const snapshot = {
+      ...next,
+      revision: (this.snapshots.get(next.project.id)?.revision ?? 0) + 1,
+    };
     this.snapshots.set(snapshot.project.id, snapshot);
     const listeners = this.snapshotListeners.get(snapshot.project.id);
     if (listeners) {
@@ -318,6 +323,43 @@ export class MockResearchClient implements ResearchClient {
     }
     return snapshot;
   }
+
+  compareRuns: ResearchClient["compareRuns"] = async ({
+    researchProjectId,
+    baseRunId,
+    targetRunId,
+  }) => {
+    const base = await this.getRunDetail(researchProjectId, baseRunId);
+    const target = await this.getRunDetail(researchProjectId, targetRunId);
+    return {
+      ...compareResearchRuns(base, target),
+      diffTruncated: false,
+      diffUnavailableReason: "git-unavailable",
+    };
+  };
+
+  fetchArtifact: ResearchClient["fetchArtifact"] = async ({
+    researchProjectId,
+    runId,
+    artifactId,
+  }) => {
+    const detail = await this.getRunDetail(researchProjectId, runId);
+    const artifact = detail.artifacts.find((entry) => entry.id === artifactId);
+    if (!artifact)
+      return { status: 404, bytes: new Uint8Array(), truncated: false, contentType: undefined };
+    const csv = [
+      "metric,split,value",
+      ...detail.metrics.map(({ name, split, value }) =>
+        [JSON.stringify(name), split, value].join(","),
+      ),
+    ].join("\n");
+    return {
+      status: 200,
+      bytes: new TextEncoder().encode(csv),
+      truncated: false,
+      contentType: artifact.contentType,
+    };
+  };
 
   async getRunDetail(
     researchProjectId: ResearchProjectId,
@@ -803,6 +845,41 @@ export class MockResearchClient implements ResearchClient {
     return prunedBranch;
   }
 
+  revisePlan: ResearchClient["revisePlan"] = async ({
+    researchProjectId,
+    branchId,
+    title,
+    spec,
+    budgetGpuHours,
+  }) => {
+    const snapshot = await this.getSnapshot(researchProjectId);
+    const parent = snapshot.branches.find((b) => b.id === branchId);
+    if (!parent?.spec) throw Error("Unknown experiment");
+    const { branch, node } = createForkedBranchRecord(
+      parent,
+      snapshot.branches.length,
+      title ?? parent.title,
+    );
+    const child: ResearchBranch = {
+      ...branch,
+      parentBranchId: branchId,
+      rung: "toy",
+      killRule: undefined,
+      budgetGpuHours: budgetGpuHours ?? parent.budgetGpuHours,
+      spec: {
+        ...spec,
+        frozenAt: new Date().toISOString(),
+        specHash: this.nextEventId("mock-spec"),
+      },
+    };
+    this.emitSnapshot({
+      ...snapshot,
+      branches: [...snapshot.branches, child],
+      nodes: [...snapshot.nodes, node],
+    });
+    return child;
+  };
+
   async forkBranch(
     branchId: BranchId,
     title?: string,
@@ -986,15 +1063,20 @@ export class MockResearchClient implements ResearchClient {
     researchProjectId: ResearchProjectId,
     _environmentId?: EnvironmentId,
   ): Promise<string> {
+    return (await this.getReport(researchProjectId)).html;
+  }
+
+  getReport: ResearchClient["getReport"] = async (researchProjectId) => {
     const snapshot = await this.getSnapshot(researchProjectId);
     const { renderReport } = await import("@t3tools/research-report");
-    return renderReport(snapshot, snapshot.metrics, {
+    const html = renderReport(snapshot, snapshot.metrics, {
       sweeps: snapshot.sweeps,
       branchSpecs: Object.fromEntries(
         snapshot.branches.flatMap((branch) => (branch.spec ? [[branch.id, branch.spec]] : [])),
       ),
     });
-  }
+    return { html, snapshotRevision: snapshot.revision, generatedAt: new Date().toISOString() };
+  };
 
   async postMessage(
     researchProjectId: ResearchProjectId,

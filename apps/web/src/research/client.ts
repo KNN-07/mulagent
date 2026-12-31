@@ -31,6 +31,10 @@ import type {
   ResearchProject,
   ResearchProjectId,
   ResearchRunId,
+  ResearchCompareRunsInput,
+  ResearchRunComparison,
+  ResearchRevisePlanInput,
+  ResearchReport,
   ResearchRunDetail,
   ResearchJobLogs,
   ResearchSnapshot,
@@ -166,6 +170,28 @@ export interface ResearchWorkspaceSnapshot extends ResearchSnapshot {
 }
 
 export interface ResearchClient {
+  compareRuns(
+    input: ResearchCompareRunsInput,
+    environmentId?: EnvironmentId,
+  ): Promise<ResearchRunComparison>;
+  revisePlan(
+    input: ResearchRevisePlanInput,
+    environmentId?: EnvironmentId,
+  ): Promise<ResearchBranch>;
+  fetchArtifact(
+    input: {
+      researchProjectId: ResearchProjectId;
+      runId: ResearchRunId;
+      artifactId: string;
+      preview?: boolean;
+    },
+    environmentId?: EnvironmentId,
+  ): Promise<{
+    status: number;
+    bytes: Uint8Array;
+    truncated: boolean;
+    contentType: string | undefined;
+  }>;
   getRunDetail(
     researchProjectId: ResearchProjectId,
     runId: ResearchRunId,
@@ -302,6 +328,10 @@ export interface ResearchClient {
     workflowSource?: string,
     options?: { arxivId?: string | undefined; directorWorkers?: number | undefined },
   ): Promise<ResearchProject>;
+  getReport(
+    researchProjectId: ResearchProjectId,
+    environmentId?: EnvironmentId,
+  ): Promise<ResearchReport>;
   getReportHtml(
     researchProjectId: ResearchProjectId,
     environmentId?: EnvironmentId,

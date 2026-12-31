@@ -186,6 +186,8 @@ export function createResearchRpcClient<R, E>(
         });
       },
     }),
+    compareRuns: command(methods.researchCompareRuns),
+    revisePlan: command(methods.researchRevisePlan),
     getRunDetail: command(methods.researchGetRunDetail),
     getJobLogs: command(methods.researchGetJobLogs),
     cancelJob: command(methods.researchCancelJob),

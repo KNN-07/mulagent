@@ -1,0 +1,143 @@
+import { describe, expect, it } from "vite-plus/test";
+import {
+  BranchId,
+  ResearchProjectId,
+  ResearchRunId,
+  type ResearchRunDetail,
+} from "@t3tools/contracts/research";
+import { compareResearchRuns } from "./researchCompare.ts";
+
+function detail(id: string) {
+  const runId = ResearchRunId.make(id);
+  return {
+    run: {
+      id: runId,
+      branchId: BranchId.make(id),
+      researchProjectId: ResearchProjectId.make("project"),
+      number: 1,
+      change: "",
+      status: "finished",
+      verdict: "keep",
+      integrity: "trusted",
+      checks: [],
+      createdAt: "2026-01-01T00:00:00.000Z",
+      endedAt: "2026-01-01T00:00:01.000Z",
+      dataHash: "dataset",
+      specHash: "spec",
+      gpuHours: 2,
+      computeUsd: 0,
+      llmUsd: 0,
+      trackerUrls: [],
+    },
+    spec: {
+      hypothesis: "test",
+      metric: "loss",
+      higherIsBetter: false,
+      seeds: [1],
+      editable: [],
+      command: "train",
+      resources: { gpus: 1, hours: 2 },
+      lockedEval: { path: "eval", commit: "abcdef0" },
+      splitId: "set-1",
+      splitHash: "split",
+      specHash: "spec",
+    },
+    params: {},
+    artifacts: [],
+    logAvailable: false,
+    metrics: [{ runId, name: "loss", split: "holdout", value: 2 }],
+  } satisfies ResearchRunDetail;
+}
+
+describe("research run comparisons", () => {
+  const base = detail("base");
+  const target = detail("target");
+  const compare = (other: ResearchRunDetail) => compareResearchRuns(base, other).compatibility;
+  it("requires matching protocols across branches and distinguishes incomplete evidence", () => {
+    expect(compare(target)).toEqual({ status: "compatible", reasons: [] });
+    expect(compare({ ...target, spec: undefined })).toEqual({
+      status: "caution",
+      reasons: ["missing-evidence"],
+    });
+    expect(
+      compare({
+        ...target,
+        run: { ...target.run, specHash: "new" },
+        spec: { ...target.spec, specHash: "new" },
+      }),
+    ).toEqual({ status: "caution", reasons: ["different-spec"] });
+    expect(compare({ ...target, metrics: [{ ...target.metrics[0]!, split: "test" }] })).toEqual({
+      status: "incompatible",
+      reasons: ["different-split"],
+    });
+    const training = { ...target, metrics: [{ ...target.metrics[0]!, split: "train" as const }] };
+    expect(compareResearchRuns(training, training).compatibility).toEqual({
+      status: "caution",
+      reasons: ["missing-evidence"],
+    });
+    expect(compare({ ...target, params: { splitHash: "other" } })).toEqual({
+      status: "incompatible",
+      reasons: ["different-split-hash"],
+    });
+    expect(compare({ ...target, run: { ...target.run, dataHash: "other" } })).toEqual({
+      status: "incompatible",
+      reasons: ["different-data-hash"],
+    });
+  });
+  it.each([
+    [{ metric: "accuracy" }, "different-metric"],
+    [{ higherIsBetter: true }, "different-direction"],
+    [{ lockedEval: { path: "eval", commit: "0123456" } }, "different-eval-lock"],
+    [{ splitId: "set-2" }, "different-split"],
+    [{ splitHash: "other" }, "different-split-hash"],
+  ] as const)("rejects a changed protocol %j", (fields, reason) => {
+    expect(compare({ ...target, spec: { ...target.spec, ...fields } })).toMatchObject({
+      status: "incompatible",
+      reasons: expect.arrayContaining([reason]),
+    });
+  });
+  it("matches the latest values by name and split and never emits non-finite deltas", () => {
+    const metric = target.metrics[0]!;
+    const result = compareResearchRuns(base, {
+      ...target,
+      metrics: [
+        { ...metric, step: 10, value: 1 },
+        { ...metric, step: 5, value: 3 },
+        { ...metric, split: "train", value: 10 },
+      ],
+    });
+    expect(result.metricDeltas).toEqual([
+      { name: "loss", split: "holdout", base: 2, target: 1, delta: -1 },
+    ]);
+    for (const value of [NaN, Infinity, -Infinity]) {
+      const invalid = compareResearchRuns(base, {
+        ...target,
+        metrics: [metric, { ...metric, step: 1, value }],
+      });
+      expect(invalid.metricDeltas).toEqual([]);
+      expect(invalid.compatibility.status).toBe("caution");
+    }
+  });
+  it("compares nested JSON by value and preserves zero costs and unknown durations", () => {
+    const result = compareResearchRuns(
+      { ...base, params: { removed: null, changed: [1], same: { a: 1, b: true } } },
+      {
+        ...target,
+        params: { added: false, changed: [2], same: { b: true, a: 1 } },
+        run: { ...target.run, gpuHours: 1, computeUsd: 3, endedAt: "2026-01-01T00:00:03.000Z" },
+      },
+    );
+    expect(result.parameterDiffs).toEqual([
+      { name: "removed", kind: "removed", base: null },
+      { name: "changed", kind: "changed", base: [1], target: [2] },
+      { name: "added", kind: "added", target: false },
+    ]);
+    expect(result.resourceDeltas).toEqual({ gpuHours: -1, computeUsd: 3, durationMs: 2000 });
+    expect(
+      compareResearchRuns(base, {
+        ...target,
+        run: { ...target.run, computeUsd: undefined, endedAt: undefined },
+      }).resourceDeltas,
+    ).toEqual({ gpuHours: 0, computeUsd: null, durationMs: null });
+  });
+});

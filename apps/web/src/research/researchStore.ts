@@ -10,6 +10,7 @@ import type {
   ResearchProject,
   ResearchProjectId,
   ResearchSnapshot,
+  ResearchReport,
 } from "@t3tools/contracts/research";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Atom from "effect/reactivity/Atom";
@@ -81,14 +82,17 @@ const UNAVAILABLE_BACKEND_SETUP: ResearchResource<BackendSetup> = {
   stale: false,
 };
 
-const MISSING_REPORT: ResearchResource<string> = {
+type ResearchReportResource = ResearchResource<string> &
+  Pick<ResearchReport, "snapshotRevision" | "generatedAt">;
+
+const MISSING_REPORT: ResearchReportResource = {
   status: "missing",
   data: null,
   error: null,
   stale: false,
 };
 
-const LOADING_REPORT: ResearchResource<string> = {
+const LOADING_REPORT: ResearchReportResource = {
   status: "loading",
   data: null,
   error: null,
@@ -187,7 +191,7 @@ class ScopedResearchCache {
   private readonly backendSetupListeners = new Map<EnvironmentId, Set<() => void>>();
   private readonly backendSetupRequests = new Map<EnvironmentId, symbol>();
 
-  private readonly reportsByKey = new Map<string, ResearchResource<string>>();
+  private readonly reportsByKey = new Map<string, ResearchReportResource>();
   private readonly reportListeners = new Map<string, Set<() => void>>();
   private readonly reportRequests = new Map<string, symbol>();
 
@@ -339,12 +343,14 @@ class ScopedResearchCache {
     if (!prior) {
       this.reportsByKey.set(key, LOADING_REPORT);
     }
-    void this.researchClient.getReportHtml(projectId, environmentId).then(
-      (html) => {
+    void this.researchClient.getReport(projectId, environmentId).then(
+      ({ html, snapshotRevision, generatedAt }) => {
         if (this.reportRequests.get(key) !== request) return;
         this.reportsByKey.set(key, {
           status: "ready",
           data: html,
+          snapshotRevision,
+          generatedAt,
           error: null,
           stale: false,
         });
@@ -354,6 +360,7 @@ class ScopedResearchCache {
         if (this.reportRequests.get(key) !== request) return;
         const existing = this.reportsByKey.get(key);
         this.reportsByKey.set(key, {
+          ...existing,
           status: classifyResearchError(error),
           data: existing?.data ?? null,
           error: errorMessage(error),
@@ -393,7 +400,7 @@ class ScopedResearchCache {
   getReportState(
     environmentId: EnvironmentId,
     projectId: ResearchProjectId,
-  ): ResearchResource<string> {
+  ): ResearchReportResource {
     return this.reportsByKey.get(scopedReportKey(environmentId, projectId)) ?? LOADING_REPORT;
   }
 }
@@ -708,7 +715,7 @@ export function useResearchBackendSetup(
 export function useResearchReportHtml(
   environmentId: EnvironmentId | null,
   projectId: ResearchProjectId | null,
-): ResearchResource<string> {
+): ResearchReportResource {
   return useSyncExternalStore(
     (listener) =>
       environmentId && projectId

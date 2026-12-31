@@ -173,6 +173,7 @@
     "./state/issues": "./src/state/issues.ts",
     "./state/pull-requests": "./src/state/pullRequests.ts",
     "./state/research": "./src/state/research.ts",
+    "./state/research-compare": "./src/state/researchCompare.ts",
     "./state/research-rpc": "./src/state/researchRpc.ts",
     "./state/project-grouping": "./src/state/projectGrouping.ts",
     "./state/scratch-project-title": "./src/state/scratchProjectTitle.ts",

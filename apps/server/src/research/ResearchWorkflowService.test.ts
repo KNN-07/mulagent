@@ -1,5 +1,6 @@
 import {
   AuthOrchestrationReadScope,
+  AuthOrchestrationOperateScope,
   AuthEnvironmentMaintainScope,
   type AuthEnvironmentScope,
 } from "@t3tools/contracts/auth";
@@ -39,10 +40,12 @@ import {
   JobId,
   BackendId,
   ResearchRunId,
+  ResearchProjectId,
   WorkflowNodeId,
   type ExperimentSpec,
   type ResearchActivity,
 } from "@t3tools/contracts/research";
+import { specHash } from "@t3tools/research-core";
 import { ResearchOperationError } from "@t3tools/contracts/researchRpc";
 import type { ServerProvider } from "@t3tools/contracts/server";
 import * as DateTime from "effect/DateTime";
@@ -502,6 +505,267 @@ it.effect("backfills and follows T3 projects, then activates each draft once", (
   }).pipe(Effect.scoped, Effect.provide(testConfig)),
 );
 
+const rpcServices = (root: string) =>
+  Layer.mergeAll(Workflow.layer, Agent.layer, Report.layer).pipe(
+    Layer.provideMerge(Compute.layer),
+    Layer.provideMerge(Ledger.layer),
+    Layer.provideMerge(
+      Layer.mergeAll(
+        ProviderRegistry.layerEmpty,
+        Layer.mock(TextGeneration)({}),
+        ServerSettings.layerTest(),
+        Layer.mock(ThreadManagementService)({}),
+        Layer.mock(ThreadLaunchService)({}),
+        Layer.mock(ProjectStoreV2)({ get: (id) => Effect.succeedSome(projectRow(id, root)) }),
+        Layer.mock(ManagedProjectFolders)({ namedProjectsRoot: "/unused" }),
+        Layer.mock(OrchestrationEventStore)({
+          eventLogId: "test",
+          holdsCursor: () => true,
+          streamProjectedApplicationEvents: () => Stream.empty,
+        }),
+        Layer.succeed(Workflow.ResearchPaperLookup, (id, signal) =>
+          createArxiv({ retries: 0 }).lookup(id, signal),
+        ),
+      ),
+    ),
+  );
+const methods = [
+  WS_METHODS.researchSearchLiterature,
+  WS_METHODS.researchPreviewPaper,
+  WS_METHODS.researchListSshHosts,
+  WS_METHODS.researchCompareRuns,
+  WS_METHODS.researchRevisePlan,
+  WS_METHODS.researchGetReportHtml,
+  WS_METHODS.researchGetSnapshot,
+] as const;
+const group = WsRpcGroup.omit(
+  ...[...WsRpcGroup.requests.keys()].filter(
+    (
+      tag,
+    ): tag is Exclude<
+      keyof typeof RpcAuthorization.RPC_REQUIRED_SCOPES,
+      (typeof methods)[number]
+    > => !(methods as readonly string[]).includes(tag),
+  ),
+);
+const handlers = group.toLayer(makeResearchWsHandlers);
+const client = (scopes: readonly AuthEnvironmentScope[]) =>
+  RpcTest.makeClient(group).pipe(
+    Effect.provide(Layer.merge(handlers, RpcAuthorization.layer(scopes))),
+  );
+
+const experimentFixture = Effect.gen(function* () {
+  yield* configureCpu;
+  const fs = yield* FileSystem.FileSystem;
+  const root = yield* fs.makeTempDirectoryScoped({ prefix: "research-comparison-" });
+  const ctx = yield* Layer.build(rpcServices(root));
+  const store = Context.get(ctx, Ledger.ResearchLedgerService);
+  const row = projectRow("comparison", root);
+  yield* store.reconcileProjects([row]);
+  const project = store.ledger.projectByT3Id(row.projectId)!;
+  const researchProjectId = project.id;
+  const branchId = BranchId.make("original");
+  store.db
+    .prepare("INSERT INTO research_workflows VALUES(?,?)")
+    .run(
+      researchProjectId,
+      "name: compare\nnodes:\n  repro: {agent: experimenter, mode: fanout, gate: budget}\n",
+    );
+  const branch = {
+    id: branchId,
+    researchProjectId,
+    label: "1",
+    title: "original",
+    kind: "experiment",
+    rung: "toy",
+    status: "done",
+    budgetGpuHours: project.budget.gpuHours,
+    spentGpuHours: 0,
+  } as const;
+  store.ledger.putBranch(branch);
+  const spec = store.ledger.putSpec(
+    researchProjectId,
+    branchId,
+    {
+      ...cpuSpec,
+      splitId: "holdout",
+      splitHash: "split",
+      baselineProtocol: "matched",
+    },
+    row.createdAt,
+  );
+  const parent = { ...branch, spec };
+  store.ledger.putBranch(parent);
+  store.ledger.putNode({
+    id: WorkflowNodeId.make("repro"),
+    branchId,
+    researchProjectId,
+    agent: "experimenter",
+    key: "repro",
+    kind: "repro",
+    title: "Reproduce",
+    parentIds: [],
+    status: "done",
+  });
+  const record = (name: string, sourceCommit?: string) => {
+    const id = ResearchRunId.make(name);
+    store.ledger.putRun(
+      {
+        id,
+        branchId,
+        researchProjectId,
+        number: 1,
+        change: name,
+        status: "finished",
+        verdict: "keep",
+        integrity: "trusted",
+        checks: [],
+        trackerUrls: [],
+        gpuHours: 0,
+        llmUsd: 0,
+        createdAt: row.createdAt,
+        endedAt: row.createdAt,
+        sourceCommit,
+        specHash: spec.specHash,
+        dataHash: "data",
+      },
+      spec.specHash,
+    );
+    store.ledger.addMetric({ runId: id, name: "score", value: 1, split: "holdout" });
+    return id;
+  };
+  const connect = (scopes: readonly AuthEnvironmentScope[]) =>
+    client(scopes).pipe(Effect.provide(ctx));
+  const reader = yield* connect([AuthOrchestrationReadScope]);
+  const operator = yield* connect([AuthOrchestrationOperateScope]);
+  return { root, fs, store, record, reader, operator, researchProjectId, branchId, parent, spec };
+});
+
+it.live("compares scoped run checkpoints over RPC and bounds or explains unavailable diffs", () =>
+  Effect.gen(function* () {
+    const { root, fs, record, reader, operator, researchProjectId } = yield* experimentFixture;
+    const git = (...args: string[]) => Effect.promise(() => execute("git", ["-C", root, ...args]));
+    yield* git("init", "--quiet");
+    const commit = Effect.fnUntraced(function* (text: string) {
+      yield* fs.writeFileString((yield* Path.Path).join(root, "model.txt"), text);
+      yield* git("add", "model.txt");
+      yield* git(
+        "-c",
+        "user.name=Test",
+        "-c",
+        "user.email=test@example.com",
+        "commit",
+        "-qm",
+        "checkpoint",
+      );
+      return (yield* git("rev-parse", "HEAD")).trim();
+    });
+    const first = yield* commit("base\n");
+    const baseRunId = record("base", first);
+    const targetRunId = record("target", yield* commit("target\n"));
+    const input = { researchProjectId, baseRunId, targetRunId };
+    const compare = (targetRunId: ResearchRunId) =>
+      reader[WS_METHODS.researchCompareRuns]({ ...input, targetRunId });
+    expect(yield* operator[WS_METHODS.researchCompareRuns](input).pipe(Effect.flip)).toMatchObject({
+      requiredPermission: AuthOrchestrationReadScope,
+    });
+    expect(yield* compare(targetRunId)).toMatchObject({
+      compatibility: { status: "compatible" },
+      diff: expect.stringContaining("-base\n+target"),
+      diffTruncated: false,
+    });
+    const large = yield* compare(record("large", yield* commit("x".repeat(300000))));
+    expect(large.diffTruncated).toBe(true);
+    expect(large.diff?.length).toBeLessThanOrEqual(256 * 1024);
+    for (const [sha, reason] of [
+      [first, "identical-commits"],
+      [undefined, "missing-commit"],
+      ["../HEAD", "invalid-commit"],
+      ["deadbeef", "git-unavailable"],
+    ] as const) {
+      expect(yield* compare(record(reason, sha))).toMatchObject({
+        diffUnavailableReason: reason,
+        metricDeltas: [{ name: "score", delta: 0 }],
+      });
+    }
+    yield* compare(ResearchRunId.make("absent")).pipe(Effect.flip);
+    yield* reader[WS_METHODS.researchCompareRuns]({
+      ...input,
+      researchProjectId: ResearchProjectId.make("other"),
+    }).pipe(Effect.flip);
+  }).pipe(Effect.scoped, Effect.provide(testConfig)),
+);
+
+it.effect(
+  "revises a frozen experiment through the operate RPC, preserving history and report revisions",
+  () =>
+    Effect.gen(function* () {
+      const { store, reader, operator, researchProjectId, branchId, parent, spec, record } =
+        yield* experimentFixture;
+      const id = record("history");
+      const snapshot = () => reader[WS_METHODS.researchGetSnapshot]({ researchProjectId });
+      const before = yield* snapshot();
+      const report = yield* reader[WS_METHODS.researchGetReportHtml]({
+        researchProjectId,
+        includeMetadata: true,
+      });
+      if (typeof report === "string") throw Error("Missing report metadata");
+      expect(report.snapshotRevision).toBe(before.revision);
+      expect(report.generatedAt).toBeDefined();
+      expect(yield* reader[WS_METHODS.researchGetReportHtml]({ researchProjectId })).toBe(
+        report.html,
+      );
+      const input = {
+        researchProjectId,
+        branchId,
+        title: "New variant",
+        budgetGpuHours: 1,
+        spec: { ...spec, seeds: [2], specHash: "forged" },
+      };
+      const revise = operator[WS_METHODS.researchRevisePlan];
+      expect(yield* reader[WS_METHODS.researchRevisePlan](input).pipe(Effect.flip)).toMatchObject({
+        requiredPermission: AuthOrchestrationOperateScope,
+      });
+      for (const invalid of [
+        { seeds: [1, 1] },
+        { lockedEval: undefined },
+        { lockedEval: { ...cpuSpec.lockedEval, path: "../trial.py" } },
+        { stopRule: "eventually" },
+        { resources: { gpus: 1, hours: 1 } },
+        { baselineProtocol: undefined },
+      ]) {
+        yield* revise({ ...input, spec: { ...input.spec, ...invalid } }).pipe(Effect.flip);
+      }
+      yield* revise({ ...input, budgetGpuHours: 41 }).pipe(Effect.flip);
+      yield* revise({ ...input, researchProjectId: ResearchProjectId.make("other") }).pipe(
+        Effect.flip,
+      );
+      expect(yield* snapshot()).toEqual(before);
+      const child = yield* revise(input);
+      expect(child).toMatchObject({
+        parentBranchId: branchId,
+        title: input.title,
+        budgetGpuHours: 1,
+        spec: { seeds: [2] },
+      });
+      expect(child.spec?.specHash).toBe(specHash(child.spec!));
+      expect(child.spec?.specHash).not.toBe(spec.specHash);
+      expect(store.ledger.branchSpecs(researchProjectId, child.id)).toEqual([child.spec]);
+      const after = yield* snapshot();
+      expect(after.branches).toEqual([parent, child]);
+      expect(after.runs).toEqual(before.runs);
+      expect(store.ledger.runSpec(id)).toEqual(spec);
+      expect(after.gates).toMatchObject([{ kind: "budget", status: "open" }]);
+      expect(after.revision).toBeGreaterThan(report.snapshotRevision!);
+      expect(
+        yield* reader[WS_METHODS.researchGetReportHtml]({
+          researchProjectId,
+          includeMetadata: true,
+        }),
+      ).toMatchObject({ snapshotRevision: after.revision });
+    }).pipe(Effect.scoped, Effect.provide(testConfig)),
+);
+
 it.effect(
   "authorizes read-only paper RPCs, merges partial results and resolves only arXiv IDs",
   () =>
@@ -525,26 +789,6 @@ it.effect(
             return new Response("private error", { status: 403 });
         }
       });
-      const methods = [
-        WS_METHODS.researchSearchLiterature,
-        WS_METHODS.researchPreviewPaper,
-        WS_METHODS.researchListSshHosts,
-      ] as const;
-      const group = WsRpcGroup.omit(
-        ...[...WsRpcGroup.requests.keys()].filter(
-          (
-            tag,
-          ): tag is Exclude<
-            keyof typeof RpcAuthorization.RPC_REQUIRED_SCOPES,
-            (typeof methods)[number]
-          > => !(methods as readonly string[]).includes(tag),
-        ),
-      );
-      const handlers = group.toLayer(makeResearchWsHandlers);
-      const client = (scopes: readonly AuthEnvironmentScope[]) =>
-        RpcTest.makeClient(group).pipe(
-          Effect.provide(Layer.merge(handlers, RpcAuthorization.layer(scopes))),
-        );
       const denied = yield* client([]);
       const reader = yield* client([AuthOrchestrationReadScope]);
       const input = {
@@ -580,35 +824,7 @@ it.effect(
         url: "https://arxiv.org/abs/1706.03762v7",
         pdfUrl: "https://arxiv.org/pdf/1706.03762v7",
       });
-    }).pipe(
-      Effect.provide(
-        Layer.mergeAll(Workflow.layer, Agent.layer, Report.layer).pipe(
-          Layer.provideMerge(Compute.layer),
-          Layer.provideMerge(Ledger.layer),
-          Layer.provideMerge(
-            Layer.mergeAll(
-              ProviderRegistry.layerEmpty,
-              Layer.mock(TextGeneration)({}),
-              ServerSettings.layerTest(),
-              Layer.mock(ThreadManagementService)({}),
-              Layer.mock(ThreadLaunchService)({}),
-              Layer.mock(ProjectStoreV2)({}),
-              Layer.mock(ManagedProjectFolders)({ namedProjectsRoot: "/unused" }),
-              Layer.mock(OrchestrationEventStore)({
-                eventLogId: "test",
-                holdsCursor: () => true,
-                streamProjectedApplicationEvents: () => Stream.empty,
-              }),
-              Layer.succeed(Workflow.ResearchPaperLookup, (id, signal) =>
-                createArxiv({ retries: 0 }).lookup(id, signal),
-              ),
-            ),
-          ),
-        ),
-      ),
-      Effect.scoped,
-      Effect.provide(testConfig),
-    ),
+    }).pipe(Effect.provide(rpcServices("/unused")), Effect.scoped, Effect.provide(testConfig)),
 );
 
 it.effect.each([

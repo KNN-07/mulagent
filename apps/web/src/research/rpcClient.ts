@@ -6,6 +6,7 @@ import {
   type CloudAccount,
   type ResearchSnapshot,
 } from "@t3tools/contracts/research";
+import { runAtomCommand, squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
 import { createResearchRpcClient } from "@t3tools/client-runtime/state/research-rpc";
 import { connectionAtomRuntime } from "../connection/runtime";
 import { appAtomRegistry } from "../rpc/atomRegistry";
@@ -159,6 +160,9 @@ const {
   removeBackend,
   testBackend,
   reloadBackends,
+  compareRuns,
+  revisePlan,
+  fetchArtifact,
   getRunDetail,
   getJobLogs,
   cancelJob,
@@ -205,6 +209,17 @@ export function useCanManageBackends(targetEnvironmentId?: EnvironmentId | null)
 }
 
 export class RpcResearchClient implements ResearchClient {
+  compareRuns: ResearchClient["compareRuns"] = compareRuns;
+  revisePlan: ResearchClient["revisePlan"] = revisePlan;
+  fetchArtifact: ResearchClient["fetchArtifact"] = async (
+    input,
+    environmentId = appAtomRegistry.get(primaryEnvironmentIdAtom) ?? undefined,
+  ) => {
+    if (!environmentId) throw Error("Research environment unavailable.");
+    const result = await runAtomCommand(appAtomRegistry, fetchArtifact, { environmentId, input });
+    if (result._tag === "Failure") throw squashAtomCommandFailure(result);
+    return result.value;
+  };
   getRunDetail: ResearchClient["getRunDetail"] = (researchProjectId, runId, environmentId) =>
     getRunDetail({ researchProjectId, runId }, environmentId);
   getJobLogs: ResearchClient["getJobLogs"] = (researchProjectId, runId, environmentId) =>
@@ -267,8 +282,12 @@ export class RpcResearchClient implements ResearchClient {
     streamSnapshot({ researchProjectId }, (s) => fn(normalizeResearchSnapshot(s)), environmentId);
   subscribeProjects: ResearchClient["subscribeProjects"] = (fn, environmentId) =>
     projects({}, fn, environmentId);
-  getReportHtml: ResearchClient["getReportHtml"] = (researchProjectId, environmentId) =>
-    report({ researchProjectId }, environmentId);
+  getReport: ResearchClient["getReport"] = async (researchProjectId, environmentId) => {
+    const result = await report({ researchProjectId, includeMetadata: true }, environmentId);
+    return typeof result === "string" ? { html: result } : result;
+  };
+  getReportHtml: ResearchClient["getReportHtml"] = async (researchProjectId, environmentId) =>
+    (await this.getReport(researchProjectId, environmentId)).html;
   generateWorkflow: ResearchClient["generateWorkflow"] = generateWorkflow;
   updateWorkflow: ResearchClient["updateWorkflow"] = (researchProjectId, source, environmentId) =>
     updateWorkflow({ researchProjectId, source }, environmentId);
