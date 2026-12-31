@@ -8,6 +8,7 @@ import {
   type CloudAccount,
   type BackendConfig,
   type BackendKind,
+  type ResearchHostDiscovery,
 } from "@t3tools/contracts/research";
 import { mSource, msg, type Msg } from "gt-react";
 
@@ -29,6 +30,8 @@ export type QueueScheduler = "slurm" | "pbs" | "kubernetes" | "ray";
 export type ContainerRuntimeChoice = "" | "docker" | "podman";
 export type CloudProviderChoice = NonNullable<BackendConfig["cloudProvider"]>;
 export type CloudGpuOption = CloudAccount["gpuTypes"][number];
+export type LocalComputeProbe = ResearchHostDiscovery["localProbe"];
+export type SavedSshHost = ResearchHostDiscovery["sshHosts"][number];
 
 export const BACKEND_CARD_TYPES: ReadonlyArray<BackendCardType> = [
   "local",
@@ -52,17 +55,22 @@ export const CLOUD_PROVIDERS: ReadonlyArray<CloudProviderChoice> = [
 ];
 
 export const BACKEND_CARD_LABELS: Record<BackendCardType, string | Msg> = {
-  local: msg({ context: "compute backend type card" })`Local`,
-  ssh: msg({ context: "compute backend type card" })`GPU server`,
-  queue: msg({ context: "compute backend type card" })`Queue system`,
-  cloud: msg({ context: "compute backend type card" })`Cloud GPU`,
+  local: msg({ context: "compute backend type card" })`This machine`,
+  ssh: msg({ context: "compute backend type card" })`Remote GPU server`,
+  queue: msg({ context: "compute backend type card" })`Cluster queue`,
+  cloud: msg({ context: "compute backend type card" })`Ephemeral cloud sandbox`,
 };
 
-export const BACKEND_CARD_DESCRIPTIONS: Record<BackendCardType, string | Msg> = {
-  local: msg("Run jobs directly on this machine"),
-  ssh: msg("Run jobs on a remote host over SSH"),
-  queue: msg("Submit jobs to Slurm, PBS, Kubernetes, or Ray"),
-  cloud: msg("Rent GPUs on demand for each job"),
+export const COMPUTE_MODEL_LABELS: Record<BackendCardType, string | Msg> = {
+  local: msg({ context: "badge, where a compute backend runs jobs" })`This host`,
+  ssh: msg({ context: "badge, where a compute backend runs jobs" })`Compute-only SSH`,
+  queue: msg({ context: "badge, where a compute backend runs jobs" })`Cluster queue`,
+  cloud: msg({ context: "badge, where a compute backend runs jobs" })`Cloud sandbox`,
+};
+
+export const CONTAINER_RUNTIME_LABELS: Record<Exclude<ContainerRuntimeChoice, "">, string> = {
+  docker: "Docker",
+  podman: "Podman",
 };
 
 export const QUEUE_SCHEDULER_LABELS: Record<QueueScheduler, string> = {
@@ -118,6 +126,21 @@ export function kindForBackendCard(
     case "cloud":
       return "cloud";
   }
+}
+
+export function usesSshHost(kind: BackendKind): boolean {
+  return kind === "ssh" || kind === "slurm" || kind === "pbs" || kind === "ray";
+}
+
+export function supportsContainerRuntime(kind: BackendKind): boolean {
+  return kind === "local" || kind === "ssh" || kind === "slurm" || kind === "pbs";
+}
+
+export function formatSshDestination(
+  config: Pick<BackendConfig, "host" | "sshPort">,
+): string | null {
+  if (!config.host) return null;
+  return config.sshPort === undefined ? config.host : `${config.host}:${config.sshPort}`;
 }
 
 export const BACKEND_CHECK_NAMES: ReadonlyArray<BackendCheckName> = [
@@ -180,6 +203,7 @@ export type BackendFormField =
   | "containerRuntime"
   | "isolatedNetwork"
   | "network"
+  | "networks"
   | "preemptionRetries"
   | "id"
   | "label"
@@ -395,6 +419,115 @@ export function switchDraftKind(draft: BackendFormDraft, nextKind: BackendKind):
   return switched;
 }
 
+/** Sets one field, along with what follows from it. */
+export function updateDraftField<K extends keyof BackendFormDraft>(
+  draft: BackendFormDraft,
+  field: K,
+  value: BackendFormDraft[K],
+  localProbe: LocalComputeProbe | null,
+): BackendFormDraft {
+  const next = { ...draft, [field]: value };
+  if (field === "containerRuntime" && !value) return { ...next, network: "" };
+  // An image needs a runtime to run in, so pick the usual one and leave the choice to Advanced.
+  if (
+    field === "defaultImage" &&
+    value &&
+    !draft.containerRuntime &&
+    supportsContainerRuntime(draft.kind)
+  ) {
+    const onlyPodman =
+      draft.kind === "local" && localProbe?.podmanAvailable && !localProbe.dockerAvailable;
+    return { ...next, containerRuntime: onlyPodman ? "podman" : "docker" };
+  }
+  return next;
+}
+
+type ProbedDraftFields = Pick<
+  BackendFormDraft,
+  "gpusTotal" | "accelerator" | "containerRuntime" | "workRoot"
+>;
+
+function probedDraftFields(probe: LocalComputeProbe): ProbedDraftFields {
+  return {
+    gpusTotal: String(probe.gpusDetected),
+    accelerator: probe.accelerator ?? "",
+    containerRuntime: probe.dockerAvailable ? "docker" : probe.podmanAvailable ? "podman" : "",
+    workRoot: probe.defaultWorkRoot,
+  };
+}
+
+function replaceProbedFields(
+  draft: BackendFormDraft,
+  from: ProbedDraftFields,
+  to: ProbedDraftFields,
+): BackendFormDraft {
+  return {
+    ...draft,
+    gpusTotal: draft.gpusTotal === from.gpusTotal ? to.gpusTotal : draft.gpusTotal,
+    accelerator: draft.accelerator === from.accelerator ? to.accelerator : draft.accelerator,
+    containerRuntime:
+      draft.containerRuntime === from.containerRuntime
+        ? to.containerRuntime
+        : draft.containerRuntime,
+    workRoot: draft.workRoot === from.workRoot ? to.workRoot : draft.workRoot,
+  };
+}
+
+/** Overwrites the hardware fields with what the server detected, but keeps a custom workspace. */
+export function applyLocalProbe(
+  draft: BackendFormDraft,
+  probe: LocalComputeProbe,
+): BackendFormDraft {
+  const { workRoot } = fillFromLocalProbe(draft, probe);
+  return { ...draft, ...probedDraftFields(probe), workRoot };
+}
+
+export function matchesLocalProbe(draft: BackendFormDraft, probe: LocalComputeProbe): boolean {
+  const probed = probedDraftFields(probe);
+  return (
+    draft.gpusTotal.trim() === probed.gpusTotal &&
+    draft.accelerator.trim() === probed.accelerator &&
+    draft.containerRuntime === probed.containerRuntime
+  );
+}
+
+/** Fills only the fields still at their defaults, so typed values survive. */
+export function fillFromLocalProbe(
+  draft: BackendFormDraft,
+  probe: LocalComputeProbe,
+): BackendFormDraft {
+  return replaceProbedFields(draft, createDefaultBackendDraft("local"), probedDraftFields(probe));
+}
+
+/** Undoes `fillFromLocalProbe`, so this machine's hardware is not carried over to a remote one. */
+export function clearLocalProbe(
+  draft: BackendFormDraft,
+  probe: LocalComputeProbe,
+): BackendFormDraft {
+  return replaceProbedFields(draft, probedDraftFields(probe), createDefaultBackendDraft("local"));
+}
+
+/**
+ * Selects a saved SSH alias, or clears it with `null`. `~/.ssh/config` already holds the alias's
+ * port, key alias and jump host, so overrides typed for another host are dropped. The alias also
+ * names the backend until the user types a label.
+ */
+export function selectSavedSshHost(
+  draft: BackendFormDraft,
+  host: SavedSshHost | null,
+): BackendFormDraft {
+  const alias = host?.alias ?? "";
+  const labelIsTyped = draft.label.trim() !== "" && draft.label !== draft.host;
+  return {
+    ...draft,
+    host: alias,
+    label: labelIsTyped ? draft.label : alias,
+    sshPort: "",
+    sshHostKeyAlias: "",
+    sshJumpHost: "",
+  };
+}
+
 function normalizeCloudDraft(
   draft: BackendFormDraft,
   provider: CloudProviderChoice,
@@ -546,55 +679,65 @@ export function parseConfiguredNetworks(raw: string): ReadonlyArray<string> {
 
 export function hasAdvancedConfigValues(config: BackendConfig): boolean {
   const { description } = config;
-  if (
-    hasBackendSshOptions(config) ||
+  const defaults = KIND_DEFAULTS[description.kind];
+  return (
+    config.workRoot !== defaults.workRoot ||
     config.preemptionRetries !== undefined ||
+    config.networks !== undefined ||
+    config.network !== undefined ||
     description.maxWallHours !== undefined ||
     config.baseUsdPerHour !== undefined ||
     (description.kind !== "cloud" && config.gpuMemGb !== undefined) ||
     config.cpusPerNode !== undefined ||
     config.memGbPerNode !== undefined ||
-    config.queueMinutesPerJob !== undefined
-  ) {
-    return true;
-  }
-  if (description.kind === "cloud" && config.workRoot !== KIND_DEFAULTS.cloud.workRoot) {
-    return true;
-  }
-  if (
-    description.kind !== "slurm" &&
-    (description.nodes !== undefined || config.gpusPerNode !== undefined)
-  ) {
-    return true;
-  }
-  return false;
+    config.queueMinutesPerJob !== undefined ||
+    (description.kind !== "cloud" &&
+      (String(description.usdPerGpuHour) !== defaults.usdPerGpuHour ||
+        description.preemptible !== defaults.preemptible)) ||
+    (description.kind !== "slurm" &&
+      (description.nodes !== undefined || config.gpusPerNode !== undefined))
+  );
+}
+
+export function isGatewayField(field: BackendFormField): boolean {
+  return field === "sshPort" || field === "sshHostKeyAlias" || field === "sshJumpHost";
 }
 
 export function isAdvancedField(kind: BackendKind, field: BackendFormField): boolean {
-  if (
-    field === "sshPort" ||
-    field === "sshHostKeyAlias" ||
-    field === "sshJumpHost" ||
-    field === "preemptionRetries" ||
-    field === "maxWallHours" ||
-    field === "baseUsdPerHour" ||
-    field === "gpuMemGb" ||
-    field === "cpusPerNode" ||
-    field === "memGbPerNode" ||
-    field === "queueMinutesPerJob"
-  ) {
-    return true;
+  switch (field) {
+    case "id":
+    case "workRoot":
+    case "containerRuntime":
+    case "network":
+    case "networks":
+    case "usdPerGpuHour":
+    case "preemptionRetries":
+    case "maxWallHours":
+    case "baseUsdPerHour":
+    case "gpuMemGb":
+    case "cpusPerNode":
+    case "memGbPerNode":
+    case "queueMinutesPerJob":
+      return true;
+    // Slurm admits jobs by node shape, so a wrong default would leave them queued forever.
+    case "nodes":
+    case "gpusPerNode":
+      return kind !== "slurm";
+    case "accelerator":
+      return kind === "cloud";
+    default:
+      return false;
   }
-  if (
-    kind === "cloud" &&
-    (field === "workRoot" || field === "accelerator" || field === "usdPerGpuHour")
-  ) {
-    return true;
-  }
-  if (kind !== "slurm" && (field === "nodes" || field === "gpusPerNode")) {
-    return true;
-  }
-  return false;
+}
+
+/** With no image yet, the open question is "image or bare host", which the image field asks. */
+export function placeBackendErrors(
+  draft: BackendFormDraft,
+  errors: Partial<Record<BackendFormField, string>>,
+): Partial<Record<BackendFormField, string>> {
+  if (!errors.containerRuntime || draft.defaultImage.trim()) return errors;
+  const { containerRuntime, ...rest } = errors;
+  return { ...rest, defaultImage: containerRuntime };
 }
 
 function parseNonNegativeNumber(raw: string): number | null {
@@ -692,20 +835,25 @@ export function validateAndBuildBackendConfig(
 
   const accelerator = draft.accelerator.trim();
 
-  const remote =
-    draft.kind === "ssh" || draft.kind === "slurm" || draft.kind === "pbs" || draft.kind === "ray";
+  const remote = usesSshHost(draft.kind);
   const host = remote ? draft.host.trim() : "";
   const portText = draft.sshPort.trim();
   const sshPort = portText ? Number(portText) : undefined;
   const sshHostKeyAlias = draft.sshHostKeyAlias.trim();
   const sshJumpHost = draft.sshJumpHost.trim();
   if (remote) {
-    if (portText && (!host || !/^\d{1,5}$/.test(portText) || !isBackendSshOptions({ sshPort })))
-      errors.sshPort = resolve(msg("Invalid SSH destination"));
-    if (sshHostKeyAlias && (!host || !isBackendSshOptions({ sshHostKeyAlias })))
-      errors.sshHostKeyAlias = resolve(msg("Invalid SSH destination"));
-    if (sshJumpHost && (!host || !isBackendSshOptions({ sshJumpHost })))
-      errors.sshJumpHost = resolve(msg("Invalid SSH destination"));
+    const missingHost = resolve(msg("Enter an SSH host (host or user@host)."));
+    if (portText && !host) errors.sshPort = missingHost;
+    else if (portText && (!/^\d{1,5}$/.test(portText) || !isBackendSshOptions({ sshPort })))
+      errors.sshPort = resolve(msg("Enter a port from 1 to 65535."));
+    if (sshHostKeyAlias && !host) errors.sshHostKeyAlias = missingHost;
+    else if (sshHostKeyAlias && !isBackendSshOptions({ sshHostKeyAlias }))
+      errors.sshHostKeyAlias = resolve(msg("Use letters, numbers, '.', '_', or '-'."));
+    if (sshJumpHost && !host) errors.sshJumpHost = missingHost;
+    else if (sshJumpHost && !isBackendSshOptions({ sshJumpHost }))
+      errors.sshJumpHost = resolve(
+        msg("Use host, user@host, or user@host:port. Separate several with commas."),
+      );
   }
   if (draft.kind === "ssh") {
     if (!host) {
@@ -870,11 +1018,7 @@ export function validateAndBuildBackendConfig(
     }
   }
 
-  const allowsContainerRuntime =
-    draft.kind === "local" ||
-    draft.kind === "ssh" ||
-    draft.kind === "slurm" ||
-    draft.kind === "pbs";
+  const allowsContainerRuntime = supportsContainerRuntime(draft.kind);
   const containerRuntime =
     allowsContainerRuntime &&
     (draft.containerRuntime === "docker" || draft.containerRuntime === "podman")
@@ -884,7 +1028,9 @@ export function validateAndBuildBackendConfig(
   if (!draft.original) {
     if (allowsContainerRuntime && !containerRuntime && (defaultImage || !draft.allowBare)) {
       errors.containerRuntime = resolve(
-        msg("Choose a runtime and image, or explicitly allow jobs without a container."),
+        defaultImage
+          ? msg("Choose a container runtime for this image.")
+          : msg("Enter a container image, or allow jobs without a container."),
       );
     }
     if (!defaultImage && (draft.kind === "kubernetes" || (containerRuntime && !draft.allowBare))) {

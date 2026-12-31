@@ -1,7 +1,6 @@
 import type {
   ApprovalMode,
   BackendDescription,
-  BackendKind,
   BranchStatus,
   Finding,
   IntegrityVerdict,
@@ -61,16 +60,6 @@ export const JOB_STATE_LABELS: Record<JobState, string | Msg> = {
   failed: msg({ context: "compute job state" })`Failed`,
   cancelled: msg({ context: "compute job state" })`Cancelled`,
   unknown: msg({ context: "compute job state" })`Unknown`,
-};
-
-export const BACKEND_KIND_LABELS: Record<BackendKind, string | Msg> = {
-  local: msg({ context: "compute backend kind" })`Local`,
-  ssh: msg({ context: "compute backend kind" })`GPU server`,
-  slurm: msg({ context: "compute backend kind" })`Slurm cluster`,
-  pbs: msg({ context: "compute backend kind" })`PBS cluster`,
-  ray: "Ray Jobs",
-  kubernetes: msg({ context: "compute backend kind" })`Kubernetes`,
-  cloud: msg({ context: "compute backend kind" })`Cloud GPU`,
 };
 
 export const SCALE_RUNG_LABELS: Record<ScaleRung, string | Msg> = {

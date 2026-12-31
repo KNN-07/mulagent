@@ -4,8 +4,10 @@ import { describe, expect, it } from "vite-plus/test";
 import {
   applyCloudGpuSelection,
   backendCardForKind,
+  clearLocalProbe,
   createDefaultBackendDraft,
   draftFromBackendConfig,
+  fillFromLocalProbe,
   hasAdvancedConfigValues,
   isAdvancedField,
   isQueueKind,
@@ -356,7 +358,7 @@ describe("backendSetup.logic", () => {
     expect(built.config?.qos).toBeUndefined();
 
     expect(parseConfiguredNetworks(" bridge, host , bridge, , ")).toEqual(["bridge", "host"]);
-    expect(isAdvancedField("local", "network")).toBe(false);
+    expect(isAdvancedField("local", "network")).toBe(true);
     expect(isAdvancedField("local", "preemptionRetries")).toBe(true);
     expect(
       hasAdvancedConfigValues({
@@ -365,7 +367,27 @@ describe("backendSetup.logic", () => {
         networks: ["bridge"],
         network: "bridge",
       }),
-    ).toBe(false);
+    ).toBe(true);
+    expect(hasAdvancedConfigValues(built.config!)).toBe(false);
+  });
+
+  it("fills this machine's detected hardware without replacing typed values, and takes it back", () => {
+    const probe = {
+      gpusDetected: 2,
+      accelerator: "NVIDIA RTX 4090",
+      dockerAvailable: false,
+      podmanAvailable: true,
+      defaultWorkRoot: "/data/jobs",
+    };
+    const typed = { ...createDefaultBackendDraft("local"), label: "Box", gpusTotal: "1" };
+    const filled = fillFromLocalProbe(typed, probe);
+    expect(filled).toMatchObject({
+      gpusTotal: "1",
+      accelerator: "NVIDIA RTX 4090",
+      containerRuntime: "podman",
+      workRoot: "/data/jobs",
+    });
+    expect(clearLocalProbe(filled, probe)).toEqual(typed);
   });
 
   it("supports save, edit, remove, active-job protection, test, and reload in MockResearchClient", async () => {

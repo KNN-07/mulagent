@@ -8,6 +8,7 @@ import {
   PencilIcon,
   PlusIcon,
   RefreshCwIcon,
+  ServerIcon,
   Trash2Icon,
 } from "lucide-react";
 import { useState } from "react";
@@ -56,9 +57,18 @@ import { useNowMinute } from "~/hooks/useNowMinute";
 import { cn } from "~/lib/utils";
 
 import { BackendSetupDialog } from "./BackendSetupDialog";
-import { CLOUD_PROVIDER_LABELS, type CloudProviderChoice } from "./backendSetup.logic";
 import {
-  BACKEND_KIND_LABELS,
+  BACKEND_CARD_TYPES,
+  backendCardForKind,
+  CLOUD_PROVIDER_LABELS,
+  COMPUTE_MODEL_LABELS,
+  isQueueKind,
+  QUEUE_SCHEDULER_LABELS,
+} from "./backendSetup.logic";
+import { SshDestination } from "./BackendReviewSummary";
+import { BACKEND_CARD_ICONS } from "./BackendTypeStep";
+import { CloudAccountsStrip } from "./CloudAccountsStrip";
+import {
   computeGpuCapacitySummary,
   formatShortRelativeAge,
   JOB_STATE_LABELS,
@@ -82,9 +92,36 @@ type EditorState =
   | { readonly mode: "add" }
   | { readonly mode: "edit"; readonly config: BackendConfig };
 
+/** How jobs reach a backend, then the scheduler or provider behind it. */
+function BackendModel({
+  backend,
+  config,
+}: {
+  readonly backend: BackendDescription;
+  readonly config: BackendConfig | undefined;
+}) {
+  const m = useMessages();
+  const model = backendCardForKind(backend.kind);
+  const Icon = BACKEND_CARD_ICONS[model];
+  const detail = config?.cloudProvider
+    ? CLOUD_PROVIDER_LABELS[config.cloudProvider]
+    : isQueueKind(backend.kind)
+      ? QUEUE_SCHEDULER_LABELS[backend.kind]
+      : null;
+  return (
+    <div className="flex min-w-0 items-center gap-1.5 text-2xs text-muted-foreground">
+      <Badge size="sm" variant="outline">
+        <Icon aria-hidden="true" />
+        {m(COMPUTE_MODEL_LABELS[model])}
+      </Badge>
+      {detail ? <span className="truncate">{detail}</span> : null}
+    </div>
+  );
+}
+
 function BackendCard({
   backend,
-  cloudProvider,
+  config,
   selected,
   onSelect,
   canManage,
@@ -93,7 +130,7 @@ function BackendCard({
   onRemove,
 }: {
   readonly backend: BackendDescription;
-  readonly cloudProvider?: CloudProviderChoice | undefined;
+  readonly config: BackendConfig | undefined;
   readonly selected: boolean;
   readonly onSelect: () => void;
   readonly canManage: boolean;
@@ -102,7 +139,6 @@ function BackendCard({
   readonly onRemove: () => void;
 }) {
   const gt = useGT();
-  const m = useMessages();
   const knownFree = backend.gpusFree !== undefined;
   const gpusBusy = knownFree
     ? Math.max(0, backend.gpusTotal - Math.min(backend.gpusTotal, backend.gpusFree))
@@ -127,14 +163,15 @@ function BackendCard({
       >
         <div className="flex items-start justify-between gap-2">
           <div className="min-w-0">
-            <div className="text-2xs font-medium tracking-wider uppercase text-muted-foreground">
-              {cloudProvider
-                ? `${m(BACKEND_KIND_LABELS[backend.kind])} · ${CLOUD_PROVIDER_LABELS[cloudProvider]}`
-                : m(BACKEND_KIND_LABELS[backend.kind])}
-            </div>
-            <div className="mt-0.5 truncate text-sm font-semibold text-foreground">
+            <BackendModel backend={backend} config={config} />
+            <div dir="auto" className="mt-1.5 truncate text-sm font-semibold text-foreground">
               {backend.label}
             </div>
+            {config?.host ? (
+              <div className="mt-0.5 truncate text-xs text-foreground">
+                <SshDestination config={config} />
+              </div>
+            ) : null}
           </div>
           <Badge size="sm" variant={backend.healthy ? "success" : "error"}>
             {backend.healthy ? <T>Healthy</T> : <T>Degraded</T>}
@@ -249,8 +286,13 @@ export function ComputeView({ environmentId }: { readonly environmentId: Environ
   const [removing, setRemoving] = useState(false);
   const [removeError, setRemoveError] = useState<string | null>(null);
   const [reloading, setReloading] = useState(false);
+  const [cloudAccountsVersion, setCloudAccountsVersion] = useState(0);
 
-  const backends = backendsResource.data ?? [];
+  const backends = (backendsResource.data ?? []).toSorted(
+    (a, b) =>
+      BACKEND_CARD_TYPES.indexOf(backendCardForKind(a.kind)) -
+      BACKEND_CARD_TYPES.indexOf(backendCardForKind(b.kind)),
+  );
   const setupConfigs = setupResource.data?.configs ?? [];
   const configError = canReadSetup ? setupResource.data?.configError : undefined;
   const canChangeSetup =
@@ -292,6 +334,8 @@ export function ComputeView({ environmentId }: { readonly environmentId: Environ
       refreshResearchBackendSetup(environmentId);
     }
   };
+
+  const recheckCloudAccounts = () => setCloudAccountsVersion((version) => version + 1);
 
   const handleReloadFromFile = () => {
     if (!canManageBackends || reloading) return;
@@ -345,6 +389,9 @@ export function ComputeView({ environmentId }: { readonly environmentId: Environ
           <h1 className="shrink-0 text-sm font-semibold text-foreground">
             <T>Compute</T>
           </h1>
+          <span className="shrink-0 text-xs text-muted-foreground @max-[40rem]:sr-only">
+            <T context="label before the name of the machine that manages compute">Managed by</T>
+          </span>
           {machines.length > 1 ? (
             <div className="min-w-0 max-w-56 [-webkit-app-region:no-drag]">
               <Select
@@ -361,7 +408,7 @@ export function ComputeView({ environmentId }: { readonly environmentId: Environ
                   size="compact"
                   variant="ghost"
                   className="max-w-full"
-                  aria-label={gt`Environment`}
+                  aria-label={gt`Managed by ${{ machine: machineLabel }}. Switch environment`}
                 >
                   <SelectValue>{machineLabel}</SelectValue>
                 </SelectTrigger>
@@ -375,22 +422,32 @@ export function ComputeView({ environmentId }: { readonly environmentId: Environ
               </Select>
             </div>
           ) : (
-            <span className="truncate text-xs text-muted-foreground @max-[28rem]:sr-only">
+            <span dir="auto" className="truncate text-xs font-medium text-foreground">
               {machineLabel}
             </span>
           )}
-          <div className="hidden shrink-0 @[42rem]:flex">
+          <div className="hidden shrink-0 @[56rem]:flex">
             <Badge size="sm" variant="secondary">
               {gt`${plural({ count: backends.length }, { one: part`${{ count: backends.length }} backend`, other: part`${{ count: backends.length }} backends` })}`}
             </Badge>
           </div>
         </div>
         <div className="flex shrink-0 items-center gap-1.5 [-webkit-app-region:no-drag]">
+          <Button size="xs" variant="ghost-muted" render={<Link to="/settings/connections" />}>
+            <ServerIcon aria-hidden="true" />
+            <span className="@max-[48rem]:sr-only">
+              <T>Connect another host</T>
+            </span>
+          </Button>
           <Button
             size="xs"
             variant="ghost-muted"
             disabled={reloading}
-            onClick={canManageBackends ? handleReloadFromFile : refreshAll}
+            onClick={() => {
+              recheckCloudAccounts();
+              if (canManageBackends) handleReloadFromFile();
+              else refreshAll();
+            }}
           >
             <RefreshCwIcon aria-hidden="true" />
             <span className="@max-[36rem]:sr-only">
@@ -406,7 +463,7 @@ export function ComputeView({ environmentId }: { readonly environmentId: Environ
             >
               <PlusIcon aria-hidden="true" />
               <span className="@max-[28rem]:sr-only">
-                <T>Add backend</T>
+                <T>Add compute</T>
               </span>
             </Button>
           ) : null}
@@ -523,12 +580,21 @@ export function ComputeView({ environmentId }: { readonly environmentId: Environ
                 </section>
 
                 <section aria-labelledby="compute-backends-heading" className="flex flex-col gap-3">
-                  <h2
-                    id="compute-backends-heading"
-                    className="text-sm font-semibold text-foreground"
-                  >
-                    <T>Backends</T>
-                  </h2>
+                  <div className="flex flex-col gap-1">
+                    <h2
+                      id="compute-backends-heading"
+                      className="text-sm font-semibold text-foreground"
+                    >
+                      <T>Backends</T>
+                    </h2>
+                    <p className="m-0 max-w-[72ch] text-xs leading-relaxed text-muted-foreground">
+                      <T>
+                        <Var>{machineLabel}</Var> sends jobs to these, so they need no MulAgent
+                        install. To run agents and files on a GPU node itself, connect it as another
+                        host.
+                      </T>
+                    </p>
+                  </div>
 
                   {backends.length === 0 ? (
                     <div className="rounded-xl border border-border bg-card">
@@ -542,8 +608,8 @@ export function ComputeView({ environmentId }: { readonly environmentId: Environ
                           </EmptyTitle>
                           <EmptyDescription>
                             <T>
-                              Choose local compute, a GPU server, a queue system, or a cloud GPU to
-                              run research jobs.
+                              Use this machine, a remote GPU server, a cluster queue, or a cloud
+                              sandbox to run research jobs.
                             </T>
                           </EmptyDescription>
                         </EmptyHeader>
@@ -556,7 +622,7 @@ export function ComputeView({ environmentId }: { readonly environmentId: Environ
                               onClick={() => setEditorState({ mode: "add" })}
                             >
                               <PlusIcon aria-hidden="true" />
-                              <T>Add compute backend</T>
+                              <T>Add compute</T>
                             </Button>
                           </EmptyContent>
                         ) : null}
@@ -570,7 +636,7 @@ export function ComputeView({ environmentId }: { readonly environmentId: Environ
                           <BackendCard
                             key={backend.id}
                             backend={backend}
-                            cloudProvider={existingConfig?.cloudProvider}
+                            config={existingConfig}
                             selected={selectedBackend?.id === backend.id}
                             onSelect={() => setSelectedBackendId(backend.id)}
                             canManage={canChangeSetup}
@@ -594,6 +660,15 @@ export function ComputeView({ environmentId }: { readonly environmentId: Environ
                     </div>
                   )}
                 </section>
+
+                {canReadSetup ? (
+                  <CloudAccountsStrip
+                    key={environmentId}
+                    environmentId={environmentId}
+                    canManage={canManageBackends}
+                    version={cloudAccountsVersion}
+                  />
+                ) : null}
 
                 <section aria-labelledby="compute-jobs-heading" className="flex flex-col gap-3">
                   <div className="flex items-center justify-between gap-2">
@@ -705,12 +780,11 @@ export function ComputeView({ environmentId }: { readonly environmentId: Environ
                   <div className="flex flex-col gap-4 rounded-xl border border-border bg-card p-4">
                     <div className="flex items-start justify-between gap-2">
                       <div className="min-w-0">
-                        <div className="text-2xs font-medium tracking-wider uppercase text-muted-foreground">
-                          {selectedBackendConfig?.cloudProvider
-                            ? `${m(BACKEND_KIND_LABELS[selectedBackend.kind])} · ${CLOUD_PROVIDER_LABELS[selectedBackendConfig.cloudProvider]}`
-                            : m(BACKEND_KIND_LABELS[selectedBackend.kind])}
-                        </div>
-                        <h2 className="mt-0.5 truncate text-base font-semibold text-foreground">
+                        <BackendModel backend={selectedBackend} config={selectedBackendConfig} />
+                        <h2
+                          dir="auto"
+                          className="mt-1.5 truncate text-base font-semibold text-foreground"
+                        >
                           {selectedBackend.label}
                         </h2>
                       </div>
@@ -795,6 +869,29 @@ export function ComputeView({ environmentId }: { readonly environmentId: Environ
                           </dd>
                         </div>
                       ) : null}
+                      {selectedBackendConfig?.host ? (
+                        <div className="flex items-start justify-between gap-2 py-1">
+                          <dt className="shrink-0 text-muted-foreground">
+                            <T>SSH host</T>
+                          </dt>
+                          <dd className="m-0 min-w-0 wrap-anywhere text-right text-foreground">
+                            <SshDestination config={selectedBackendConfig} />
+                          </dd>
+                        </div>
+                      ) : null}
+                      {selectedBackendConfig?.sshHostKeyAlias ? (
+                        <div className="flex items-start justify-between gap-2 py-1">
+                          <dt className="shrink-0 text-muted-foreground">
+                            <T>Host key alias</T>
+                          </dt>
+                          <dd
+                            dir="ltr"
+                            className="m-0 min-w-0 wrap-anywhere text-right font-mono text-foreground"
+                          >
+                            {selectedBackendConfig.sshHostKeyAlias}
+                          </dd>
+                        </div>
+                      ) : null}
                       {selectedBackendConfig?.cloudProvider ? (
                         <div className="flex items-center justify-between gap-2 py-1">
                           <dt className="shrink-0 text-muted-foreground">
@@ -871,6 +968,7 @@ export function ComputeView({ environmentId }: { readonly environmentId: Environ
           setSelectedBackendId(savedId);
           refreshAll();
         }}
+        onCloudAccountChange={recheckCloudAccounts}
       />
 
       <AlertDialog
