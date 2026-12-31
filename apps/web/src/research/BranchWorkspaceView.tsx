@@ -133,8 +133,7 @@ function BranchWorkspaceBody({
     extras.sessions.find((session) => session.id === selectedSessionId) ?? extras.sessions[0];
   const threadId = selectedSession?.threadId ?? branch?.threadId;
   const thread = useQuietThreadShell(threadId ? scopeThreadRef(environmentId, threadId) : null);
-  // The pending edit belongs to the branch's own experiment thread, whichever session is selected.
-  const diffThreadId = branch?.threadId ?? threadId;
+  const diffThreadId = pendingEdit?.threadId ?? branch?.threadId ?? threadId;
   const cwd = selectedSession?.workspace ?? thread?.worktreePath ?? null;
   const isResultsDoc = activeFilePath === extras.docPath;
 

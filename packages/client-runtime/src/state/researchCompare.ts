@@ -16,12 +16,18 @@ function latestMetrics(detail: ResearchRunDetail) {
   return latest;
 }
 
-function evaluationSplit(detail: ResearchRunDetail, metrics: Map<string, RunMetric>) {
-  for (const split of ["holdout", "test", "val", "train"]) {
-    const metric = metrics.get(JSON.stringify([detail.spec?.metric, split]));
-    if (metric) return Number.isFinite(metric.value) ? split : undefined;
-  }
-  return undefined;
+function evaluationSplits(detail: ResearchRunDetail, metrics: Map<string, RunMetric>) {
+  return ["holdout", "test", "val"].filter((split) =>
+    Number.isFinite(metrics.get(JSON.stringify([detail.spec?.metric, split]))?.value),
+  );
+}
+
+function sameCommit(a: string, b: string) {
+  const hex = /^[0-9a-f]{4,64}$/i;
+  if (!hex.test(a) || !hex.test(b)) return false;
+  const left = a.toLowerCase();
+  const right = b.toLowerCase();
+  return left.startsWith(right) || right.startsWith(left);
 }
 
 function protocol(
@@ -40,12 +46,15 @@ function protocol(
   check(a?.metric, b?.metric, "different-metric");
   check(a?.higherIsBetter, b?.higherIsBetter, "different-direction");
   check(a?.splitId, b?.splitId, "different-split");
-  const baseSplit = evaluationSplit(base, baseMetrics);
-  const targetSplit = evaluationSplit(target, targetMetrics);
-  check(baseSplit, targetSplit, "different-split");
-  if (baseSplit === "train" || targetSplit === "train") reasons.add("missing-evidence");
+  const baseSplits = evaluationSplits(base, baseMetrics);
+  const targetSplits = evaluationSplits(target, targetMetrics);
+  if (!baseSplits.length || !targetSplits.length) reasons.add("missing-evidence");
+  else if (!baseSplits.some((split) => targetSplits.includes(split)))
+    reasons.add("different-split");
   check(base.run.dataHash, target.run.dataHash, "different-data-hash");
-  check(a?.lockedEval?.commit, b?.lockedEval?.commit, "different-eval-lock");
+  if (!a?.lockedEval || !b?.lockedEval) reasons.add("missing-evidence");
+  else if (!sameCommit(a.lockedEval.commit, b.lockedEval.commit))
+    reasons.add("different-eval-lock");
   check(a?.lockedEval?.path, b?.lockedEval?.path, "different-eval-lock");
   check(base.run.specHash ?? a?.specHash, target.run.specHash ?? b?.specHash, "different-spec");
   const recordedSplit = (detail: ResearchRunDetail) =>

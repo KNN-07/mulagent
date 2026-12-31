@@ -759,6 +759,16 @@ export const ResearchReport = Schema.Struct({
 });
 export type ResearchReport = typeof ResearchReport.Type;
 
+export const PendingEdit = Schema.Struct({
+  threadId: Schema.optional(ThreadId),
+  checkpointId: Schema.String,
+  filesChanged: NonNegativeInt,
+  additions: NonNegativeInt,
+  deletions: NonNegativeInt,
+  summary: Schema.String,
+});
+export type PendingEdit = typeof PendingEdit.Type;
+
 export const ResearchSnapshot = Schema.Struct({
   revision: Schema.optional(NonNegativeInt),
   project: ResearchProject,
@@ -768,18 +778,7 @@ export const ResearchSnapshot = Schema.Struct({
   findings: Schema.Array(Finding),
   gates: Schema.Array(Gate),
   leanClaims: Schema.Array(LeanClaim),
-  pendingEdits: Schema.optional(
-    Schema.Record(
-      Schema.String,
-      Schema.Struct({
-        checkpointId: Schema.String,
-        filesChanged: NonNegativeInt,
-        additions: NonNegativeInt,
-        deletions: NonNegativeInt,
-        summary: Schema.String,
-      }),
-    ),
-  ),
+  pendingEdits: Schema.optional(Schema.Record(Schema.String, PendingEdit)),
   workflowYaml: Schema.optional(Schema.String),
   messages: Schema.optional(
     Schema.Array(

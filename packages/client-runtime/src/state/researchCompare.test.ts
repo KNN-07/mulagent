@@ -84,6 +84,33 @@ describe("research run comparisons", () => {
       reasons: ["different-data-hash"],
     });
   });
+  it("matches abbreviated evaluator commits in either direction, ignoring hex case", () => {
+    const withCommit = (commit: string) => ({
+      ...target,
+      spec: { ...target.spec, lockedEval: { path: "eval", commit } },
+    });
+    const full = withCommit("abcdef0".padEnd(40, "1"));
+    const short = withCommit("ABCD");
+    expect(compareResearchRuns(short, full).compatibility.status).toBe("compatible");
+    expect(compareResearchRuns(full, short).compatibility.status).toBe("compatible");
+    for (const invalid of ["abc", "abcdef0z"]) {
+      expect(compare(withCommit(invalid)).reasons).toContain("different-eval-lock");
+    }
+  });
+  it("accepts a shared evaluation split even when one run also reports holdout", () => {
+    const left = {
+      ...base,
+      metrics: [...base.metrics, { ...base.metrics[0]!, split: "val" as const }],
+    };
+    const right = {
+      ...target,
+      metrics: [
+        { ...target.metrics[0]!, split: "test" as const },
+        { ...target.metrics[0]!, split: "val" as const },
+      ],
+    };
+    expect(compareResearchRuns(left, right).compatibility.status).toBe("compatible");
+  });
   it.each([
     [{ metric: "accuracy" }, "different-metric"],
     [{ higherIsBetter: true }, "different-direction"],

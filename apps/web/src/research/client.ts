@@ -18,6 +18,7 @@ import type {
   LiteratureSearchResult,
   PaperPreviewInput,
   PaperPreview,
+  PendingEdit,
   BackendSetup,
   BackendTestResult,
   BranchId,
@@ -136,12 +137,7 @@ export interface WorkspaceFileEntry {
   readonly preview?: string;
 }
 
-export interface PendingWorkspaceEdit {
-  readonly filesChanged: number;
-  readonly additions: number;
-  readonly deletions: number;
-  readonly summary: string;
-}
+export type PendingWorkspaceEdit = Omit<PendingEdit, "checkpointId">;
 
 export interface BranchWorkspaceExtras {
   readonly docPath: string;
@@ -188,7 +184,7 @@ export interface ResearchClient {
     environmentId?: EnvironmentId,
   ): Promise<{
     status: number;
-    bytes: Uint8Array;
+    bytes: Uint8Array<ArrayBuffer>;
     truncated: boolean;
     contentType: string | undefined;
   }>;

@@ -11,6 +11,7 @@ import { type ProjectId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import {
   ResearchBranch,
   type BranchId,
+  type PendingEdit,
   type ResearchActivityQuery,
   type ResearchProjectId,
   type ResearchProject,
@@ -273,16 +274,13 @@ const make = Effect.gen(function* () {
     ),
     pendingEdits: Object.fromEntries(
       db
-        .prepare("SELECT branch,summary FROM research_edits WHERE project=?")
+        .prepare("SELECT branch,thread,summary FROM research_edits WHERE project=?")
         .all(id)
         .map((row) => [
           String(row.branch),
-          JSON.parse(String(row.summary)) as {
-            checkpointId: string;
-            filesChanged: number;
-            additions: number;
-            deletions: number;
-            summary: string;
+          {
+            ...(JSON.parse(String(row.summary)) as PendingEdit),
+            ...(row.thread ? { threadId: ThreadId.make(String(row.thread)) } : {}),
           },
         ]),
     ),

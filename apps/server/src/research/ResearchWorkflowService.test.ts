@@ -155,7 +155,7 @@ const cpuSpec = {
   stopRule: "Stop if the score falls below baseline.",
 };
 
-const configureCpu = Effect.gen(function* () {
+const configureBackend = Effect.fnUntraced(function* (preemptible = false) {
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
   const config = yield* ServerConfig;
@@ -169,10 +169,11 @@ const configureCpu = Effect.gen(function* () {
             label: "CPU",
             kind: "local",
             healthy: true,
-            preemptible: false,
-            gpusTotal: 0,
+            preemptible,
+            gpusTotal: preemptible ? 1 : 0,
             usdPerGpuHour: 0,
           },
+          preemptionRetries: 2,
           workRoot: "/research-test/jobs",
           maxConcurrent: 1,
           spendCapUsd: 0,
@@ -188,7 +189,7 @@ it.effect("backfills and follows T3 projects, then activates each draft once", (
     const fs = yield* FileSystem.FileSystem;
     const path = yield* Path.Path;
     const root = yield* fs.makeTempDirectoryScoped({ prefix: "research-lifecycle-" });
-    yield* configureCpu;
+    yield* configureBackend();
     const original = projectRow("existing", root);
     const archived = { ...projectRow("archived", root), archivedAt: original.createdAt };
     const added = projectRow("new", root);
@@ -554,8 +555,11 @@ const client = (scopes: readonly AuthEnvironmentScope[]) =>
     Effect.provide(Layer.merge(handlers, RpcAuthorization.layer(scopes))),
   );
 
-const experimentFixture = Effect.gen(function* () {
-  yield* configureCpu;
+const experimentFixture = Effect.fnUntraced(function* ({
+  fanout = true,
+  preemptible = false,
+} = {}) {
+  yield* configureBackend(preemptible);
   const fs = yield* FileSystem.FileSystem;
   const root = yield* fs.makeTempDirectoryScoped({ prefix: "research-comparison-" });
   const ctx = yield* Layer.build(rpcServices(root));
@@ -569,7 +573,7 @@ const experimentFixture = Effect.gen(function* () {
     .prepare("INSERT INTO research_workflows VALUES(?,?)")
     .run(
       researchProjectId,
-      "name: compare\nnodes:\n  repro: {agent: experimenter, mode: fanout, gate: budget}\n",
+      `name: compare\nnodes:\n  repro: {agent: experimenter, ${fanout ? "mode: fanout, " : ""}gate: budget}\n`,
     );
   const branch = {
     id: branchId,
@@ -598,7 +602,7 @@ const experimentFixture = Effect.gen(function* () {
   store.ledger.putBranch(parent);
   store.ledger.putNode({
     id: WorkflowNodeId.make("repro"),
-    branchId,
+    ...(fanout ? { branchId } : {}),
     researchProjectId,
     agent: "experimenter",
     key: "repro",
@@ -643,7 +647,7 @@ const experimentFixture = Effect.gen(function* () {
 
 it.live("compares scoped run checkpoints over RPC and bounds or explains unavailable diffs", () =>
   Effect.gen(function* () {
-    const { root, fs, record, reader, operator, researchProjectId } = yield* experimentFixture;
+    const { root, fs, record, reader, operator, researchProjectId } = yield* experimentFixture();
     const git = (...args: string[]) => Effect.promise(() => execute("git", ["-C", root, ...args]));
     yield* git("init", "--quiet");
     const commit = Effect.fnUntraced(function* (text: string) {
@@ -696,12 +700,49 @@ it.live("compares scoped run checkpoints over RPC and bounds or explains unavail
   }).pipe(Effect.scoped, Effect.provide(testConfig)),
 );
 
+it.effect("requires a revision budget to cover eligible preemption retries", () =>
+  Effect.gen(function* () {
+    const { operator, researchProjectId, branchId, spec } = yield* experimentFixture({
+      preemptible: true,
+    });
+    const revise = operator[WS_METHODS.researchRevisePlan];
+    const input = {
+      researchProjectId,
+      branchId,
+      spec: { ...spec, resources: { gpus: 1, hours: 2, preemptibleOk: true } },
+    };
+    yield* revise({ ...input, budgetGpuHours: 5 }).pipe(Effect.flip);
+    expect((yield* revise({ ...input, budgetGpuHours: 6 })).budgetGpuHours).toBe(6);
+  }).pipe(Effect.scoped, Effect.provide(testConfig)),
+);
+
+it.effect("clones a non-fanout experiment node for the revised branch", () =>
+  Effect.gen(function* () {
+    const { store, operator, researchProjectId, branchId, spec } = yield* experimentFixture({
+      fanout: false,
+    });
+    const child = yield* operator[WS_METHODS.researchRevisePlan]({
+      researchProjectId,
+      branchId,
+      spec,
+    });
+    const after = store.snapshot(researchProjectId);
+    expect(after.nodes).toMatchObject([
+      { id: "repro", status: "done" },
+      { branchId: child.id, key: "repro", agent: "experimenter" },
+    ]);
+    expect(after.gates).toMatchObject([
+      { nodeId: after.nodes[1]!.id, kind: "budget", status: "open" },
+    ]);
+  }).pipe(Effect.scoped, Effect.provide(testConfig)),
+);
+
 it.effect(
   "revises a frozen experiment through the operate RPC, preserving history and report revisions",
   () =>
     Effect.gen(function* () {
       const { store, reader, operator, researchProjectId, branchId, parent, spec, record } =
-        yield* experimentFixture;
+        yield* experimentFixture();
       const id = record("history");
       const snapshot = () => reader[WS_METHODS.researchGetSnapshot]({ researchProjectId });
       const before = yield* snapshot();
@@ -730,6 +771,7 @@ it.effect(
         { seeds: [1, 1] },
         { lockedEval: undefined },
         { lockedEval: { ...cpuSpec.lockedEval, path: "../trial.py" } },
+        { lockedEval: { ...cpuSpec.lockedEval, path: "..\\trial.py" } },
         { stopRule: "eventually" },
         { resources: { gpus: 1, hours: 1 } },
         { baselineProtocol: undefined },
@@ -835,7 +877,7 @@ it.effect.each([
   { name: "releases a hold when a retry returns an intact empty receipt", scenario: "retry" },
 ] as const)("$name", ({ scenario }) =>
   Effect.gen(function* () {
-    yield* configureCpu;
+    yield* configureBackend();
     const fs = yield* FileSystem.FileSystem;
     const path = yield* Path.Path;
     const root = yield* fs.makeTempDirectoryScoped({ prefix: "research-holds-" });
@@ -1476,6 +1518,7 @@ it.effect(
             Layer.mock(Compute.ResearchComputeService)({
               canDirect: () => allowCompute,
               canServe: ({ resources }) => resources.gpus === 0,
+              requiredGpuHours: () => 0,
               authorize: () => false,
               descriptions: () => [],
               resolveGate: () => {},
