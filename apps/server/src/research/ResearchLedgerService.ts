@@ -60,6 +60,7 @@ const make = Effect.gen(function* () {
  CREATE TABLE IF NOT EXISTS research_finished_turns(node TEXT PRIMARY KEY, failed INTEGER NOT NULL);
  CREATE TABLE IF NOT EXISTS research_messages(id TEXT PRIMARY KEY, project TEXT REFERENCES projects(id), branch TEXT, body TEXT, created_at TEXT);
  CREATE TABLE IF NOT EXISTS research_batches(run TEXT REFERENCES runs(id), batch TEXT, PRIMARY KEY(run,batch));
+ CREATE TABLE IF NOT EXISTS research_snapshot_revisions(project TEXT PRIMARY KEY, revision INTEGER NOT NULL);
  CREATE TEMP TABLE research_project_visibility(project TEXT PRIMARY KEY, archived INTEGER NOT NULL);
  CREATE TABLE IF NOT EXISTS research_blocked_turns(node TEXT PRIMARY KEY REFERENCES research_sessions(node));`);
   if (
@@ -76,6 +77,11 @@ const make = Effect.gen(function* () {
       .some(({ name }) => name === "run")
   )
     db.exec("ALTER TABLE research_finished_turns ADD COLUMN run TEXT");
+  const bumpRevision = db.prepare(`INSERT INTO research_snapshot_revisions VALUES(?,1)
+    ON CONFLICT(project) DO UPDATE SET revision=revision+1`);
+  const readRevision = db.prepare(
+    "SELECT revision FROM research_snapshot_revisions WHERE project=?",
+  );
   const revisions = yield* SubscriptionRef.make<ReadonlyMap<ResearchProjectId, number>>(new Map());
   const projectsRevision = yield* SubscriptionRef.make(0);
   const activityRevision = yield* SubscriptionRef.make(0);
@@ -111,14 +117,16 @@ const make = Effect.gen(function* () {
     return yield* Effect.uninterruptible(
       Effect.try({
         try: () =>
-          ledger.transaction(() => ({
-            result: body(),
-            projects: typeof project === "function" ? project() : project,
-          })),
+          ledger.transaction(() => {
+            const result = body();
+            const projects = typeof project === "function" ? project() : project;
+            const ids = typeof projects === "string" ? [projects] : projects;
+            for (const id of ids) bumpRevision.run(id);
+            return { result, ids };
+          }),
         catch: (e) => (isResearchOperationError(e) ? e : new ResearchOperationError({ operation })),
       }).pipe(
-        Effect.tap(({ projects }) => {
-          const ids = typeof projects === "string" ? [projects] : projects;
+        Effect.tap(({ ids }) => {
           if (ids.length === 0) return Effect.void;
           return SubscriptionRef.update(revisions, (current) => {
             const next = new Map(current);
@@ -242,6 +250,7 @@ const make = Effect.gen(function* () {
   });
   const snapshot = (id: ResearchProjectId): ResearchSnapshot => ({
     ...ledger.snapshot(id),
+    revision: Number(readRevision.get(id)?.revision ?? 0),
     sessions: projectSessions.all(id).map((row) => ({
       nodeId: WorkflowNodeId.make(String(row.node)),
       threadId: ThreadId.make(String(row.thread)),

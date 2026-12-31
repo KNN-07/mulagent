@@ -69,7 +69,12 @@ export const makeResearchWsHandlers = Effect.gen(function* () {
     [WS_METHODS.researchSubscribeProjects]: () =>
       researchStore.projectChanges.pipe(Stream.mapEffect(() => projects)),
     [WS_METHODS.researchSyncOverleaf]: (i) => reports.syncOverleaf(i),
-    [WS_METHODS.researchGetReportHtml]: (i) => reports.html(i.researchProjectId),
+    [WS_METHODS.researchGetReportHtml]: (i) =>
+      i.includeMetadata
+        ? reports.getReport(i.researchProjectId)
+        : reports.html(i.researchProjectId),
+    [WS_METHODS.researchCompareRuns]: (i) => workflow.compareRuns(i),
+    [WS_METHODS.researchRevisePlan]: (i) => workflow.revisePlan(i),
     [WS_METHODS.researchSetLoopPaused]: (i) => workflow.setLoopPaused(i.branchId, i.paused),
     [WS_METHODS.researchActivateProject]: (i) =>
       workflow.activateProject(i.researchProjectId, i.goal, {

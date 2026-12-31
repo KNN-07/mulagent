@@ -11,6 +11,9 @@ import {
   Gate,
   GateId,
   ResearchRunDetail,
+  ResearchRunComparison,
+  ResearchCompareRunsInput,
+  ResearchRevisePlanInput,
   ResearchJobLogs,
   ResearchRunInput,
   ResearchRunId,
@@ -39,6 +42,7 @@ import * as Agent from "./ResearchAgentService.ts";
 import * as Compute from "./ResearchComputeService.ts";
 import { ResearchReportService } from "./ResearchReportService.ts";
 import { ResearchWorkflowService } from "./ResearchWorkflowService.ts";
+const decodeRevision = Schema.decodeUnknownEffect(ResearchRevisePlanInput);
 const isResearchOperationError = Schema.is(ResearchOperationError);
 const base = {
   failure: OrchestratorMcpFailure,
@@ -52,7 +56,7 @@ const base = {
 export const toolkit = Toolkit.make(
   Tool.make("research_list_backends", {
     ...base,
-    description: "List this environment's research backends, health and config errors.",
+    description: "List research backends, health and config errors.",
     parameters: Schema.Record(Schema.String, Schema.Never),
     success: Schema.Struct({
       backends: Schema.Array(BackendDescription),
@@ -63,42 +67,38 @@ export const toolkit = Toolkit.make(
     .annotate(McpSchema.EnabledWhen, Invocation.hiddenFromOutsideClients),
   Tool.make("research_test_backend", {
     ...base,
-    description: "Test backend connectivity, workspace and capacity without saving.",
+    description: "Check backend access, workspace and capacity without saving.",
     parameters: Schema.Struct({ config: BackendConfig }),
     success: BackendTestResult,
   }).annotate(McpSchema.EnabledWhen, Invocation.hiddenFromOutsideClients),
   Tool.make("research_activate_project", {
     ...base,
-    description:
-      "Begin research in the calling thread's project with a question the user has asked you to investigate. The project's question is fixed once research starts.",
+    description: "Start research here at the user's request. The project question becomes fixed.",
     parameters: Schema.Struct({ goal: Schema.NonEmptyString }),
     success: Schema.Struct({ researchProjectId: ResearchProjectId, projectId: ProjectId }),
   }).annotate(McpSchema.EnabledWhen, Invocation.hiddenFromOutsideClients),
   Tool.make("research_generate_workflow", {
     ...base,
-    description:
-      "Propose a revised YAML workflow for the calling project from a change request. Returns the complete source for review without applying it.",
+    description: "Draft complete workflow YAML for review without applying it.",
     parameters: Schema.Struct({ prompt: Schema.NonEmptyString }),
     success: Schema.Struct({ source: Schema.String }),
   }).annotate(McpSchema.EnabledWhen, Invocation.hiddenFromOutsideClients),
   Tool.make("research_update_workflow", {
     ...base,
     description:
-      "Apply complete workflow YAML to the calling research project and start newly ready steps. Preserve the keys, agents and dependencies of started steps.",
+      "Apply workflow YAML here and start ready steps. Keep started keys, agents and dependencies.",
     parameters: Schema.Struct({ source: Schema.String }),
     success: ResearchProject,
   }).annotate(McpSchema.EnabledWhen, Invocation.hiddenFromOutsideClients),
   Tool.make("research_set_loop_paused", {
     ...base,
-    description:
-      "Pause or resume new experiments for a running hillclimb branch in the calling thread's project. Submitted jobs continue.",
+    description: "Pause or resume a hillclimb here. Submitted jobs continue.",
     parameters: Schema.Struct({ branchId: BranchId, paused: Schema.Boolean }),
     success: Schema.Struct({ branchId: BranchId, paused: Schema.Boolean }),
   }).annotate(McpSchema.EnabledWhen, Invocation.hiddenFromOutsideClients),
   Tool.make("research_snapshot", {
     ...base,
-    description:
-      "Read the ledger for the calling research thread. Critics use research_finding_evidence instead.",
+    description: "Read this thread's ledger. Critics use research_finding_evidence.",
     parameters: Schema.Record(Schema.String, Schema.Never),
     success: ResearchSnapshot,
   })
@@ -121,7 +121,7 @@ export const toolkit = Toolkit.make(
   }).annotate(McpSchema.EnabledWhen, Invocation.hiddenFromOutsideClients),
   Tool.make("research_open_question", {
     ...base,
-    description: "Request a human decision about this workflow step.",
+    description: "Ask for a decision on this step.",
     parameters: Agent.DecisionQuestion,
     success: Gate,
   }).annotate(McpSchema.EnabledWhen, Invocation.hiddenFromOutsideClients),
@@ -134,7 +134,7 @@ export const toolkit = Toolkit.make(
   }).annotate(McpSchema.EnabledWhen, Invocation.hiddenFromOutsideClients),
   Tool.make("research_list_findings_to_critique", {
     ...base,
-    description: "List finding IDs eligible for review by the calling independent critic.",
+    description: "List findings this critic can review.",
     parameters: Schema.Record(Schema.String, Schema.Never),
     success: Schema.Array(FindingId),
   })
@@ -143,7 +143,7 @@ export const toolkit = Toolkit.make(
   Tool.make("research_finding_evidence", {
     ...base,
     description:
-      "Read one finding and its cited runs' frozen specs, metrics, checks, logs and artifact references. Small verified predictions.json files can include predictionRows for recounting scores.",
+      "Read a finding, frozen specs, metrics, checks, logs and artifacts. Small verified predictions.json may include predictionRows for recounts.",
     parameters: Schema.Struct({ findingId: FindingId }),
     success: Agent.FindingEvidence,
   })
@@ -151,7 +151,7 @@ export const toolkit = Toolkit.make(
     .annotate(McpSchema.EnabledWhen, Invocation.hiddenFromOutsideClients),
   Tool.make("research_record_papers", {
     ...base,
-    description: "Save paper metadata and BibTeX entries for this project.",
+    description: "Store papers and BibTeX.",
     parameters: Schema.Struct({ papers: Schema.Array(Paper) }),
     success: Schema.Void,
   }).annotate(McpSchema.EnabledWhen, Invocation.hiddenFromOutsideClients),
@@ -173,7 +173,7 @@ export const toolkit = Toolkit.make(
     ...base,
     dependencies: [...base.dependencies, Compute.ResearchComputeService],
     description:
-      "Update the calling project's compute caps, weekly LLM cap, or risk approval threshold at the user's request. Set uncappedCompute to true to bypass project and branch compute caps, or false to reapply the saved caps.",
+      "At user request, set project caps or risk threshold. uncappedCompute bypasses branch and project compute caps. False restores them.",
     parameters: ResearchSpendSettings,
     success: ResearchProject,
   }).annotate(McpSchema.EnabledWhen, Invocation.hiddenFromOutsideClients),
@@ -181,7 +181,7 @@ export const toolkit = Toolkit.make(
     ...base,
     dependencies: [...base.dependencies, Compute.ResearchComputeService],
     description:
-      "Stop or resume research compute admissions across this environment at the user's request. Stopping also cancels queued and running research jobs.",
+      "At user request, stop or resume environment compute. Stopping cancels queued and running jobs.",
     parameters: ResearchComputeControl,
     success: ResearchComputeControl,
   }).annotate(McpSchema.EnabledWhen, Invocation.hiddenFromOutsideClients),
@@ -348,7 +348,7 @@ const claimReview = Schema.Struct({
 export const projectToolkit = Toolkit.make(
   Tool.make("research_list_projects", {
     ...base,
-    description: "List active research projects and their IDs in this environment.",
+    description: "List active research projects and IDs.",
     parameters: Schema.Record(Schema.String, Schema.Never),
     success: Schema.Array(ResearchProject),
   }).annotate(Tool.Readonly, true),
@@ -361,7 +361,7 @@ export const projectToolkit = Toolkit.make(
   }).annotate(Tool.Readonly, true),
   Tool.make("research_branch_review", {
     ...base,
-    description: "Read branches, steps and runs. Omit branchId for all.",
+    description: "Read branch steps and runs. Omit branchId for all.",
     parameters: Schema.Struct({
       researchProjectId: ResearchProjectId,
       branchId: Schema.optional(BranchId),
@@ -380,22 +380,36 @@ export const projectToolkit = Toolkit.make(
       claimReview: Schema.optional(claimReview),
     }),
   }).annotate(Tool.Readonly, true),
+  Tool.make("research_compare_runs", {
+    ...base,
+    description: "Check protocol compatibility, deltas and untrusted checkpoint diff.",
+    parameters: ResearchCompareRunsInput,
+    success: ResearchRunComparison,
+  }).annotate(Tool.Readonly, true),
+  Tool.make("research_revise_experiment", {
+    ...base,
+    description: "Start a child experiment with the edited spec from research_branch_review.",
+    parameters: Schema.Struct({
+      ...ResearchRevisePlanInput.fields,
+      spec: Schema.Record(Schema.String, Schema.Unknown),
+    }),
+    success: ResearchBranch,
+  }),
   Tool.make("research_job_status", {
     ...base,
-    description:
-      "Read job, collection status, frozen spec, metrics, checks and untrusted artifact names.",
+    description: "Read job, collection, spec, metrics, checks and untrusted artifact names.",
     parameters: ResearchRunInput,
     success: ResearchRunDetail,
   }).annotate(Tool.Readonly, true),
   Tool.make("research_job_logs", {
     ...base,
-    description: "Read the bounded, untrusted backend log tail.",
+    description: "Read untrusted backend log tail.",
     parameters: ResearchRunInput,
     success: ResearchJobLogs,
   }).annotate(Tool.Readonly, true),
   Tool.make("research_retry_collection", {
     ...base,
-    description: "Retry partial or failed collection without a new run.",
+    description: "Retry collection without rerunning.",
     parameters: ResearchRunInput,
     success: Schema.Void,
   }),
@@ -407,8 +421,7 @@ export const projectToolkit = Toolkit.make(
   }),
   Tool.make("research_audit_provenance", {
     ...base,
-    description:
-      "Trace report or draft numbers to runs. Returns percent traced and untraced references and numbers.",
+    description: "Trace report or draft numbers to runs. Return coverage and untraced items.",
     parameters: Schema.Struct({
       researchProjectId: ResearchProjectId,
       draft: Schema.optional(Schema.String),
@@ -424,7 +437,7 @@ export const projectToolkit = Toolkit.make(
   }).annotate(Tool.Readonly, true),
   Tool.make("research_tracker_export", {
     ...base,
-    description: "Read ledger runs and metrics formatted for W&B or MLflow export.",
+    description: "Export runs and metrics for W&B or MLflow.",
     parameters: Schema.Struct({
       researchProjectId: ResearchProjectId,
       sink: Schema.Literals(["wandb", "mlflow"]),
@@ -438,6 +451,7 @@ export const projectHandlers = Access.toLayer(
   Effect.gen(function* () {
     const agent = yield* Agent.ResearchAgentService;
     const report = yield* ResearchReportService;
+    const workflow = yield* ResearchWorkflowService;
     return {
       research_list_projects: Access.reads(() => agent.listProjects.pipe(Effect.mapError(failure))),
       research_search_literature: Access.reads((query) =>
@@ -448,6 +462,15 @@ export const projectHandlers = Access.toLayer(
       ),
       research_gate_review: Access.reads(({ researchProjectId, gateId }) =>
         agent.gateReview(researchProjectId, gateId).pipe(Effect.mapError(failure)),
+      ),
+      research_compare_runs: Access.reads((input) =>
+        workflow.compareRuns(input).pipe(Effect.mapError(failure)),
+      ),
+      research_revise_experiment: Access.writesOwnerWork("revise an experiment", (input) =>
+        decodeRevision(input).pipe(
+          Effect.flatMap(workflow.revisePlan),
+          Effect.mapError(workflowFailure),
+        ),
       ),
       research_job_status: Access.reads(({ researchProjectId, runId }) =>
         agent.jobStatus(researchProjectId, runId).pipe(Effect.mapError(failure)),

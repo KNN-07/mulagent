@@ -98,6 +98,8 @@ describe("RPC authorization scopes", () => {
     > = {
       [WS_METHODS.researchListSshHosts]: AuthEnvironmentMaintainScope,
       [WS_METHODS.researchSearchLiterature]: AuthOrchestrationReadScope,
+      [WS_METHODS.researchCompareRuns]: AuthOrchestrationReadScope,
+      [WS_METHODS.researchRevisePlan]: AuthOrchestrationOperateScope,
       [WS_METHODS.researchPreviewPaper]: AuthOrchestrationReadScope,
       [WS_METHODS.researchGetBackendSetup]: AuthSettingsWriteScope,
       [WS_METHODS.researchExportBundle]: AuthEnvironmentMaintainScope,

@@ -14,6 +14,8 @@ export class ResearchOperationError extends S.TaggedError<ResearchOperationError
 const error = S.Union([ResearchOperationError, EnvironmentAuthorizationError]);
 const optionalText = S.optional(S.String);
 export const RESEARCH_METHODS = {
+  researchCompareRuns: "research.compareRuns",
+  researchRevisePlan: "research.revisePlan",
   researchGetRunDetail: "research.getRunDetail",
   researchGetJobLogs: "research.getJobLogs",
   researchCancelJob: "research.cancelJob",
@@ -60,6 +62,16 @@ export const RESEARCH_METHODS = {
   researchSetSpendSettings: "research.setSpendSettings",
 } as const;
 export const researchRpcs = [
+  Rpc.make(RESEARCH_METHODS.researchCompareRuns, {
+    payload: R.ResearchCompareRunsInput,
+    success: R.ResearchRunComparison,
+    error,
+  }),
+  Rpc.make(RESEARCH_METHODS.researchRevisePlan, {
+    payload: R.ResearchRevisePlanInput,
+    success: R.ResearchBranch,
+    error,
+  }),
   Rpc.make(RESEARCH_METHODS.researchGetRunDetail, {
     payload: R.ResearchRunInput,
     success: R.ResearchRunDetail,
@@ -185,8 +197,11 @@ export const researchRpcs = [
     error,
   }),
   Rpc.make(RESEARCH_METHODS.researchGetReportHtml, {
-    payload: S.Struct({ researchProjectId: R.ResearchProjectId }),
-    success: S.String,
+    payload: S.Struct({
+      researchProjectId: R.ResearchProjectId,
+      includeMetadata: S.optional(S.Boolean),
+    }),
+    success: S.Union([S.String, R.ResearchReport]),
     error,
   }),
   Rpc.make(RESEARCH_METHODS.researchSetLoopPaused, {

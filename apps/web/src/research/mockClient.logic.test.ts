@@ -1,5 +1,5 @@
 import { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
-import { ResearchProjectId } from "@t3tools/contracts/research";
+import { ResearchProjectId, ResearchRunId } from "@t3tools/contracts/research";
 import { describe, expect, it } from "vite-plus/test";
 
 import { createInitialSeedSnapshots, WORLD_MODEL_PROJECT_ID } from "./fixtures/mockSeedData";
@@ -28,6 +28,22 @@ describe("mockClient & researchStore logic", () => {
     const html = await new MockResearchClient().getReportHtml(WORLD_MODEL_PROJECT_ID);
     expect(html).toContain('data-run-id="run-a-15" data-metric-name="success_h32">77.6%</a>');
     expect(html).toContain('id="run-run-a-15"');
+  });
+
+  it("scopes artifact bytes to the run that owns the manifest", async () => {
+    const client = new MockResearchClient();
+    const researchProjectId = WORLD_MODEL_PROJECT_ID;
+    const runId = ResearchRunId.make("run-a-15");
+    const { artifacts } = await client.getRunDetail(researchProjectId, runId);
+    const request = { researchProjectId, runId, artifactId: artifacts[0]!.id, preview: true };
+    const preview = await client.fetchArtifact(request);
+    expect(new TextDecoder().decode(preview.bytes)).toContain("success_h32");
+    expect(
+      await client.fetchArtifact({ ...request, runId: ResearchRunId.make("run-a-16") }),
+    ).toMatchObject({
+      status: 404,
+      bytes: new Uint8Array(),
+    });
   });
 
   it("activates a dormant project once and rejects conflicting re-activation", async () => {

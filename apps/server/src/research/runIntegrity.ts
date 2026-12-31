@@ -4,6 +4,13 @@ import * as Schema from "effect/Schema";
 
 const decodeSpec = Schema.decodeUnknownOption(ExperimentSpec);
 
+export function validEvaluationPin(pin: NonNullable<ExperimentSpec["lockedEval"]>) {
+  return (
+    /^[0-9a-f]{4,64}$/i.test(pin.commit) &&
+    pin.path.split("/").every((part) => part && part !== "." && part !== "..")
+  );
+}
+
 export function seedObservation(
   run: Run,
   spec: ExperimentSpec,

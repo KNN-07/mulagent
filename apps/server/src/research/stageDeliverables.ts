@@ -19,7 +19,7 @@ import { rankIdeas, shortlistIdeas, tournamentPairs } from "@t3tools/research-ag
 import { freezeSpec, parseKillRule } from "@t3tools/research-core";
 import * as Context from "effect/Context";
 import * as Schema from "effect/Schema";
-import { passesSetupCheck } from "./runIntegrity.ts";
+import { passesSetupCheck, validEvaluationPin } from "./runIntegrity.ts";
 import type { ResearchComputeService } from "./ResearchComputeService.ts";
 import type { ResearchLedgerService } from "./ResearchLedgerService.ts";
 
@@ -150,6 +150,23 @@ export function makeStageDeliverables(
     snapshot: ReturnType<ResearchLedgerService["Service"]["ledger"]["snapshot"]>,
   ) => boolean,
 ) {
+  const freezeExperiment = (spec: ExperimentSpec, frozenAt: string) => {
+    const stopRule = spec.stopRule?.trim() ?? "";
+    const splitId = spec.splitId?.trim();
+    const baselineProtocol = spec.baselineProtocol?.trim();
+    if (spec.lockedEval && !validEvaluationPin(spec.lockedEval))
+      throw new ResearchOperationError({ operation: "invalid locked evaluation" });
+    if (!compute.canServe(spec)) throw new ResearchOperationError({ operation: unsupportedPlan });
+    if (!Object.keys(parseKillRule(stopRule)).length)
+      throw new ResearchOperationError({
+        operation: "Use minGain or maxGpuHours to set the experiment kill rule",
+      });
+    if (!splitId || !baselineProtocol)
+      throw new ResearchOperationError({
+        operation: "Each experiment requires a split, baseline protocol and kill criteria",
+      });
+    return freezeSpec({ ...spec, stopRule, baselineProtocol, splitId }, frozenAt);
+  };
   type Snapshot = ReturnType<typeof store.ledger.snapshot>;
   type StageContext = {
     snapshot: Snapshot;
@@ -464,26 +481,13 @@ export function makeStageDeliverables(
             const priorWork = input.ideas.find(
               (idea) => idea.id === draft.ideaId,
             )!.closestPriorWork;
-            const stopRule = spec.stopRule.trim();
-            const splitId = dataSplit.trim();
-            if (!compute.canServe(spec))
-              throw new ResearchOperationError({ operation: unsupportedPlan });
-            if (!Object.keys(parseKillRule(stopRule)).length)
-              throw new ResearchOperationError({
-                operation: "Use minGain or maxGpuHours to set the experiment kill rule",
-              });
-            if (!splitId || !baselineProtocol.trim())
-              throw new ResearchOperationError({
-                operation: "Each experiment requires a split, baseline protocol and kill criteria",
-              });
             return {
               ...draft,
-              spec: freezeSpec(
+              spec: freezeExperiment(
                 {
                   ...spec,
-                  stopRule,
-                  baselineProtocol: baselineProtocol.trim(),
-                  splitId,
+                  baselineProtocol,
+                  splitId: dataSplit,
                   ...(priorWork.length ? { priorWork } : {}),
                 },
                 frozenAt,
@@ -627,6 +631,7 @@ export function makeStageDeliverables(
             : (requirements[node.agent ?? ""] ?? later[node.agent ?? ""]),
     readFormalization,
     approvedLeanClaims,
+    freezeExperiment,
     plannedTheorems,
     hasIdeaEvidence: (node: WorkflowNode) =>
       Boolean(

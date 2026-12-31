@@ -1,5 +1,7 @@
 import { assignWorkers, directorBrief, directorQueue, makeDirector } from "./swarmDirector.ts";
 import { bundledWorkflows, validatedWorkflow, makeWorkflowGenerator } from "./workflowAuthoring.ts";
+import { compareResearchRuns } from "@t3tools/client-runtime/state/research-compare";
+import * as VcsProcess from "../vcs/VcsProcess.ts";
 import * as Compute from "./ResearchComputeService.ts";
 // oxlint-disable-next-line effecttsgo/node-builtin-import -- Workflow session identifiers are allocated inside synchronous ledger transactions.
 import * as NodeCrypto from "node:crypto";
@@ -21,12 +23,16 @@ import {
   type ApprovalMode,
   type Gate,
   type ResearchBranch,
+  type ResearchCompareRunsInput,
+  type ResearchRunComparison,
+  type ResearchRevisePlanInput,
   type ResearchProject,
   type Run,
   type WorkflowNode,
 } from "@t3tools/contracts/research";
 import { ResearchOperationError } from "@t3tools/contracts/researchRpc";
 import { createArxiv, type Paper } from "@t3tools/research-agents/literature";
+import { validatePlannedExperiment } from "@t3tools/research-agents/roleValidation";
 import { rolePrompt } from "@t3tools/research-agents/prompt";
 import { ServerConfig } from "../config.ts";
 import { ModelRouter, routerFromJson, type ModelRoute } from "@t3tools/research-agents/modelRouter";
@@ -372,6 +378,61 @@ const make = Effect.gen(function* () {
       ),
       Effect.map(Option.getOrUndefined),
     );
+  const vcs = yield* VcsProcess.VcsProcess;
+  const checkpointDiff = Effect.fn("ResearchWorkflowService.checkpointDiff")(function* (
+    id: ResearchProjectId,
+    base?: string,
+    target?: string,
+  ): Effect.fn.Return<
+    Pick<ResearchRunComparison, "diff" | "diffTruncated" | "diffUnavailableReason">
+  > {
+    const unavailable = (
+      diffUnavailableReason: NonNullable<ResearchRunComparison["diffUnavailableReason"]>,
+    ) => ({ diffTruncated: false, diffUnavailableReason });
+    if (!base || !target) return unavailable("missing-commit");
+    const sha = /^[0-9a-f]{7,64}$/;
+    if (!sha.test(base) || !sha.test(target)) return unavailable("invalid-commit");
+    if (base === target) return unavailable("identical-commits");
+    const project = ledger.project(id);
+    const row =
+      project && (yield* getProject(project.projectId).pipe(Effect.orElseSucceed(() => undefined)));
+    if (!row) return unavailable("git-unavailable");
+    const result = yield* vcs
+      .run({
+        operation: "research.compareRuns",
+        command: "git",
+        cwd: row.workspaceRoot,
+        args: [
+          "diff",
+          "--no-ext-diff",
+          "--no-textconv",
+          "--no-color",
+          "--unified=3",
+          base + "^{commit}",
+          target + "^{commit}",
+          "--",
+        ],
+        timeoutMs: 10_000,
+        maxOutputBytes: 256 * 1024,
+        outputMode: "truncate",
+      })
+      .pipe(Effect.option);
+    return Option.isSome(result)
+      ? { diff: result.value.stdout, diffTruncated: result.value.stdoutTruncated }
+      : unavailable("git-unavailable");
+  });
+  const compareRuns = Effect.fn("ResearchWorkflowService.compareRuns")(function* ({
+    researchProjectId,
+    baseRunId,
+    targetRunId,
+  }: ResearchCompareRunsInput) {
+    const base = yield* compute.getRunDetail(researchProjectId, baseRunId);
+    const target = yield* compute.getRunDetail(researchProjectId, targetRunId);
+    return {
+      ...compareResearchRuns(base, target),
+      ...(yield* checkpointDiff(researchProjectId, base.run.sourceCommit, target.run.sourceCommit)),
+    };
+  });
   const dispatchLock = yield* Semaphore.make(1);
   const planAssignments = yield* makeDirector;
   const serviceScope = yield* Effect.scope;
@@ -1045,6 +1106,96 @@ const make = Effect.gen(function* () {
     );
     return ledger.snapshot(updated.researchProjectId).findings.find(({ id }) => id === findingId)!;
   });
+  const advanceChild = (s: ReturnType<typeof ledger.snapshot>) => {
+    const comparison = s.nodes.findLast(
+      (node) => node.key === "analyze" || (hasHillclimb(readFlow(s)) && node.key === "review"),
+    );
+    advance(s.project.id, comparison ? [{ type: "edit-node", nodeId: comparison.id }] : []);
+  };
+  const revisePlan = Effect.fn("ResearchWorkflowService.revisePlan")(function* ({
+    researchProjectId: id,
+    branchId,
+    title,
+    spec,
+    budgetGpuHours,
+  }: ResearchRevisePlanInput) {
+    const child = yield* store.write("revise experiment", id, () => {
+      const snapshot = ledger.snapshot(id);
+      const parent = snapshot.branches.find((branch) => branch.id === branchId);
+      if (
+        !parent?.spec?.frozenAt ||
+        parent.kind === "lean" ||
+        !db
+          .prepare("SELECT 1 FROM research_project_visibility WHERE project=? AND archived=0")
+          .get(id)
+      )
+        throw new ResearchOperationError({
+          operation: "A revision requires a frozen experiment in an active project",
+        });
+      const { priorWork } = parent.spec;
+      validatePlannedExperiment(spec, spec.baselineProtocol ?? "", priorWork);
+      const frozen = stages.freezeExperiment({ ...spec, priorWork }, timestamp());
+      const { project } = snapshot;
+      const reserved = db
+        .prepare(`SELECT coalesce(sum(hours),0) hours FROM research_reservations
+        JOIN runs ON run=runs.id WHERE runs.project=? AND json_extract(runs.payload,'$.endedAt') IS NULL`)
+        .get(id);
+      // Branch limits share the project's admission cap. Only actual spend and live reservations consume it.
+      const remaining = Math.max(
+        0,
+        project.budget.gpuHours - project.spent.gpuHours - Number(reserved?.hours ?? 0),
+      );
+      const required = frozen.resources.hours * frozen.resources.gpus;
+      const limit =
+        budgetGpuHours ??
+        (project.uncappedCompute
+          ? parent.budgetGpuHours
+          : Math.min(remaining, Math.max(required, parent.budgetGpuHours)));
+      if (
+        !Number.isFinite(limit) ||
+        limit < 0 ||
+        (!project.uncappedCompute && (limit > remaining || limit < required))
+      )
+        throw new ResearchOperationError({
+          operation: "Revised experiment exceeds the available GPU budget",
+        });
+      const next: ResearchBranch = {
+        id: BranchId.make(NodeCrypto.randomUUID()),
+        researchProjectId: id,
+        parentBranchId: branchId,
+        title: title ?? parent.title,
+        label: String(snapshot.branches.length + 1),
+        kind: frozen.trialLimit || hasHillclimb(readFlow(snapshot)) ? "hillclimb" : "experiment",
+        status: "running",
+        rung: "toy",
+        spentGpuHours: 0,
+        budgetGpuHours: limit,
+        spec: frozen,
+      };
+      ledger.putBranch(next);
+      ledger.putSpec(id, next.id, frozen, frozen.frozenAt);
+      const source = snapshot.nodes.find(
+        (n) => n.agent === "experimenter" && workflowBranchId(snapshot, n) === branchId,
+      );
+      if (source && readFlow(snapshot).nodes[source.key]?.mode !== "fanout") {
+        ledger.putNode({
+          id: WorkflowNodeId.make(NodeCrypto.randomUUID()),
+          researchProjectId: id,
+          branchId: next.id,
+          parentIds: source.parentIds,
+          key: source.key,
+          kind: source.kind,
+          agent: source.agent,
+          title: source.title,
+          status: "pending",
+        });
+      }
+      advanceChild(snapshot);
+      return next;
+    });
+    yield* launchPending(id).pipe(Effect.tapError(Effect.logWarning), Effect.ignore);
+    return child;
+  });
   const branch = Effect.fn("ResearchWorkflowService.branch")(function* (
     branchId: BranchId,
     action: "prune" | "fork",
@@ -1103,11 +1254,7 @@ const make = Effect.gen(function* () {
               NodeCrypto.randomUUID(),
             );
           }
-          const comparison = s.nodes.findLast(
-            (node) =>
-              node.key === "analyze" || (hasHillclimb(readFlow(s)) && node.key === "review"),
-          );
-          advance(id, comparison ? [{ type: "edit-node", nodeId: comparison.id }] : []);
+          advanceChild(s);
           return next;
         }
         advance(id, [{ type: "branch-pruned", branchId, reason: text }]);
@@ -1856,6 +2003,8 @@ const make = Effect.gen(function* () {
     answer,
     finding,
     branch,
+    compareRuns,
+    revisePlan,
     postMessage,
     resolvePendingEdit,
     finishTurn,
@@ -1868,4 +2017,7 @@ export class ResearchWorkflowService extends Context.Service<
   ResearchWorkflowService,
   Effect.Success<typeof make>
 >()("t3/research/ResearchWorkflowService") {}
-export const layer = Layer.effect(ResearchWorkflowService, make).pipe(Layer.provide(Report.layer));
+export const layer = Layer.effect(ResearchWorkflowService, make).pipe(
+  Layer.provide(Report.layer),
+  Layer.provide(VcsProcess.layer),
+);

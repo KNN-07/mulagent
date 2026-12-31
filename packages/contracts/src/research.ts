@@ -752,7 +752,15 @@ const ResearchSweep = Schema.Struct({
     }),
   ),
 });
+export const ResearchReport = Schema.Struct({
+  html: Schema.String,
+  snapshotRevision: Schema.optional(NonNegativeInt),
+  generatedAt: Schema.optional(IsoDateTime),
+});
+export type ResearchReport = typeof ResearchReport.Type;
+
 export const ResearchSnapshot = Schema.Struct({
+  revision: Schema.optional(NonNegativeInt),
   project: ResearchProject,
   nodes: Schema.Array(WorkflowNode),
   branches: Schema.Array(ResearchBranch),
@@ -978,6 +986,68 @@ export const ResearchRunDetail = Schema.Struct({
   artifacts: Schema.Array(ResearchArtifact),
 });
 export type ResearchRunDetail = typeof ResearchRunDetail.Type;
+export const ResearchCompareRunsInput = Schema.Struct({
+  researchProjectId: ResearchProjectId,
+  baseRunId: ResearchRunId,
+  targetRunId: ResearchRunId,
+});
+export type ResearchCompareRunsInput = typeof ResearchCompareRunsInput.Type;
+
+export const ResearchRevisePlanInput = Schema.Struct({
+  researchProjectId: ResearchProjectId,
+  branchId: BranchId,
+  title: Schema.optional(TrimmedNonEmptyString),
+  spec: ExperimentSpec,
+  budgetGpuHours: Schema.optional(NonNegativeAmount),
+});
+export type ResearchRevisePlanInput = typeof ResearchRevisePlanInput.Type;
+
+const compatibilityReason = Schema.Literals([
+  "different-metric",
+  "different-direction",
+  "different-split",
+  "different-data-hash",
+  "different-split-hash",
+  "different-eval-lock",
+  "different-spec",
+  "missing-evidence",
+]);
+export const ResearchRunComparison = Schema.Struct({
+  ...ResearchCompareRunsInput.fields,
+  compatibility: Schema.Struct({
+    status: Schema.Literals(["compatible", "caution", "incompatible"]),
+    reasons: Schema.Array(compatibilityReason),
+  }),
+  metricDeltas: Schema.Array(
+    Schema.Struct({
+      name: RunMetric.fields.name,
+      split: RunMetric.fields.split,
+      base: Schema.Finite,
+      target: Schema.Finite,
+      delta: Schema.Finite,
+    }),
+  ),
+  parameterDiffs: Schema.Array(
+    Schema.Struct({
+      name: Schema.String,
+      kind: Schema.Literals(["added", "removed", "changed"]),
+      base: Schema.optional(Schema.Json),
+      target: Schema.optional(Schema.Json),
+    }),
+  ),
+  resourceDeltas: Schema.Struct({
+    gpuHours: Schema.NullOr(Schema.Finite),
+    computeUsd: Schema.NullOr(Schema.Finite),
+    durationMs: Schema.NullOr(Schema.Finite),
+  }),
+  diff: Schema.optional(Schema.String),
+  diffTruncated: Schema.Boolean,
+  diffUnavailableReason: Schema.optional(
+    Schema.Literals(["missing-commit", "invalid-commit", "identical-commits", "git-unavailable"]),
+  ),
+});
+export type ResearchRunComparison = typeof ResearchRunComparison.Type;
+
 export const ResearchFinishBody = Schema.Struct({
   status: Schema.Literals(["finished", "failed", "cancelled"]),
   trackerUrls: Schema.optional(Run.fields.trackerUrls),
