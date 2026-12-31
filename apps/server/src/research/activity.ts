@@ -77,10 +77,22 @@ export function makeActivityQuery(db: NodeSqlite.DatabaseSync) {
     ),
     owners AS (
       SELECT root.thread,root.project,NULL AS node,NULL AS branch,
-        CASE WHEN EXISTS(SELECT 1 FROM workflow_nodes n WHERE n.project=root.project
-          AND ${status("n")} IN ('pending','running','waiting-gate','waiting-question'))
-          OR EXISTS(SELECT 1 FROM branches b WHERE b.project=root.project AND ${runningLoop("b")})
-        THEN 'running' ELSE 'done' END AS status,1 AS root,NULL AS workStartedAt,NULL AS workEndedAt
+        (SELECT CASE
+          WHEN max(state IN ('pending','running','waiting-gate','waiting-question')) THEN 'running'
+          WHEN max(state='failed') THEN 'failed'
+          WHEN max(state IN ('done','promoted')) THEN 'done'
+          WHEN max(state='pruned') THEN 'pruned'
+          WHEN max(state='skipped') THEN 'skipped'
+          ELSE 'done' END
+         FROM (
+           SELECT ${status("n")} AS state FROM workflow_nodes n WHERE n.rowid IN (
+             SELECT max(rowid) FROM workflow_nodes WHERE project=root.project
+             GROUP BY json_extract(payload,'$.key'),branch
+           )
+           UNION ALL
+           SELECT ${status("b")} FROM branches b WHERE b.project=root.project
+             AND (${status("b")}!='running' OR ${runningLoop("b")})
+         )) AS status,1 AS root,NULL AS workStartedAt,NULL AS workEndedAt
       FROM roots root
       WHERE NOT EXISTS(SELECT 1 FROM research_sessions s WHERE s.thread=root.thread)
         AND NOT EXISTS(SELECT 1 FROM branches b
@@ -97,7 +109,7 @@ export function makeActivityQuery(db: NodeSqlite.DatabaseSync) {
       WHERE ${eligible("s.project")}
       UNION ALL
       SELECT q.thread,b.project,NULL,b.id,
-        CASE ${status("b")} WHEN 'running' THEN 'running' WHEN 'pruned' THEN 'pruned' ELSE 'done' END,
+        CASE WHEN ${status("b")} IN ('running','failed','pruned','skipped') THEN ${status("b")} ELSE 'done' END,
         EXISTS(SELECT 1 FROM roots WHERE thread=q.thread AND project=b.project) AS root,
         NULL,NULL
       FROM requested q JOIN branches b ON json_extract(b.payload,'$.threadId')=q.thread

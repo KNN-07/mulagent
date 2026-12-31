@@ -2,6 +2,8 @@ import {
   BackendConfig as ContractBackendConfig,
   ColabGpuTypes,
   isRayDashboardUrl,
+  hasBackendSshOptions,
+  isBackendSshOptions,
   ResourceRequest,
   researchExecution,
   type BackendDescription,
@@ -65,7 +67,11 @@ export function validateConfig(c: BackendConfig) {
       d.kind === "kubernetes")
   )
     throw new BackendConfigError({ message: "Select a configured container network" });
-  if ((d.kind === "ssh" && !c.host) || (c.host && !/^(?:[\w.]+@)?[a-zA-Z0-9][\w.-]*$/.test(c.host)))
+  if (
+    !isBackendSshOptions(c) ||
+    ((d.kind === "ssh" || hasBackendSshOptions(c)) && !c.host) ||
+    (c.host && !/^(?:[\w.]+@)?[a-zA-Z0-9][\w.-]*$/.test(c.host))
+  )
     throw new BackendConfigError({ message: "Invalid SSH destination" });
   if (
     d.kind === "ray" &&

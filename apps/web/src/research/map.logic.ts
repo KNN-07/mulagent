@@ -98,6 +98,7 @@ function toneForBranch(branch: ResearchBranch, hasWaitingGate: boolean): MapVisu
     case "running":
       return "running";
     case "pruned":
+    case "skipped":
     case "failed":
       return "rejected";
   }
@@ -431,8 +432,10 @@ export function buildResearchMap(
   // A critic-passed claim still waits at the review gate; only approval makes it hold.
   const claimsHold = snapshot.findings.filter((finding) => finding.status === "approved").length;
   const rejected =
-    snapshot.branches.filter((branch) => branch.status === "pruned" || branch.status === "failed")
-      .length +
+    snapshot.branches.filter(
+      (branch) =>
+        branch.status === "pruned" || branch.status === "skipped" || branch.status === "failed",
+    ).length +
     snapshot.findings.filter(
       (finding) => finding.status === "rejected" || finding.status === "critic-broken",
     ).length;

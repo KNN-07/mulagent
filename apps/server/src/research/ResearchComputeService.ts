@@ -42,6 +42,7 @@ import {
   type ExperimentSpec,
 } from "@t3tools/contracts/research";
 import { ResearchOperationError } from "@t3tools/contracts/researchRpc";
+import { discoverConfiguredSshHosts } from "@t3tools/ssh/config";
 import { canonicalJson, exceedsGpuBudget, releasedBranchHours } from "@t3tools/research-core";
 import { verifyLeanTerm } from "@t3tools/research-agents/lean";
 import {
@@ -280,6 +281,50 @@ const make = Effect.gen(function* () {
         .get(project, timestamp())?.value,
     );
   const descriptions = () => backends.map((b) => b.describe());
+  const probe = Effect.fn("ResearchComputeService.probe")(function* (
+    program: string,
+    args: readonly string[],
+  ) {
+    return yield* Effect.tryPromise({
+      try: (signal) => runBackendCommand(program, args, undefined, signal),
+      catch: (cause) =>
+        new ResearchOperationError({ operation: "probe local compute capabilities", cause }),
+    }).pipe(
+      Effect.timeout("2 seconds"),
+      Effect.orElseSucceed(() => undefined),
+    );
+  });
+  const listSshHosts = Effect.fn("ResearchComputeService.listSshHosts")(function* () {
+    const [sshHosts, gpuNames, docker, podman] = yield* Effect.all(
+      [
+        discoverConfiguredSshHosts({}).pipe(
+          Effect.provideService(FileSystem.FileSystem, fs),
+          Effect.provideService(Path.Path, path),
+          Effect.timeout("2 seconds"),
+          Effect.orElseSucceed(() => []),
+        ),
+        probe("nvidia-smi", ["--query-gpu=name", "--format=csv,noheader"]),
+        probe("docker", ["--version"]),
+        probe("podman", ["--version"]),
+      ],
+      { concurrency: "unbounded" },
+    );
+    const gpus =
+      gpuNames
+        ?.split(/\r?\n/)
+        .map((line) => line.trim())
+        .filter(Boolean) ?? [];
+    return {
+      sshHosts,
+      localProbe: {
+        gpusDetected: gpus.length,
+        ...(gpus[0] ? { accelerator: gpus[0].slice(0, 128) } : {}),
+        dockerAvailable: docker !== undefined,
+        podmanAvailable: podman !== undefined,
+        defaultWorkRoot: "/var/tmp/mulagent-jobs",
+      },
+    };
+  });
   const getBackendSetup = Effect.fn("ResearchComputeService.getBackendSetup")(function* () {
     return yield* Effect.sync(() => setup);
   });
@@ -1537,6 +1582,9 @@ const make = Effect.gen(function* () {
             store.ledger.openGate({
               id: gate,
               researchProjectId: project,
+              branchId,
+              runId: id,
+              budgetRequest: { seed, maximumUsd: usd, gpuHours: hours },
               kind: "budget",
               title: "Approve experiment",
               body: JSON.stringify(
@@ -1935,6 +1983,7 @@ const make = Effect.gen(function* () {
     tick,
     sample,
     descriptions,
+    listSshHosts,
     getBackendSetup,
     getCloudAccount: accounts.getCloudAccount,
     startColabSignIn: accounts.startColabSignIn,

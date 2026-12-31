@@ -13,6 +13,11 @@ import type {
   BackendConfig,
   BackendDescription,
   BackendId,
+  ResearchHostDiscovery,
+  LiteratureSearchInput,
+  LiteratureSearchResult,
+  PaperPreviewInput,
+  PaperPreview,
   BackendSetup,
   BackendTestResult,
   BranchId,
@@ -207,6 +212,15 @@ export interface ResearchClient {
   ): Promise<CloudAccount>;
   disconnectCloudProvider(provider: CloudProvider, environmentId?: EnvironmentId): Promise<void>;
   startColabSignIn(environmentId?: EnvironmentId): Promise<ColabSignIn>;
+  listSshHosts(environmentId?: EnvironmentId): Promise<ResearchHostDiscovery>;
+  searchLiterature(
+    input: typeof LiteratureSearchInput.Type,
+    environmentId?: EnvironmentId,
+  ): Promise<typeof LiteratureSearchResult.Type>;
+  previewPaper(
+    input: typeof PaperPreviewInput.Type,
+    environmentId?: EnvironmentId,
+  ): Promise<typeof PaperPreview.Type>;
   getBackendSetup(environmentId?: EnvironmentId): Promise<BackendSetup>;
   saveBackend(
     config: BackendConfig,

@@ -96,6 +96,9 @@ describe("RPC authorization scopes", () => {
     const backendSetupScopes: Partial<
       Record<(typeof WS_METHODS)[keyof typeof WS_METHODS], string>
     > = {
+      [WS_METHODS.researchListSshHosts]: AuthEnvironmentMaintainScope,
+      [WS_METHODS.researchSearchLiterature]: AuthOrchestrationReadScope,
+      [WS_METHODS.researchPreviewPaper]: AuthOrchestrationReadScope,
       [WS_METHODS.researchGetBackendSetup]: AuthSettingsWriteScope,
       [WS_METHODS.researchExportBundle]: AuthEnvironmentMaintainScope,
       [WS_METHODS.researchImportBundle]: AuthEnvironmentMaintainScope,

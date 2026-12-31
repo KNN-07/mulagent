@@ -142,7 +142,14 @@ export type WorkflowNode = typeof WorkflowNode.Type;
 export const ScaleRung = Schema.Literals(["toy", "small", "target"]);
 export type ScaleRung = typeof ScaleRung.Type;
 
-export const BranchStatus = Schema.Literals(["running", "promoted", "done", "pruned", "failed"]);
+export const BranchStatus = Schema.Literals([
+  "running",
+  "promoted",
+  "done",
+  "pruned",
+  "failed",
+  "skipped",
+]);
 export type BranchStatus = typeof BranchStatus.Type;
 
 export const ResearchBranch = Schema.Struct({
@@ -347,6 +354,15 @@ export const Gate = Schema.Struct({
   id: GateId,
   researchProjectId: ResearchProjectId,
   nodeId: Schema.optional(WorkflowNodeId),
+  branchId: Schema.optional(BranchId),
+  runId: Schema.optional(ResearchRunId),
+  budgetRequest: Schema.optional(
+    Schema.Struct({
+      seed: Schema.Int,
+      maximumUsd: NonNegativeAmount,
+      gpuHours: NonNegativeAmount,
+    }),
+  ),
   kind: GateKind,
   title: Schema.String,
   body: Schema.String,
@@ -453,7 +469,34 @@ export type CloudConnection = typeof CloudConnection.Type;
 export const ColabSignIn = Schema.Struct({ flowId: Schema.String, verificationUrl: Schema.String });
 export type ColabSignIn = typeof ColabSignIn.Type;
 
+const SshPort = PositiveInt.check(Schema.isLessThanOrEqualTo(65535));
+const isSshPort = Schema.is(SshPort);
+const SshToken = Schema.String.check(Schema.isPattern(/^[a-zA-Z0-9][\w.-]{0,252}$/));
+const SshJumpHost = Schema.String.check(
+  Schema.isMaxLength(1024),
+  Schema.makeFilter((value) =>
+    value.split(",").every((hop) => {
+      const match = /^(?:[\w.][\w.-]*@)?[a-zA-Z0-9][\w.-]*(?::([0-9]{1,5}))?$/.exec(hop);
+      return match !== null && (match[1] === undefined || isSshPort(Number(match[1])));
+    }),
+  ),
+);
+export const BackendSshOptions = Schema.Struct({
+  sshPort: Schema.optional(SshPort),
+  sshHostKeyAlias: Schema.optional(SshToken),
+  sshJumpHost: Schema.optional(SshJumpHost),
+});
+export const isBackendSshOptions = Schema.is(BackendSshOptions);
+export function hasBackendSshOptions(config: typeof BackendSshOptions.Type) {
+  return (
+    config.sshPort !== undefined ||
+    config.sshHostKeyAlias !== undefined ||
+    config.sshJumpHost !== undefined
+  );
+}
+
 export const BackendConfig = Schema.Struct({
+  ...BackendSshOptions.fields,
   description: BackendDescription,
   workRoot: Schema.String,
   gpusPerNode: Schema.optional(Schema.Int),
@@ -508,6 +551,26 @@ export function researchExecution(c: BackendConfig, resources: ResourceRequest) 
     return { execution: "container" as const, image, network: c.network ?? "none" };
   if (!image && !managed && c.allowBare) return { execution: "bare" as const, network: undefined };
 }
+
+export const ResearchHostDiscovery = Schema.Struct({
+  sshHosts: Schema.Array(
+    Schema.Struct({
+      alias: SshToken,
+      hostname: Schema.optional(SshToken),
+      user: Schema.optional(Schema.String),
+      port: Schema.optional(SshPort),
+      hasProxyJump: Schema.Boolean,
+    }),
+  ).check(Schema.isMaxLength(256)),
+  localProbe: Schema.Struct({
+    gpusDetected: NonNegativeInt,
+    accelerator: Schema.optional(Schema.String),
+    dockerAvailable: Schema.Boolean,
+    podmanAvailable: Schema.Boolean,
+    defaultWorkRoot: Schema.String,
+  }),
+});
+export type ResearchHostDiscovery = typeof ResearchHostDiscovery.Type;
 
 export const BackendSetup = Schema.Struct({
   configs: Schema.Array(BackendConfig),
@@ -632,6 +695,45 @@ export const ResearchPaper = Schema.Struct({
     ),
   ),
 });
+export const literatureProviders = [
+  "arxiv",
+  "semanticScholar",
+  "openAlex",
+  "alphaxiv",
+  "biorxiv",
+  "pubmed",
+] as const;
+const LiteratureProvider = Schema.Literals(literatureProviders);
+export const LiteratureSearchInput = Schema.Struct({
+  query: TrimmedNonEmptyString.check(Schema.isMaxLength(512)),
+  sources: Schema.optional(
+    Schema.Array(LiteratureProvider).check(
+      Schema.isMinLength(1),
+      Schema.isMaxLength(literatureProviders.length),
+    ),
+  ),
+  limit: Schema.optional(PositiveInt.check(Schema.isLessThanOrEqualTo(20))),
+});
+export const LiteratureSearchResult = Schema.Struct({
+  papers: Schema.Array(ResearchPaper).check(Schema.isMaxLength(20)),
+  warnings: Schema.Array(
+    Schema.Struct({ source: LiteratureProvider, reason: Schema.Literal("unavailable") }),
+  ),
+});
+export const PaperPreviewInput = Schema.Struct({
+  paperId: TrimmedNonEmptyString.check(Schema.isMaxLength(2048)),
+});
+export const PaperPreview = Schema.Struct({
+  arxivId: TrimmedNonEmptyString,
+  title: ResearchPaper.fields.title,
+  authors: ResearchPaper.fields.authors,
+  year: ResearchPaper.fields.year,
+  abstract: ResearchPaper.fields.abstract,
+  url: Schema.String,
+  pdfUrl: Schema.String,
+  codeUrl: Schema.optional(Schema.String),
+});
+
 const ResearchSweep = Schema.Struct({
   title: Schema.String,
   subtitle: Schema.optional(Schema.String),

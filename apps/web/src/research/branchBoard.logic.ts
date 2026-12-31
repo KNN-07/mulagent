@@ -57,9 +57,14 @@ export function branchBoardRows(snapshot: ResearchSnapshot, agents: ResearchActi
         (node ? entry.nodeId === node.id : entry.threadId === branch.threadId),
     );
     const threadId = node ? (sessions.get(node.id) ?? agent?.threadId) : branch.threadId;
-    const gate = openGates.find((g) => g.id === agent?.gateId || (node && g.nodeId === node.id));
+    const gate =
+      openGates.find((g) => g.id === agent?.gateId || (node && g.nodeId === node.id)) ??
+      openGates.find((g) => g.branchId === branch.id);
     const finished =
-      branch.status === "pruned" || branch.status === "failed" || branch.status === "done";
+      branch.status === "pruned" ||
+      branch.status === "skipped" ||
+      branch.status === "failed" ||
+      branch.status === "done";
     const run = latest.get(branch.id);
     const queuedForDirector =
       !!snapshot.project.directorWorkers &&

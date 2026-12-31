@@ -40,6 +40,7 @@ export const BRANCH_STATUS_LABELS: Record<BranchStatus, string | Msg> = {
   done: msg({ context: "research branch status" })`Done`,
   pruned: msg({ context: "research branch status" })`Pruned`,
   failed: msg({ context: "research branch status" })`Failed`,
+  skipped: msg({ context: "research workflow node status" })`Skipped`,
 };
 
 export const NODE_STATUS_LABELS: Record<NodeStatus, string | Msg> = {
@@ -118,6 +119,7 @@ export function branchStatusBadgeVariant(status: BranchStatus): ResearchBadgeVar
     case "done":
       return "secondary";
     case "pruned":
+    case "skipped":
       return "outline";
     case "failed":
       return "error";

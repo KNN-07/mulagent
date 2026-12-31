@@ -2,6 +2,8 @@ import {
   BackendId,
   ColabGpuTypes,
   isRayDashboardUrl,
+  hasBackendSshOptions,
+  isBackendSshOptions,
   type BackendCheckName,
   type CloudAccount,
   type BackendConfig,
@@ -144,6 +146,9 @@ export interface BackendFormDraft {
   readonly usdPerGpuHour: string;
   readonly preemptible: boolean;
   readonly host: string;
+  readonly sshPort: string;
+  readonly sshHostKeyAlias: string;
+  readonly sshJumpHost: string;
   readonly partition: string;
   readonly account: string;
   readonly qos: string;
@@ -185,6 +190,9 @@ export type BackendFormField =
   | "accelerator"
   | "usdPerGpuHour"
   | "host"
+  | "sshPort"
+  | "sshHostKeyAlias"
+  | "sshJumpHost"
   | "partition"
   | "account"
   | "qos"
@@ -321,6 +329,9 @@ export function createDefaultBackendDraft(kind: BackendKind = "local"): BackendF
     usdPerGpuHour: defaults.usdPerGpuHour,
     preemptible: defaults.preemptible,
     host: "",
+    sshPort: "",
+    sshHostKeyAlias: "",
+    sshJumpHost: "",
     partition: "",
     account: "",
     qos: "",
@@ -374,7 +385,9 @@ export function switchDraftKind(draft: BackendFormDraft, nextKind: BackendKind):
         ? next.gpusPerNode
         : draft.gpusPerNode,
     namespace: draft.namespace === prev.namespace ? next.namespace : draft.namespace,
-    host: nextKind === "cloud" || nextKind === "local" ? "" : draft.host,
+    ...(nextKind === "cloud" || nextKind === "local" || nextKind === "kubernetes"
+      ? { host: "", sshPort: "", sshHostKeyAlias: "", sshJumpHost: "" }
+      : {}),
   };
   if (nextKind === "cloud") {
     return normalizeCloudDraft(switched, switched.cloudProvider);
@@ -490,6 +503,9 @@ export function draftFromBackendConfig(config: BackendConfig): BackendFormDraft 
     usdPerGpuHour: String(description.usdPerGpuHour),
     preemptible: description.preemptible,
     host: config.host ?? "",
+    sshPort: optionalNumberToString(config.sshPort),
+    sshHostKeyAlias: config.sshHostKeyAlias ?? "",
+    sshJumpHost: config.sshJumpHost ?? "",
     partition: config.partition ?? "",
     account: config.account ?? "",
     qos: config.qos ?? "",
@@ -531,6 +547,7 @@ export function parseConfiguredNetworks(raw: string): ReadonlyArray<string> {
 export function hasAdvancedConfigValues(config: BackendConfig): boolean {
   const { description } = config;
   if (
+    hasBackendSshOptions(config) ||
     config.preemptionRetries !== undefined ||
     description.maxWallHours !== undefined ||
     config.baseUsdPerHour !== undefined ||
@@ -555,6 +572,9 @@ export function hasAdvancedConfigValues(config: BackendConfig): boolean {
 
 export function isAdvancedField(kind: BackendKind, field: BackendFormField): boolean {
   if (
+    field === "sshPort" ||
+    field === "sshHostKeyAlias" ||
+    field === "sshJumpHost" ||
     field === "preemptionRetries" ||
     field === "maxWallHours" ||
     field === "baseUsdPerHour" ||
@@ -672,18 +692,28 @@ export function validateAndBuildBackendConfig(
 
   const accelerator = draft.accelerator.trim();
 
-  const host = draft.host.trim();
+  const remote =
+    draft.kind === "ssh" || draft.kind === "slurm" || draft.kind === "pbs" || draft.kind === "ray";
+  const host = remote ? draft.host.trim() : "";
+  const portText = draft.sshPort.trim();
+  const sshPort = portText ? Number(portText) : undefined;
+  const sshHostKeyAlias = draft.sshHostKeyAlias.trim();
+  const sshJumpHost = draft.sshJumpHost.trim();
+  if (remote) {
+    if (portText && (!host || !/^\d{1,5}$/.test(portText) || !isBackendSshOptions({ sshPort })))
+      errors.sshPort = resolve(msg("Invalid SSH destination"));
+    if (sshHostKeyAlias && (!host || !isBackendSshOptions({ sshHostKeyAlias })))
+      errors.sshHostKeyAlias = resolve(msg("Invalid SSH destination"));
+    if (sshJumpHost && (!host || !isBackendSshOptions({ sshJumpHost })))
+      errors.sshJumpHost = resolve(msg("Invalid SSH destination"));
+  }
   if (draft.kind === "ssh") {
     if (!host) {
       errors.host = resolve(msg("Enter an SSH host (host or user@host)."));
     } else if (!isValidHost(host)) {
       errors.host = resolve(msg("Use host or user@host with letters, numbers, '.', '_', or '-'."));
     }
-  } else if (
-    (draft.kind === "slurm" || draft.kind === "pbs" || draft.kind === "ray") &&
-    host &&
-    !isValidHost(host)
-  ) {
+  } else if (remote && host && !isValidHost(host)) {
     errors.host = resolve(msg("Use host or user@host with letters, numbers, '.', '_', or '-'."));
   }
 
@@ -906,13 +936,10 @@ export function validateAndBuildBackendConfig(
     spendCapUsd,
     ...(gpusPerNode !== undefined ? { gpusPerNode } : {}),
     ...(baseUsdPerHour !== undefined ? { baseUsdPerHour } : {}),
-    ...((draft.kind === "ssh" ||
-      draft.kind === "slurm" ||
-      draft.kind === "pbs" ||
-      draft.kind === "ray") &&
-    host
-      ? { host }
-      : {}),
+    ...(host ? { host } : {}),
+    ...(host && sshPort !== undefined ? { sshPort } : {}),
+    ...(host && sshHostKeyAlias ? { sshHostKeyAlias } : {}),
+    ...(host && sshJumpHost ? { sshJumpHost } : {}),
     ...(partition ? { partition } : {}),
     ...(account ? { account } : {}),
     ...(qos ? { qos } : {}),
@@ -977,7 +1004,11 @@ export function validateBackendConfigRules(config: BackendConfig): string | null
       d.kind === "cloud")
   )
     return mSource(msg("Select a configured container network."));
-  if ((d.kind === "ssh" && !config.host) || (config.host && !isValidHost(config.host))) {
+  if (
+    !isBackendSshOptions(config) ||
+    ((d.kind === "ssh" || hasBackendSshOptions(config)) && !config.host) ||
+    (config.host && !isValidHost(config.host))
+  ) {
     return mSource(msg("Invalid SSH destination"));
   }
   if (d.kind === "kubernetes" && !config.workspaceClaim) {

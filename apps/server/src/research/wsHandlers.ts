@@ -6,6 +6,7 @@ import * as Schema from "effect/Schema";
 import * as RpcGroup from "effect/rpc/RpcGroup";
 import * as Stream from "effect/Stream";
 
+import * as ResearchAgentService from "./ResearchAgentService.ts";
 import * as ResearchComputeService from "./ResearchComputeService.ts";
 import * as ResearchLedgerService from "./ResearchLedgerService.ts";
 import * as ResearchReportService from "./ResearchReportService.ts";
@@ -29,6 +30,7 @@ export const runHandlers = (compute: ResearchComputeService.ResearchComputeServi
 
 export const makeResearchWsHandlers = Effect.gen(function* () {
   const researchStore = yield* ResearchLedgerService.ResearchLedgerService;
+  const agent = yield* ResearchAgentService.ResearchAgentService;
   const compute = yield* ResearchComputeService.ResearchComputeService;
   const workflow = yield* ResearchWorkflowService.ResearchWorkflowService;
   const reports = yield* ResearchReportService.ResearchReportService;
@@ -49,6 +51,9 @@ export const makeResearchWsHandlers = Effect.gen(function* () {
     [WS_METHODS.researchDisconnectCloudProvider]: ({ provider }) =>
       compute.disconnectCloudProvider(provider),
     [WS_METHODS.researchStartColabSignIn]: () => compute.startColabSignIn(),
+    [WS_METHODS.researchListSshHosts]: () => compute.listSshHosts(),
+    [WS_METHODS.researchSearchLiterature]: (input) => agent.searchLiterature(input),
+    [WS_METHODS.researchPreviewPaper]: ({ paperId }) => workflow.previewPaper(paperId),
     [WS_METHODS.researchGetBackendSetup]: () => compute.getBackendSetup(),
     [WS_METHODS.researchSaveBackend]: ({ config, replaceId }) => compute.save(config, replaceId),
     [WS_METHODS.researchRemoveBackend]: ({ backendId }) => compute.remove(backendId),

@@ -174,7 +174,7 @@ type HostCondition = ReadonlyArray<string> | null;
 interface HostRule {
   readonly conditions: ReadonlyArray<HostCondition>;
   // null: an unreadable Include that may set any directive.
-  readonly directive: "hostname" | "port" | null;
+  readonly directive: "hostname" | "port" | "user" | "proxyjump" | null;
   readonly value: string | null;
 }
 
@@ -195,7 +195,7 @@ function matchesHostPatterns(alias: string, patterns: ReadonlyArray<string>): bo
 
 function resolveConfiguredValue(
   alias: string,
-  directive: "hostname" | "port",
+  directive: NonNullable<HostRule["directive"]>,
   rules: ReadonlyArray<HostRule>,
 ) {
   for (const rule of rules) {
@@ -265,10 +265,10 @@ const collectSshConfigAliasesFromFile = Effect.fnUntraced(function* (
       }
     } else if (directive === "match") {
       condition = null;
-    } else if (directive === "hostname") {
+    } else if (directive === "hostname" || directive === "user" || directive === "proxyjump") {
       hostNameRules.push({
         conditions,
-        directive: "hostname",
+        directive,
         value: args?.length === 1 ? args[0]! : null,
       });
     } else if (directive === "port") {
@@ -376,33 +376,67 @@ const readKnownHosts = Effect.fnUntraced(function* (filePath: string) {
   return parseKnownHosts(yield* fs.readFileString(filePath));
 });
 
+const readSshConfig = Effect.fn("Ssh.readConfig")(function* (input: { readonly homeDir?: string }) {
+  const path = yield* Path.Path;
+  const env = yield* Config.all({
+    home: Config.String("HOME").pipe(Config.option),
+    userProfile: Config.String("USERPROFILE").pipe(Config.option),
+  });
+  const homeDir =
+    input?.homeDir ??
+    Option.getOrUndefined(env.home) ??
+    Option.getOrUndefined(env.userProfile) ??
+    "";
+  if (homeDir.trim().length === 0) {
+    return undefined;
+  }
+
+  const sshDirectory = path.join(homeDir, ".ssh");
+  const configAliases = new Set<string>();
+  const hostNameRules: Array<HostRule> = [];
+  yield* collectSshConfigAliasesFromFile(
+    { path: path.join(sshDirectory, "config"), type: "Unknown" },
+    new Set<string>(),
+    homeDir,
+    configAliases,
+    hostNameRules,
+    [],
+  );
+  return { sshDirectory, configAliases, hostNameRules };
+});
+
+// Return only display hints. OpenSSH still resolves the alias, including Match and ProxyCommand.
+export const discoverConfiguredSshHosts = Effect.fn("Ssh.discoverConfiguredHosts")(
+  function* (input: { readonly homeDir?: string }) {
+    const config = yield* readSshConfig(input);
+    if (!config) return [];
+    const { configAliases, hostNameRules } = config;
+    const safeName = /^[a-zA-Z0-9][\w.-]{0,252}$/;
+    return [...configAliases]
+      .filter((alias) => safeName.test(alias))
+      .slice(0, 256)
+      .map((alias) => {
+        const hostname = resolveConfiguredHostname(alias, hostNameRules);
+        const user = resolveConfiguredValue(alias, "user", hostNameRules);
+        const port = resolveConfiguredValue(alias, "port", hostNameRules);
+        const jump = resolveConfiguredValue(alias, "proxyjump", hostNameRules);
+        return {
+          alias,
+          ...(hostname && safeName.test(hostname) ? { hostname } : {}),
+          ...(user && /^[\w.][\w.-]{0,127}$/.test(user) ? { user } : {}),
+          ...(port ? { port: Number(port) } : {}),
+          hasProxyJump: !!jump && jump.toLowerCase() !== "none",
+        };
+      });
+  },
+);
+
 export const discoverSshHosts = Effect.fnUntraced(
   function* (input: { readonly homeDir?: string }) {
     const path = yield* Path.Path;
-    const env = yield* Config.all({
-      home: Config.String("HOME").pipe(Config.option),
-      userProfile: Config.String("USERPROFILE").pipe(Config.option),
-    });
-    const homeDir =
-      input?.homeDir ??
-      Option.getOrUndefined(env.home) ??
-      Option.getOrUndefined(env.userProfile) ??
-      "";
-    if (homeDir.trim().length === 0) {
-      return [];
-    }
-
-    const sshDirectory = path.join(homeDir, ".ssh");
-    const configAliases = new Set<string>();
-    const hostNameRules: Array<HostRule> = [];
-    yield* collectSshConfigAliasesFromFile(
-      { path: path.join(sshDirectory, "config"), type: "Unknown" },
-      new Set<string>(),
-      homeDir,
-      configAliases,
-      hostNameRules,
-      [],
-    );
+    const config = yield* readSshConfig(input);
+    if (!config) return [];
+    const { sshDirectory, configAliases, hostNameRules } = config;
     const knownHosts = yield* readKnownHosts(path.join(sshDirectory, "known_hosts"));
     const discovered = new Map<string, DesktopDiscoveredSshHost>();
 

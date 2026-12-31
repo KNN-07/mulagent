@@ -151,7 +151,18 @@ describe("overview.logic", () => {
       ).map((item) => item.branch?.id ?? null);
     expect(onB([held("run-a", a!.id)])).toEqual([a!.id]);
     expect(onB([held("run-b", b!.id), { ...held("run-a", a!.id), seed: 2 }])).toEqual([b!.id]);
-    // Two branches holding the same inputs cannot be told apart, nor can a body in another form.
+    expect(
+      deriveThreadNeedsYou(
+        {
+          ...snapshot,
+          findings: [],
+          gates: [{ ...budget, branchId: b!.id }],
+          runs: [held("run-a", a!.id)],
+        },
+        { branchId: b!.id },
+      )[0]?.branch?.id,
+    ).toBe(b!.id);
+    // Legacy gates cannot distinguish identical inputs on two branches or a body in another form.
     expect(onB([held("run-a", a!.id), held("run-b", b!.id)])).toEqual([null]);
     expect(onB([held("run-a", a!.id)], "Approve 4 GPU-hours")).toEqual([null]);
 

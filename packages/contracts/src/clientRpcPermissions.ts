@@ -23,6 +23,9 @@ export const CLIENT_GUARDED_RPC_SCOPES = {
   [WS_METHODS.researchExportBundle]: AuthEnvironmentMaintainScope,
   [WS_METHODS.researchImportBundle]: AuthEnvironmentMaintainScope,
   [WS_METHODS.researchListBackends]: AuthOrchestrationReadScope,
+  [WS_METHODS.researchListSshHosts]: AuthEnvironmentMaintainScope,
+  [WS_METHODS.researchSearchLiterature]: AuthOrchestrationReadScope,
+  [WS_METHODS.researchPreviewPaper]: AuthOrchestrationReadScope,
   [WS_METHODS.researchGetBackendSetup]: AuthSettingsWriteScope,
   // Backend configs choose hosts and commands the server runs, as a terminal does.
   [WS_METHODS.researchGetCloudAccount]: AuthEnvironmentMaintainScope,
