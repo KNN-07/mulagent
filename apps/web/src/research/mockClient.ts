@@ -19,6 +19,8 @@ import {
   type ResearchActivityQuery,
   type ResearchBranch,
   type ResearchProject,
+  type ResearchRunDetail,
+  type ResearchRunId,
   ResearchProjectId,
 } from "@t3tools/contracts/research";
 
@@ -38,6 +40,7 @@ import {
   createSeedBackendConfigs,
   createStartedProjectSnapshot,
   MOCK_NOW_ISO,
+  mockArtifact,
 } from "./fixtures/mockSeedData";
 
 type SnapshotListener = (snapshot: ResearchWorkspaceSnapshot) => void;
@@ -277,6 +280,77 @@ export class MockResearchClient implements ResearchClient {
       throw new Error(`Unknown research project: ${researchProjectId}`);
     }
     return snapshot;
+  }
+
+  async getRunDetail(
+    researchProjectId: ResearchProjectId,
+    runId: ResearchRunId,
+  ): Promise<ResearchRunDetail> {
+    const snapshot = await this.getSnapshot(researchProjectId);
+    const run = snapshot.runs.find((r) => r.id === runId);
+    if (!run) throw Error("Unknown research run");
+    const job = snapshot.jobs.find((j) => j.id === run.jobId && j.runId === runId);
+    const spec = snapshot.branches.find((b) => b.id === run.branchId)?.spec;
+    const metrics = new Map<string, ResearchRunDetail["metrics"][number]>();
+    for (const metric of snapshot.metrics) {
+      if (metric.runId !== runId) continue;
+      const key = JSON.stringify([metric.name, metric.split]);
+      if ((metrics.get(key)?.step ?? -1) <= (metric.step ?? -1)) metrics.set(key, metric);
+    }
+    return {
+      run,
+      job,
+      spec,
+      params: run.seed === undefined ? {} : { seed: run.seed },
+      metrics: [...metrics.values()],
+      logAvailable: job?.logAvailable ?? false,
+      artifacts: job?.artifacts?.includes(mockArtifact.path) ? [mockArtifact] : [],
+    };
+  }
+
+  async getJobLogs(project: ResearchProjectId, runId: ResearchRunId) {
+    const { run, logAvailable } = await this.getRunDetail(project, runId);
+    return {
+      text: logAvailable ? `#${run.number} · ${run.status}\n${run.change}` : "",
+      live: run.status === "running",
+      truncated: false,
+    };
+  }
+
+  async cancelJob(project: ResearchProjectId, runId: ResearchRunId) {
+    const snapshot = await this.getSnapshot(project);
+    const run = snapshot.runs.find((r) => r.id === runId);
+    if (!run || (run.status !== "queued" && run.status !== "running"))
+      throw Error("No active research run");
+    const telemetry = { ...snapshot.branchLiveTelemetry };
+    delete telemetry[run.branchId];
+    this.emitSnapshot({
+      ...snapshot,
+      branchLiveTelemetry: telemetry,
+      runs: snapshot.runs.map((r) =>
+        r.id === runId ? { ...r, status: "cancelled", endedAt: MOCK_NOW_ISO, verdict: "crash" } : r,
+      ),
+      jobs: snapshot.jobs.map((j) =>
+        j.runId === runId
+          ? { ...j, state: "cancelled", endedAt: MOCK_NOW_ISO, collectionStatus: "collected" }
+          : j,
+      ),
+    });
+  }
+
+  async retryCollection(project: ResearchProjectId, runId: ResearchRunId) {
+    const snapshot = await this.getSnapshot(project);
+    const job = snapshot.jobs.find((j) => j.runId === runId);
+    if (!job || (job.collectionStatus !== "partial" && job.collectionStatus !== "failed"))
+      throw Error("No incomplete research collection");
+    this.emitSnapshot({
+      ...snapshot,
+      jobs: snapshot.jobs.map((j) =>
+        j === job
+          ? { ...j, collectionStatus: "collected", collectionError: undefined, logAvailable: true }
+          : j,
+      ),
+    });
   }
 
   async getActivity(

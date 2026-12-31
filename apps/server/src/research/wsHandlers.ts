@@ -1,4 +1,4 @@
-import type { ResearchProjectId } from "@t3tools/contracts/research";
+import type { ResearchProjectId, ResearchRunInput } from "@t3tools/contracts/research";
 import { ResearchOperationError, researchRpcs } from "@t3tools/contracts/researchRpc";
 import { WS_METHODS } from "@t3tools/contracts/rpc";
 import * as Effect from "effect/Effect";
@@ -14,6 +14,19 @@ import * as ResearchWorkflowService from "./ResearchWorkflowService.ts";
 const ResearchRpcGroup = RpcGroup.make(...researchRpcs);
 const isResearchOperationError = Schema.is(ResearchOperationError);
 
+export const runHandlers = (compute: ResearchComputeService.ResearchComputeService["Service"]) => ({
+  [WS_METHODS.researchGetRunDetail]: ({ researchProjectId, runId }: typeof ResearchRunInput.Type) =>
+    compute.getRunDetail(researchProjectId, runId),
+  [WS_METHODS.researchGetJobLogs]: ({ researchProjectId, runId }: typeof ResearchRunInput.Type) =>
+    compute.jobLogs(researchProjectId, runId),
+  [WS_METHODS.researchCancelJob]: ({ researchProjectId, runId }: typeof ResearchRunInput.Type) =>
+    compute.cancelJob(researchProjectId, runId),
+  [WS_METHODS.researchRetryCollection]: ({
+    researchProjectId,
+    runId,
+  }: typeof ResearchRunInput.Type) => compute.retryCollection(researchProjectId, runId),
+});
+
 export const makeResearchWsHandlers = Effect.gen(function* () {
   const researchStore = yield* ResearchLedgerService.ResearchLedgerService;
   const compute = yield* ResearchComputeService.ResearchComputeService;
@@ -26,6 +39,7 @@ export const makeResearchWsHandlers = Effect.gen(function* () {
       catch: () => new ResearchOperationError({ operation: "get snapshot" }),
     });
   return ResearchRpcGroup.of({
+    ...runHandlers(compute),
     [WS_METHODS.researchListProjects]: () => projects,
     [WS_METHODS.researchExportBundle]: (i) => workflow.exportBundle(i.researchProjectId),
     [WS_METHODS.researchImportBundle]: (i) => workflow.importBundle(i.path),

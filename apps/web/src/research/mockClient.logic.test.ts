@@ -3,10 +3,25 @@ import { ResearchProjectId } from "@t3tools/contracts/research";
 import { describe, expect, it } from "vite-plus/test";
 
 import { createInitialSeedSnapshots, WORLD_MODEL_PROJECT_ID } from "./fixtures/mockSeedData";
+import { normalizeResearchSnapshot } from "./rpcClient";
 import { MockResearchClient } from "./mockClient";
 import { classifyResearchError, normalizeActivityQuery } from "./researchStore";
 
 describe("mockClient & researchStore logic", () => {
+  it("maps a running trial to its frozen trial limit and keeps unbounded experiments unnumbered", () => {
+    const snapshot = createInitialSeedSnapshots()[0]!;
+    const run = snapshot.runs.find((r) => r.jobId === "job-a-16")!;
+    const branch = snapshot.branches.find((b) => b.id === run.branchId)!;
+    const telemetry = (trialLimit?: number, kind = branch.kind) =>
+      normalizeResearchSnapshot({
+        ...snapshot,
+        branches: [{ ...branch, kind, spec: { ...branch.spec!, trialLimit } }],
+      }).branchLiveTelemetry[run.branchId];
+    expect(telemetry(24)).toMatchObject({ runIndex: 16, totalBudgetRuns: 24 });
+    expect(telemetry()?.totalBudgetRuns).toBeUndefined();
+    expect(telemetry(undefined, "hillclimb")?.totalBudgetRuns).toBe(12);
+  });
+
   it("links the seeded report's primary metric to the ledger run", async () => {
     const html = await new MockResearchClient().getReportHtml(WORLD_MODEL_PROJECT_ID);
     expect(html).toContain('data-run-id="run-a-15" data-metric-name="success_h32">77.6%</a>');

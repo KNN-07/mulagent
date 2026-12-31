@@ -139,7 +139,7 @@ const computeWithTestLogs = Layer.effect(
     return {
       ...compute,
       jobLogs: (_project: ResearchProjectId, id: ResearchRunId) =>
-        Effect.succeed({ text: `raw output from ${id}`, truncated: false }),
+        Effect.succeed({ text: `raw output from ${id}`, truncated: false, live: false }),
     };
   }),
 ).pipe(Layer.provide(Compute.layer));
@@ -293,7 +293,7 @@ it.effect("gives an independent critic only the cited finding's evidence", () =>
             { runId: cited, value: 0.8, step: 1 },
             { runId: cited, value: 0.9, step: 2 },
           ],
-          logs: { text: `raw output from ${cited}`, truncated: false },
+          logs: { text: `raw output from ${cited}`, truncated: false, live: false },
           artifacts: [artifact],
         },
       ],

@@ -11,6 +11,7 @@ import { CommandId, MessageId, ProjectId, ThreadId, RunId } from "@t3tools/contr
 import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import {
   BranchId,
+  DEFAULT_HILLCLIMB_TRIAL_LIMIT,
   FindingId,
   GateId,
   NodeKind,
@@ -1247,7 +1248,7 @@ const make = Effect.gen(function* () {
       ).length;
       if (!checkpoint) event = prune("Trial checkpoint restoration failed");
       else if (decision.type === "prune") event = prune(decision.reason);
-      else if (hasBudget && attempts < (owner.spec?.trialLimit ?? 12))
+      else if (hasBudget && attempts < (owner.spec?.trialLimit ?? DEFAULT_HILLCLIMB_TRIAL_LIMIT))
         event = { type: "retry-branch", nodeId };
       else {
         const trialNodes = new Set(

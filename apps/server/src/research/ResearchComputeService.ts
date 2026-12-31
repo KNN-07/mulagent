@@ -25,6 +25,7 @@ import {
   ResearchMetricsBody,
   ResearchParamsBody,
   ResearchArtifactsBody,
+  type ResearchRunDetail,
   ResearchFinishBody,
   ResearchStatusBody,
   ResearchSpendSettings,
@@ -63,13 +64,20 @@ import * as ServerSecretStore from "../auth/ServerSecretStore.ts";
 import { ServerConfig } from "../config.ts";
 import * as ResearchLedgerService from "./ResearchLedgerService.ts";
 import { evaluateFinishedRun, seedObservation } from "./runIntegrity.ts";
+import { makeRunFiles, manifestEntry, outputDir } from "./runFiles.ts";
 import { VcsDriverRegistry } from "../vcs/VcsDriverRegistry.ts";
 
+const decodeInputs = Schema.decodeUnknownSync(
+  Schema.Struct({
+    params: Schema.fromJsonString(ResearchParamsBody.fields.params),
+    artifacts: Schema.fromJsonString(Schema.Array(ResearchArtifactsBody.fields.artifact)),
+  }),
+);
 const decodeRun = Schema.decodeUnknownSync(RunSchema);
 const decodeMetricsBody = Schema.decodeUnknownSync(ResearchMetricsBody);
 const decodeParamsBody = Schema.decodeUnknownSync(ResearchParamsBody);
 const decodeArtifactsBody = Schema.decodeUnknownSync(ResearchArtifactsBody);
-const readArtifact = Schema.decodeUnknownOption(ResearchArtifactsBody);
+const decodeArtifact = Schema.decodeUnknownOption(ResearchArtifactsBody);
 const decodeSpendSettings = Schema.decodeSync(ResearchSpendSettings);
 const readProgress = Schema.decodeUnknownEffect(Schema.fromJsonString(ResearchStatusBody));
 const decodeLiveUpdate = Schema.decodeUnknownSync(
@@ -78,15 +86,14 @@ const decodeLiveUpdate = Schema.decodeUnknownSync(
 const readPreviousJob = Schema.decodeUnknownOption(Schema.fromJsonString(JobStatus));
 const decodeStatusBody = Schema.decodeUnknownSync(ResearchStatusBody);
 const decodeFinishBody = Schema.decodeUnknownSync(ResearchFinishBody);
-const decodeReceipt = Schema.decodeUnknownSync(
-  Schema.Struct({
-    runId: ResearchRunId,
-    token: Schema.String,
-    operation: Schema.String,
-    body: Schema.Unknown,
-  }),
-);
-const outputDir = ".mulagent-output";
+const Receipt = Schema.Struct({
+  runId: ResearchRunId,
+  token: Schema.String,
+  operation: Schema.String,
+  body: Schema.Unknown,
+});
+const decodeReceipt = Schema.decodeUnknownOption(Schema.fromJsonString(Receipt));
+
 const predictionValues = Schema.Array(Schema.Union([Schema.Finite, Schema.String, Schema.Boolean]));
 export const PredictionRows = Schema.Struct({
   truth: predictionValues,
@@ -537,11 +544,12 @@ const make = Effect.gen(function* () {
       spec,
       {
         ...run,
+        gainInterval: undefined,
         status: body.exitCode && body.status === "finished" ? "failed" : body.status,
         codeHash: body.codeHash ?? run.codeHash,
         dataHash: body.dataHash ?? run.dataHash,
         trackerUrls: body.trackerUrls ?? run.trackerUrls,
-        endedAt: timestamp(),
+        endedAt: run.endedAt ?? timestamp(),
         gpuHours: usage.gpuHours,
         computeUsd: usage.usd,
         llmTokens: body.llmTokens,
@@ -554,6 +562,13 @@ const make = Effect.gen(function* () {
       verifiedLockedEval,
       typeof node?.step === "string" ? node.step : undefined,
     );
+    if (run.endedAt && run.gainInterval) {
+      const refs = gainMetricRefs(run.id);
+      store.db
+        .prepare("DELETE FROM run_metrics WHERE run=? AND name IN (?,?)")
+        .run(run.id, refs.lower.name, refs.upper.name);
+      store.db.prepare("DELETE FROM research_rungs WHERE run=? AND applied=0").run(run.id);
+    }
     if (checked.run.status === "finished" && checked.run.integrity === "trusted" && checked.stats) {
       const refs = gainMetricRefs(run.id);
       const [lower, upper] = checked.stats.ci95;
@@ -568,7 +583,7 @@ const make = Effect.gen(function* () {
       store.ledger.addMetric({ ...refs.lower, value: lower });
       store.ledger.addMetric({ ...refs.upper, value: upper });
     } else store.ledger.putRun(checked.run);
-    store.ledger.recordCompletedRunSpend(checked.run);
+    store.ledger.recordCompletedRunSpend(checked.run, run.endedAt ? run : undefined);
     store.db
       .prepare("UPDATE research_reservations SET hours=?,usd=? WHERE run=?")
       .run(usage.gpuHours, usage.usd, run.id);
@@ -615,25 +630,32 @@ const make = Effect.gen(function* () {
     token: string,
     operation: string,
     body: unknown,
-    returned = false,
+    returned?: Map<string, number>,
   ) => {
     if (!authorize(id, token)) throw Error("Unauthorized");
     const row = store.db
       .prepare("SELECT params,finish FROM research_job_inputs WHERE run=?")
       .get(id)!;
     const run = lookup(id);
-    if (run.endedAt || (row.finish && !returned)) {
+    if ((run.endedAt || row.finish) && !returned) {
       if (operation === "finish" && row.finish === canonicalJson(body)) return;
       throw Error("Run closed");
     }
     switch (operation) {
       case "metrics": {
         const batch = decodeMetricsBody(body);
+        let batchId = batch.batchId;
+        // Older SDKs omitted batchId. Identical batches can legitimately occur more than once.
+        if (returned && !batchId) {
+          const hash = digest(canonicalJson(batch));
+          const n = returned.get(hash) ?? 0;
+          returned.set(hash, n + 1);
+          batchId = `receipt-${hash}-${n}`;
+        }
         if (
-          batch.batchId &&
-          !store.db
-            .prepare("INSERT OR IGNORE INTO research_batches VALUES(?,?)")
-            .run(id, batch.batchId).changes
+          batchId &&
+          !store.db.prepare("INSERT OR IGNORE INTO research_batches VALUES(?,?)").run(id, batchId)
+            .changes
         )
           return;
         const reserved = gainMetricRefs(id);
@@ -671,7 +693,7 @@ const make = Effect.gen(function* () {
         if (job) store.ledger.putJob(run.researchProjectId, { ...job, ...telemetry });
         store.ledger.putRun({
           ...run,
-          status,
+          status: run.endedAt ? run.status : status,
           codeHash: codeHash ?? run.codeHash,
           dataHash: dataHash ?? run.dataHash,
         });
@@ -735,56 +757,162 @@ const make = Effect.gen(function* () {
           truncated ||= text.length > 32_768;
           text = text.slice(-32_768);
         }
-        return { text, truncated };
+        const lines = text.split("\n");
+        return { text: lines.slice(-500).join("\n"), truncated: truncated || lines.length > 500 };
       },
       catch: () => new ResearchOperationError({ operation: "read research job log" }),
     });
+  const files = yield* makeRunFiles;
   const collectReceipts = Effect.fn("ResearchComputeService.collectReceipts")(function* (
     backend: Backend,
     id: JobId,
+    runId: ResearchRunId,
   ) {
-    const destination = path.join(config.stateDir, "research-artifacts", id);
-    yield* Effect.tryPromise({
-      try: () => backend.fetch(id, destination),
+    const receipts: Array<{ line: number; entry: typeof Receipt.Type }> = [];
+    const errors: string[] = [];
+    // Stage each fetch separately so a retry cannot erase good files or replay a stale receipt.
+    const directory = yield* fs.makeTempDirectoryScoped({
+      directory: config.stateDir,
+      prefix: "research-fetch-",
+    });
+    const root = yield* fs.realPath(directory);
+    const fetched = yield* Effect.tryPromise({
+      try: () => backend.fetch(id, root),
       catch: () => new ResearchOperationError({ operation: "collect research job artifacts" }),
-    });
-    const file = path.join(destination, outputDir, "receipt.jsonl");
-    if (!(yield* fs.exists(file))) return [];
-    if ((yield* fs.stat(file)).size > 4_000_000n) {
-      yield* fs.remove(file);
-      return yield* new ResearchOperationError({ operation: "research receipt exceeds 4 MB" });
+    }).pipe(Effect.result);
+    if (fetched._tag === "Failure") errors.push("Artifact fetch failed");
+    const result = yield* files.readReceipts(root).pipe(Effect.result);
+    if (result._tag === "Failure") {
+      if (fetched._tag === "Success") errors.push("Missing or unreadable receipt.jsonl");
+      return { receipts, errors };
     }
-    const source = yield* fs.readFileString(file);
-    yield* fs.remove(file);
-    const entries = yield* Effect.try({
-      try: () =>
-        source
-          .split("\n")
-          .filter(Boolean)
-          .map((line) => decodeReceipt(JSON.parse(line))),
-      catch: () => new ResearchOperationError({ operation: "invalid returned research receipt" }),
-    });
-    const receipts = [];
-    for (const receipt of entries) {
-      if (receipt.operation === "artifacts") {
-        const artifact = readArtifact(receipt.body);
-        if (artifact._tag === "None") continue;
-        const { path: relative, sizeBytes } = artifact.value.artifact;
-        if (!/^artifacts\/[a-f0-9]{32}\/[^/:\\\x00-\x1f]+$/.test(relative)) continue;
-        const info = yield* fs
-          .stat(path.join(destination, outputDir, relative))
-          .pipe(Effect.option);
-        if (
-          info._tag === "None" ||
-          info.value.type !== "File" ||
-          (sizeBytes !== undefined && Number(info.value.size) !== sizeBytes)
-        )
-          continue;
+    if (result.success.truncated) errors.push("Receipt exceeds 4 MB");
+    const lines = result.success.source.split("\n", 32_769);
+    if (lines.length > 32_768) {
+      lines.pop();
+      errors.push("Receipt exceeds 32768 lines");
+    }
+    for (const [index, source] of lines.entries()) {
+      if (!source.trim()) continue;
+      const line = index + 1;
+      const receipt = decodeReceipt(source);
+      if (receipt._tag === "None") {
+        errors.push(`Invalid receipt on line ${line}`);
+        continue;
       }
-      receipts.push(receipt);
+      let entry = receipt.value;
+      if (entry.runId !== runId || !authorize(runId, entry.token)) {
+        errors.push(`Unauthenticated receipt on line ${line}`);
+        continue;
+      }
+      if (entry.operation === "artifacts") {
+        const decoded = decodeArtifact(entry.body);
+        if (decoded._tag === "None") {
+          errors.push(`Invalid artifact on line ${line}`);
+          continue;
+        }
+        const stored = yield* files
+          .storeArtifact(root, id, decoded.value.artifact)
+          .pipe(Effect.result);
+        if (stored._tag === "Failure") {
+          const reason =
+            stored.failure._tag === "ResearchOperationError"
+              ? stored.failure.operation
+              : "missing artifact";
+          errors.push(`${reason} on line ${line}`);
+          continue;
+        }
+        entry = { ...entry, body: { artifact: stored.success } };
+      }
+      receipts.push({ line, entry });
     }
-    return receipts;
+    return { receipts, errors };
+  }, Effect.scoped);
+  const collectAttempt = Effect.fn("ResearchComputeService.collectAttempt")(function* (
+    backend: Backend,
+    native: JobId,
+    runId: ResearchRunId,
+  ) {
+    const log = yield* readLog(backend, native).pipe(Effect.result);
+    const result = yield* collectReceipts(backend, native, runId).pipe(Effect.result);
+    const { receipts, errors } =
+      result._tag === "Success"
+        ? result.success
+        : { receipts: [], errors: ["Could not stage research receipts"] };
+    if (log._tag === "Failure") errors.push("Log fetch failed");
+    return { native, log, receipts, errors };
   });
+  const saveAttempt = (
+    run: Run,
+    collection: Effect.Success<ReturnType<typeof collectAttempt>>,
+    isFinal: boolean,
+    succeeded: boolean,
+    previous?: JobStatus,
+  ) => {
+    const { native, log, receipts, errors } = collection;
+    const artifacts = new Set(previous?.artifacts);
+    let valid = false;
+    const occurrences = new Map<string, number>();
+    for (const { line, entry } of receipts) {
+      try {
+        if (isFinal)
+          store.ledger.transaction(() =>
+            applyReceipt(run.id, entry.token, entry.operation, entry.body, occurrences),
+          );
+        if (entry.operation === "artifacts")
+          artifacts.add(decodeArtifactsBody(entry.body).artifact.path);
+        valid = true;
+      } catch {
+        errors.push(`Invalid receipt body on line ${line}`);
+      }
+    }
+    const inputs = store.db
+      .prepare("SELECT finish,params FROM research_job_inputs WHERE run=?")
+      .get(run.id)!;
+    if (isFinal && succeeded && !inputs.finish) errors.push("Missing finish receipt");
+    const logAvailable =
+      (log._tag === "Success" && log.success.text.length > 0) || !!previous?.logAvailable;
+    if (log._tag === "Success" && (log.success.text || !previous?.logAvailable))
+      store.db
+        .prepare("INSERT OR REPLACE INTO research_job_logs VALUES(?,?,?,?)")
+        .run(native, run.id, log.success.text, Number(log.success.truncated));
+    const hasEvidence =
+      valid ||
+      logAvailable ||
+      artifacts.size ||
+      (isFinal &&
+        (inputs.finish ||
+          inputs.params !== "{}" ||
+          store.db.prepare("SELECT 1 FROM run_metrics WHERE run=? LIMIT 1").get(run.id)));
+    const collectionStatus: JobStatus["collectionStatus"] = !errors.length
+      ? "collected"
+      : hasEvidence
+        ? "partial"
+        : "failed";
+    const collectionError = errors.length
+      ? errors.slice(0, 5).join("; ") + (errors.length > 5 ? ` (+${errors.length - 5} more)` : "")
+      : undefined;
+    return { artifacts: [...artifacts], logAvailable, collectionStatus, collectionError };
+  };
+  const completeRun = (run: Run, phase: string, usage: { gpuHours: number; usd: number }) => {
+    const inputs = store.db
+      .prepare("SELECT finish,params FROM research_job_inputs WHERE run=?")
+      .get(run.id)!;
+    const receipt = inputs.finish ? decodeFinishBody(JSON.parse(String(inputs.finish))) : undefined;
+    const status =
+      phase === "succeeded"
+        ? (receipt?.status ?? "finished")
+        : phase === "cancelled"
+          ? "cancelled"
+          : "failed";
+    finish(
+      run,
+      { ...receipt, status },
+      JSON.parse(String(inputs.params)),
+      usage,
+      phase === "succeeded" && store.ledger.runSpec(run.id)?.lockedEval !== undefined,
+    );
+  };
   const tick = Effect.fn("ResearchComputeService.tick")(function* () {
     const dispatchable = store.db.prepare(`
       SELECT r.project, res.usd, json_extract(p.payload,'$.budget.llmUsdPerWeek') llmCap
@@ -833,12 +961,29 @@ const make = Effect.gen(function* () {
           );
         continue;
       }
+      const nativeId = JobId.make(String(ticket.native));
+      const terminal = ["failed", "cancelled", "succeeded", "budget-exhausted"].includes(
+        String(ticket.phase),
+      );
       const status = yield* Effect.tryPromise({
-        try: () => backend.status(JobId.make(String(ticket.native)), { includeProgress: true }),
+        try: () => backend.status(nativeId, { includeProgress: true }),
         catch: () => new ResearchOperationError({ operation: "job status" }),
       }).pipe(Effect.tapError(Effect.logWarning), Effect.option);
-      if (status._tag === "None") continue;
-      const remote = status.value;
+      if (status._tag === "None" && !terminal) continue;
+      // The scheduler already recorded a terminal outcome, even if the backend just went offline.
+      const remote: JobStatus =
+        status._tag === "Some"
+          ? status.value
+          : {
+              id: nativeId,
+              backendId: backend.describe().id,
+              nodes: [],
+              state:
+                ticket.phase === "succeeded" || ticket.phase === "cancelled"
+                  ? ticket.phase
+                  : "failed",
+              preempted: attempts.at(-1)?.outcome === "preempted",
+            };
       const previous =
         run.jobId === remote.id ? Option.getOrUndefined(readPreviousJob(row.previous)) : undefined;
       // A busy log may have scrolled the last sample out of the bounded tail.
@@ -856,8 +1001,9 @@ const make = Effect.gen(function* () {
       const progress = telemetry ? yield* readProgress(String(telemetry.payload)) : undefined;
       const { status: _sdkStatus, codeHash: _code, dataHash: _data, ...live } = progress ?? {};
       const execution = researchExecution(backend.config, spec.resources);
-      const job = {
+      const job: JobStatus = {
         ...remote,
+        ...(previous?.preempted && remote.preempted ? previous : { collectionStatus: "pending" }),
         ...live,
         live: observed,
         liveAt: observed ? (fresh ? timestamp() : previous?.liveAt) : undefined,
@@ -866,34 +1012,20 @@ const make = Effect.gen(function* () {
         execution: remote.execution ?? execution?.execution,
         network: remote.execution ? remote.network : execution?.network,
       };
-      const terminal = ["failed", "cancelled", "succeeded", "budget-exhausted"].includes(
-        String(ticket.phase),
-      );
       const collected: Array<{
         attempt: (typeof attempts)[number];
-        native: JobId;
-        log: Effect.Success<ReturnType<typeof readLog>>;
-        receipts: Effect.Success<ReturnType<typeof collectReceipts>>;
+        collection: Effect.Success<ReturnType<typeof collectAttempt>>;
       }> = [];
       for (const attempt of attempts) {
         if (!attempt.native || !attempt.outcome) continue;
         const native = JobId.make(String(attempt.native));
         const existing = store.db
-          .prepare("SELECT 1 FROM research_job_logs WHERE job=? AND run=?")
-          .get(native, run.id);
-        if (existing && native !== remote.id) continue;
-        if (existing && !terminal) continue;
-        const [log, receipts] = yield* Effect.all([
-          readLog(backend, native).pipe(
-            Effect.tapError(Effect.logWarning),
-            Effect.orElseSucceed(() => ({ text: "", truncated: false })),
-          ),
-          collectReceipts(backend, native).pipe(
-            Effect.tapError(Effect.logWarning),
-            Effect.orElseSucceed(() => []),
-          ),
-        ]);
-        collected.push({ attempt, native, log, receipts });
+          .prepare(
+            "SELECT 1 FROM jobs WHERE project=? AND id=? AND run=? AND json_extract(payload,'$.collectionStatus') IN ('collected','partial','failed')",
+          )
+          .get(run.researchProjectId, native, run.id);
+        if (existing) continue;
+        collected.push({ attempt, collection: yield* collectAttempt(backend, native, run.id) });
       }
       if (
         canonicalJson(job) === row.previous &&
@@ -911,31 +1043,14 @@ const make = Effect.gen(function* () {
         const current = lookup(run.id);
         if (current.endedAt) return;
         let finalJob = job;
-        for (const { attempt, native, log, receipts } of collected) {
+        for (const { attempt, collection } of collected) {
+          const { native } = collection;
           const isFinal = terminal && native === remote.id && attempt.outcome !== "preempted";
-          const artifacts = [];
-          for (const receipt of receipts) {
-            if (receipt.runId !== run.id || !authorize(run.id, receipt.token)) continue;
-            try {
-              if (receipt.operation === "artifacts") {
-                const { artifact } = decodeArtifactsBody(receipt.body);
-                artifacts.push(artifact.path);
-              }
-              if (isFinal)
-                applyReceipt(run.id, receipt.token, receipt.operation, receipt.body, true);
-            } catch {
-              // A malformed receipt cannot stop accounting for the backend's terminal job.
-            }
-          }
           const details = {
-            logAvailable: log.text.length > 0,
-            artifacts,
+            ...saveAttempt(run, collection, isFinal, ticket.phase === "succeeded"),
             gpuHours: Number(attempt.gpuHours ?? 0),
             usd: Number(attempt.usd ?? 0),
           };
-          store.db
-            .prepare("INSERT OR REPLACE INTO research_job_logs VALUES(?,?,?,?)")
-            .run(native, run.id, log.text, Number(log.truncated));
           if (native === remote.id) finalJob = { ...job, ...details };
           else
             store.ledger.putJob(run.researchProjectId, {
@@ -953,19 +1068,6 @@ const make = Effect.gen(function* () {
         store.ledger.putJob(run.researchProjectId, finalJob);
         const updated = { ...lookup(run.id), backendId: remote.backendId, jobId: remote.id };
         if (terminal) {
-          const inputs = store.db
-            .prepare("SELECT finish,params FROM research_job_inputs WHERE run=?")
-            .get(run.id)!;
-          const receipt = inputs.finish
-            ? decodeFinishBody(JSON.parse(String(inputs.finish)))
-            : undefined;
-          const status =
-            ticket.phase === "succeeded" && receipt
-              ? receipt.status
-              : ticket.phase === "cancelled"
-                ? "cancelled"
-                : "failed";
-          const params = JSON.parse(String(inputs.params));
           const usage = attempts.reduce<{ gpuHours: number; usd: number }>(
             (total, attempt) => ({
               gpuHours: total.gpuHours + Number(attempt.gpuHours ?? 0),
@@ -973,13 +1075,7 @@ const make = Effect.gen(function* () {
             }),
             { gpuHours: 0, usd: 0 },
           );
-          finish(
-            updated,
-            { ...receipt, status },
-            params,
-            usage,
-            ticket.phase === "succeeded" && spec.lockedEval !== undefined,
-          );
+          completeRun(updated, String(ticket.phase), usage);
         } else {
           const active =
             observed?.nonFinite && store.ledger.project(run.researchProjectId)?.stopOnNonFinite
@@ -1572,36 +1668,104 @@ const make = Effect.gen(function* () {
       const artifact = artifacts.findLast((a) =>
         /^artifacts\/[a-f0-9]{32}\/predictions\.json$/.test(a.path),
       );
-      if (
-        !artifact?.sha256 ||
-        !artifact.sizeBytes ||
-        artifact.sizeBytes > 8192 ||
-        !/^[\w-]+$/.test(jobId)
-      )
-        return;
-      const root = yield* fs.realPath(config.stateDir);
-      const file = path.join(root, "research-artifacts", jobId, outputDir, artifact.path);
-      if ((yield* fs.realPath(file)) !== file) return;
-      const info = yield* fs.stat(file);
-      if (
-        info.type !== "File" ||
-        info.size !== BigInt(artifact.sizeBytes) ||
-        Option.getOrElse(info.nlink, () => 1n) !== 1n
-      )
-        return;
-      const handle = yield* fs.open(file, { flag: "r" });
-      const bytes = yield* handle.readAlloc(artifact.sizeBytes + 1);
-      if (
-        Option.isNone(bytes) ||
-        bytes.value.length !== artifact.sizeBytes ||
-        NodeCrypto.createHash("sha256").update(bytes.value).digest("hex") !== artifact.sha256
-      )
-        return;
-      return Option.getOrUndefined(decodePredictionRows(new TextDecoder().decode(bytes.value)));
+      if (!artifact?.sha256 || !artifact.sizeBytes || artifact.sizeBytes > 8192) return;
+      const entry = manifestEntry(artifact);
+      if (!entry) return;
+      const { body } = yield* files.readArtifact(jobId, entry);
+      return Option.getOrUndefined(decodePredictionRows(new TextDecoder().decode(body)));
     },
-    Effect.scoped,
     Effect.orElseSucceed(() => undefined),
   );
+  const runEvidence = (project: ResearchProjectId, runId: ResearchRunId) => {
+    const run = store.ledger.run(project, runId);
+    if (!run) throw Error("Unknown run");
+    const job = store.ledger.runJob(run);
+    const row = store.db
+      .prepare("SELECT params,artifacts FROM research_job_inputs WHERE run=?")
+      .get(runId);
+    const inputs = row ? decodeInputs(row) : { params: {}, artifacts: [] };
+    const recorded = new Map(inputs.artifacts.map((artifact) => [artifact.path, artifact]));
+    const artifacts = (job?.artifacts ?? []).flatMap((path) => {
+      const record = recorded.get(path);
+      const entry = record && manifestEntry(record);
+      return entry ? [entry] : [];
+    });
+    return { run, job, params: inputs.params, artifacts };
+  };
+  const getRunDetail = Effect.fn("ResearchComputeService.getRunDetail")(function* (
+    project: ResearchProjectId,
+    runId: ResearchRunId,
+  ) {
+    return yield* Effect.try({
+      try: (): ResearchRunDetail => {
+        const evidence = runEvidence(project, runId);
+        return {
+          ...evidence,
+          spec: store.ledger.runSpec(runId),
+          metrics: store.ledger.latestMetrics(runId),
+          logAvailable: evidence.job?.logAvailable ?? evidence.job?.state === "running",
+        };
+      },
+      catch: () =>
+        new ResearchOperationError({ operation: "read research run detail in this project" }),
+    });
+  });
+  const getArtifact = Effect.fn("ResearchComputeService.getArtifact")(function* (
+    project: ResearchProjectId,
+    runId: ResearchRunId,
+    id: string,
+  ) {
+    const { job, artifacts } = yield* Effect.try({
+      try: () => runEvidence(project, runId),
+      catch: () => new ResearchOperationError({ operation: "read research run manifest" }),
+    });
+    const artifact = artifacts.find((entry) => entry.id === id);
+    if (!job || !artifact)
+      return yield* new ResearchOperationError({ operation: "unknown research artifact" });
+    return yield* files.readArtifact(job.id, artifact);
+  });
+  const retryCollection = Effect.fn("ResearchComputeService.retryCollection")(function* (
+    project: ResearchProjectId,
+    runId: ResearchRunId,
+  ) {
+    const row = runTicket(project, runId);
+    const run = store.ledger.run(project, runId);
+    const job = run && store.ledger.runJob(run);
+    const ticket = row?.ticket ? scheduler.status(String(row.ticket)) : undefined;
+    if (
+      !run?.endedAt ||
+      !job ||
+      !ticket ||
+      ticket.native !== job.id ||
+      (job.collectionStatus !== "failed" && job.collectionStatus !== "partial")
+    )
+      return yield* new ResearchOperationError({
+        operation: "no incomplete collection for this run",
+      });
+    const backend = scheduler.backendForTicket(String(row?.ticket));
+    if (!backend)
+      return yield* new ResearchOperationError({ operation: "research job backend unavailable" });
+    const collection = yield* collectAttempt(backend, job.id, run.id);
+    return yield* store.write("retry research collection", project, () => {
+      const details = saveAttempt(
+        run,
+        collection,
+        !job.preempted,
+        ticket.phase === "succeeded",
+        job,
+      );
+      store.ledger.putJob(project, { ...job, ...details });
+      if (
+        job.preempted ||
+        !collection.receipts.some(({ entry }) => entry.operation !== "artifacts")
+      )
+        return;
+      completeRun(lookup(run.id), String(ticket.phase), {
+        gpuHours: run.gpuHours,
+        usd: run.computeUsd ?? 0,
+      });
+    });
+  }, tickLock.withPermits(1));
   const jobLogs = Effect.fn("ResearchComputeService.jobLogs")(function* (
     project: ResearchProjectId,
     runId: ResearchRunId,
@@ -1616,6 +1780,7 @@ const make = Effect.gen(function* () {
       return {
         text: "No configured backend could run this job within the reserved budget.",
         truncated: false,
+        live: false,
       };
     if (
       ticket?.phase === "failed" &&
@@ -1624,22 +1789,28 @@ const make = Effect.gen(function* () {
       return {
         text: "Could not stage the job workspace. Check the source folder, backend workspace and rsync connection.",
         truncated: false,
+        live: false,
       };
-    if (!ticket?.native) return { text: "", truncated: false };
+    if (!ticket?.native) return { text: "", truncated: false, live: false };
     const archived = store.db
       .prepare("SELECT text,truncated FROM research_job_logs WHERE job=? AND run=?")
       .get(ticket.native, runId);
-    if (archived) return { text: String(archived.text), truncated: Boolean(archived.truncated) };
+    if (archived)
+      return { text: String(archived.text), truncated: Boolean(archived.truncated), live: false };
     const backend = scheduler.backendForTicket(String(row.ticket));
     if (!backend)
       return yield* new ResearchOperationError({ operation: "research job backend unavailable" });
-    return yield* readLog(backend, JobId.make(String(ticket.native)));
+    return {
+      ...(yield* readLog(backend, JobId.make(String(ticket.native)))),
+      live: ticket.phase === "active",
+    };
   }, tickLock.withPermits(1));
   const cancelJob = Effect.fn("ResearchComputeService.cancelJob")(
     function* (project: ResearchProjectId, runId: ResearchRunId) {
       yield* store.write("cancel research job in this project", project, () => {
         const row = runTicket(project, runId);
-        if (!row?.ticket) throw Error("No queued job for this run");
+        if (!row?.ticket || store.ledger.run(project, runId)?.endedAt)
+          throw Error("No queued job for this run");
         scheduler.cancel(String(row.ticket));
       });
       yield* tick();
@@ -1709,6 +1880,9 @@ const make = Effect.gen(function* () {
       !stopped() && weeklyLlmUsd(id) < (store.ledger.project(id)?.budget.llmUsdPerWeek ?? 0),
     setSpendSettings,
     setStopped,
+    getRunDetail,
+    getArtifact,
+    retryCollection,
     jobLogs,
     predictionRows,
     cancelJob,

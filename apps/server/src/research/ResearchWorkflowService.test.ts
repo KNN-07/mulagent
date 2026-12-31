@@ -921,7 +921,8 @@ it.effect(
                   settled.push(keep);
                   return "checkpoint";
                 }),
-              jobLogs: () => Effect.succeed({ text: "checked run log", truncated: false }),
+              jobLogs: () =>
+                Effect.succeed({ text: "checked run log", truncated: false, live: false }),
               verifyLean: (statement, term, counterexample) => {
                 expect([statement, term, counterexample]).toEqual(["True", "True.intro", false]);
                 return Effect.succeed({
