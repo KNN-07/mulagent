@@ -4,7 +4,7 @@ import { describe, expect, it } from "vite-plus/test";
 import {
   applyCloudGpuSelection,
   backendCardForKind,
-  claimProbedField,
+  claimField,
   clearLocalProbe,
   createDefaultBackendDraft,
   draftFromBackendConfig,
@@ -382,7 +382,7 @@ describe("backendSetup.logic", () => {
     };
     // Zero is also the default, so only ownership can tell that the user chose it.
     const draft = { ...createDefaultBackendDraft("local"), label: "Box", gpusTotal: "0" };
-    const typed = { draft, ownership: claimProbedField({}, "gpusTotal", "0") };
+    const typed = { draft, ownership: claimField({}, "gpusTotal", "0") };
     const filled = fillFromLocalProbe(typed, probe);
     expect(filled.draft).toMatchObject({
       gpusTotal: "0",
@@ -392,15 +392,22 @@ describe("backendSetup.logic", () => {
     });
     expect(clearLocalProbe(filled)).toEqual(typed);
 
+    // One GPU is also the SSH default, which must not turn it back into this machine's zero.
+    const oneGpu = { ...draft, gpusTotal: "1" };
+    for (const owned of ["all", claimField({}, "gpusTotal", "1")] as const) {
+      const remote = switchDraftKind(oneGpu, "ssh", owned);
+      expect(switchDraftKind(remote, "local", owned).gpusTotal).toBe("1");
+    }
+
     // A value the user confirmed stays, even when it equals what the probe found.
     const confirmed = {
       ...filled,
-      ownership: claimProbedField(filled.ownership, "accelerator", "NVIDIA RTX 4090"),
+      ownership: claimField(filled.ownership, "accelerator", "NVIDIA RTX 4090"),
     };
     expect(clearLocalProbe(confirmed).draft.accelerator).toBe("NVIDIA RTX 4090");
     const withImage = {
       ...filled,
-      ownership: claimProbedField(filled.ownership, "defaultImage", "train:v1"),
+      ownership: claimField(filled.ownership, "defaultImage", "train:v1"),
     };
     expect(clearLocalProbe(withImage).draft.containerRuntime).toBe("podman");
   });

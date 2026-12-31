@@ -382,10 +382,24 @@ export function createDefaultBackendDraft(kind: BackendKind = "local"): BackendF
   };
 }
 
-export function switchDraftKind(draft: BackendFormDraft, nextKind: BackendKind): BackendFormDraft {
+/**
+ * Moves a draft to another kind, swapping values still at the old kind's default for the new one's.
+ * Fields the user owns are kept, and "all" keeps every value of a backend that already exists.
+ */
+export function switchDraftKind(
+  draft: BackendFormDraft,
+  nextKind: BackendKind,
+  owned: FieldOwnership | "all" = {},
+): BackendFormDraft {
   if (draft.kind === nextKind) return draft;
   const prev = KIND_DEFAULTS[draft.kind];
   const next = KIND_DEFAULTS[nextKind];
+  const carry = <K extends Exclude<keyof KindDefaults, "cloudProvider">>(
+    field: K,
+  ): KindDefaults[K] =>
+    owned !== "all" && owned[field] !== "user" && draft[field] === prev[field]
+      ? next[field]
+      : draft[field];
   const switched: BackendFormDraft = {
     ...draft,
     kind: nextKind,
@@ -395,23 +409,18 @@ export function switchDraftKind(draft: BackendFormDraft, nextKind: BackendKind):
     network: "",
     allowBare: undefined,
     isolatedNetwork: undefined,
-    workRoot: draft.workRoot === prev.workRoot ? next.workRoot : draft.workRoot,
-    maxConcurrent:
-      draft.maxConcurrent === prev.maxConcurrent ? next.maxConcurrent : draft.maxConcurrent,
-    spendCapUsd: draft.spendCapUsd === prev.spendCapUsd ? next.spendCapUsd : draft.spendCapUsd,
-    gpusTotal: draft.gpusTotal === prev.gpusTotal ? next.gpusTotal : draft.gpusTotal,
-    usdPerGpuHour:
-      draft.usdPerGpuHour === prev.usdPerGpuHour ? next.usdPerGpuHour : draft.usdPerGpuHour,
-    preemptible: draft.preemptible === prev.preemptible ? next.preemptible : draft.preemptible,
-    nodes: nextKind === "ray" || draft.nodes === prev.nodes ? next.nodes : draft.nodes,
-    gpusPerNode:
-      nextKind === "ray" || draft.gpusPerNode === prev.gpusPerNode
-        ? next.gpusPerNode
-        : draft.gpusPerNode,
-    namespace: draft.namespace === prev.namespace ? next.namespace : draft.namespace,
-    ...(nextKind === "cloud" || nextKind === "local" || nextKind === "kubernetes"
-      ? { host: "", sshPort: "", sshHostKeyAlias: "", sshJumpHost: "" }
-      : {}),
+    workRoot: carry("workRoot"),
+    maxConcurrent: carry("maxConcurrent"),
+    spendCapUsd: carry("spendCapUsd"),
+    gpusTotal: carry("gpusTotal"),
+    usdPerGpuHour: carry("usdPerGpuHour"),
+    preemptible: carry("preemptible"),
+    nodes: nextKind === "ray" ? next.nodes : carry("nodes"),
+    gpusPerNode: nextKind === "ray" ? next.gpusPerNode : carry("gpusPerNode"),
+    namespace: carry("namespace"),
+    ...(usesSshHost(nextKind)
+      ? {}
+      : { host: "", sshPort: "", sshHostKeyAlias: "", sshJumpHost: "" }),
   };
   if (nextKind === "cloud") {
     return normalizeCloudDraft(switched, switched.cloudProvider);
@@ -445,12 +454,12 @@ export function updateDraftField<K extends keyof BackendFormDraft>(
 const PROBED_FIELDS = ["gpusTotal", "accelerator", "containerRuntime", "workRoot"] as const;
 export type ProbedField = (typeof PROBED_FIELDS)[number];
 
-/** Who last set each field the local probe can fill: the probe, the user, or (absent) nobody. */
-export type ProbeOwnership = Partial<Record<ProbedField, "probe" | "user">>;
+/** Who last set each field: the local probe, the user, or (absent) nobody. */
+export type FieldOwnership = Partial<Record<keyof BackendFormDraft, "probe" | "user">>;
 
 export interface ProbedDraft {
   readonly draft: BackendFormDraft;
-  readonly ownership: ProbeOwnership;
+  readonly ownership: FieldOwnership;
 }
 
 function probedDraftFields(probe: LocalComputeProbe): Pick<BackendFormDraft, ProbedField> {
@@ -509,16 +518,17 @@ export function clearLocalProbe({ draft, ownership }: ProbedDraft): ProbedDraft 
   };
 }
 
-export function claimProbedField(
-  ownership: ProbeOwnership,
+export function claimField(
+  ownership: FieldOwnership,
   field: keyof BackendFormDraft,
   value: BackendFormDraft[keyof BackendFormDraft],
-): ProbeOwnership {
-  const claimed = PROBED_FIELDS.find((candidate) => candidate === field);
-  if (claimed) return { ...ownership, [claimed]: "user" };
-  // The image the user entered runs in the current runtime, so the two now belong together.
-  if (field === "defaultImage" && value) return { ...ownership, containerRuntime: "user" };
-  return ownership;
+): FieldOwnership {
+  return {
+    ...ownership,
+    [field]: "user",
+    // The image the user entered runs in the current runtime, so the two now belong together.
+    ...(field === "defaultImage" && value ? { containerRuntime: "user" as const } : {}),
+  };
 }
 
 export function matchesLocalProbe(draft: BackendFormDraft, probe: LocalComputeProbe): boolean {

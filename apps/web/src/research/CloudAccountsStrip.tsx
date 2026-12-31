@@ -135,6 +135,8 @@ export function CloudAccountsStrip({
             environmentId={environmentId}
             provider={openProvider}
             version={version}
+            // Closing the panel mid-request drops its answer, so the old status has to go here.
+            onAccountChange={() => setReported(({ [openProvider]: _changed, ...others }) => others)}
             onStatusChange={(status) =>
               setReported((previous) => ({ ...previous, [openProvider]: { version, status } }))
             }

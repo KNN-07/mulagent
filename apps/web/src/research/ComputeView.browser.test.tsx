@@ -415,7 +415,17 @@ describe("ComputeView setup workflows", () => {
     await expect.element(dialog.getByLabelText("RunPod API key")).toBeInTheDocument();
     await userEvent.click(dialog.getByRole("button", { name: "Cancel" }));
     await expect.element(runpod.getByText("Not connected")).toBeInTheDocument();
-    await expect.element(screen.getByLabelText("RunPod API key")).toBeInTheDocument();
+
+    // Closing the panel before a disconnect finishes must not leave the old status behind.
+    await userEvent.type(screen.getByLabelText("RunPod API key"), "rpa_page");
+    await userEvent.click(screen.getByRole("button", { name: "Connect", exact: true }));
+    await expect.element(runpod.getByText("Connected")).toBeInTheDocument();
+    const disconnect = Promise.withResolvers<void>();
+    mockState.disconnectCloudProvider.mockReturnValueOnce(disconnect.promise);
+    await userEvent.click(screen.getByRole("button", { name: "Disconnect" }));
+    await userEvent.click(runpod);
+    await act(() => disconnect.resolve());
+    await expect.element(runpod.getByText("Check status")).toBeInTheDocument();
   });
 
   it("hides cloud accounts from people who can read the setup but not manage the environment", async () => {
@@ -435,7 +445,7 @@ describe("ComputeView setup workflows", () => {
     const existing: BackendConfig = {
       ...laptop,
       defaultImage: "train:v1",
-      description: { ...laptop.description, gpusTotal: 2, accelerator: "NVIDIA RTX 4090" },
+      description: { ...laptop.description, gpusTotal: 1, accelerator: "NVIDIA RTX 4090" },
     };
     setupCompute({ backendConfigs: [existing], discovery: GPU_WORKSTATION });
     await using screen = await render(
@@ -443,11 +453,13 @@ describe("ComputeView setup workflows", () => {
     );
     await userEvent.click(screen.getByRole("button", { name: "Edit local · laptop" }));
     const dialog = setupDialog();
-    await expect.element(dialog.getByText("Filled in below")).toBeInTheDocument();
+    await expect
+      .element(dialog.getByRole("button", { name: "Use detected values" }))
+      .toBeInTheDocument();
     for (const type of ["Remote GPU server", "This machine"]) {
       await userEvent.click(dialog.getByLabelText("Backend type"));
       await userEvent.click(page.getByRole("option", { name: type }));
-      await expect.element(dialog.getByLabelText("Total GPUs")).toHaveValue(2);
+      await expect.element(dialog.getByLabelText("Total GPUs")).toHaveValue(1);
     }
     await userEvent.click(dialog.getByRole("button", { name: "Save changes" }));
     await expect.element(dialog).not.toBeInTheDocument();

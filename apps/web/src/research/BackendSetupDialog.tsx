@@ -40,7 +40,7 @@ import {
   BACKEND_CARD_LABELS,
   BACKEND_CARD_TYPES,
   backendCardForKind,
-  claimProbedField,
+  claimField,
   clearLocalProbe,
   createDefaultBackendDraft,
   draftFromBackendConfig,
@@ -60,7 +60,7 @@ import {
   type BackendCardType,
   type BackendFormDraft,
   type BackendFormField,
-  type ProbeOwnership,
+  type FieldOwnership,
   type QueueScheduler,
 } from "./backendSetup.logic";
 import { errorMessage, getResearchClient, reportMutationError } from "./researchStore";
@@ -127,7 +127,7 @@ function BackendSetupForm({
     initialConfig ? hasAdvancedConfigValues(initialConfig) : false,
   );
   const [gatewayOpen, setGatewayOpen] = useState(() => hasGatewayValues(draft));
-  const [probeOwnership, setProbeOwnership] = useState<ProbeOwnership>({});
+  const [ownership, setOwnership] = useState<FieldOwnership>({});
   const [autofillDone, setAutofillDone] = useState(false);
   const [reviewedConfig, setReviewedConfig] = useState<BackendConfig | null>(null);
   const [showValidation, setShowValidation] = useState(false);
@@ -176,7 +176,7 @@ function BackendSetupForm({
     errors: showValidation ? placeBackendErrors(draft, validation.errors) : {},
     update: (field, value) => {
       changeDraft((prev) => updateDraftField(prev, field, value, localProbe));
-      setProbeOwnership((prev) => claimProbedField(prev, field, value));
+      setOwnership((prev) => claimField(prev, field, value));
     },
   };
 
@@ -198,11 +198,15 @@ function BackendSetupForm({
 
   const handleCardChange = (nextCard: BackendCardType) => {
     // An existing backend's values are its own, whatever this machine looks like.
-    const current = isEditing
-      ? { draft, ownership: probeOwnership }
-      : clearLocalProbe({ draft, ownership: probeOwnership });
-    setDraft(switchDraftKind(current.draft, kindForBackendCard(nextCard, lastQueueScheduler)));
-    setProbeOwnership(current.ownership);
+    const current = isEditing ? { draft, ownership } : clearLocalProbe({ draft, ownership });
+    setDraft(
+      switchDraftKind(
+        current.draft,
+        kindForBackendCard(nextCard, lastQueueScheduler),
+        isEditing ? "all" : current.ownership,
+      ),
+    );
+    setOwnership(current.ownership);
     setAutofillDone(false);
     setSubmitError(null);
     setShowValidation(false);
@@ -274,9 +278,9 @@ function BackendSetupForm({
       void submit("save");
     } else if (step === TYPE_STEP) {
       if (draft.kind === "local" && localProbe && !autofillDone) {
-        const filled = fillFromLocalProbe({ draft, ownership: probeOwnership }, localProbe);
+        const filled = fillFromLocalProbe({ draft, ownership }, localProbe);
         setDraft(filled.draft);
-        setProbeOwnership(filled.ownership);
+        setOwnership(filled.ownership);
       }
       openStep(CONFIGURE_STEP);
     } else {
@@ -401,12 +405,9 @@ function BackendSetupForm({
                     onGatewayOpenChange={setGatewayOpen}
                     onUseDetected={() => {
                       if (!localProbe) return;
-                      const applied = applyLocalProbe(
-                        { draft, ownership: probeOwnership },
-                        localProbe,
-                      );
+                      const applied = applyLocalProbe({ draft, ownership }, localProbe);
                       setDraft(applied.draft);
-                      setProbeOwnership(applied.ownership);
+                      setOwnership(applied.ownership);
                       setAutofillDone(true);
                       setSubmitError(null);
                     }}
@@ -415,7 +416,9 @@ function BackendSetupForm({
                     }
                     onQueueSchedulerChange={(scheduler) => {
                       setLastQueueScheduler(scheduler);
-                      changeDraft((prev) => switchDraftKind(prev, scheduler));
+                      changeDraft((prev) =>
+                        switchDraftKind(prev, scheduler, isEditing ? "all" : ownership),
+                      );
                     }}
                     onCloudProviderChange={(provider) =>
                       changeDraft((prev) => switchCloudProvider(prev, provider))
