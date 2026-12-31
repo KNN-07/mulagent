@@ -153,11 +153,15 @@ export function researchBudgetRequest(
   const seed = gate.budgetRequest?.seed ?? body?.seed;
   const gpuHours = gate.budgetRequest?.gpuHours ?? body?.gpuHours;
   const maximumUsd = gate.budgetRequest?.maximumUsd ?? body?.maximumUsd;
-  if (gpuHours === undefined && maximumUsd === undefined && !body?.change) return undefined;
   const branchId = snapshot && researchGateBranchId(snapshot, gate);
+  const branch = snapshot?.branches.find((candidate) => candidate.id === branchId);
   const run = gate.runId && snapshot?.runs.find((candidate) => candidate.id === gate.runId);
+  const recognized =
+    body &&
+    (run || branch || body.change || [seed, gpuHours, maximumUsd].some((n) => n !== undefined));
+  if (!gate.budgetRequest && !recognized) return undefined;
   return {
-    branch: snapshot?.branches.find((branch) => branch.id === branchId),
+    branch,
     change: (run ? run.change : body?.change)?.trim() || undefined,
     seed,
     gpuHours,

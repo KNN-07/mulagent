@@ -118,6 +118,19 @@ describe("mobile research decisions", () => {
       maximumUsd: undefined,
       note: undefined,
     });
+    const unreadable = { gpuHours: undefined, maximumUsd: undefined, note: undefined };
+    expect(request('{"seed":7,"gpuHours":null,"maximumUsd":"unknown"}')).toEqual({
+      ...unreadable,
+      branch: undefined,
+      seed: 7,
+      change: undefined,
+    });
+    expect(request('{"gpuHours":null}', { runId: run.id })).toEqual({
+      ...unreadable,
+      branch,
+      seed: undefined,
+      change: run.change,
+    });
     expect(request("Two more seeds", { budgetRequest })?.note).toBe("Two more seeds");
     expect(request("Approve four GPU-hours?")).toBeUndefined();
   });
