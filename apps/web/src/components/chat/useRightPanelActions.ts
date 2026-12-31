@@ -28,11 +28,11 @@ import {
   selectThreadRightPanelState,
   type FileTabMode,
   type RightPanelSurface,
-  toggleResearchPanel,
   useRightPanelStore,
   withPullRequestUrlHost,
 } from "../../rightPanelStore";
 import { closeRightPanel } from "../../lib/closeRightPanel";
+import { toggleResearchPanel } from "../../lib/toggleResearchPanel";
 import { requestWorkspaceContentFocus, requestWorkspaceFocus } from "../../lib/workspaceFocus";
 import { readThreadPreviewState, setActivePreviewTab } from "../../previewStateStore";
 import { isBrowserSettingsReadError } from "../../browser/openFileInPreview";

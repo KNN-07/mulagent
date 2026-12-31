@@ -26,6 +26,7 @@ const mockState: {
   snapshot: ResearchWorkspaceSnapshot | null;
   projects: ReadonlyArray<ResearchProject>;
   canOperate: boolean;
+  stale: boolean;
   activateProject: ReturnType<typeof vi.fn>;
   answerGate: ReturnType<typeof vi.fn>;
   skipGate: ReturnType<typeof vi.fn>;
@@ -40,6 +41,7 @@ const mockState: {
   snapshot: null,
   projects: [],
   canOperate: true,
+  stale: false,
   activateProject: vi.fn(),
   answerGate: vi.fn(),
   skipGate: vi.fn(),
@@ -80,7 +82,7 @@ vi.mock("./researchStore", () => ({
     status: mockState.snapshot ? ("ready" as const) : ("missing" as const),
     data: mockState.snapshot,
     error: null,
-    stale: false,
+    stale: mockState.stale,
   }),
   useResearchActivity: () => ({ status: "ready" as const, data: null, error: null, stale: false }),
   useResearchBackends: () => ({
@@ -133,6 +135,7 @@ function setup(snapshot: ResearchWorkspaceSnapshot) {
   mockState.snapshot = snapshot;
   mockState.projects = [snapshot.project];
   mockState.canOperate = true;
+  mockState.stale = false;
   mockState.activateProject = vi.fn().mockResolvedValue(snapshot.project);
   mockState.answerGate = vi.fn().mockResolvedValue({});
   mockState.skipGate = vi.fn().mockResolvedValue({});
@@ -283,6 +286,41 @@ describe("research workspace browser interactions", () => {
       `/research/env/remote/projects/${base.project.projectId}/experiments`,
     );
     expect(screen.router?.state.location.hash).toBe(`run-${run.id}`);
+  });
+
+  it("offers no decision, Keep or Undo in the Research tab while its snapshot is stale", async () => {
+    const base = createInitialSeedSnapshots().find((s) => s.project.id === WORLD_MODEL_PROJECT_ID)!;
+    const branch = base.branches[0]!;
+    const threadId = ThreadId.make("experiment-thread");
+    setup({
+      ...base,
+      branches: [{ ...branch, threadId }],
+      pendingEdits: {
+        [branch.id]: {
+          checkpointId: "checkpoint",
+          filesChanged: 1,
+          additions: 2,
+          deletions: 1,
+          summary: "Shorter horizon",
+        },
+      },
+    });
+    const panel = () => (
+      <ThreadResearchRail
+        environmentId={EnvironmentId.make("remote")}
+        projectId={base.project.projectId}
+        threadId={threadId}
+      />
+    );
+    await using screen = await render(panel());
+    await expect.element(screen.getByRole("button", { name: "Keep" })).toBeEnabled();
+    await expect.element(screen.getByRole("button", { name: "Continue" })).toBeVisible();
+
+    mockState.stale = true;
+    await screen.rerender(panel());
+    await expect.element(screen.getByRole("button", { name: "Keep" })).toBeDisabled();
+    await expect.element(screen.getByRole("button", { name: "Undo" })).toBeDisabled();
+    await expect.element(screen.getByRole("button", { name: "Continue" })).not.toBeInTheDocument();
   });
 
   it("clears map guidance when the linked recipient changes", async () => {

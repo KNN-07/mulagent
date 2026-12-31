@@ -306,7 +306,8 @@ interface RightPanelStoreState {
     /** For tabs that closed: the tab that opened each one, to return to when it was active. */
     openerTabIds?: ReadonlyMap<string, string>,
   ) => void;
-  reconcileFileSurfaces: (ref: ScopedThreadRef, workspaceAvailable: boolean) => void;
+  /** Drops the tabs that need a project: files and research. */
+  reconcileWorkspaceSurfaces: (ref: ScopedThreadRef, workspaceAvailable: boolean) => void;
   /** Drops panel terminals the server listed before, in the same snapshot, and no longer does. */
   reconcileTerminalSurfaces: (
     ref: ScopedThreadRef,
@@ -827,9 +828,14 @@ function normalizeRevealLine(line: number | undefined): number | null {
 export function migratePersistedRightPanelState(persistedState: unknown): {
   byThreadKey: Record<string, ThreadRightPanelState>;
   threadPanelVisibilityByThreadKey: Record<string, ThreadPanelVisibility>;
+  terminalObservationsByThreadKey: Record<string, PanelTerminalObservation>;
 } {
   if (!persistedState || typeof persistedState !== "object") {
-    return { byThreadKey: {}, threadPanelVisibilityByThreadKey: {} };
+    return {
+      byThreadKey: {},
+      threadPanelVisibilityByThreadKey: {},
+      terminalObservationsByThreadKey: {},
+    };
   }
   const byThreadKey =
     "byThreadKey" in persistedState &&
@@ -1053,7 +1059,25 @@ export function migratePersistedRightPanelState(persistedState: unknown): {
           }),
         )
       : {};
-  return { byThreadKey, threadPanelVisibilityByThreadKey };
+  const terminalObservationsByThreadKey =
+    "terminalObservationsByThreadKey" in persistedState &&
+    persistedState.terminalObservationsByThreadKey &&
+    typeof persistedState.terminalObservationsByThreadKey === "object"
+      ? Object.fromEntries(
+          Object.entries(
+            persistedState.terminalObservationsByThreadKey as Record<string, unknown>,
+          ).flatMap(([threadKey, value]) => {
+            if (!value || typeof value !== "object") return [];
+            const { ids, snapshotId } = value as Record<string, unknown>;
+            return Array.isArray(ids) &&
+              ids.every((id): id is string => typeof id === "string") &&
+              typeof snapshotId === "string"
+              ? [[threadKey, { ids, snapshotId }]]
+              : [];
+          }),
+        )
+      : {};
+  return { byThreadKey, threadPanelVisibilityByThreadKey, terminalObservationsByThreadKey };
 }
 
 // One counter for every file tab, so a reopened tab never reuses a request a viewer already handled.
@@ -1676,13 +1700,14 @@ export const useRightPanelStore = create<RightPanelStoreState>()(
         });
         if (next.byThreadKey !== state.byThreadKey) set(next);
       },
-      reconcileFileSurfaces: (ref, workspaceAvailable) => {
+      reconcileWorkspaceSurfaces: (ref, workspaceAvailable) => {
         if (workspaceAvailable) return;
         const state = get();
         const next = automaticUpdate(state, scopedThreadKey(ref), (current) => {
           const surfaces = current.surfaces.filter(
             (surface) =>
               surface.kind !== "files" &&
+              surface.kind !== "research" &&
               (surface.kind !== "file" || surface.attachment !== undefined),
           );
           if (surfaces.length === current.surfaces.length) return current;
@@ -1929,13 +1954,6 @@ export function selectThreadRightPanelState(
 ): ThreadRightPanelState {
   if (!ref) return EMPTY_THREAD_STATE;
   return byThreadKey[scopedThreadKey(ref)] ?? EMPTY_THREAD_STATE;
-}
-
-/** Opens or focuses the thread's Research tab, or closes the panel while that tab is showing. */
-export function toggleResearchPanel(ref: ScopedThreadRef): void {
-  const { byThreadKey, open, close } = useRightPanelStore.getState();
-  if (selectActiveRightPanel(byThreadKey, rightPanelHostRef(ref)) === "research") close(ref);
-  else open(ref, "research");
 }
 
 export function isRightPanelOpen(ref: ScopedThreadRef | null): boolean {

@@ -144,6 +144,7 @@ import {
   useEnvironmentScope,
   useEnvironmentsWithScope,
 } from "~/state/session";
+import { toggleResearchPanel } from "../lib/toggleResearchPanel";
 import { NewResearchProjectDialog } from "../research/NewResearchProjectDialog";
 import { useActiveResearchEnvironmentId } from "./sidebar/SidebarResearchNav";
 import { sourceControlEnvironment } from "../state/sourceControl";
@@ -205,7 +206,6 @@ import {
   ISSUES_PANEL_REF,
   PULL_REQUESTS_PANEL_REF,
   selectActiveRightPanel,
-  toggleResearchPanel,
   useRightPanelStore,
 } from "../rightPanelStore";
 import {

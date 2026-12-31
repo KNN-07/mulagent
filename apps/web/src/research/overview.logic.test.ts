@@ -2,6 +2,7 @@ import { ThreadId } from "@t3tools/contracts/baseSchemas";
 import {
   BackendId,
   BranchId,
+  FindingId,
   ResearchRunId,
   type BackendDescription,
   type ResearchActivity,
@@ -17,6 +18,8 @@ import {
   deriveProjectComputeBreakdown,
   deriveProjectOverviewStats,
   deriveRecentActivityFeed,
+  deriveThreadLiveRuns,
+  deriveThreadNeedsYou,
   isDormantResearchProject,
   resolveProjectStatus,
 } from "./overview.logic";
@@ -119,6 +122,80 @@ describe("overview.logic", () => {
     expect(deriveNeedsYouItems({ ...snapshot, findings: [], gates: [publish] })).toMatchObject([
       { kind: "gate-question", gate: publish },
     ]);
+  });
+
+  it("attributes what waits on a branch's thread, and leaves an unmatched budget gate unattributed", () => {
+    const [a, b] = snapshot.branches;
+    const template = snapshot.runs[0]!;
+    const inputs = { seed: 1, change: "wider net", sourceCommit: "abc123" };
+    const held = (id: string, branchId: BranchId) => ({
+      ...template,
+      ...inputs,
+      id: ResearchRunId.make(id),
+      branchId,
+      specHash: "spec",
+      status: "queued" as const,
+    });
+    const budget = {
+      ...snapshot.gates.find((gate) => gate.kind === "question")!,
+      id: GateId.make("budget"),
+      kind: "budget" as const,
+      nodeId: undefined,
+      status: "open" as const,
+      body: JSON.stringify({ ...inputs, spec: { specHash: "spec" }, gpuHours: 4 }),
+    };
+    const onB = (runs: typeof snapshot.runs, body = budget.body) =>
+      deriveThreadNeedsYou(
+        { ...snapshot, findings: [], gates: [{ ...budget, body }], runs },
+        { branchId: b!.id },
+      ).map((item) => item.branch?.id ?? null);
+    expect(onB([held("run-a", a!.id)])).toEqual([a!.id]);
+    expect(onB([held("run-b", b!.id), { ...held("run-a", a!.id), seed: 2 }])).toEqual([b!.id]);
+    // Two branches holding the same inputs cannot be told apart, nor can a body in another form.
+    expect(onB([held("run-a", a!.id), held("run-b", b!.id)])).toEqual([null]);
+    expect(onB([held("run-a", a!.id)], "Approve 4 GPU-hours")).toEqual([null]);
+
+    const review = { ...snapshot.findings[0]!, status: "critic-passed" as const };
+    const cites = (id: string, runs: ReadonlyArray<string>) => ({
+      ...review,
+      id: FindingId.make(id),
+      evidenceRunIds: runs.map((run) => ResearchRunId.make(run)),
+    });
+    expect(
+      deriveThreadNeedsYou(
+        {
+          ...snapshot,
+          gates: [],
+          findings: [cites("only-a", ["run-a"]), cites("both", ["run-a", "run-b"])],
+          runs: [held("run-a", a!.id), held("run-b", b!.id)],
+        },
+        { branchId: b!.id },
+      ).map((item) => [item.id, item.branch?.id]),
+    ).toEqual([
+      ["finding:both", b!.id],
+      ["finding:only-a", a!.id],
+    ]);
+  });
+
+  it("follows a branch's own active runs, then the project's, with queued runs only when none run", () => {
+    const [a, b, c] = snapshot.branches;
+    const run = (id: string, branchId: BranchId, status: "running" | "queued") => ({
+      ...snapshot.runs[0]!,
+      id: ResearchRunId.make(id),
+      branchId,
+      status,
+    });
+    const runs = [
+      run("a-running", a!.id, "running"),
+      run("a-queued", a!.id, "queued"),
+      run("b-queued", b!.id, "queued"),
+    ];
+    const live = (branchId: BranchId | null) =>
+      deriveThreadLiveRuns({ ...snapshot, runs }, branchId).map((entry) => entry.run.id);
+    expect(live(a!.id)).toEqual(["a-running"]);
+    expect(live(b!.id)).toEqual(["b-queued"]);
+    expect(live(c!.id)).toEqual(["a-running"]);
+    expect(live(null)).toEqual(["a-running"]);
   });
 
   it("groups per-run GPU hours by backend and omits untimestamped activity items", () => {

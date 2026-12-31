@@ -1,5 +1,11 @@
 import type { EnvironmentId, ProjectId, ThreadId } from "@t3tools/contracts/baseSchemas";
-import type { GateId, ResearchBranch, Run } from "@t3tools/contracts/research";
+import type {
+  Gate,
+  GateId,
+  ResearchBranch,
+  ResearchProject,
+  Run,
+} from "@t3tools/contracts/research";
 import { Link } from "@tanstack/react-router";
 import { part, plural, T, useGT, useMessages, Var } from "gt-react";
 import {
@@ -9,7 +15,7 @@ import {
   GitCompareArrowsIcon,
   LockIcon,
 } from "lucide-react";
-import { type ReactNode, useState } from "react";
+import { type ReactElement, type ReactNode, useState } from "react";
 
 import { Badge } from "~/components/ui/badge";
 import { Button } from "~/components/ui/button";
@@ -81,7 +87,7 @@ function BranchName({ branch }: { readonly branch: ResearchBranch }) {
   );
 }
 
-/** Names the branch an item came from when it is not the thread's own. */
+/** On a branch's thread, says when an item came from another branch or from none. */
 function OtherBranchNote({
   branch,
   own,
@@ -89,10 +95,10 @@ function OtherBranchNote({
   readonly branch: ResearchBranch | null;
   readonly own: ResearchBranch | null;
 }) {
-  if (branch === null || branch.id === own?.id) return null;
+  if (branch?.id === own?.id) return null;
   return (
     <p className="truncate px-1 text-xs text-muted-foreground">
-      <BranchName branch={branch} />
+      {branch ? <BranchName branch={branch} /> : <T>Project-wide</T>}
     </p>
   );
 }
@@ -112,6 +118,75 @@ function SectionHeader({
   );
 }
 
+function ReviewCard({
+  title,
+  detail,
+  link,
+}: {
+  readonly title: ReactNode;
+  readonly detail: ReactNode;
+  readonly link: ReactElement;
+}) {
+  return (
+    <div className="flex items-center justify-between gap-3 rounded-xl border border-warning/30 bg-warning-surface/60 p-3.5 text-xs">
+      <div className="min-w-0 flex-1 wrap-anywhere">
+        <div className="font-medium text-foreground">{title}</div>
+        <div className="mt-0.5 text-muted-foreground">{detail}</div>
+      </div>
+      <Button size="xs" variant="default" render={link}>
+        <T>Review</T>
+      </Button>
+    </div>
+  );
+}
+
+function GateItem({
+  environmentId,
+  projectId,
+  gate,
+  branch,
+  own,
+}: ResearchLocation & {
+  readonly gate: Gate;
+  readonly branch: ResearchBranch | null;
+  readonly own: ResearchBranch | null;
+}) {
+  const client = getResearchClient();
+  // Approving spends a branch's compute, so it is not offered without naming the branch.
+  if (gate.kind === "budget" && branch === null) {
+    return (
+      <ReviewCard
+        title={gate.title}
+        detail={
+          <T>Could not tell which branch asks for this compute. Review it in the overview.</T>
+        }
+        link={
+          <Link
+            to="/research/env/$environmentId/projects/$projectId"
+            params={{ environmentId, projectId }}
+          />
+        }
+      />
+    );
+  }
+  return (
+    <>
+      <OtherBranchNote branch={branch} own={own} />
+      <DecisionQuestionCard
+        gate={gate}
+        environmentId={environmentId}
+        compact
+        onAnswer={async (optionIds, note) => {
+          await client.answerGate(gate.id, optionIds, note, environmentId);
+        }}
+        onSkip={async () => {
+          await client.skipGate(gate.id, environmentId);
+        }}
+      />
+    </>
+  );
+}
+
 function NeedsYouSection({
   environmentId,
   projectId,
@@ -120,7 +195,6 @@ function NeedsYouSection({
   gateId,
 }: SnapshotSectionProps & { readonly gateId: GateId | undefined }) {
   const gt = useGT();
-  const client = getResearchClient();
   const items = deriveThreadNeedsYou(snapshot, { gateId, branchId: branch?.id ?? null });
   if (items.length === 0) return null;
   // The first question and the first claim review, so neither hides the other.
@@ -132,44 +206,36 @@ function NeedsYouSection({
     <section aria-label={gt`Needs you`} className="flex flex-col gap-1.5">
       {shown.map((item) => (
         <div key={item.id} className="flex flex-col gap-1.5">
-          <OtherBranchNote branch={item.branch} own={branch} />
           {item.kind === "gate-question" ? (
-            <DecisionQuestionCard
-              gate={item.gate}
+            <GateItem
               environmentId={environmentId}
-              compact
-              onAnswer={async (optionIds, note) => {
-                await client.answerGate(item.gate.id, optionIds, note, environmentId);
-              }}
-              onSkip={async () => {
-                await client.skipGate(item.gate.id, environmentId);
-              }}
+              projectId={projectId}
+              gate={item.gate}
+              branch={item.branch}
+              own={branch}
             />
           ) : (
-            <div className="flex items-center justify-between gap-3 rounded-xl border border-warning/30 bg-warning-surface/60 p-3.5 text-xs">
-              <div className="min-w-0 flex-1">
-                <div className="font-medium wrap-anywhere text-foreground">
+            <>
+              <OtherBranchNote branch={item.branch} own={branch} />
+              <ReviewCard
+                title={
                   <T>
                     Review gate · claim <Var>{item.finding.label}</Var>
                   </T>
-                </div>
-                <div className="mt-0.5 line-clamp-2 wrap-anywhere text-muted-foreground" dir="auto">
-                  {item.finding.claim}
-                </div>
-              </div>
-              <Button
-                size="xs"
-                variant="default"
-                render={
+                }
+                detail={
+                  <span className="line-clamp-2" dir="auto">
+                    {item.finding.claim}
+                  </span>
+                }
+                link={
                   <Link
                     to="/research/env/$environmentId/projects/$projectId/gates/$findingId"
                     params={{ environmentId, projectId, findingId: item.finding.id }}
                   />
                 }
-              >
-                <T>Review</T>
-              </Button>
-            </div>
+              />
+            </>
           )}
         </div>
       ))}
@@ -221,14 +287,16 @@ function PendingEditSection({
   environmentId,
   snapshot,
   branch,
+  stale,
   onOpenDiff,
 }: {
   readonly environmentId: EnvironmentId;
   readonly snapshot: ResearchWorkspaceSnapshot;
   readonly branch: ResearchBranch;
+  readonly stale: boolean;
   readonly onOpenDiff: (() => void) | undefined;
 }) {
-  const canOperate = useCanOperateResearch(environmentId);
+  const canOperate = useCanOperateResearch(environmentId) && !stale;
   const client = getResearchClient();
   const [resolving, setResolving] = useState(false);
   const pendingEdit = snapshot.pendingEdits?.[branch.id];
@@ -524,12 +592,14 @@ function MatchedBranchSection({
   snapshot,
   branch,
   live,
+  stale,
   onOpenFile,
   onOpenDiff,
 }: ResearchLocation & {
   readonly snapshot: ResearchWorkspaceSnapshot;
   readonly branch: ResearchBranch;
   readonly live: ReactNode;
+  readonly stale: boolean;
   readonly onOpenFile: ((relativePath: string) => void) | undefined;
   readonly onOpenDiff: (() => void) | undefined;
 }) {
@@ -562,6 +632,7 @@ function MatchedBranchSection({
         environmentId={environmentId}
         snapshot={snapshot}
         branch={branch}
+        stale={stale}
         onOpenDiff={onOpenDiff}
       />
 
@@ -615,7 +686,7 @@ function MatchedBranchSection({
           <ProjectContextSummary
             environmentId={environmentId}
             projectId={projectId}
-            snapshot={snapshot}
+            project={snapshot.project}
           />
         )}
       </section>
@@ -626,21 +697,17 @@ function MatchedBranchSection({
 function ProjectContextSummary({
   environmentId,
   projectId,
-  snapshot,
-}: {
-  readonly environmentId: EnvironmentId;
-  readonly projectId: ProjectId;
-  readonly snapshot: ResearchWorkspaceSnapshot;
-}) {
-  const dormant = isDormantResearchProject(snapshot.project);
+  project,
+}: ResearchLocation & { readonly project: ResearchProject }) {
+  const dormant = isDormantResearchProject(project);
   return (
     <div className="flex flex-col gap-2.5 text-xs">
       <div>
-        <div className="font-medium text-foreground" dir={textDirection(snapshot.project.title)}>
-          {snapshot.project.title}
+        <div className="font-medium text-foreground" dir={textDirection(project.title)}>
+          {project.title}
         </div>
-        <p className="mt-0.5 text-muted-foreground" dir={textDirection(snapshot.project.goal)}>
-          {dormant ? <T>Research question not set yet.</T> : snapshot.project.goal}
+        <p className="mt-0.5 text-muted-foreground" dir={textDirection(project.goal)}>
+          {dormant ? <T>Research question not set yet.</T> : project.goal}
         </p>
       </div>
       <div className="flex items-center justify-between text-muted-foreground tabular-nums">
@@ -648,14 +715,14 @@ function ProjectContextSummary({
           <T>Budget spent</T>
         </span>
         <span className="font-mono text-foreground">
-          {snapshot.project.uncappedCompute ? (
+          {project.uncappedCompute ? (
             <T>
-              <Var>{snapshot.project.spent.gpuHours.toFixed(1)}</Var> GPU-h · uncapped
+              <Var>{project.spent.gpuHours.toFixed(1)}</Var> GPU-h · uncapped
             </T>
           ) : (
             <T>
-              <Var>{snapshot.project.spent.gpuHours.toFixed(1)}</Var> /{" "}
-              <Var>{snapshot.project.budget.gpuHours}</Var> GPU-h
+              <Var>{project.spent.gpuHours.toFixed(1)}</Var> / <Var>{project.budget.gpuHours}</Var>{" "}
+              GPU-h
             </T>
           )}
         </span>
@@ -727,7 +794,11 @@ export function ThreadResearchRail({
   const projectsResource = useResearchProjects(environmentId);
   const researchProject = projectsResource.byT3ProjectId.get(projectId) ?? null;
   const activityResource = useResearchActivity(environmentId, { threadIds: [threadId] });
-  const snapshotResource = useResearchSnapshot(environmentId, researchProject?.id ?? null);
+  const dormant = researchProject !== null && isDormantResearchProject(researchProject);
+  const snapshotResource = useResearchSnapshot(
+    environmentId,
+    researchProject && !dormant ? researchProject.id : null,
+  );
 
   const threadActivity = activityResource.data?.threads.find(
     (entry) => entry.threadId === threadId,
@@ -779,6 +850,14 @@ export function ThreadResearchRail({
             <p className="py-6 text-center text-xs text-muted-foreground">
               <T>No research in this project yet.</T>
             </p>
+          ) : dormant ? (
+            <section className="rounded-xl border border-border bg-card p-3">
+              <ProjectContextSummary
+                environmentId={environmentId}
+                projectId={projectId}
+                project={researchProject}
+              />
+            </section>
           ) : !snapshot ? (
             <ResearchStatePanel
               status={snapshotResource.status === "ready" ? "missing" : snapshotResource.status}
@@ -793,6 +872,7 @@ export function ThreadResearchRail({
               snapshot={snapshot}
               branch={matchedBranch}
               live={live}
+              stale={snapshotResource.stale}
               onOpenFile={onOpenFile}
               onOpenDiff={onOpenDiff}
             />
@@ -809,7 +889,7 @@ export function ThreadResearchRail({
                 <ProjectContextSummary
                   environmentId={environmentId}
                   projectId={projectId}
-                  snapshot={snapshot}
+                  project={snapshot.project}
                 />
               </section>
               <p className="px-1 text-xs text-muted-foreground">

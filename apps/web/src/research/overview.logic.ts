@@ -14,6 +14,8 @@ import type {
 } from "@t3tools/contracts/research";
 
 import { isKeptRun } from "@t3tools/research-report/chart";
+import * as Option from "effect/Option";
+import * as Schema from "effect/Schema";
 import { mSource, msg } from "gt-react";
 
 import type { MessageResolver } from "~/i18n/messages";
@@ -98,13 +100,49 @@ export function deriveNeedsYouItems(
   return items;
 }
 
+const BudgetGateBody = Schema.fromJsonString(
+  Schema.Struct({
+    seed: Schema.optional(Schema.Number),
+    change: Schema.String,
+    sourceCommit: Schema.String,
+    spec: Schema.Struct({ specHash: Schema.String }),
+  }),
+);
+const decodeBudgetGateBody = Schema.decodeUnknownOption(BudgetGateBody);
+
+/**
+ * The branch a gate asks about. A budget gate names no node, but its body repeats the held run's
+ * own inputs, so the run finds it. Undefined when those match no run, or runs of several branches.
+ */
+function gateBranchId(snapshot: ResearchWorkspaceSnapshot, gate: Gate): BranchId | undefined {
+  if (gate.nodeId) return snapshot.nodes.find((node) => node.id === gate.nodeId)?.branchId;
+  if (gate.kind !== "budget") return undefined;
+  const held = Option.getOrUndefined(decodeBudgetGateBody(gate.body));
+  if (!held) return undefined;
+  const branchIds = new Set(
+    snapshot.runs.flatMap((run) =>
+      run.status === "queued" &&
+      run.sourceCommit === held.sourceCommit &&
+      run.specHash === held.spec.specHash &&
+      run.change === held.change &&
+      run.seed === held.seed
+        ? [run.branchId]
+        : [],
+    ),
+  );
+  return branchIds.size === 1 ? [...branchIds][0] : undefined;
+}
+
 /** What waits on the user, with the thread's own gate first, then its branch's, then the project's. */
 export function deriveThreadNeedsYou(
   snapshot: ResearchWorkspaceSnapshot,
   thread: { readonly gateId?: GateId | undefined; readonly branchId: BranchId | null },
 ): ReadonlyArray<NeedsYouItem & { readonly branch: ResearchBranch | null }> {
-  const branchByNode = new Map(snapshot.nodes.map((node) => [node.id, node.branchId] as const));
   const branches = new Map(snapshot.branches.map((branch) => [branch.id, branch] as const));
+  const findingBranchId = (finding: Finding) => {
+    const evidence = snapshot.runs.filter((run) => finding.evidenceRunIds.includes(run.id));
+    return (evidence.find((run) => run.branchId === thread.branchId) ?? evidence[0])?.branchId;
+  };
   const rank = (item: NeedsYouItem, branch: ResearchBranch | null) => {
     if (item.kind === "gate-question" && item.gate.id === thread.gateId) return 0;
     return branch !== null && branch.id === thread.branchId ? 1 : 2;
@@ -113,8 +151,8 @@ export function deriveThreadNeedsYou(
     .map((item) => {
       const branchId =
         item.kind === "gate-question"
-          ? item.gate.nodeId && branchByNode.get(item.gate.nodeId)
-          : snapshot.runs.find((run) => item.finding.evidenceRunIds.includes(run.id))?.branchId;
+          ? gateBranchId(snapshot, item.gate)
+          : findingBranchId(item.finding);
       return { ...item, branch: (branchId && branches.get(branchId)) || null };
     })
     .toSorted((left, right) => rank(left, left.branch) - rank(right, right.branch));
